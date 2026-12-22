@@ -22,4 +22,4 @@ bpm-cache.json
 *.aiff
 *.flac
 *.webm
-!public/demo-tracks/*.ogg
+!public/demo-tracks/*.webm

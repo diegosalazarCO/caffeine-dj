@@ -14,10 +14,10 @@ function write(path: string, content: string | Uint8Array = 'x') {
 
 const SOURCE = 'https://example.org/track';
 function writeDemo(license: string, credits = SOURCE) {
-  write('public/demo-tracks/a.ogg');
+  write('public/demo-tracks/a.webm');
   write(
     'public/demo-manifest.json',
-    JSON.stringify({ tracks: [{ file: 'demo-tracks/a.ogg', license, sourceUrl: SOURCE }] }),
+    JSON.stringify({ tracks: [{ file: 'demo-tracks/a.webm', license, sourceUrl: SOURCE }] }),
   );
   write('CREDITS.md', credits);
 }
@@ -63,8 +63,16 @@ describe('checkGuardrails', () => {
 
   it('rejects a demo set over 15 MB', () => {
     writeDemo('CC0-1.0');
-    write('public/demo-tracks/a.ogg', new Uint8Array(15_000_001));
+    write('public/demo-tracks/a.webm', new Uint8Array(15_000_001));
     expect(checkGuardrails(root).join()).toContain('over the 15 MB limit');
+  });
+
+  it('rejects a clock or dice inside the pure layers, but not in their tests', () => {
+    write('src/core/a.ts', 'export const t = () => Date.now();');
+    write('src/app/b.ts', 'export const r = Math.random();');
+    write('src/core/a.test.ts', 'Math.random();');
+    write('src/audio/c.ts', 'Math.random();');
+    expect(checkGuardrails(root)).toHaveLength(2);
   });
 
   it('rejects the downloader in a workflow or in the built site', () => {

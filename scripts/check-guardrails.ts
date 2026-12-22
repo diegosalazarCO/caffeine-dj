@@ -11,6 +11,8 @@ const AUDIO = /\.(mp3|ogg|oga|opus|m4a|m4b|aac|wav|aiff?|flac|webm|wma)$/i;
 const PRIVATE =
   /(^|\/)(local-crates|DJ-Crates)\/|(^|\/)(bpm-cache\.json|\.download-archive\.txt|\.env[^/]*)$/;
 const DOWNLOADER = /yt-dlp|youtube-dl|sync-playlist/i;
+const PURE = /^src\/(core|app)\/.*(?<!\.test)\.ts$/;
+const HIDDEN_INPUT = /\bnew Date\(|\bDate\.now\(|\bMath\.random\(/;
 
 interface DemoTrack {
   file: string;
@@ -34,6 +36,11 @@ export function checkGuardrails(root: string): string[] {
     if (PRIVATE.test(path)) problems.push(`${path}: private file must not be in git`);
     if (path.startsWith('.github/workflows/') && DOWNLOADER.test(read(path)))
       problems.push(`${path}: the downloader must never run in GitHub Actions`);
+    // Ordinary JavaScript, so neither the compiler nor the import rules can catch it.
+    if (PURE.test(path) && HIDDEN_INPUT.test(read(path)))
+      problems.push(
+        `${path}: take the time or a random source as an argument, so a set can replay`,
+      );
   }
 
   const demo = files.filter((path) => path.startsWith(DEMO_DIR) && AUDIO.test(path));

@@ -12,18 +12,34 @@ module.exports = {
       to: { pathNot: '^src/core/' },
     },
     {
-      name: 'audio-and-sources-are-adapters',
-      comment: 'Adapters know the core and themselves, never the UI, main or each other.',
+      name: 'app-uses-only-core',
+      comment:
+        'The session reaches sound, screen and network through core ports, so it tests without them.',
       severity: 'error',
-      from: { path: '^src/(audio|sources)/', pathNot: tests },
+      from: { path: '^src/app/', pathNot: tests },
+      to: { pathNot: '^src/(core|app)/' },
+    },
+    {
+      name: 'adapters-are-independent',
+      comment: 'Adapters know the core and themselves, never the app, the UI, main or each other.',
+      severity: 'error',
+      from: { path: '^src/(audio|sources|platform)/', pathNot: tests },
       to: { path: '^src/', pathNot: ['^src/core/', '^src/$1/'] },
     },
     {
-      name: 'ui-sees-only-core',
-      comment: 'The UI gets its adapters from main.ts, typed by core ports.',
+      name: 'worklets-use-only-core',
+      comment:
+        'A worklet is bundled on its own and runs where there is no DOM and no package loader.',
+      severity: 'error',
+      from: { path: '^src/audio/worklets/', pathNot: tests },
+      to: { pathNot: '^src/(core|audio/worklets)/' },
+    },
+    {
+      name: 'ui-sees-only-app-and-core',
+      comment: 'The UI shows the session. It gets its adapters from main.ts, typed by core ports.',
       severity: 'error',
       from: { path: '^src/ui/', pathNot: tests },
-      to: { path: '^src/', pathNot: ['^src/core/', '^src/ui/'] },
+      to: { path: '^src/', pathNot: ['^src/(app|core|ui)/'] },
     },
     {
       name: 'nobody-imports-main',

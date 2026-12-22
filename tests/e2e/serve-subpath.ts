@@ -12,7 +12,7 @@ const TYPES: Record<string, string> = {
   '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
   '.wasm': 'application/wasm',
-  '.ogg': 'audio/ogg',
+  '.webm': 'video/webm',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
 };
