@@ -1,0 +1,93 @@
+---
+name: conductor
+description: When and how caffeine-dj mixes - the autonomous DJ's states, phrase and bar maths, tempo and key matching, the three transitions, Mix Next, Build and Drop, the queue and what happens when a track is late or has no beat. Use for any work in src/core or src/app that decides what plays next, when a mix starts, or which curve a parameter follows, and for "it mixed at the wrong moment", drifting beats, dead air or a stuck set.
+---
+
+# Conductor
+
+The listener has never touched DJ gear and will press buttons at the wrong moment. The conductor makes
+every one of those moments sound intended. It is a pure function, `step(state, event) -> [state,
+commands]`, so each promise below is a test with exact numbers and no sound card.
+
+**Start from the prototype.** `references/prototype/` holds a working conductor, grid and plans with 24
+tests, including 400 simulated hours of random tracks, late loads, failures and button mashing (23,304
+mixes, no silence, never three tracks loaded). It is dense research code, so port it into `src/core/` in
+the house style, keep its tests as the bar, and delete the folder when the port passes them. Run it with
+`node --test .claude/skills/conductor/references/prototype/*.test.ts`. `src/core/tempo.ts` already
+replaces its `matchTempo`.
+
+| Read                                                 | For                                                            |
+| ---------------------------------------------------- | -------------------------------------------------------------- |
+| [references/states.md](references/states.md)         | State table, events, timing formulas, buttons, queue, failures |
+| [references/plans.md](references/plans.md)           | Each transition bar by bar, with measured levels               |
+| [references/acceptance.md](references/acceptance.md) | What replaces the PRD's untestable criteria                    |
+
+## Vocabulary
+
+- **live** and **next** are roles. After the first mix the live track sits on physical deck B, so never
+  write "Deck A" for "the one playing".
+- **Beat** is the unit for every length inside an effect or plan. The PRD's 1, 1/2, 1/4, 1/8 are beats.
+- **Bar** is 4 beats. **Phrase** is 8 bars, counted from the track's first downbeat.
+- **T0** is where a transition starts and **T1** where the incoming track stands alone. Both are downbeats
+  of the live track.
+- **Rate** is source seconds per second heard: 1 is native speed.
+
+## Rules that make it impossible to sound bad
+
+1. **Never clamp a tempo.** If neither the plain, half nor double ratio lands within ±10 %, the tracks do
+   not match, and forcing them drifts audibly within a bar. Use `brakeCut`: the live track stops like a
+   record and the next one starts on the following downbeat at its own speed. Two unmatched tracks are
+   never audible together.
+2. **One bass at a time.** The bass swap finishes exactly on the middle downbeat of the mix (bar 5 of 8,
+   bar 9 of 16). Its ramp takes the quarter beat before it, so the new kick lands at full weight.
+3. **The tempo only moves when one track is playing.** After T1 hold the mix tempo for 4 bars, then glide
+   home by at most 0.5 % per bar. Without the glide, track one's tempo rules the whole set and later
+   tracks stop matching.
+4. **Doubt means simplicity.** If either beat grid has confidence below 0.5, use `safeFade`: 4 seconds,
+   no beat-matching. A plain fade is fine; a mix on the wrong beat is not.
+5. **Commit early.** Send the whole plan 4 bars before T0. Mobile timers can fire a second late, and after
+   that nothing has to be on time.
+6. **Never run out of music.** If the next track is not ready 2 seconds before the mix point, loop the
+   last phrase until it is, for up to 64 bars, then fade.
+7. **Plan the next track first.** Load it the moment the live one starts, not 30 seconds before the end,
+   or Mix Next does nothing for most of the song.
+
+## Choosing the transition
+
+Evaluated when the mix locks; the first match wins:
+
+1. Build released with Mix Next pending: `dropCut`
+2. Either grid confidence below 0.5: `safeFade`
+3. No tempo match, or not enough bars left on either side: `brakeCut`
+4. Otherwise the chosen preset. Automatic mixes last 16 bars for Blend and 8 for Sweep and Glitch.
+   Mix Next always takes 8, at the next 4-bar line at least half a second away.
+
+**Key** (our addition; the PRD never mentions it). A long blend of two clashing keys sounds sour however
+well the beats align, and it is the mistake a non-DJ hears first. If both keys are known with confidence
+and are not neighbours on the Camelot wheel (same number, one step either side, or the same number with the
+other letter), shorten Blend to 8 bars. Sweep and Glitch only ever tease the next track's highs, so they
+need no change. Nothing else depends on key, because key detection is still unvalidated.
+
+## Two sets of controls
+
+The conductor owns the **deck strips** and the listener owns the **master rack**. They never write the
+same parameter, so holding Build or dragging the pad during a mix needs no special case. A plan names
+only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, `roll`, `brake`.
+
+## The order of a set
+
+`src/app/` owns the queue. "Queue Next" taps play first, in tap order; then the crate, wrapping round.
+When the crate order is free (dropped files, or a crate the owner has not ordered), sort by a greedy walk:
+from the current track choose the unplayed one with the lowest cost, where tempo distance counts most,
+then key, then the jump in energy. In a random pile only about a third of pairs can be beat-matched, so
+ordering does more for the sound than any effect. Never reorder a playlist without showing it, and keep
+its original order one tap away.
+
+## Time
+
+- `now` arrives with each event and is `AudioContext.currentTime`. No `Date`, `performance` or
+  `Math.random` in the core; `npm run guard` rejects them.
+- Pause is not a state. The app fades out, suspends the context and later resumes it. The audio clock
+  stops too, so every scheduled moment is still right.
+- Demo mode passes `maxSoloBars = 32`, so a visitor hears the first mix after about a minute instead of
+  four. Studio mode passes `Infinity`.

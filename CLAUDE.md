@@ -1,0 +1,56 @@
+# caffeine-dj
+
+A browser DJ that mixes any playlist by itself, for people who have never touched DJ gear. One
+codebase, two modes: a public demo on GitHub Pages, and the owner's Mac serving their own library to
+their phone.
+
+Done means: the owner runs one command on their Mac to download a playlist, the demo is live on GitHub
+Pages, and their personal website has a project and a post about it.
+
+## Read first
+
+- `PRD.md` is the original brief. `docs/decisions.md` corrects it: where they disagree, the decision
+  wins. Record your own changes of direction there, with the reason. The owner has asked for creative
+  judgement in service of the best result, so propose better ideas instead of following the brief
+  literally.
+- The skills in `.claude/skills/` hold what has been verified for each area. Load the matching one
+  before you work there, and correct it when you learn it is wrong.
+
+## Commands
+
+| Command                         | Does                                                                                |
+| ------------------------------- | ----------------------------------------------------------------------------------- |
+| `npm run dev`                   | Dev server                                                                          |
+| `npm run check`                 | Format, types, layers, unit tests, build, guardrails. Must pass before every commit |
+| `npm run e2e`                   | Browser tests against the build, served like GitHub Pages                           |
+| `npm run format`                | Fix formatting                                                                      |
+| `node scripts/listen.ts <file>` | Measure audio and draw its spectrogram                                              |
+
+If `node_modules` is missing or older than `package-lock.json`, run `npm ci --ignore-scripts`.
+
+## Rules that do not bend
+
+- No audio in git except CC0 or CC BY tracks in `public/demo-tracks/`, credited in `CREDITS.md`.
+- The downloader lives only in `local-bridge/` and runs only on the owner's Mac: never on GitHub
+  Pages, in GitHub Actions or in a cloud session.
+- At most two decoded tracks in memory.
+- Hosting costs nothing.
+- Commits carry no `Co-Authored-By` line.
+
+## Working here
+
+- Shared code has one home: `src/core/lib/` for pure helpers, `shared/` for Node ones. Look there
+  before writing a helper. The `architecture` skill has the list and the layer rules.
+- You cannot hear. Never say a mix sounds good; measure it with the `listen` skill and give numbers.
+- A cloud session cannot test an iPhone or a Mac. Say what is untested and give the owner a short list
+  to try.
+
+## Working with agents
+
+Each agent in `.claude/agents/` owns its folders, so they can run at the same time without colliding:
+`core-engineer` (`src/core`, `src/app`), `audio-engineer` (`src/audio`), `ui-engineer` (`src/ui`,
+`src/sources`, `src/platform`), `bridge-engineer` (`local-bridge`). `reviewer` edits nothing.
+
+Settle the contract first: `core-engineer` writes the port types and the transition plan shape, then the
+others build against them in parallel. `shared/`, `main.ts`, `package.json` and config files belong to
+the main session, so that two agents never edit them at once. Run `reviewer` before merging.

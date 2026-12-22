@@ -1,0 +1,149 @@
+# Server
+
+Contents: [routes](#routes) · [sending files](#sending-files) · [ranges](#ranges) · [request guard](#request-guard)
+· [names and URLs](#names-and-urls)
+
+Ran on Node 22.24 with curl and Chromium 159. Twenty-five downloads aborted midway left no open handles.
+
+## Routes
+
+| Route                      | Answers                                                                                |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| `GET api/status.json`      | `{ mode: 'studio', usedBytes, limitBytes, sync }`. On GitHub Pages it is a static file |
+| `GET api/crates`           | Every crate with its tracks and their analysis, without paths                          |
+| `GET api/tracks/:id`       | The audio, with range support                                                          |
+| `GET api/tracks/:id/cover` | The `.jpg`, or 404                                                                     |
+| `POST api/sync`            | `{ url, crate }`. 202 started, 409 already running, 400 with a sentence to show        |
+| anything else, `GET`       | The built site from `dist/`                                                            |
+
+A track id is the first 16 characters of the base64url SHA-256 of `crate/file` in NFC. Paths never leave the
+server. Set `X-Content-Type-Options: nosniff` and `Cross-Origin-Resource-Policy: same-origin` on every
+response, and `Cache-Control: no-store` on JSON.
+
+Types: `.webm` is `audio/webm`, `.m4a` `audio/mp4`, `.mp3` `audio/mpeg`, `.wasm` `application/wasm`,
+`.webmanifest` `application/manifest+json`.
+
+## Sending files
+
+```ts
+export async function sendFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  path: string,
+  type: string,
+): Promise<void> {
+  const file = await open(path, 'r');
+  let ours = true;
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile()) return void res.writeHead(404).end();
+    const etag = `"${stat.size.toString(36)}-${Math.trunc(stat.mtimeMs).toString(36)}"`;
+    const headers = {
+      'Content-Type': type,
+      'Accept-Ranges': 'bytes',
+      ETag: etag,
+      'Cache-Control': 'private, no-cache',
+    };
+    if (req.headers['if-none-match'] === etag) return void res.writeHead(304, headers).end();
+    const ifRange = req.headers['if-range'];
+    // A range applies to GET only: HEAD answers with the full length.
+    const range =
+      req.method === 'GET' && (!ifRange || ifRange === etag)
+        ? parseRange(req.headers.range, stat.size)
+        : ({ kind: 'full' } as const);
+    if (range.kind === 'unsatisfiable')
+      return void res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` }).end();
+    const [start, end] = range.kind === 'partial' ? [range.start, range.end] : [0, stat.size - 1];
+    res.writeHead(range.kind === 'partial' ? 206 : 200, {
+      ...headers,
+      'Content-Length': end - start + 1,
+      ...(range.kind === 'partial' && { 'Content-Range': `bytes ${start}-${end}/${stat.size}` }),
+    });
+    if (req.method === 'HEAD' || stat.size === 0) return void res.end();
+    ours = false; // the stream closes the file from here on
+    await pipeline(file.createReadStream({ start, end }), res); // node:stream/promises
+  } finally {
+    if (ours) await file.close();
+  }
+}
+```
+
+`pipeline` rejects with `ERR_STREAM_PREMATURE_CLOSE` when a phone hangs up. That is normal; do not log it as
+an error. Use it instead of `.pipe()`, which leaves the file open.
+
+## Ranges
+
+```ts
+export type RangeResult =
+  { kind: 'full' } | { kind: 'partial'; start: number; end: number } | { kind: 'unsatisfiable' };
+
+export function parseRange(header: string | undefined, size: number): RangeResult {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(header?.trim() ?? '');
+  const [, first = '', last = ''] = match ?? [];
+  if (!first && !last) return { kind: 'full' };
+  if (!first) {
+    const count = Number(last); // "-500": the last 500 bytes
+    if (count === 0 || size === 0) return { kind: 'unsatisfiable' };
+    return { kind: 'partial', start: Math.max(0, size - count), end: size - 1 };
+  }
+  const start = Number(first);
+  if (last && Number(last) < start) return { kind: 'full' }; // malformed, so ignored
+  if (start >= size) return { kind: 'unsatisfiable' };
+  return { kind: 'partial', start, end: last ? Math.min(Number(last), size - 1) : size - 1 };
+}
+```
+
+Test `0-1`, `-100`, `500-`, past the end, several ranges at once, and a unit that is not bytes.
+
+## Request guard
+
+`hosts` holds `localhost:PORT`, `127.0.0.1:PORT` and the Tailscale name without a port. Returns null when the
+request may pass.
+
+```ts
+export function denyReason(
+  method: string,
+  path: string,
+  headers: IncomingHttpHeaders,
+  hosts: ReadonlySet<string>,
+): { status: number; reason: string } | null {
+  if (headers['tailscale-funnel-request'] !== undefined)
+    return { status: 403, reason: 'Funnel traffic is refused' };
+  if (!hosts.has((headers.host ?? '').toLowerCase()))
+    return { status: 421, reason: 'Unknown host' };
+  const site = headers['sec-fetch-site'];
+  const opensPage = headers['sec-fetch-mode'] === 'navigate' && !path.startsWith('/api/');
+  if (site !== undefined && site !== 'same-origin' && site !== 'none' && !opensPage)
+    return { status: 403, reason: 'Another site may not call this' };
+  if (method === 'GET' || method === 'HEAD') return null;
+  const origin = URL.parse(headers.origin ?? '');
+  if (!origin || !hosts.has(origin.host.toLowerCase()))
+    return { status: 403, reason: 'Origin not allowed' };
+  if (!/^application\/json(;|$)/i.test(headers['content-type'] ?? ''))
+    return { status: 415, reason: 'JSON only' };
+  return null;
+}
+```
+
+Test each of these from a real browser on another origin: a `no-cors` POST, a JSON POST, a form POST, and a
+hostname that resolves to `127.0.0.1`.
+
+## Names and URLs
+
+```ts
+const CRATE = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _\-&'().,+]{0,63}$/u;
+
+export function normalizeCrateName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const name = raw.normalize('NFC').trim();
+  if (!CRATE.test(name) || /[. ]$/.test(name)) return null;
+  return Buffer.byteLength(name) <= 200 ? name : null;
+}
+```
+
+After that, still check that `path.dirname(path.join(realRoot, name)) === realRoot`, and with `lstat` that an
+existing crate is a real folder and not a link to somewhere else.
+
+A playlist URL must parse, use `https`, carry no user name, password or port, and have one of these hosts:
+`youtube.com`, `www.youtube.com`, `m.youtube.com`, `music.youtube.com`, `youtu.be`, `soundcloud.com`,
+`www.soundcloud.com`, or one label under `.bandcamp.com`.

@@ -1,0 +1,51 @@
+# On the owner's Mac
+
+Steps come from the Homebrew and Tailscale documentation, read in December 2026. None of this has run on a
+real Mac yet, so correct it after the first real run.
+
+## Once
+
+```bash
+brew install node yt-dlp ffmpeg
+```
+
+```bash
+brew install --cask tailscale-app
+```
+
+1. In the Tailscale app: Settings, CLI integration, Install Now. Sign in on the Mac and on the iPhone with
+   the same account.
+2. **Choose the Mac's Tailscale name before the next step.** Turning on HTTPS publishes that name for ever in
+   public certificate logs. `studio` is better than `diegos-macbook-pro`.
+3. In the Tailscale admin console, under DNS: enable MagicDNS, then HTTPS Certificates.
+4. On the iPhone, open the `https://….ts.net` address in Safari, then Share, Add to Home Screen.
+
+## Every time
+
+```bash
+npm run studio
+```
+
+- The Mac must stay on and open. `caffeinate -i` stops it sleeping when idle, but closing the lid still
+  sleeps it unless it has power, a display and a keyboard attached.
+- The address works only for devices signed in to the owner's Tailscale account.
+- The public demo on GitHub Pages and the studio are different addresses, so iOS installs them as two apps.
+
+## Launcher traps
+
+- macOS ships bash 3.2: no `mapfile`, `${x,,}`, `wait -n`, or empty arrays under `set -u`. Its `date`, `stat`,
+  `sed` and `readlink` differ from Linux, so do that work in Node.
+- The Tailscale command can be in `/usr/local/bin`, `/opt/homebrew/bin` or inside the app bundle. Started from
+  the bundle it opens a window unless `TAILSCALE_BE_CLI=1` is set.
+- `tailscale serve` runs in the foreground as a child of the launcher, so stopping the launcher also removes
+  the phone's access. `--bg` would leave it open after a reboot.
+
+## By hand
+
+```bash
+tailscale serve status --json
+```
+
+```bash
+tailscale serve reset
+```

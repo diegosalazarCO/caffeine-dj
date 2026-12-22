@@ -1,0 +1,73 @@
+# Decisions
+
+`PRD.md` is the original brief. This file says where we do something else and why. Where the two
+disagree, this file wins. The owner can overrule any of it: change the entry, then the skill it names.
+
+Three promises from the brief are untouched: no copyrighted audio in git, downloads happen only on the
+owner's Mac, and hosting costs nothing.
+
+## Ideas added to the brief
+
+| Idea                               | Why                                                                                                                                     |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Mix by key as well as tempo**    | The brief never mentions key. Two tracks can be perfectly in time and still sound sour together. It is the first thing a non-DJ hears.  |
+| **Order the set for the listener** | Only about 3 in 10 random pairs of tracks are close enough in tempo to overlap. A better order improves the sound more than any effect. |
+| **Pad with four effects**          | Left underwater, right thin, up echo, down flanger, silent in the middle. The brief's flanger had no neutral side on a two-way axis.    |
+| **Shorter solos in the demo**      | A portfolio visitor should hear a mix after about a minute, not four. In the studio, tracks play in full.                               |
+| **Numbers instead of ears**        | Agents cannot hear. `scripts/listen.ts` measures loudness, peaks, gaps and beat timing, and draws a picture, so quality can be checked. |
+
+## Corrections: how it sounds
+
+| The brief says                                  | We do                                                                               | Because                                                                                                        |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Limit tempo changes to ±10 % and mix anyway     | If tempos do not match, stop one track like a record and start the next on the beat | Two tracks forced together at the wrong ratio drift apart within a bar                                         |
+| One effects chain after the crossfader          | A strip per deck for the DJ, a master rack for the listener                         | Otherwise the listener's thumb and the DJ fight over the same knob, and the DJ cannot thin out one track alone |
+| Filter, then stutter                            | Stutter, then filter                                                                | A loop recorded after the filter freezes the filter's rise, so nobody hears it                                 |
+| Load the next track 30 s before the end         | Load it as soon as the current one starts                                           | Mix Next would do nothing for most of each song. The limit of two tracks in memory still holds                 |
+| Bass swap on bar 5                              | On the middle bar, finished just before the beat                                    | Bar 5 is the middle only of an 8-bar mix                                                                       |
+| Nothing about what happens to tempo after a mix | Hold it for 4 bars, then return to the track's own speed very slowly                | Otherwise the first track sets the tempo for the whole night, and later tracks stop matching                   |
+| Nothing about tracks without a clear beat       | A plain 4-second fade                                                               | Beat-matching to a wrong guess is worse than not trying                                                        |
+| Nothing about a next track that never arrives   | Loop the last phrase, then fade                                                     | "Continuous mix" has to survive the Mac falling asleep                                                         |
+| Effects quantised to 1/4 "or 1 bar"             | The pad follows the finger at once. Buttons snap to the beat or the bar             | A filter that waits for the beat feels broken                                                                  |
+| Limiter at -0.5 dBFS                            | -1 dBFS, with a real look-ahead limiter                                             | At -1 the peaks between samples stay just under 0. The browser's own compressor lets peaks through             |
+
+## Corrections: how it is built
+
+| The brief says                                        | We do                                                                    | Because                                                                                                                          |
+| ----------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `signalsmith-stretch` as published                    | The same library, with a small patch we keep                             | Version 1.3.2 forgets all but one scheduled change, plays slightly sharp by default, and can hang silently in a production build |
+| `web-audio-beat-detector` or Essentia for tempo       | Our own analyser in `src/core/analysis`                                  | The first rounds the tempo, so beats drift. Essentia's licence (AGPL) would bind the whole site. Neither runs where we need it   |
+| Ogg Opus files                                        | Opus in WebM                                                             | Safari misreads Ogg Opus durations, and older iPhones cannot open it. The sound is identical and nothing is re-encoded           |
+| The site detects the Mac over the network, using CORS | The Mac serves the same site itself                                      | Safari blocks the brief's version, and Chrome would ask every portfolio visitor for access to devices on their network           |
+| Conductor and analyser inside `src/audio`             | Inside `src/core`, with `src/app` and `src/platform` added               | They are pure decisions. In the core they are tested in milliseconds, and the Mac and the browser run the same beat analysis     |
+| Node or Bun, with Hono or Express                     | Node with its own HTTP server                                            | One runtime, five routes, nothing to keep updated                                                                                |
+| Demo tracks in phase 1, analyser in phase 2           | Core, then sound, then demo tracks, then interface; the bridge alongside | The demo list needs the analyser's results                                                                                       |
+| 20 GB "soft cap"                                      | 20,000,000,000 bytes, amber at 18, stops before passing it               | "Warn", "soft" and "max" were three different behaviours                                                                         |
+| Files of any length                                   | Up to 10 minutes in the browser                                          | Ten minutes of audio is already 230 MB in memory                                                                                 |
+| `Shift` holds the build                               | `B`, and `Shift` still works                                             | Pressing Shift five times opens a Windows accessibility dialog                                                                   |
+| Newest TypeScript                                     | TypeScript 6                                                             | Svelte's checker supports 7 only experimentally                                                                                  |
+
+## Known limits
+
+- **Spotify, Apple Music, Tidal and Deezer playlists cannot be downloaded.** They are encrypted. The
+  playlist has to be on YouTube, YouTube Music, SoundCloud or Bandcamp.
+- **iPhone:** iOS 18.4 or later, but not 26.0 or 26.1, where installed web apps go silent after the first
+  launch.
+- **The Mac sleeps when its lid closes**, whatever `caffeinate` does, unless it has power and a display.
+- **Our tempo detection** was exactly right on 29 of 33 test tracks in a prototype. One was half speed and
+  three were wrong, and all three had low confidence, which is what triggers the plain fade. Key and
+  first-beat detection are not validated yet.
+- **Not tested so far:** anything on a real iPhone, on a Mac, with Tailscale or with a real playlist.
+
+## Waiting for the owner
+
+These have a default, so nothing is blocked.
+
+| Question                                               | Until you say otherwise                       |
+| ------------------------------------------------------ | --------------------------------------------- |
+| Where does the playlist live?                          | YouTube Music                                 |
+| May the DJ reorder a playlist by tempo and key?        | Yes, with the original order one tap away     |
+| Should tracks play in full, or about two minutes each? | In full in the studio                         |
+| Keep playing with the phone locked?                    | Yes                                           |
+| May the iPhone start a download on the Mac?            | No, only the Mac                              |
+| What should the Mac be called on Tailscale?            | `studio`. The name becomes public permanently |

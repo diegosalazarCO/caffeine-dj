@@ -1,0 +1,93 @@
+---
+name: architecture
+description: Where code goes in caffeine-dj and which layer may import which. Use before creating or moving any file under src/, shared/ or local-bridge/, writing a helper that might already exist, adding a dependency, defining a port or interface, wiring something in main.ts, or fixing a lint:arch or core typecheck failure.
+---
+
+# Architecture
+
+One idea drives the layout: **the DJ's judgement is pure code, and everything that touches a speaker,
+a screen, a network or a disk is a replaceable adapter.** Pure code can be tested in milliseconds with
+exact numbers, and the same beat analyser can run in a browser worker and on the Mac.
+
+## Layers
+
+| Folder          | Holds                                                                                                   | May import                           |
+| --------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `src/core/`     | Tempo, beat grid, phrases, key, conductor, transition plans, track analysis, DSP kernels, port types    | `src/core` only                      |
+| `src/app/`      | The session: feeds events to the conductor, runs its commands through ports, queue, retries, view state | `src/core`                           |
+| `src/audio/`    | Web Audio adapters and `worklets/`                                                                      | `src/core`, packages                 |
+| `src/sources/`  | Where tracks come from: demo set, dropped files, Mac bridge                                             | `src/core`, packages                 |
+| `src/platform/` | Browser services: wake lock, page visibility, lock-screen controls                                      | `src/core`, packages                 |
+| `src/ui/`       | Svelte components                                                                                       | `src/app`, `src/core`, packages      |
+| `src/main.ts`   | Composition root: builds adapters, connects them. No logic                                              | everything in `src/`                 |
+| `shared/`       | Node helpers used by both the bridge and the scripts                                                    | `src/core`, Node, packages           |
+| `local-bridge/` | Mac-only server and playlist sync                                                                       | `src/core`, `shared`, Node, packages |
+| `scripts/`      | Developer tools: guardrails, listening, demo set                                                        | `src/core`, `shared`, Node, packages |
+
+`npm run lint:arch` enforces the imports (`.dependency-cruiser.cjs`). `src/core/tsconfig.json` compiles
+`src/core` and `src/app` without DOM or Node types, so `window`, `AudioContext`, `fetch`, `process` and `setTimeout` are
+compile errors there. `npm run guard` also rejects `Date.now()`, `new Date()` and `Math.random()` there. If one of these checks blocks you, the code is in the wrong layer: move the
+effect out to an adapter and pass its result in. Do not loosen the rule.
+
+## Deciding where something goes
+
+- It is arithmetic or a decision about music: `src/core`. "When does the next track start?" is core.
+- It is a sequence of steps across several adapters: `src/app`. "Load, decode, analyse, tell the conductor"
+  is app. Left without a home, this ends up in `main.ts` or a component, where nobody can test it.
+- It turns a decision into sound: `src/audio`. "Schedule this gain ramp" is audio.
+- It needs the current time: core functions take `now` as an argument and never read a clock.
+- It needs randomness: take a seed or a function as an argument, so a set can be replayed.
+- Two adapters need the same thing: it is probably core. Adapters do not import each other.
+- It runs inside an audio worklet: put the maths in `src/core/dsp/` as a plain class with a test, and keep
+  the processor in `src/audio/worklets/` a thin shell around it. Worklets import only core and each other.
+
+Create a folder with its first file, not before. The PRD's file names map like this:
+`AutoDJConductor.ts` is `src/core/conductor.ts`, `plan.ts` and `grid.ts`; `BeatAnalyzer.worker.ts` is a shell
+in `src/audio` around `src/core/analysis/`; `SourceAdapter.ts` is a port in `src/core/ports.ts`.
+
+## Reuse before you write
+
+The owner's rule: common tools and helpers live in one place and get reused. Before writing a helper,
+search these three homes, and extend what is there:
+
+| Home            | For                                                 | Already there                                                                         |
+| --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `src/core/lib/` | Pure maths and signal processing, usable everywhere | `stats.ts`: `quantile`, `roundTo`                                                     |
+| `shared/`       | Node-only helpers                                   | `ffmpeg.ts`: `ffmpeg`, `filterLog`, `decodeMono`, `audioInput`. `wav.ts`: `encodeWav` |
+| `src/ui/lib/`   | Svelte actions and small shared components          | nothing yet                                                                           |
+
+- Nothing else in the repo starts ffmpeg, computes a decibel or runs an FFT its own way. Two versions
+  of the same measurement drift apart, and then the browser and the Mac disagree about a track.
+- Write code for its first caller, in that caller's file. When a second caller appears, move it to the
+  right home above, with a test, and add it to this table. Do not build a helper for a caller that does
+  not exist yet.
+- Name a helper file after what it does (`stats.ts`, `ffmpeg.ts`). A file called `utils` or `helpers`
+  collects unrelated things.
+
+## Ports
+
+A port is a TypeScript interface in `src/core/ports.ts`, named for what the core or UI needs, not for
+the technology behind it (`TrackSource`, not `BridgeClient`). The bridge's request and response types, with
+their validators, are in `src/core/bridge-api.ts`, because the site may not import `local-bridge/`. Create one when a second implementation
+or a test double actually needs it. One implementation and no test double means no port yet.
+
+The transition plan is the most important boundary. The conductor returns **data** (which parameter,
+from what value, to what value, at which beat, along which curve) and `src/audio` plays that data. The
+core never holds an audio node, and the audio layer never decides when to mix.
+
+## Conventions
+
+- `src/core/tempo.ts` and `tempo.test.ts` show the house style: small pure functions, units in the
+  names (`deckABpm`, `startS`, `gainDb`), doc comments that give the reason, tests beside the code.
+- Import with the `.ts` extension. Node runs the bridge and scripts directly from TypeScript, so
+  avoid syntax that needs compiling: no `enum`, no `namespace`, no constructor parameter properties.
+- Every component starts with `<script lang="ts">`, even an empty one. Without it `svelte-check`
+  treats the component as untyped JavaScript and its props go unchecked.
+- `noUncheckedIndexedAccess` is on. In a DSP loop with a proven bound, `samples[i]!` is fine.
+- Before adding a package, check its licence (no GPL or AGPL: the site ships its code to visitors) and
+  whether thirty lines of our own would do.
+
+## Before you finish
+
+Run `npm run check`. It covers formatting, types, layers, unit tests, the build and the guardrails.
+Run `npm run e2e` as well when you touched anything the browser loads.
