@@ -20,11 +20,11 @@ const lim = new AudioWorkletNode(ctx, 'cdj-limiter', {
   numberOfInputs: 1,
   numberOfOutputs: 1,
   outputChannelCount: [2],
-  processorOptions: { ceilingDb: -0.5 },
+  processorOptions: { ceilingDb: -1, lookMs: 5 },
 });
 
 // limiter.worklet.ts
-import { LookaheadLimiter } from '../dsp/limiter';
+import { LookaheadLimiter } from '../../core/dsp/limiter.ts';
 class LimiterProcessor extends AudioWorkletProcessor {
   private readonly lim: LookaheadLimiter;
   constructor(options?: { processorOptions?: unknown }) {
@@ -36,8 +36,8 @@ class LimiterProcessor extends AudioWorkletProcessor {
     };
     this.lim = new LookaheadLimiter(
       sampleRate,
-      10 ** ((o.ceilingDb ?? -0.5) / 20),
-      o.lookMs ?? 2,
+      10 ** ((o.ceilingDb ?? -1) / 20),
+      o.lookMs ?? 5,
       o.releaseMs ?? 80,
     );
   }
@@ -148,23 +148,28 @@ It limits samples, and the waveform between samples can go higher: +0.07 dBTP at
 a -1 dB ceiling and 5 ms look-ahead the true peak was -0.44 dBTP, which is what this project uses.
 
 `DynamicsCompressorNode` is not a limiter. Set as hard as it goes, it let +1.1 to +3.6 dBFS through, and
-it adds make-up gain that cannot be turned off.
+it adds make-up gain that current browsers do not let you turn off.
 
 ## 3. Two-way filter
 
 ```ts
-const lp = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: ctx.sampleRate / 2, Q: 6 }); // Q is in dB; use -3.01 for no resonance
-const hp = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 0, Q: 6 });
+const OPEN = ctx.sampleRate / 2; // low-pass at rest
+const PARKED = 10; // high-pass at rest, in Hz. Never 0
+const lp = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: OPEN, Q: 6 }); // Q is in dB; -3.01 is no resonance
+const hp = new BiquadFilterNode(ctx, { type: 'highpass', frequency: PARKED, Q: 6 });
 input.connect(lp).connect(hp);
 // drag (each pointermove):
 lp.frequency.cancelScheduledValues(ctx.currentTime);
 lp.frequency.setTargetAtTime(targetHz, ctx.currentTime, 0.015);
-// release on next 1/4 beat T:
-lp.frequency.setTargetAtTime(ctx.sampleRate / 2, T, 0.03);
+// release:
+lp.frequency.setTargetAtTime(OPEN, releaseAt, 0.03);
+hp.frequency.setTargetAtTime(PARKED, releaseAt, 0.03);
 ```
 
-Change of `type` clicks at -30 dBFS and setting `.value` during a drag zips at -57; `setTargetAtTime` is
-at -93. Two filters in series, both parked at neutral, are an exact bypass.
+- **Never send the high-pass to 0 Hz.** 0.3 s after the release the browser snaps it to a hard bypass and the output
+  jumps by up to 0.44 of full scale: a loud click after every gesture. Resting at 10 Hz is clean. It shifts phase a
+  little, so only the low-pass side passes an exact bypass test.
+- Changing `type` clicks at -30 dBFS and setting `.value` during a drag zips at -57; `setTargetAtTime` is at -93.
 
 ## 4. Flanger
 
@@ -255,4 +260,8 @@ const y = (await ctx.startRendering()).getChannelData(0);
 // expect click i at 0.5 + 0.5*i/1.05, found by cross-correlating the source click around that time (+/-12 ms)
 ```
 
-Two renders are bit-identical, so these tests can be strict.
+Two renders are bit-identical, so these tests can be strict. Three of them would have caught every bug found so far:
+
+1. A track loaded in chunks renders exactly the same samples as one buffer.
+2. After releasing the low-pass and the high-pass on a kick and bass loop, no jump for the next half second.
+3. At rate 1 the deck's output minus its input is under -100 dB, and a 440 Hz tone stays at 440.0.

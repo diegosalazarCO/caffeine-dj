@@ -43,6 +43,7 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
   leaked file handles in testing when a phone hung up mid-song.
 - **Same origin.** The bridge serves the built site and the library together, so there are no CORS headers
   to get wrong. It listens on `127.0.0.1` only; Tailscale is the way in from the phone.
+- **One sync at a time**, held by a port rather than a lock file. See `references/sync.md`.
 - **Quota.** 20,000,000,000 bytes counting everything under the library. Amber at 18 GB. Check before each
   sync, after each track and on a timer, then stop yt-dlp with `SIGINT` so it cleans up. Never delete the
   owner's files.
@@ -53,7 +54,6 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 ```text
 ~/DJ-Crates/                      DJ_CRATES overrides it
 ├── bpm-cache.json                analysis per file, written to a temporary file and renamed
-├── .sync.lock                    one sync at a time, across processes
 └── Friday Night/                 one crate per playlist
     ├── .download-archive.txt     ids already fetched, so a second run downloads nothing
     ├── .incoming/                unfinished downloads
@@ -64,7 +64,9 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 - Key the cache by crate and file name in Unicode NFC, and re-analyse when size, modification time or the
   analyser's `version` changes. macOS stores accented names in a different form from the one people type.
 - Ignore names starting with a dot (`.DS_Store`, `._Title.webm`) and symbolic links.
-- The analysis is the core's, run on `decodeMono` from `shared/ffmpeg.ts`. The browser and the Mac must
+- The analysis is the core's, run on `decodeMono` from `shared/ffmpeg.ts`, with loudness from ffmpeg's
+  `ebur128=peak=true:dualmono=true` (without `dualmono`, mono files read 3 LU too quiet). Digital silence measures
+  minus infinity, which JSON turns into `null`. The browser and the Mac must
   agree on where a beat is, so never write a second analyser here.
 - Types and validators for the API live in `src/core/bridge-api.ts`, so the site and the bridge cannot
   drift apart.

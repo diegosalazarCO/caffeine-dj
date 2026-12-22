@@ -58,6 +58,19 @@ At 124 BPM a beat is 0.484 s, a bar 1.935 s, 4 bars 7.74 s, 8 bars 15.48 s and 1
 - One tempo change is queued per deck at a time, just in time. Work out later moments from the pending
   clock, not the current one.
 
+## Tracks played by people
+
+Not in the prototype, which assumes a machine-steady tempo. All its maths goes through `srcOfBeat` and
+`beatOfSrc`, so make those two interpolate in `beatsS` when it exists and the rest follows.
+
+- The live track always plays at its own natural pace. The next one is warped onto it, beat by beat: for each
+  beat of the mix, `rate = next track's beat length / live track's beat length`. The plan carries those rates.
+- The ±10 % limit applies to every beat of the mix, not to the average.
+- After T1, stop warping and glide home as usual.
+- Two metres never overlap: 3/4 against 4/4 is a `brakeCut`. A 6/8 song counts as 4 with a triplet feel, so it
+  can ride over a straight beat, which sounds like a shuffle.
+- For a triplet feel, rolls go 1, 1/3, 1/6 of a beat. Halves and quarters would fight the song.
+
 ## Buttons
 
 - **Mix Next** counts once however often it is tapped. While the next track loads it says `Loading next…`,
@@ -88,7 +101,14 @@ At 124 BPM a beat is 0.484 s, a bar 1.935 s, 4 bars 7.74 s, 8 bars 15.48 s and 1
 interface TrackAnalysis {
   version: number; // a new analyser invalidates old caches
   musicEndS: number;
-  grid: { bpm: number; firstDownbeatS: number; confidence: number }; // bpm unrounded
+  grid: {
+    bpm: number; // unrounded
+    firstDownbeatS: number;
+    confidence: number;
+    beatsS?: number[]; // one time per beat, when people play and the tempo wanders
+    beatsPerBar: 3 | 4;
+    feel: 'straight' | 'triplet';
+  };
   key?: { camelot: string; confidence: number };
   integratedLufs: number;
   samplePeakDb: number;

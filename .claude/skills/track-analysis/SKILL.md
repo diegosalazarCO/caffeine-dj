@@ -17,20 +17,27 @@ the browser worker (dropped files), the demo script (`demo-manifest.json`) and t
 - Browser: decode on the main thread, mix down to mono at 22,050 Hz, transfer the array to the worker.
 - Mac and scripts: `decodeMono(file, 22050)` from `shared/ffmpeg.ts`.
 
-Do not add `essentia.js`. It is AGPL, and its accuracy is not needed.
+Do not add `essentia.js`: it is AGPL, which would bind the whole site. `web-audio-beat-detector` is accurate on
+plain dance music, but it cannot run in our worker or in Node, finds a beat and not the first beat of a bar, and
+sustained bass fools it.
 
 ## What to return
 
-| Fact                                    | Why the conductor needs it                                              |
-| --------------------------------------- | ----------------------------------------------------------------------- |
-| `bpm`, `firstBeatS`, `firstBarS`        | Phrase positions and beat matching                                      |
-| `gridConfidence` from 0 to 1            | Below the threshold, choose a transition that never overlaps beats      |
-| `key` and its margin over the runner-up | Avoid long blends between clashing keys                                 |
-| `energyByBar`                           | Find the real intro and outro instead of guessing "the last 30 seconds" |
-| `integratedLufs`, `truePeakDbtp`        | Level matching                                                          |
+The exact type, `TrackAnalysis`, is in the `conductor` skill's `references/states.md`.
+
+| Fact                                | Why the conductor needs it                                                |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| `grid.bpm`, `grid.firstDownbeatS`   | Phrase positions and beat matching. Never rounded                         |
+| `grid.confidence` from 0 to 1       | Below 0.5 the conductor fades plainly instead of matching beats           |
+| `key`, with a confidence            | Avoid long blends between clashing keys                                   |
+| `cues`, from the energy in each bar | The real intro, drop and outro, instead of guessing "the last 30 seconds" |
+| `integratedLufs`, `samplePeakDb`    | Level matching                                                            |
 
 Confidence matters as much as the answer. A wrong grid that claims to be right ruins a mix; an honest
-"not sure" becomes a clean cut.
+"not sure" becomes a short fade.
+
+Loudness in the browser is estimated from the mono copy, so check it against ffmpeg's `ebur128` on the same
+files and hold it within 1 LU. On the Mac, use ffmpeg's own number.
 
 ## The method, and how well it works
 
@@ -56,6 +63,39 @@ synthesised tracks where you know the answer, then check real ones with the `lis
 
 The prototype takes 6 to 14 seconds per track on a cloud machine running four at once. It recomputes
 its FFT twiddles every time and uses a very short hop; fix both before it runs on a phone.
+
+## Music played by people
+
+The owner wants rock, metal, jazz and pop beside electronic music, and a drummer is not a clock. One fixed grid
+cannot describe such a track however well it is fitted. On five synthetic drummers whose tempo wanders by 1 to 2 %,
+even the best possible fixed grid was typically 85 to 219 ms off. Two drum kits that far apart sound like shoes in a
+dryer.
+
+So measure how steady the track is, and choose:
+
+- **Steady** (the fixed grid stays within 10 ms in every 30-second stretch): `bpm` and `firstDownbeatS`.
+- **Human**: also a beat map, one time per beat, from `trackBeats` and `smoothBeats` in
+  `references/beat-map.ts`. The stretch deck then follows it beat by beat during a mix.
+
+Error of the beat map on the same synthetic drummers, given the right tempo and after removing a constant offset:
+
+| Track                | Median | 95 % of beats | Worst |
+| -------------------- | ------ | ------------- | ----- |
+| Machine, 124 BPM     | 0.1 ms | 0.4 ms        | 0.5   |
+| Rock drummer, 118    | 1.7 ms | 4.8 ms        | 8.9   |
+| Metal, 168           | 1.4 ms | 4.6 ms        | 7.0   |
+| Jazz with swing, 140 | 3.0 ms | 8.2 ms        | 14.1  |
+| 6/8 ballad, 77       | 3.6 ms | 9.1 ms        | 12.7  |
+| Loose rock, 96       | 4.5 ms | 11.5 ms       | 17.6  |
+
+- The constant offset was -9 to -12 ms, from the onset curve. Calibrate it once against the synthetic machine
+  track, or every human track plays early.
+- **Open problem: fast tempos.** The coarse tempo step reads straight eighths at 168 and 174 BPM as 112 and 117,
+  two thirds of the truth. Slow ones often come out double, which is harmless. Three scoring variants did not fix
+  the first. Until something does, compare the candidates at 2/3 and 3/2 and lower the confidence when they are
+  close, and set the demo tracks' tempo by hand.
+- **Metre.** Count 6/8, as in _House of the Rising Sun_, in dotted beats with two bars to our bar of 4, and mark
+  the feel as `triplet`. Mark 3/4 with `beatsPerBar: 3`.
 
 ## Testing
 

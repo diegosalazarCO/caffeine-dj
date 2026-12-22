@@ -8,11 +8,11 @@ description: How sound is made in caffeine-dj - stretch decks, scheduling, isola
 The core hands over a transition plan as data. This layer plays it on the audio clock.
 
 ```text
-Deck strip, two of them, driven only by the conductor's plan:
-  stretch ─ trim ─ roll/brake ─ isolator ─ high-pass ─ flanger ─ fader ─┐
-                                                                        ├─ sum
-Master rack, one, driven only by the listener:                          │
-  sum ─ build roll ─ filter ─ flanger ─ echo ─ limiter ─ out ◄──────────┘
+Deck strip (one per deck, driven only by the conductor's plan)
+  stretch → trim → roll or brake → isolator → high-pass → flanger → fader
+
+Master rack (one, driven only by the listener)
+  both strips → build roll → filter → flanger → echo → limiter → out
 ```
 
 - **Two owners, no shared parameters.** With one rack for both, the listener's thumb and the conductor
@@ -38,8 +38,11 @@ Master rack, one, driven only by the listener:                          │
 
 Read `references/stretch.md` before writing any deck code. In short:
 
-- The npm package silently forgets all but one scheduled change. Use the patched copy.
-- Configure the hop as a multiple of 128 samples, or the music plays slightly sharp.
+- The npm package goes silent on any track loaded in chunks, and forgets all but one scheduled change. Use the
+  patched copy.
+- Configure exactly as shown there: a hop of 1408 samples **and** `splitComputation`. Either one alone plays out of
+  tune or out of time.
+- Send complete segments. A partial change to a queued start silences the deck.
 - Set `moduleUrl`, or the deck can hang for ever in a production build with no error.
 - Schedule at least 0.2 s ahead, and only once `currentTime` is above 0.
 - The node already corrects its own latency. Adding more is what puts beats out of time.
@@ -56,6 +59,7 @@ Every audible change is an automation event at a time the core chose. Use `setTa
 (time constant 0.015 s while dragging, 0.03 s on release) and `setValueCurveAtTime` or linear ramps for
 planned curves. Never assign `.value` on something that is sounding, never change a filter's `type`, and
 never let `setTimeout` decide when something is heard. Timers may only wake the code that schedules ahead.
+A high-pass at rest sits at 10 Hz: sending it to 0 clicks loudly a third of a second later.
 
 ## Memory
 
@@ -79,7 +83,7 @@ the `listen` skill. Hold these:
 | Beat offset between decks | under 5 ms on every kick, 1 ms on average |
 | Sample peak               | at or under -1 dBFS                       |
 | Gap at any deck change    | none                                      |
-| Neutral effects           | output equals input                       |
+| Neutral effects           | output equals input, except the high-pass |
 
 Then run one real-time smoke test, because offline rendering hides late scheduling. Performance and
 memory on a real iPhone cannot be measured here: list them for the owner.

@@ -20,6 +20,9 @@ brew install --cask tailscale-app
 3. In the Tailscale admin console, under DNS: enable MagicDNS, then HTTPS Certificates.
 4. On the iPhone, open the `https://….ts.net` address in Safari, then Share, Add to Home Screen.
 
+If downloads start failing, first run `brew upgrade yt-dlp`. If they still fail, yt-dlp's own wiki describes the next
+step, a PO token plugin. Do not add it before it is needed.
+
 ## Every time
 
 ```bash
@@ -38,7 +41,8 @@ npm run studio
 - The Tailscale command can be in `/usr/local/bin`, `/opt/homebrew/bin` or inside the app bundle. Started from
   the bundle it opens a window unless `TAILSCALE_BE_CLI=1` is set.
 - `tailscale serve` runs in the foreground as a child of the launcher, so stopping the launcher also removes
-  the phone's access. `--bg` would leave it open after a reboot.
+  the phone's access. `--bg` would leave it open after a reboot, and it also
+  stops the launcher from starting its own: `tailscale serve --https=443 off` clears it.
 
 ## By hand
 

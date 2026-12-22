@@ -38,18 +38,20 @@ replaces its `matchTempo`.
    not match, and forcing them drifts audibly within a bar. Use `brakeCut`: the live track stops like a
    record and the next one starts on the following downbeat at its own speed. Two unmatched tracks are
    never audible together.
-2. **One bass at a time.** The bass swap finishes exactly on the middle downbeat of the mix (bar 5 of 8,
+2. **Follow the drummer.** Rock, metal, jazz and pop drift. When a track has a beat map, warp the next track onto
+   the live one beat by beat. See "Tracks played by people" in `references/states.md`.
+3. **One bass at a time.** The bass swap finishes exactly on the middle downbeat of the mix (bar 5 of 8,
    bar 9 of 16). Its ramp takes the quarter beat before it, so the new kick lands at full weight.
-3. **The tempo only moves when one track is playing.** After T1 hold the mix tempo for 4 bars, then glide
+4. **The tempo only moves when one track is playing.** After T1 hold the mix tempo for 4 bars, then glide
    home by at most 0.5 % per bar. Without the glide, track one's tempo rules the whole set and later
    tracks stop matching.
-4. **Doubt means simplicity.** If either beat grid has confidence below 0.5, use `safeFade`: 4 seconds,
+5. **Doubt means simplicity.** If either beat grid has confidence below 0.5, use `safeFade`: 4 seconds,
    no beat-matching. A plain fade is fine; a mix on the wrong beat is not.
-5. **Commit early.** Send the whole plan 4 bars before T0. Mobile timers can fire a second late, and after
+6. **Commit early.** Send the whole plan 4 bars before T0. Mobile timers can fire a second late, and after
    that nothing has to be on time.
-6. **Never run out of music.** If the next track is not ready 2 seconds before the mix point, loop the
+7. **Never run out of music.** If the next track is not ready 2 seconds before the mix point, loop the
    last phrase until it is, for up to 64 bars, then fade.
-7. **Plan the next track first.** Load it the moment the live one starts, not 30 seconds before the end,
+8. **Plan the next track first.** Load it the moment the live one starts, not 30 seconds before the end,
    or Mix Next does nothing for most of the song.
 
 ## Choosing the transition

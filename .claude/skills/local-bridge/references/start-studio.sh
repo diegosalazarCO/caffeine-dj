@@ -21,9 +21,10 @@ export TS_HOST
 NODE_PID=""
 cleanup() {
   trap - EXIT INT TERM
-  [ -n "$TS_PID" ] && kill "$TS_PID" 2>/dev/null
-  [ -n "$NODE_PID" ] && kill "$NODE_PID" 2>/dev/null
-  wait 2>/dev/null
+  # Plain ifs: with set -e, a failed kill in "[ ... ] && kill" would end this function and leave node running.
+  if [ -n "$TS_PID" ]; then kill "$TS_PID" 2>/dev/null || true; fi
+  if [ -n "$NODE_PID" ]; then kill "$NODE_PID" 2>/dev/null || true; fi
+  wait 2>/dev/null || true
   return 0
 }
 trap cleanup EXIT; trap 'cleanup; exit 130' INT; trap 'cleanup; exit 143' TERM
@@ -41,7 +42,13 @@ if [ -n "$TS_HOST" ]; then
   if "$TS" serve status --json 2>/dev/null | grep -q '"AllowFunnel"'; then die "Funnel is on for this machine: run 'tailscale funnel reset' first"; fi
   "$TS" serve --yes --https=443 "http://127.0.0.1:$PORT" >/dev/null &   # foreground mode: config vanishes when it exits
   TS_PID=$!
-  echo "iPhone: https://$TS_HOST/"
+  sleep 1
+  if kill -0 "$TS_PID" 2>/dev/null; then
+    echo "iPhone: https://$TS_HOST/"
+  else
+    TS_PID=""
+    echo "iPhone: off (tailscale serve did not start; try 'tailscale serve --https=443 off' first)"
+  fi
 else
   echo "iPhone: off (Tailscale not installed or not connected)"
 fi

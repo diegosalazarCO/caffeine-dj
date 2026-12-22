@@ -16,12 +16,21 @@ Ran on Node 22.24 with curl and Chromium 159. Twenty-five downloads aborted midw
 | `POST api/sync`            | `{ url, crate }`. 202 started, 409 already running, 400 with a sentence to show        |
 | anything else, `GET`       | The built site from `dist/`                                                            |
 
+Answer the API before serving static files. The built site contains its own `api/status.json` that says `demo`,
+so in the wrong order the owner's Mac would open in demo mode. Test that.
+
 A track id is the first 16 characters of the base64url SHA-256 of `crate/file` in NFC. Paths never leave the
 server. Set `X-Content-Type-Options: nosniff` and `Cross-Origin-Resource-Policy: same-origin` on every
 response, and `Cache-Control: no-store` on JSON.
 
 Types: `.webm` is `audio/webm`, `.m4a` `audio/mp4`, `.mp3` `audio/mpeg`, `.wasm` `application/wasm`,
 `.webmanifest` `application/manifest+json`.
+
+Send `Content-Security-Policy: frame-ancestors 'none'` with every page. Otherwise another site could show the app in an
+invisible frame and trick the owner into pressing the sync button.
+
+In development Vite serves the page and forwards `/api` here. The guard then sees Vite's address, so add
+`localhost:5173` to `hosts` in development only. The string form of `server.proxy` keeps the original `Host`.
 
 ## Sending files
 
@@ -146,4 +155,4 @@ existing crate is a real folder and not a link to somewhere else.
 
 A playlist URL must parse, use `https`, carry no user name, password or port, and have one of these hosts:
 `youtube.com`, `www.youtube.com`, `m.youtube.com`, `music.youtube.com`, `youtu.be`, `soundcloud.com`,
-`www.soundcloud.com`, or one label under `.bandcamp.com`.
+`www.soundcloud.com`, `m.soundcloud.com`, or one label under `.bandcamp.com`. Short links such as `on.soundcloud.com` do not work: ask for the full address.

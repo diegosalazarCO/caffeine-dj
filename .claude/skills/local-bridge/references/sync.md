@@ -50,6 +50,9 @@ export const syncArgs = (dir: string, url: string): string[] => [
   when everything else worked, so report "38 added, 4 already there, 1 failed" and do not treat 1 as a
   broken run. With `-x`, `acodec` can be missing from the JSON; ask ffprobe if you need it.
 - Private and deleted videos in a playlist are normal. Name them, keep going.
+- **Skipped tracks print nothing at all**: ones already in the archive, longer than the limit, or over the size. A
+  playlist with extended mixes would lose them without a word. So take the full list from the preview first, and at the
+  end account for every entry: added, already there, too long, failed.
 
 ## Running it
 
@@ -62,42 +65,48 @@ const child = spawn('yt-dlp', syncArgs(dir, url), {
 });
 ```
 
+```ts
+// Straight after spawn, before any await. Otherwise a missing yt-dlp crashes Node instead of being reported.
+const exited = new Promise<number | null>((resolve, reject) => {
+  child.on('error', reject);
+  child.on('close', resolve);
+});
+exited.catch(() => {}); // still handled where it is awaited
+```
+
 Read stdout by line. For each `D|` line: check the quota, analyse the file, add it to the cache, then write
 the cache to `bpm-cache.json.tmp` and rename it over the old one, so a crash cannot leave half a file.
 Analyse while the next track downloads; the pauses between downloads are long enough.
+
+- Catch a failed analysis per track and keep going. One bad file must not end the sync.
+- yt-dlp never visits an archived track again, so a track whose analysis failed would stay without a beat for ever.
+  Each sync and each server start therefore also analyses every file in a crate that the cache does not know.
+- Only one program writes the cache at a time. Read it again and merge before each write.
 
 ## Quota and lock
 
 Count allocated blocks (`stat.blocks * 512`), not file sizes, and count a hard-linked file once. Files can
 vanish while you count, so ignore a failed `lstat`.
 
-```ts
-export async function acquireLock(file: string): Promise<(() => Promise<void>) | null> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const handle = await open(file, 'wx');
-      await handle.writeFile(String(process.pid));
-      await handle.close();
-      return () => unlink(file).catch(() => {});
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      const pid = Number(await readFile(file, 'utf8').catch(() => ''));
-      if (pid > 0 && isAlive(pid)) return null;
-      await unlink(file).catch(() => {}); // left behind by a crash
-    }
-  }
-  return null;
-}
+**The lock is a port, not a file.** A lock file let two syncs through in half of the runs where they started together
+over a stale file. Only one program can listen on a port, and the system frees it after any crash:
 
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
+```ts
+/** Resolves to a release function, or null when another sync is running. */
+export function acquireSyncLock(port = 8764): Promise<(() => void) | null> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', (error: NodeJS.ErrnoException) =>
+      error.code === 'EADDRINUSE' ? resolve(null) : reject(error),
+    );
+    server.listen({ port, host: '127.0.0.1', exclusive: true }, () =>
+      resolve(() => server.close()),
+    );
+  });
 }
 ```
+
+`createServer` is from `node:net`.
 
 ## Preview
 

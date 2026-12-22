@@ -8,13 +8,15 @@ owner's Mac, and hosting costs nothing.
 
 ## Ideas added to the brief
 
-| Idea                               | Why                                                                                                                                     |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **Mix by key as well as tempo**    | The brief never mentions key. Two tracks can be perfectly in time and still sound sour together. It is the first thing a non-DJ hears.  |
-| **Order the set for the listener** | Only about 3 in 10 random pairs of tracks are close enough in tempo to overlap. A better order improves the sound more than any effect. |
-| **Pad with four effects**          | Left underwater, right thin, up echo, down flanger, silent in the middle. The brief's flanger had no neutral side on a two-way axis.    |
-| **Shorter solos in the demo**      | A portfolio visitor should hear a mix after about a minute, not four. In the studio, tracks play in full.                               |
-| **Numbers instead of ears**        | Agents cannot hear. `scripts/listen.ts` measures loudness, peaks, gaps and beat timing, and draws a picture, so quality can be checked. |
+| Idea                               | Why                                                                                                                                      |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Mix by key as well as tempo**    | The brief never mentions key. Two tracks can be perfectly in time and still sound sour together. It is the first thing a non-DJ hears.   |
+| **Order the set for the listener** | Only about 3 in 10 random pairs of tracks are close enough in tempo to overlap. A better order improves the sound more than any effect.  |
+| **Pad with four effects**          | Left underwater, right thin, up echo, down flanger, silent in the middle. The brief's flanger had no neutral side on a two-way axis.     |
+| **Famous songs, any genre**        | The owner's call: _House of the Rising Sun_ or that level, in electronic, rock, metal, jazz or pop. Recognition beats anonymous stock.   |
+| **Follow human drummers**          | Those genres are played by people, and a fixed tempo grid is 85 to 219 ms off on them. We track every beat and bend the next song to it. |
+| **Shorter solos in the demo**      | A portfolio visitor should hear a mix after about a minute, not four. In the studio, tracks play in full.                                |
+| **Numbers instead of ears**        | Agents cannot hear. `scripts/listen.ts` measures loudness, peaks, gaps and beat timing, and draws a picture, so quality can be checked.  |
 
 ## Corrections: how it sounds
 
@@ -33,19 +35,20 @@ owner's Mac, and hosting costs nothing.
 
 ## Corrections: how it is built
 
-| The brief says                                        | We do                                                                    | Because                                                                                                                          |
-| ----------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `signalsmith-stretch` as published                    | The same library, with a small patch we keep                             | Version 1.3.2 forgets all but one scheduled change, plays slightly sharp by default, and can hang silently in a production build |
-| `web-audio-beat-detector` or Essentia for tempo       | Our own analyser in `src/core/analysis`                                  | The first rounds the tempo, so beats drift. Essentia's licence (AGPL) would bind the whole site. Neither runs where we need it   |
-| Ogg Opus files                                        | Opus in WebM                                                             | Safari misreads Ogg Opus durations, and older iPhones cannot open it. The sound is identical and nothing is re-encoded           |
-| The site detects the Mac over the network, using CORS | The Mac serves the same site itself                                      | Safari blocks the brief's version, and Chrome would ask every portfolio visitor for access to devices on their network           |
-| Conductor and analyser inside `src/audio`             | Inside `src/core`, with `src/app` and `src/platform` added               | They are pure decisions. In the core they are tested in milliseconds, and the Mac and the browser run the same beat analysis     |
-| Node or Bun, with Hono or Express                     | Node with its own HTTP server                                            | One runtime, five routes, nothing to keep updated                                                                                |
-| Demo tracks in phase 1, analyser in phase 2           | Core, then sound, then demo tracks, then interface; the bridge alongside | The demo list needs the analyser's results                                                                                       |
-| 20 GB "soft cap"                                      | 20,000,000,000 bytes, amber at 18, stops before passing it               | "Warn", "soft" and "max" were three different behaviours                                                                         |
-| Files of any length                                   | Up to 10 minutes in the browser                                          | Ten minutes of audio is already 230 MB in memory                                                                                 |
-| `Shift` holds the build                               | `B`, and `Shift` still works                                             | Pressing Shift five times opens a Windows accessibility dialog                                                                   |
-| Newest TypeScript                                     | TypeScript 6                                                             | Svelte's checker supports 7 only experimentally                                                                                  |
+| The brief says                                        | We do                                                                    | Because                                                                                                                                 |
+| ----------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `signalsmith-stretch` as published                    | The same library, with a small patch we keep                             | Version 1.3.2 forgets all but one scheduled change, plays slightly sharp by default, and can hang silently in a production build        |
+| `web-audio-beat-detector` or Essentia for tempo       | Our own analyser in `src/core/analysis`                                  | The first cannot run in a worker or on the Mac, and finds the beat but not the bar. Essentia's licence (AGPL) would bind the whole site |
+| Ogg Opus files                                        | Opus in WebM                                                             | Safari misreads Ogg Opus durations, and older iPhones cannot open it. The sound is identical and nothing is re-encoded                  |
+| The site detects the Mac over the network, using CORS | The Mac serves the same site itself                                      | Safari blocks the brief's version, and Chrome would ask every portfolio visitor for access to devices on their network                  |
+| Conductor and analyser inside `src/audio`             | Inside `src/core`, with `src/app` and `src/platform` added               | They are pure decisions. In the core they are tested in milliseconds, and the Mac and the browser run the same beat analysis            |
+| Node or Bun, with Hono or Express                     | Node with its own HTTP server                                            | One runtime, five routes, nothing to keep updated                                                                                       |
+| Demo tracks in phase 1, analyser in phase 2           | Core, then sound, then demo tracks, then interface; the bridge alongside | The demo list needs the analyser's results                                                                                              |
+| Stream each track in pieces with `addBuffers`         | The same, with our patch                                                 | In the published version a deck with more than one piece goes silent after 0.14 seconds                                                 |
+| 20 GB "soft cap"                                      | 20,000,000,000 bytes, amber at 18, stops before passing it               | "Warn", "soft" and "max" were three different behaviours                                                                                |
+| Files of any length                                   | Up to 10 minutes in the browser                                          | Ten minutes of audio is already 230 MB in memory                                                                                        |
+| `Shift` holds the build                               | `B`, and `Shift` still works                                             | Pressing Shift five times opens a Windows accessibility dialog                                                                          |
+| Newest TypeScript                                     | TypeScript 6                                                             | Svelte's checker supports 7 only experimentally                                                                                         |
 
 ## Known limits
 

@@ -74,7 +74,7 @@ function checkBeats(file: string, options: ListenOptions & { bpm: number }): Rep
 
 export function listen(file: string, options: ListenOptions = {}): Report {
   const start = options.from ?? 0;
-  const filter = 'silencedetect=noise=-60dB:d=0.05,ebur128=peak=true:framelog=info';
+  const filter = 'silencedetect=noise=-60dB:d=0.05,ebur128=peak=true:dualmono=true:framelog=info';
   const log = filterLog(file, filter, options);
   const summary = log.slice(log.lastIndexOf('Summary:'));
   const number = (text: string, pattern: RegExp) => Number(text.match(pattern)?.[1] ?? NaN);

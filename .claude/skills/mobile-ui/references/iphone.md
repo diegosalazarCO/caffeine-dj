@@ -16,67 +16,74 @@ Checked in December 2026 against WebKit's source, bug tracker and release notes,
 
 ## 1. Versions to support
 
-iOS 18.4 to 18.7, or 26.2 and later. On 26.0 and 26.1, apps opened from the Home Screen play sound only on
+iOS 18.4 or later, except 26.0 and 26.1. On those two, apps opened from the Home Screen play sound only on
 their first launch (291892, 300990). Detect features, not versions: the user agent is frozen at
 "iPhone OS 18_7".
 
 ## 2. Unlocking audio
 
-```js
-// Runs inside the tap handler. No await before resume()/wakeLock.request(): both need the live gesture.
-export function createUnlock(ctx, { onState } = {}) {
-  let wanted = false,
-    sentinel = null,
-    asking = false;
-  const requestWake = async () => {
-    if (
-      !wanted ||
-      asking ||
-      (sentinel && !sentinel.released) ||
-      document.visibilityState !== 'visible'
-    )
+```ts
+/** Keeps sound and screen alive. `start` must run inside a click handler. */
+export function createPlaybackGuard(
+  ctx: AudioContext,
+  onState: (state: AudioContextState) => void,
+) {
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  let wanted = false;
+  let lock: WakeLockSentinel | null = null;
+  let asking = false;
+
+  const keepScreenOn = async () => {
+    if (!wanted || asking || (lock && !lock.released) || document.visibilityState !== 'visible')
       return;
     asking = true;
-    try {
-      sentinel = (await navigator.wakeLock?.request('screen')) ?? null;
-    } catch (e) {
-      sentinel = null;
-      console.log('wake lock refused: ' + e.name + ' ' + e.message);
-    } finally {
-      asking = false;
-    }
+    // Refused on low battery, for example. The music does not depend on it.
+    lock = (await navigator.wakeLock?.request('screen').catch(() => null)) ?? null;
+    asking = false;
+    if (!wanted) letScreenSleep(); // stopped while the request was pending
   };
-  const kick = () => {
-    if (wanted && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
+  const letScreenSleep = () => {
+    void lock?.release();
+    lock = null;
   };
-  ctx.addEventListener('statechange', () => onState?.(ctx.state)); // 'suspended' | 'running' | 'interrupted' | 'closed'
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      kick();
-      requestWake();
-    }
-  });
-  document.addEventListener('click', kick, true); // any later tap also recovers a stuck context
+  // Only after an interruption such as a call. 'suspended' means that somebody paused on the lock screen,
+  // and restarting the music by itself then would be wrong.
+  const recover = () => {
+    if (wanted && (ctx.state as string) === 'interrupted') ctx.resume().catch(() => {});
+  };
+
+  ctx.addEventListener('statechange', () => onState(ctx.state), { signal });
+  document.addEventListener('click', recover, { capture: true, signal });
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.visibilityState !== 'visible') return;
+      recover();
+      void keepScreenOn();
+    },
+    { signal },
+  );
   return {
     start() {
       wanted = true;
-      if (navigator.audioSession) navigator.audioSession.type = 'playback';
-      const p = ctx.resume();
-      requestWake();
-      return p;
+      // Without this the silent switch mutes everything.
+      const { audioSession } = navigator as { audioSession?: { type: string } };
+      if (audioSession) audioSession.type = 'playback';
+      // Both calls need the live gesture, so neither may wait for the other.
+      const resumed = ctx.resume();
+      void keepScreenOn();
+      return resumed;
     },
-    stop() {
+    /** Fade the master out before calling this: Safari can replay a scrap of old audio after a suspend. */
+    pause() {
       wanted = false;
-      sentinel?.release();
-      sentinel = null;
+      letScreenSleep();
       return ctx.suspend();
     },
-    get wake() {
-      return sentinel;
-    },
+    dispose: () => listeners.abort(),
   };
 }
-// use: button.addEventListener('click', () => unlock.start())
 ```
 
 - **The silent switch mutes Web Audio.** `navigator.audioSession.type = 'playback'` fixes it (237322).
@@ -85,9 +92,11 @@ export function createUnlock(ctx, { onState } = {}) {
   `click` handler on Start, and keep the pad and Hold disabled until the context runs.
 - `decodeAudioData` works before any gesture. Fetch and decode the first track on page load, because
   decoding five minutes takes 1 to 2 seconds and would use up the whole FR-01 budget after the tap.
-- Load worklet modules before the tap, but create the nodes after `resume()`. A Safari 27.2 bug delays all
-  sound by a second when a worklet grows its WebAssembly memory while waiting (332975).
-- Create the context with `sampleRate: 48000` so that decoded lengths match everywhere.
+- Load worklet modules before the tap, but create the deck nodes after `resume()`. A Safari 27.2 bug delays
+  all sound by a second when a worklet grows its WebAssembly memory while waiting (332975), and
+  `signalsmith-stretch` does grow it at start-up.
+- Ask for `sampleRate: 48000`, but always read `ctx.sampleRate`. Recovering a stuck phone can need another
+  rate.
 
 ## 3. Staying alive
 
@@ -96,10 +105,15 @@ export function createUnlock(ctx, { onState } = {}) {
 - With the `playback` session, WebKit keeps the context running when the phone locks. Schedule transitions
   well ahead, because timers may be throttled there. Lock-screen pause suspends the context without
   calling any handler (330180), so drive the play button from the context's `statechange`.
-- Any state other than `running`, such as `interrupted` during a call, means not playing. Recovery is
-  unreliable (263627, 276687): on return call `resume()`; if `currentTime` has not moved after half a
-  second, suspend and resume; if it is still stuck, rebuild the context. That needs decks that can be
-  rebuilt from plain state. Also show a "Tap to resume" button.
+- Any state other than `running` means not playing, such as `interrupted` during a call. Show a full-width
+  "Tap to resume".
+- Recovery is unreliable (263627, 276687, 335814). On return call `resume()`. If `currentTime` has not moved
+  after half a second, suspend and resume. If it is still stuck, build a new context at a rate this page has
+  not used yet, such as 44,100, which needs decks that can be rebuilt from plain state. On iOS 27.2 the sound
+  can also vanish while everything reports normal, which code cannot detect, so the help text says "No sound?
+  Close the app and open it again".
+- Never play the library through an `<audio>` element connected to Web Audio. In Safari, gain changes then have
+  no effect on WebM Opus (276813), so the EQ and crossfader would do nothing. Fetch and `decodeAudioData`.
 
 ## 4. Touch
 
@@ -133,23 +147,31 @@ export function createUnlock(ctx, { onState } = {}) {
     touch-action: none;
   }
 </style>
-<script type="module">
-  h.addEventListener('contextmenu', (e) => e.preventDefault()); // Android/desktop; iOS never fires it
-  let holding = null;
-  h.addEventListener('pointerdown', (e) => {
-    if (holding !== null || !e.isPrimary) return;
-    holding = e.pointerId;
-    h.setPointerCapture(e.pointerId);
-    log.push('hold');
-  });
-  const end = (e) => {
-    if (e.pointerId !== holding) return;
-    holding = null;
-    log.push('drop:' + e.type);
-  };
-  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) h.addEventListener(t, end);
-</script>
 ```
+
+```ts
+/** Press and hold. Works while another finger is on the pad. */
+export function holdButton(button: HTMLElement, onHold: () => void, onRelease: () => void) {
+  let finger: number | null = null;
+  button.addEventListener('contextmenu', (event) => event.preventDefault()); // Android and desktop
+  button.addEventListener('pointerdown', (event) => {
+    if (finger !== null) return;
+    finger = event.pointerId;
+    button.setPointerCapture(finger);
+    onHold();
+  });
+  const release = (event: PointerEvent) => {
+    if (event.pointerId !== finger) return;
+    finger = null;
+    onRelease();
+  };
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+    button.addEventListener(type, release);
+}
+```
+
+- Do not test `event.isPrimary` on the hold button. With one thumb on the pad the other is never primary, so the
+  button would ignore the most natural two-thumb gesture.
 
 - Without `touch-action: none` the browser cancels the drag after two moves, even with pointer capture.
 - `-webkit-user-select` is still needed: the unprefixed one arrived in Safari 27.3.
@@ -167,8 +189,8 @@ ffmpeg -i in.wav -c:a libopus -b:a 128k out.webm      # encode
 ffmpeg -i in.ogg -c copy out.webm                      # lossless container change
 ```
 
-Avoid raw `.aac` (21 ms of extra silence at the start) and Opus in MP4 (6.5 ms, and it fails before Safari
-27). Always compute the beat grid from the final file, not from the source.
+Avoid raw `.aac` and fragmented `.m4a` (21 ms of extra silence at the start) and Opus in MP4 (6.5 ms, and it
+fails before Safari 27). yt-dlp repairs fragmented files by itself, so leave its `--fixup` setting alone. Always compute the beat grid from the final file, not from the source.
 
 Mono analysis data for the worker, without blocking the page:
 
