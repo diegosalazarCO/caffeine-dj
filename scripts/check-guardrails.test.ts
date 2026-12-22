@@ -1,0 +1,75 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { checkGuardrails } from './check-guardrails.ts';
+
+let root: string;
+
+function write(path: string, content: string | Uint8Array = 'x') {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), content);
+}
+
+const SOURCE = 'https://example.org/track';
+function writeDemo(license: string, credits = SOURCE) {
+  write('public/demo-tracks/a.ogg');
+  write(
+    'public/demo-manifest.json',
+    JSON.stringify({ tracks: [{ file: 'demo-tracks/a.ogg', license, sourceUrl: SOURCE }] }),
+  );
+  write('CREDITS.md', credits);
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'guard-'));
+  execFileSync('git', ['init', '-q'], { cwd: root });
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe('checkGuardrails', () => {
+  it('passes a clean repo with a licensed, credited demo track', () => {
+    writeDemo('CC-BY-4.0');
+    expect(checkGuardrails(root)).toEqual([]);
+  });
+
+  it.each([
+    ['audio outside the demo folder', 'src/song.mp3', 'audio outside'],
+    ['the BPM cache', 'local-bridge/bpm-cache.json', 'private file'],
+    ['a crate folder', 'DJ-Crates/house/notes.txt', 'private file'],
+    ['an env file', '.env.local', 'private file'],
+  ])('rejects %s', (_name, path, message) => {
+    write(path);
+    expect(checkGuardrails(root).join()).toContain(message);
+  });
+
+  it('rejects ignored audio that was force-added', () => {
+    write('.gitignore', '*.mp3');
+    write('song.mp3');
+    execFileSync('git', ['add', '-f', 'song.mp3'], { cwd: root });
+    expect(checkGuardrails(root).join()).toContain('audio outside');
+  });
+
+  it('rejects a licence that forbids remixing', () => {
+    writeDemo('CC-BY-ND-4.0');
+    expect(checkGuardrails(root).join()).toContain('license');
+  });
+
+  it('rejects a demo track without a credit', () => {
+    writeDemo('CC-BY-4.0', 'nothing here');
+    expect(checkGuardrails(root).join()).toContain('CREDITS.md');
+  });
+
+  it('rejects a demo set over 15 MB', () => {
+    writeDemo('CC0-1.0');
+    write('public/demo-tracks/a.ogg', new Uint8Array(15_000_001));
+    expect(checkGuardrails(root).join()).toContain('over the 15 MB limit');
+  });
+
+  it('rejects the downloader in a workflow or in the built site', () => {
+    write('.github/workflows/x.yml', 'run: yt-dlp URL');
+    write('dist/assets/index.js', 'spawn("yt-dlp")');
+    expect(checkGuardrails(root)).toHaveLength(2);
+  });
+});
