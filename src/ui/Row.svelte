@@ -29,7 +29,7 @@
 </script>
 
 <li>
-  <!-- Not `disabled`: that would take the focus away, and Escape with it. -->
+  <!-- Not `disabled`: that would take the focus away. -->
   <button
     class={{ switch: checked !== undefined }}
     role={checked === undefined ? undefined : 'switch'}

@@ -54,7 +54,7 @@
 
   function stopFinding() {
     wanted = '';
-    // Escape still has to reach the sheet.
+    // The field loses the focus, and the sheet keeps it.
     find?.closest<HTMLElement>('[role=dialog]')?.focus();
   }
 
@@ -115,14 +115,14 @@
       {/if}
     </form>
     <p role="status">
-      {#if found && !found.length}
-        No song like that.
-      {:else if found}
-        Tap a song to hear it next.
-      {:else}
-        <b>Coming up</b> from {songs(view.songs)}. Tap one to hear it next.
-      {/if}
+      {#if found}{found.length ? 'Tap a song to hear it next.' : 'No song like that.'}{/if}
     </p>
+    <!-- Not in the status, or a screen reader would read it out for every new song. -->
+    {#if !found}
+      <p>
+        <b>Coming up</b>{view.songs ? ` from ${songs(view.songs)}` : ''}. Tap one to hear it next.
+      </p>
+    {/if}
     <SongList {view} {found} {queued} {onqueue} />
   {:else if page === 'playlists'}
     <Playlists
@@ -157,7 +157,7 @@
   .field::-webkit-search-cancel-button {
     display: none;
   }
-  p {
+  p:not(:empty) {
     margin: 12px 0 10px;
   }
   @media (min-width: 700px), (orientation: landscape) {

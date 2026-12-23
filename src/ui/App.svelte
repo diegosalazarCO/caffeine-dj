@@ -216,7 +216,11 @@
       />
     </div>
     {#if showsCrates}
-      <div class="sheet" transition:fly={motion({ y: 400, duration: 260, opacity: 1 })}>
+      <div
+        class="sheet"
+        inert={$interrupted}
+        transition:fly={motion({ y: 400, duration: 260, opacity: 1 })}
+      >
         {#if mac && downloads}
           <StudioSheet
             {view}
@@ -342,7 +346,8 @@
   }
   /* The keyboard of a phone covers half the screen, so what was found needs all the rest. */
   @media (max-width: 699px), (max-height: 599px) {
-    .sheet:has(:global(.finding)) {
+    .sheet:has(:global(.finding)),
+    .sheet:has(:global(.finding)) ~ .resume {
       grid-row: 1 / 5;
     }
   }

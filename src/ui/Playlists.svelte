@@ -25,6 +25,7 @@
   function detailOf({ name, tracks }: Crate): string {
     const count = songs(tracks.length);
     if (download?.step !== 'running' || download.crate !== name) return count;
+    if (!download.total) return `${count}, downloading`;
     return `${count}, downloading ${grouped(download.done)} of ${grouped(download.total)}`;
   }
 

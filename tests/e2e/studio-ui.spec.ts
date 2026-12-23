@@ -162,6 +162,8 @@ test('a song is found among 5,012, and comes next', async ({ page }) => {
   await start(page, '?studio=phone&library=huge');
   await button(page, 'Moods').tap();
   await expect(sheet(page)).toContainText('Coming up from 5,012 songs');
+  // A screen reader would read the number again for every song that is downloaded.
+  await expect(sheet(page).getByRole('status')).toBeEmpty();
   expect(await sheet(page).getByRole('listitem').count()).toBeLessThanOrEqual(50);
 
   const field = sheet(page).getByRole('searchbox', { name: 'Find a song' });
@@ -187,6 +189,35 @@ test('a song is found among 5,012, and comes next', async ({ page }) => {
   await expect(field).toHaveValue('');
   await page.keyboard.press('Escape');
   await expect(sheet(page)).toBeHidden();
+});
+
+test('Escape closes the sheet, wherever the focus is', async ({ page }) => {
+  await page.setViewportSize(MAC);
+  await start(page, '?studio=mac&library=huge');
+  await button(page, /^Songs$/).click();
+  // The row moves up in the list, and the browser takes the focus away.
+  await sheet(page).getByRole('listitem').nth(4).getByRole('button').press('Enter');
+  await expect(sheet(page).getByRole('listitem').nth(1)).toContainText('Next');
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toBeHidden();
+
+  await button(page, /^Songs$/).click();
+  await pad(page, 'Chill').press('Escape');
+  await expect(sheet(page)).toBeHidden();
+});
+
+test('a call during a search leaves nothing but the way back', async ({ page }) => {
+  await start(page, '?studio=phone&library=huge');
+  await button(page, 'Moods').tap();
+  const field = sheet(page).getByRole('searchbox');
+  await field.fill('paper');
+  await page.evaluate('stage.interrupt()');
+  const resume = button(page, 'Tap to resume');
+  expect(await resume.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  await expect(field).not.toBeFocused();
+  await resume.tap();
+  await expect(resume).toBeHidden();
+  await expect(field).toHaveValue('paper');
 });
 
 test('typing plays, mixes and builds nothing', async ({ page }) => {
@@ -215,6 +246,11 @@ test('a playlist can be left out, and taken in again', async ({ page }) => {
   await expect.poll(() => page.evaluate('stage.view().songs')).toBe(71);
   await run.tap();
   await expect.poll(() => page.evaluate('stage.view().songs')).toBe(183);
+
+  for (const name of ['Friday Night', 'Sunday Kitchen', 'Run'])
+    await sheet(page).getByRole('switch', { name }).tap();
+  await sheet(page).getByText('Moods', { exact: true }).tap();
+  await expect(sheet(page)).toContainText('Coming up. Tap one to hear it next.');
 });
 
 test('with every playlist left out, the start page offers them all again', async ({ page }) => {
@@ -288,16 +324,54 @@ test('new songs for a playlist, one download at a time, and another try', async 
   await button(page, 'Get new songs for Run').click();
   const wish = { url: 'https://music.youtube.com/playlist?list=run', crate: 'Run' };
   expect(await asked(page)).toEqual([wish]);
+  const run = sheet(page).getByRole('switch', { name: 'Run' });
+  await say(page, { sync: { ...RUNNING, crate: 'Run', done: 0, total: 0 } });
+  await expect(run).toHaveText('Run 112 songs, downloading');
   await say(page, { sync: { ...RUNNING, crate: 'Run' } });
-  await expect(sheet(page).getByRole('switch', { name: 'Run' })).toContainText(
-    'downloading 12 of 48',
-  );
+  await expect(run).toContainText('downloading 12 of 48');
   await expect(button(page, 'Get new songs for Friday Night')).toBeDisabled();
 
   await say(page, { sync: { ...RUNNING, crate: 'Run', state: 'failed', message: 'No answer.' } });
   await expect(sheet(page).getByRole('status')).toHaveText('Run: No answer.');
   await button(page, 'Try again').click();
   expect(await asked(page)).toEqual([wish, wish]);
+});
+
+test('a Mix is asked for more songs, because it has no new ones', async ({ page }) => {
+  await page.setViewportSize(MAC);
+  await start(page, '?studio=mac&library=many');
+  await openPage(page, 'Playlists');
+  await button(page, 'Get more songs for My Mix').click();
+  expect(await asked(page)).toEqual([
+    { url: 'https://music.youtube.com/playlist?list=my-mix', crate: 'My Mix' },
+  ]);
+});
+
+test('typing a link after a failed download moves nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await open(page, 'mac&library=small');
+  const message = 'YouTube wants a pause. Wait an hour or two, then try again.';
+  await say(page, { usedBytes: 39e9, sync: { ...RUNNING, state: 'failed', message } });
+  const field = page.getByLabel('Paste a YouTube Music playlist link');
+  const typeOne = async () => {
+    await field.click();
+    const { y } = await middleOf(field);
+    await page.keyboard.press('h');
+    await expect(field).toHaveValue('h');
+    expect((await middleOf(field)).y).toBe(y);
+    // Nothing has been sent, so nothing was refused.
+    await expect(field).toHaveAttribute('aria-invalid', 'false');
+  };
+  await button(page, 'Add a playlist').click();
+  const problems = (await page.evaluate(LAYOUT_PROBLEMS)) as string[];
+  expect(problems.filter((problem) => problem.includes(' lies on '))).toEqual([]);
+  await typeOne();
+  await field.fill('');
+
+  await play(page);
+  await openPage(page, 'Playlists');
+  await expect(button(page, 'Try again')).toBeVisible();
+  await typeOne();
 });
 
 test('the phone shows what the Mac does, and starts nothing on it', async ({ page }) => {
