@@ -9,6 +9,7 @@ import {
 } from '../core/conductor.ts';
 import type { DeckId, Leaving } from '../core/deck.ts';
 import { PHRASE_BARS, wholeBars } from '../core/grid.ts';
+import { isSame } from '../core/lib/same.ts';
 import {
   SoundNotStarted,
   SourceUnreachable,
@@ -18,10 +19,12 @@ import {
   type TrackAnalyser,
   type TrackSource,
 } from '../core/ports.ts';
-import type { TrackAnalysis } from '../core/track.ts';
+import { profileOf, type TrackAnalysis } from '../core/track.ts';
 import type { LoadedTrack, Preset } from '../core/transition.ts';
+import { Library, songKey } from './library.ts';
 import { Queue, type Turn } from './queue.ts';
-import { describeSession, type SessionView } from './view.ts';
+import { searchSongs } from './search.ts';
+import { describeSession, WRONG_BROWSER, type SessionView, type Wish } from './view.ts';
 
 export interface SessionPorts {
   readonly mixer: Mixer;
@@ -29,7 +32,20 @@ export interface SessionPorts {
   readonly analyser: TrackAnalyser;
 }
 
+export interface SessionOptions extends SetOptions {
+  readonly wish?: Wish;
+  /** For the choice of songs, as Math.random. Without it, the same library always gives the same set. */
+  readonly random?: () => number;
+  /** What to say when no song will play. */
+  readonly nothingPlays?: string;
+}
+
+/** What the listener chose, in the form in which the next session takes it. */
+export type Choices = Pick<SessionOptions, 'wish' | 'leaving' | 'preset'>;
+
 const DECKS: readonly DeckId[] = ['A', 'B'];
+/** A list that somebody can still read. */
+const MOST_LISTED = 50;
 /** How often an unreachable library is tried again. */
 const RETRY_S = 5;
 
@@ -39,19 +55,26 @@ const RETRY_S = 5;
  */
 export class Session {
   private readonly ports: SessionPorts;
-  private readonly queue = new Queue();
+  private readonly nothingPlays: string;
+  private readonly library: Library;
+  private readonly queue: Queue;
   private readonly listeners = new Set<(view: SessionView) => void>();
-  /** For tracks that came without a profile. */
+  /** For files that come without one. */
   private readonly analyses = new Map<string, TrackAnalysis>();
   private readonly problems = new Map<string, string>();
   /** What each deck holds, and which load put it there. */
   private readonly decks = new Map<DeckId, { readonly track: Track; readonly load: number }>();
   private state: ConductorState;
-  private crates: readonly Crate[] = [];
-  private crateId: string | null = null;
+  /** Nothing fits the wish, so the set goes on with what fitted before. */
+  private isMakingDo = false;
+  private listed: readonly Track[] = [];
   private paused = false;
   private offline = false;
   private retryAtS = Infinity;
+  private relistAtS = Infinity;
+  /** The latest listing that has begun, and the one that waits for it. */
+  private listing: Promise<unknown> = Promise.resolve();
+  private nextListing: Promise<void> | null = null;
   /** Counts loads. The result of any but the latest is no longer wanted. */
   private load = 0;
   /** The next track, as long as it can still be replaced. */
@@ -59,9 +82,25 @@ export class Session {
   /** Decks are filled and freed strictly in turn, so there are never three tracks in memory. */
   private deckWork: Promise<unknown> = Promise.resolve();
 
-  constructor(ports: SessionPorts, options: SetOptions = {}) {
+  constructor(
+    ports: SessionPorts,
+    {
+      wish = { moods: [], leftOut: [] },
+      random,
+      nothingPlays = WRONG_BROWSER,
+      ...options
+    }: SessionOptions = {},
+  ) {
     this.ports = ports;
+    this.library = new Library(wish);
+    this.queue = new Queue(random);
+    this.nothingPlays = nothingPlays;
     this.state = initialState(options);
+  }
+
+  get choices(): Choices {
+    const { leaving, preset } = this.state;
+    return { wish: this.library.wish, leaving, preset };
   }
 
   /** Calls back at once and after every change, as a Svelte store does. */
@@ -77,47 +116,45 @@ export class Session {
       {
         paused: this.paused,
         offline: this.offline,
+        nothingPlays: this.nothingPlays,
         upcoming: this.upcoming?.track ?? null,
         trackOn: (deck) => this.decks.get(deck)?.track,
-        crates: this.crates,
-        crateId: this.crateId,
-        tracks: this.queue.tracks,
-        inMixOrder: this.queue.inMixOrder,
+        crates: this.library.crates,
+        wish: this.library.wish,
+        moods: this.library.counts,
+        songs: this.library.fitting.length,
+        tracks: this.listTracks(),
         problems: this.problems,
       },
       this.ports.mixer.nowS(),
     );
   }
 
-  /** Lists the crates. Opens the first one with something in it, or takes over what is new in the open one. */
-  async refresh() {
-    try {
-      this.crates = await this.ports.source.crates();
-      this.offline = false;
-    } catch (error) {
-      if (!(error instanceof SourceUnreachable)) throw error;
-      this.offline = true;
-      return this.notify();
-    }
-    const open = this.crates.find(({ id }) => id === this.crateId);
-    if (open?.tracks.length) return this.updateCrate(open);
-    const first = this.crates.find(({ tracks }) => tracks.length);
-    if (first) return this.openCrate(first.id);
-    this.crateId ??= this.crates[0]?.id ?? null;
-    this.notify();
+  /**
+   * Lists the crates and takes over what is new in them, without touching the next track.
+   * One listing at a time: on a slow line they would pile up, and an old answer could arrive last.
+   */
+  refresh(): Promise<void> {
+    this.nextListing ??= this.listing.then(() => {
+      this.nextListing = null;
+      const listing = this.list();
+      this.listing = listing.catch(() => {});
+      return listing;
+    });
+    return this.nextListing;
   }
 
-  openCrate(id: string) {
-    const crate = this.crates.find((other) => other.id === id);
-    if (!crate) return;
-    this.crateId = id;
-    const { keepOrder } = crate;
-    const tracks = this.analysed(crate);
-    this.changeQueue(() => this.queue.open({ tracks, keepOrder }, this.liveTrack()));
+  /** The live song goes on, and the next one is chosen anew. */
+  setWish(change: Partial<Wish>) {
+    const { wish } = this.library;
+    if (isSame({ ...wish, ...change }, wish)) return;
+    this.library.setWish({ ...wish, ...change });
+    this.offerSongs(true);
   }
 
-  setMixOrder(on: boolean) {
-    this.changeQueue(() => this.queue.setMixOrder(on));
+  /** Looks through all crates, also those that are left out. What it finds can be queued. */
+  search(text: string): readonly Track[] {
+    return searchSongs(this.library.songs.values(), text);
   }
 
   /** Plays a track after the live one, or after others that were tapped before it. */
@@ -142,7 +179,9 @@ export class Session {
   }
 
   tick() {
-    if (this.ports.mixer.nowS() >= this.retryAtS) void this.loadNext();
+    const nowS = this.ports.mixer.nowS();
+    if (nowS >= this.retryAtS) void this.loadNext();
+    if (nowS >= this.relistAtS) void this.refresh();
     this.send({ type: 'tick' });
   }
 
@@ -203,6 +242,42 @@ export class Session {
     this.ports.mixer.run(command);
   }
 
+  private async list() {
+    this.relistAtS = Infinity;
+    let crates: readonly Crate[];
+    try {
+      crates = await this.ports.source.crates();
+    } catch (error) {
+      if (!(error instanceof SourceUnreachable)) throw error;
+      this.offline = true;
+      this.relistAtS = this.ports.mixer.nowS() + RETRY_S;
+      return this.notify();
+    }
+    if (!this.offline && isSame(crates, this.library.crates)) return;
+    this.offline = false;
+    this.library.list(crates);
+    this.offerSongs();
+  }
+
+  /** Gives the queue the songs that fit. What it has planned stays, unless the wish is another one. */
+  private offerSongs(isNewWish = false) {
+    const { fitting, songs, isInOrder } = this.library;
+    const wasMakingDo = this.isMakingDo;
+    this.isMakingDo = !fitting.length && 'live' in this.state;
+    if (this.isMakingDo) {
+      const existing = this.queue.songs.flatMap((track) => songs.get(songKey(track)) ?? []);
+      this.queue.update(existing, songs);
+      return this.notify();
+    }
+    if (isNewWish || wasMakingDo || !this.queue.songs.length)
+      return this.changeQueue(() => this.queue.open(fitting, isInOrder));
+    const update = () => this.queue.update(fitting, songs);
+    // With nothing on its way, one of the new tracks may be what is missing.
+    if (!this.upcoming) return this.changeQueue(update);
+    update();
+    this.notify();
+  }
+
   /** Changes what comes next, and replaces a track that was loaded from the crate for its place. */
   private changeQueue(change: () => void) {
     const { upcoming } = this;
@@ -214,22 +289,6 @@ export class Session {
     change();
     if (replaces) this.send({ type: 'queueChanged' });
     else this.notify();
-  }
-
-  private updateCrate(crate: Crate) {
-    const update = () => this.queue.update(this.analysed(crate));
-    // What is on its way stays. With nothing on its way, one of the new tracks may be what is missing.
-    if (!this.upcoming) return this.changeQueue(update);
-    update();
-    this.notify();
-  }
-
-  /** The tracks of a crate with what we found out about them ourselves. */
-  private analysed({ tracks }: Crate): Track[] {
-    return tracks.map((track) => {
-      const profile = track.profile ?? this.analyses.get(track.id);
-      return profile ? { ...track, profile } : track;
-    });
   }
 
   private evictNext() {
@@ -283,7 +342,8 @@ export class Session {
       if (!analysis) throw new Error('This file could not be analysed');
       if (!track.profile) {
         this.analyses.set(track.id, analysis);
-        this.queue.learn(track.id, analysis);
+        this.library.learn(track, profileOf(analysis));
+        this.offerSongs();
       }
       if (wholeBars(analysis) < PHRASE_BARS) throw new Error('Too short to mix');
       this.problems.delete(track.id);
@@ -325,7 +385,19 @@ export class Session {
     return done;
   }
 
-  private liveTrack(): Track | undefined {
-    return 'live' in this.state ? this.decks.get(this.state.live.id)?.track : undefined;
+  /** The same array for as long as nothing in it changes, so that nobody draws it again. */
+  private listTracks(): readonly Track[] {
+    if (this.library.isInOrder) return this.queue.songs;
+    const { state, listed } = this;
+    const live = 'live' in state ? this.decks.get(state.live.id)?.track : undefined;
+    const next =
+      'arriving' in state ? this.decks.get(state.arriving.id)?.track : this.upcoming?.track;
+    const songs = new Map<string, Track>();
+    for (const track of [live, next, ...this.queue.coming])
+      if (track && !songs.has(songKey(track))) songs.set(songKey(track), track);
+    const tracks = [...songs.values()].slice(0, MOST_LISTED);
+    const isUnchanged =
+      tracks.length === listed.length && tracks.every((track, i) => track === listed[i]);
+    return isUnchanged ? listed : (this.listed = tracks);
   }
 }

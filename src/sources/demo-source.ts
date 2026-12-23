@@ -1,11 +1,6 @@
-import {
-  SourceUnreachable,
-  type Crate,
-  type Track,
-  type TrackFile,
-  type TrackSource,
-} from '../core/ports.ts';
+import type { Crate, Track, TrackFile, TrackSource } from '../core/ports.ts';
 import type { TrackAnalysis } from '../core/track.ts';
+import { download, downloadJson } from './download.ts';
 
 /** `public/demo-manifest.json`. */
 interface DemoManifest {
@@ -37,10 +32,7 @@ export class DemoSource implements TrackSource {
 
   /** Also starts to download the first song, so that it can play at once when it is wanted. */
   async crates(): Promise<readonly Crate[]> {
-    const { tracks } = await download(
-      this.manifestUrl,
-      (response) => response.json() as Promise<DemoManifest>,
-    );
+    const { tracks } = await downloadJson<DemoManifest>(this.manifestUrl);
     for (const song of tracks) this.songs.set(song.id, song);
     const [first] = tracks;
     if (first && !this.early) {
@@ -71,19 +63,4 @@ export class DemoSource implements TrackSource {
 function toTrack({ id, title, artist, analysis, ...credit }: DemoTrack): Track {
   const { license, licenseUrl, sourceUrl } = credit;
   return { id, title, artist, profile: analysis, credit: { license, licenseUrl, sourceUrl } };
-}
-
-async function download<T>(url: string, body: (response: Response) => Promise<T>): Promise<T> {
-  const response = await fetch(url).catch(unreachable);
-  if (response.status >= 500 || response.status === 429) return unreachable();
-  if (!response.ok) throw new Error('This file is missing');
-  // The line can also drop halfway through.
-  return body(response).catch((error: unknown) => {
-    if (error instanceof SyntaxError) throw error;
-    return unreachable();
-  });
-}
-
-function unreachable(): never {
-  throw new SourceUnreachable('The songs cannot be reached');
 }

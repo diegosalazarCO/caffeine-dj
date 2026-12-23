@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { steadyTrack } from '../core/fake-tracks.ts';
 import type { Track } from '../core/ports.ts';
+
 import { Queue } from './queue.ts';
 
 const song = (id: string, bpm = 120): Track => ({ id, title: id, profile: steadyTrack(bpm) });
 const [a, b, c] = [song('a'), song('b'), song('c')];
 
-function queueOf(tracks: Track[], keepOrder = true) {
-  const queue = new Queue();
-  queue.open({ tracks, keepOrder });
+function queueOf(tracks: Track[], { inOrder = true, random = () => 0 } = {}) {
+  const queue = new Queue(random);
+  queue.open(tracks, inOrder);
   const take = (count: number) => Array.from({ length: count }, () => queue.take()?.track.id);
-  return { queue, take };
+  const coming = () => queue.coming.map(({ id }) => id);
+  return { queue, take, coming };
 }
 
 describe('Queue', () => {
@@ -68,72 +70,19 @@ describe('Queue', () => {
   });
 });
 
-describe('the order of a crate', () => {
-  const crate = [song('100', 100), song('150', 150), song('104', 104), song('156', 156)];
-  const ids = ({ tracks }: Queue) => tracks.map(({ id }) => id);
-
-  it('puts neighbours that mix well together, unless somebody chose the order', () => {
-    expect(ids(queueOf(crate, false).queue)).toEqual(['100', '104', '150', '156']);
-    expect(ids(queueOf(crate, true).queue)).toEqual(['100', '150', '104', '156']);
-  });
-
-  it('is one tap away, and back, without repeating what was played', () => {
-    const { queue, take } = queueOf(crate, false);
-    expect(take(2)).toEqual(['100', '104']);
-    queue.setMixOrder(false);
-    expect(ids(queue)).toEqual(['100', '150', '104', '156']);
-    expect(take(1)).toEqual(['150']);
-    queue.setMixOrder(true);
-    expect(take(1)).toEqual(['156']);
-  });
-
-  it('does not play the live track again at once in a crate that holds it', () => {
-    const queue = new Queue();
-    queue.open({ tracks: [a, b], keepOrder: true }, a);
-    expect(queue.take()?.track.id).toBe('b');
-  });
-
-  it('puts what the analyser found to use in the next round', () => {
-    const unknown = crate.map(({ id }) => ({ id, title: id }));
-    const { queue, take } = queueOf(unknown, false);
-    expect(take(4)).toEqual(['100', '150', '104', '156']);
-    for (const { id, profile } of crate) queue.learn(id, profile!);
-    // Closest to 156, which was the last to play, and from there on.
-    expect(take(4)).toEqual(['150', '100', '104', '156']);
-  });
-});
-
 describe('no track follows itself', () => {
-  it('when it is tapped just before the crate starts again', () => {
+  it('when it is tapped just before the songs start again', () => {
     const { queue, take } = queueOf([a, b, c]);
     take(3);
     queue.tap(a);
     expect(take(5)).toEqual(['a', 'b', 'c', 'a', 'b']);
   });
 
-  it('when the crate is opened again after it was taken', () => {
+  it('when the songs are chosen again after it was taken', () => {
     const { queue, take } = queueOf([a, b, c]);
     take(2);
-    // Track a still plays, and b is on its way.
-    queue.open({ tracks: [a, b, c], keepOrder: true }, a);
+    queue.open([b, c, a], true);
     expect(take(1)).toEqual(['c']);
-  });
-
-  it('when the order changes at the start of a round', () => {
-    const { queue, take } = queueOf([a, b, c]);
-    const change = (on: boolean) => {
-      queue.putBack(queue.take()!);
-      queue.setMixOrder(on);
-    };
-    take(3);
-    change(true);
-    expect(take(1)).toEqual(['a']);
-    take(2);
-    // The latest is c again, or the first of the crate after one more round.
-    queue.tap(a);
-    take(1);
-    change(false);
-    expect(take(2)).toEqual(['b', 'c']);
   });
 
   it('when a file that failed came between', () => {

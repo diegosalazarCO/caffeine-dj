@@ -42,6 +42,9 @@
       type="font/woff2"
       crossorigin
     />
+    <!-- Whether this is the demo or the studio on the owner's Mac, and the songs in case it is the demo. -->
+    <link rel="preload" href="/api/status.json" as="fetch" crossorigin />
+    <link rel="preload" href="/demo-manifest.json" as="fetch" crossorigin />
     <style>
       /* So that the page is never white, not even for a moment. */
       html {
