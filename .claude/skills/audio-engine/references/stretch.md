@@ -15,9 +15,9 @@ release after June 2025 and ships no types.
 ## 1. Create and configure
 
 ```ts
-import SignalsmithStretch from 'signalsmith-stretch';
-import stretchUrl from 'signalsmith-stretch?worker&url';
-(SignalsmithStretch as any).moduleUrl = stretchUrl; // avoids the Function.toString() blob that hangs on lowered targets
+import SignalsmithStretch from './vendor/signalsmith-stretch.mjs'; // the patched copy, section 3
+import stretchUrl from './vendor/signalsmith-stretch.mjs?worker&url';
+SignalsmithStretch.moduleUrl = stretchUrl; // avoids the Function.toString() blob that hangs on lowered targets
 
 const n = await SignalsmithStretch(ctx, {
   numberOfInputs: 1,
@@ -47,6 +47,9 @@ await n.schedule({ output: T, input: x, rate: r, active: true });
   Safari 27.2 when done while waiting for the tap.
 
 ## 2. Types
+
+The ones the app uses are in `src/audio/vendor/signalsmith-stretch.d.mts`: a `declare module` does not match a
+relative import. The whole interface, for when you need more of it:
 
 ```ts
 declare module 'signalsmith-stretch' {
@@ -102,9 +105,10 @@ The package as published cannot do what this app needs:
 - **It keeps only one future change.** Scheduling a start at 1 s and a tempo change at 4 s deletes the start. The
   cause is a read of an undocumented `outputTime` field where the documented one is `output`.
 
-So the repo carries a patched copy in `src/audio/vendor/` (MIT, keep the notice), made by
-`references/patch-stretch.mjs`. With it, a whole transition plus a 16-step tempo glide can be queued up front
-with errors under 0.6 ms, and playing in chunks gives exactly the same samples as playing one buffer. It has been
+So the repo carries a patched copy in `src/audio/vendor/`, made by `references/patch-stretch.mjs`. The npm package
+is a dev dependency, pinned to 1.3.2, only as the input of that script. Prettier must skip the copy. The package
+has no licence file, so the script adds the MIT notice from the upstream repository. With it, a whole transition plus a 16-step tempo glide can be queued up front
+with errors under 0.6 ms (129 beat-by-beat segments between two human drummers: mean 0.5 ms, worst 1.3), and playing in chunks gives exactly the same samples as playing one buffer. It has been
 run through a Vite production build at four targets, with `?worker&url` pointing at the vendored file.
 
 **Always send a complete segment**: `{ output, input, rate, active, loopStart, loopEnd }`. On the patched copy a
@@ -141,6 +145,9 @@ The second argument transfers the memory. Without it, a 5-minute track briefly c
   transition the decks stayed within 0.6 ms of each other for 30 beats.
 - Post a change at least 0.2 s ahead. At 20 ms the first beat is lost. If the next quantised beat is
   closer than that, use the one after.
+- A deck that is new, or stopped less than 0.35 s ago, softens its first beat however early the start was posted:
+  the kick came out 3 to 17 ms late and 0.5 to 4 dB down. Leave 0.4 s between creating or stopping a deck
+  and its next start. Jumps and speed changes while it plays are exact.
 - `node.inputTime` is not the playhead: it runs 139 to 149 ms ahead with this configuration of what is heard. Compute the
   playhead from the last segment: `seg.input + (ctx.currentTime - seg.output) * seg.rate`.
 

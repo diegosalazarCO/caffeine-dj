@@ -16,8 +16,7 @@ import {
 } from './conductor/state.ts';
 import { nextBeatLine } from './conductor/timeline.ts';
 import type { Deck, Segment } from './deck.ts';
-import { trimDb } from './loudness.ts';
-import type { LoadedTrack } from './transition.ts';
+import { deckStart, type LoadedTrack } from './transition.ts';
 
 export { initialState };
 export type { Command, ConductorState, Happening, SetOptions };
@@ -126,9 +125,6 @@ function playFirst(
       build: null,
       mixRequested: false,
     },
-    [
-      { type: 'play', start: { deck, trimDb: trimDb(analysis), segments: [segment] } },
-      { type: 'loadNext' },
-    ],
+    [{ type: 'play', start: deckStart({ deck, analysis }, [segment]) }, { type: 'loadNext' }],
   ];
 }

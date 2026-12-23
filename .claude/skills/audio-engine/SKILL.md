@@ -9,11 +9,21 @@ The core hands over a transition plan as data. This layer plays it on the audio 
 
 ```text
 Deck strip (one per deck, driven only by the conductor's plan)
-  stretch → trim → roll or brake → isolator → high-pass → flanger → fader
+  stretch → trim → roll → brake → isolator → high-pass → flanger → fader
 
 Master rack (one, driven only by the listener)
-  both strips → build roll → filter → flanger → echo → limiter → out
+  both strips → Build (roll → high-pass) → pad (filter → flanger → echo) → limiter → volume → out
 ```
+
+| File in `src/audio`                               | Does                                                                              |
+| ------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `web-mixer.ts`                                    | The `Mixer` port: turns every `SoundCommand` into calls on the decks and the rack |
+| `engine.ts`                                       | Loads the worklets, builds two decks and the rack, once, after the first `resume` |
+| `sound-deck.ts`, `stretch-deck.ts`                | A deck that survives a broken player, and the player itself                       |
+| `deck-strip.ts`                                   | The lanes of a plan on one deck                                                   |
+| `master-rack.ts`, `build.ts`, `pad.ts`, `echo.ts` | What the listener plays with                                                      |
+| `params.ts`                                       | The only code that draws curves on an `AudioParam`                                |
+| `effects.ts`, `worklets/`                         | One constructor and one thin shell per kernel in `src/core/dsp/`                  |
 
 - **Two owners, no shared parameters.** With one rack for both, the listener's thumb and the conductor
   would fight over the same knob in the middle of a mix, and the conductor could not thin out one track
@@ -23,16 +33,20 @@ Master rack (one, driven only by the listener)
 - **`trim`** is the loudness match from the track's LUFS. It leaves headroom, because stretching can raise
   peaks by about 2 dB.
 - Both strips and the rack use the same flanger and roll code, once, from `src/core/dsp/`.
+- **Plan points sit on beats, and beats may be uneven.** Turn a beat into a time only with `mix.beatTimesS`
+  (`laneKnots`, `rollJumps`), never with a tempo.
+- **Segments carry a rate and no tempo.** `DeckStart.bpm` gives the tempo at rate 1, and the echo needs both.
+- **A sudden step** becomes a 5 ms ramp that ends on the beat, so that the beat itself is whole.
 
 ## Native node or worklet
 
-| Part                              | Use                            | Why                                                                      |
-| --------------------------------- | ------------------------------ | ------------------------------------------------------------------------ |
-| Isolator, filter, faders, echo    | Native nodes                   | Flat and click-free with parameter automation                            |
-| Flanger                           | Worklet                        | Feedback delays shorter than 128 samples are impossible with `DelayNode` |
-| Rolls on the whole mix, tape stop | Worklet                        | They need a record of recent output                                      |
-| Limiter                           | Worklet                        | `DynamicsCompressorNode` lets peaks through and adds gain                |
-| Decks                             | `signalsmith-stretch`, patched | See below                                                                |
+| Part                     | Use                            | Why                                                                                                                                                             |
+| ------------------------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Isolator, filter, faders | Native nodes                   | Flat and click-free with parameter automation                                                                                                                   |
+| Flanger, echo            | Worklet                        | Chromium adds 128 samples to every round of a loop with a `DelayNode`: a flanger cannot be that short, and an echo falls 2.7 ms further behind with each repeat |
+| Rolls, tape stop         | Worklet                        | They need a record of what was just heard                                                                                                                       |
+| Limiter                  | Worklet                        | `DynamicsCompressorNode` lets peaks through and adds gain                                                                                                       |
+| Decks                    | `signalsmith-stretch`, patched | See below                                                                                                                                                       |
 
 ## Traps that cost a day each
 
@@ -44,7 +58,9 @@ Read `references/stretch.md` before writing any deck code. In short:
   tune or out of time.
 - Send complete segments. A partial change to a queued start silences the deck.
 - Set `moduleUrl`, or the deck can hang for ever in a production build with no error.
-- Schedule at least 0.2 s ahead, and only once `currentTime` is above 0.
+- Schedule at least 0.2 s ahead, and give a deck that is new or has just stopped 0.4 s before it starts.
+- While an offline render runs, a worklet reads no messages: whatever you send a deck arrives only at a
+  `ctx.suspend(t)` or before the start. Tests of loading, freeing or changing a deck mid-set need one.
 - The node already corrects its own latency. Adding more is what puts beats out of time.
 - Load worklets with `?worker&url`. Other forms work in dev and break in the build, so always finish with
   `npm run e2e`.
@@ -68,22 +84,45 @@ twice that. So:
 
 - Decode one track at a time, and trim the playing deck before decoding the next.
 - Move audio into the deck in 8-second chunks with a transfer list, then let the `AudioBuffer` go.
-- While playing, drop chunks the playhead has passed. Steady state is one full track plus a tail.
+- While playing, drop chunks the playhead has passed, but keep the last 48 s: a hold loop goes back up to 8 bars.
+- `SoundDeck` keeps the encoded file, a few MB, to rebuild a player that broke. In a test the music was back
+  after 0.4 s, on the beat.
 - Create exactly two decks for the life of the app and reuse them.
 - Refuse files longer than 10 minutes with a friendly message, until there is segmented decoding.
 
 ## Proving it works
 
-Everything above runs in an `OfflineAudioContext` in the preinstalled Chromium and renders the same bits
-every time. For each change, render a transition offline, write it with `encodeWav`, and measure it with
-the `listen` skill. Hold these:
+`tests/e2e/audio/` plays the real engine in an `OfflineAudioContext`, from a production build served under
+`/caffeine-dj/`. Its own Vite config keeps the harness out of `dist/`, and the renders stay in `test-results/`.
 
-| Check                     | Limit                                     |
-| ------------------------- | ----------------------------------------- |
-| Beat offset between decks | under 5 ms on every kick, 1 ms on average |
-| Sample peak               | at or under -1 dBFS                       |
-| Gap at any deck change    | none                                      |
-| Neutral effects           | output equals input, except the high-pass |
+| File            | Does                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `set.ts`        | Plays a whole set through the real `Session` and `WebMixer`, with gestures, 4x real time   |
+| `live.ts`       | The same in real time after a click, with a pause or a broken deck                         |
+| `tracks.ts`     | Makes the music: every kick is known. `droneHz` makes one endless note, for finding clicks |
+| `measure.ts`    | Kick errors, attacks, clicks                                                               |
+| `*.spec.ts`     | `deck`, `rack`, `set` and `live`. Each test leaves its numbers in the report as `measured` |
+| `render-set.ts` | `npm run render-set -- /tmp/demo.wav --minutes 6`: the real demo as WAV, and its mixes     |
+
+For each change, extend a test there and hold these:
+
+| Check                     | Limit                                      |
+| ------------------------- | ------------------------------------------ |
+| Beat offset between decks | under 5 ms on every kick, mean within 1 ms |
+| Sample peak               | at or under -1 dBFS                        |
+| Gap at any deck change    | none                                       |
+| Neutral effects           | no change in level, see below              |
+
+- Take the beat offset from each deck rendered alone, as the centre of each kick's energy (`kickErrorsMs`).
+  Stretching bends the waveform and softens the attack, so cross-correlation or onset detection can report 5 to
+  15 ms on real kicks that are perfectly in time.
+- To find a click, play an endless note and look at the highest treble (`treblePeaks`). Music hides clicks: the
+  attack of a kick measures more than most of them.
+- Every strip holds bass back by 3 ms (the isolator) and the limiter everything by 5 ms. Both decks get the same,
+  so only a comparison with the clock has to know.
+- `listen` reports the true peak. Take the sample peak from the samples.
+- Low-pass, flanger and stretch at rest give back the input. The isolator and the parked high-pass keep every
+  level but shift the phase, so subtracting the input from the output proves nothing there: compare tones.
 
 Then run one real-time smoke test, because offline rendering hides late scheduling. Performance and
 memory on a real iPhone cannot be measured here: list them for the owner.

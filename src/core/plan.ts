@@ -45,6 +45,8 @@ export interface Mix {
 export interface DeckStart {
   readonly deck: DeckId;
   readonly trimDb: number;
+  /** Tempo at rate 1, for effects that follow the beat. */
+  readonly bpm: number;
   /** The first one starts the deck. Each later one changes the tempo without moving the playhead. */
   readonly segments: readonly Segment[];
 }
@@ -73,11 +75,15 @@ export function laneAt(
   lane: Lane,
   beat: number,
 ): number {
-  const points = plan[side][lane] ?? [];
+  return valueAtBeat(plan[side][lane] ?? [], beat, NEUTRAL[lane]);
+}
+
+/** Value at a beat of points in beat order. Before the first one it is `before`. */
+export function valueAtBeat(points: readonly Point[], beat: number, before: number): number {
   const next = points.findIndex(([at]) => at > beat);
   const from = points.at(next === -1 ? -1 : next - 1);
   // Before the first point `next` is 0, which wraps round to the last one.
-  if (!from || next === 0) return NEUTRAL[lane];
+  if (!from || next === 0) return before;
   const to = points[next];
   if (!to) return from[1];
   return interpolate(from, to, (beat - from[0]) / (to[0] - from[0]));

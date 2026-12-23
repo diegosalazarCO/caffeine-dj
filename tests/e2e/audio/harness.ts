@@ -1,0 +1,217 @@
+// Runs the real sound engine in a page and hands the samples to the tests. Built by the vite.config.ts
+// next to this file, so it is never part of the site.
+import { encodeWav } from '../../../shared/wav.ts';
+import { loadWorklets } from '../../../src/audio/engine.ts';
+import { createIsolator } from '../../../src/audio/isolator.ts';
+import { MasterRack } from '../../../src/audio/master-rack.ts';
+import { StretchDeck, type Loop } from '../../../src/audio/stretch-deck.ts';
+import type { Segment } from '../../../src/core/deck.ts';
+import type { TrackAnalysis } from '../../../src/core/track.ts';
+import { liveSet, type LiveOptions } from './live.ts';
+import { RATE, renderSet, type SetOptions, type SetReport } from './set.ts';
+import { perform, type Music } from './tracks.ts';
+
+type Samples = Float32Array<ArrayBuffer>;
+
+export type Source = Music | { readonly toneHz: number; readonly durationS: number };
+
+export interface DeckOptions {
+  readonly source: Source;
+  readonly segments: readonly Segment[];
+  /** Goes with the last segment. */
+  readonly loop?: Loop;
+  readonly durationS: number;
+  readonly chunkS?: number;
+  /** Holds the render here until the deck has freed the chunks it has played. */
+  readonly freeAtS?: number;
+  /** Gives the deck another track in the middle of the render. */
+  readonly swap?: { readonly atS: number; readonly source: Source; readonly segment: Segment };
+}
+
+export interface RackOptions {
+  readonly source: Source;
+  /** Louder than any mix should be, to see what the limiter does. */
+  readonly gain?: number;
+  readonly durationS: number;
+  readonly pad?: {
+    readonly x: number;
+    readonly y: number;
+    readonly atS: number;
+    readonly releaseAtS: number;
+    readonly neutralAtS: number;
+  };
+  readonly beatS?: number;
+}
+
+/** The tracks of `public/demo-manifest.json`, with addresses relative to the manifest. */
+export interface Manifest {
+  readonly tracks: readonly {
+    readonly id: string;
+    readonly file: string;
+    readonly title: string;
+    readonly artist?: string;
+    readonly analysis: TrackAnalysis;
+  }[];
+}
+
+function samplesOf(source: Source): Samples[] {
+  if ('analysis' in source) return perform(source, RATE);
+  const tone = (_: unknown, i: number) => 0.5 * Math.sin((2 * Math.PI * source.toneHz * i) / RATE);
+  return [Float32Array.from({ length: source.durationS * RATE }, tone)];
+}
+
+function bufferOf(source: Source): AudioBuffer {
+  const channels = samplesOf(source);
+  const buffer = new AudioBuffer({
+    numberOfChannels: channels.length,
+    length: channels[0]!.length,
+    sampleRate: RATE,
+  });
+  channels.forEach((samples, c) => buffer.copyToChannel(samples, c));
+  return buffer;
+}
+
+function offline(durationS: number): OfflineAudioContext {
+  return new OfflineAudioContext(2, Math.round(durationS * RATE), RATE);
+}
+
+async function render(ctx: OfflineAudioContext): Promise<Samples[]> {
+  const buffer = await ctx.startRendering();
+  return [buffer.getChannelData(0), buffer.getChannelData(1)];
+}
+
+/**
+ * Stops an offline render to do something, as the page would at that moment. It is also the only time
+ * a worklet reads its messages: while the render runs they wait.
+ */
+function during(ctx: OfflineAudioContext, atS: number, action: () => unknown): void {
+  void ctx.suspend(atS).then(async () => {
+    await action();
+    await ctx.resume();
+  });
+}
+
+function play(ctx: BaseAudioContext, source: Source, output: AudioNode): void {
+  const player = new AudioBufferSourceNode(ctx, { buffer: bufferOf(source) });
+  player.connect(output);
+  player.start();
+}
+
+/** Too long for `page.evaluate`, so it leaves the page as a download. */
+function download(name: string, channels: readonly Samples[]): void {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([encodeWav(channels, RATE)]));
+  link.download = name;
+  link.click();
+}
+
+const deckFailed = () => {
+  throw new Error('A deck failed');
+};
+
+const harness = {
+  samplesOf,
+
+  /** One deck, straight to the output. */
+  async deck({ source, segments, loop, durationS, chunkS, freeAtS, swap }: DeckOptions) {
+    const ctx = offline(durationS);
+    const deck = await StretchDeck.create(ctx, deckFailed);
+    deck.output.connect(ctx.destination);
+    await deck.load(bufferOf(source), chunkS);
+    const loadedS = deck.heldS;
+    for (const [i, segment] of segments.entries())
+      await deck.play(segment, i === segments.length - 1 ? loop : null);
+    if (freeAtS !== undefined)
+      during(ctx, freeAtS, async () => {
+        while (deck.heldS === loadedS) await new Promise((resolve) => setTimeout(resolve));
+      });
+    if (swap)
+      during(ctx, swap.atS, async () => {
+        await deck.load(bufferOf(swap.source));
+        await deck.play(swap.segment);
+      });
+    const channels = await render(ctx);
+    return { channels, loadedS, heldS: deck.heldS };
+  },
+
+  /** What is left in a deck that gets a second order before it has finished the first. */
+  async overtake(first: Source, second: Source) {
+    const deck = await StretchDeck.create(offline(1), deckFailed);
+    const settle = async (...work: Promise<void>[]) => {
+      const outcomes = (await Promise.allSettled(work)).map(({ status }) => status);
+      return { outcomes, heldS: deck.heldS };
+    };
+    return {
+      loads: await settle(deck.load(bufferOf(first)), deck.load(bufferOf(second))),
+      unload: await settle(deck.load(bufferOf(first)), deck.unload()),
+    };
+  },
+
+  /** Why a deck refuses a track of another sample rate, or null if it takes it. */
+  async loadAtRate(sampleRate: number): Promise<string | null> {
+    const deck = await StretchDeck.create(offline(1), deckFailed);
+    return deck.load(new AudioBuffer({ length: sampleRate, sampleRate })).then(
+      () => null,
+      (error: Error) => error.message,
+    );
+  },
+
+  /** The master rack alone, with the pad used once. */
+  async rack({ source, gain = 1, durationS, pad, beatS }: RackOptions): Promise<Samples[]> {
+    const ctx = offline(durationS);
+    await loadWorklets(ctx);
+    const rack = new MasterRack(ctx);
+    rack.output.connect(ctx.destination);
+    const level = new GainNode(ctx, { gain });
+    level.connect(rack.input);
+    play(ctx, source, level);
+    if (beatS) rack.pad.setBeat(beatS, 0);
+    if (pad) {
+      during(ctx, pad.atS, () => rack.pad.move(pad.x, pad.y, ctx.currentTime));
+      during(ctx, pad.releaseAtS, () => rack.pad.release(ctx.currentTime, pad.neutralAtS));
+    }
+    return render(ctx);
+  },
+
+  async isolator(source: Source, bands: { low: number; mid: number; high: number }) {
+    const ctx = offline(1);
+    const isolator = createIsolator(ctx);
+    isolator.low.value = bands.low;
+    isolator.mid.value = bands.mid;
+    isolator.high.value = bands.high;
+    isolator.output.connect(ctx.destination);
+    play(ctx, source, isolator.input);
+    return render(ctx);
+  },
+
+  /** A whole set, offline. The sound arrives as the download `name`. */
+  async set(name: string, options: SetOptions): Promise<SetReport> {
+    const { channels, report } = await renderSet(options);
+    download(name, channels);
+    return report;
+  },
+
+  /** The same with real files: the first minutes of the set that this manifest makes. */
+  async manifest(
+    name: string,
+    manifestUrl: string,
+    { minutes, ...options }: { minutes: number } & Omit<SetOptions, 'tracks' | 'durationS'>,
+  ): Promise<SetReport> {
+    const base = new URL(manifestUrl, location.href);
+    const manifest = (await (await fetch(base)).json()) as Manifest;
+    const tracks = manifest.tracks.map(({ id, title, analysis, file }) => ({
+      ...{ id, title, analysis },
+      url: new URL(file, base).href,
+    }));
+    return harness.set(name, { ...options, tracks, durationS: minutes * 60 });
+  },
+
+  /** A set in real time, started by the next click on Start. */
+  live: (options: LiveOptions) => liveSet(options),
+};
+
+declare global {
+  var harness: Harness;
+}
+export type Harness = typeof harness;
+globalThis.harness = harness;

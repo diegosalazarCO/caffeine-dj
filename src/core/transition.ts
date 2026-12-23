@@ -2,7 +2,7 @@ import { timeOfBeat, type BarLine, type Deck, type DeckId, type Segment } from '
 import { averageBpm, PHRASE_BARS, sourceAtBeat, wholeBars } from './grid.ts';
 import { keysClash } from './key.ts';
 import { trimDb } from './loudness.ts';
-import type { Mix, Plan } from './plan.ts';
+import type { DeckStart, Mix, Plan } from './plan.ts';
 import { blend, brakeCut, dropCut, glitch, safeFade, SAFE_FADE_ENTRY_S, sweep } from './plans.ts';
 import { matchTempo } from './tempo.ts';
 import { hasClearBeat, type BeatGrid, type TrackAnalysis } from './track.ts';
@@ -134,13 +134,21 @@ function planFade(live: Deck, next: LoadedTrack, line: BarLine): PlannedMix {
   return assemble(live, next, safeFade, beatTimesS, { segments: [segment], entryBar });
 }
 
+export function deckStart(
+  { deck, analysis }: LoadedTrack,
+  segments: readonly Segment[],
+): DeckStart {
+  return { deck, trimDb: trimDb(analysis), bpm: analysis.grid.bpm, segments };
+}
+
 function assemble(
   live: Deck,
-  { deck, analysis }: LoadedTrack,
+  next: LoadedTrack,
   plan: Plan,
   beatTimesS: readonly number[],
   arrival: { segments: readonly Segment[]; entryBar: number },
 ): PlannedMix {
+  const { deck, analysis } = next;
   const [first, ...later] = arrival.segments;
   return {
     mix: {
@@ -149,7 +157,7 @@ function assemble(
       endS: beatTimesS.at(-1)!,
       beatTimesS,
       outgoing: live.id,
-      incoming: { deck, trimDb: trimDb(analysis), segments: arrival.segments },
+      incoming: deckStart(next, arrival.segments),
     },
     arriving: { id: deck, analysis, segments: [first!, ...later], entryBar: arrival.entryBar },
   };
