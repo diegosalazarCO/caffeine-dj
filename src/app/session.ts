@@ -48,6 +48,8 @@ const DECKS: readonly DeckId[] = ['A', 'B'];
 const MOST_LISTED = 50;
 /** How often an unreachable library is tried again. */
 const RETRY_S = 5;
+/** When the library has answered this often between the tries for a song, the next miss is the song's fault. */
+const ENOUGH_ANSWERS = 2;
 
 /**
  * Runs a set: tells the conductor what happens and carries out what it decides through the ports.
@@ -62,10 +64,12 @@ export class Session {
   /** For files that come without one. */
   private readonly analyses = new Map<string, TrackAnalysis>();
   private readonly problems = new Map<string, string>();
+  /** How often the library answered after a song had not come, by track id. */
+  private readonly answers = new Map<string, number>();
   /** What each deck holds, and which load put it there. */
   private readonly decks = new Map<DeckId, { readonly track: Track; readonly load: number }>();
   private state: ConductorState;
-  /** Nothing fits the wish, so the set goes on with what fitted before. */
+  /** No song that fits the wish will play, so the set goes on with others. */
   private isMakingDo = false;
   private listed: readonly Track[] = [];
   private paused = false;
@@ -110,12 +114,18 @@ export class Session {
     return () => this.listeners.delete(listener);
   }
 
+  /** One of the songs that fit will play, as far as we know. */
+  private get canPlay(): boolean {
+    return this.library.fitting.some(({ id }) => !this.problems.has(id));
+  }
+
   view(): SessionView {
     return describeSession(
       this.state,
       {
         paused: this.paused,
         offline: this.offline,
+        canPlay: this.canPlay,
         nothingPlays: this.nothingPlays,
         upcoming: this.upcoming?.track ?? null,
         trackOn: (deck) => this.decks.get(deck)?.track,
@@ -260,22 +270,20 @@ export class Session {
     this.offerSongs();
   }
 
-  /** Gives the queue the songs that fit. What it has planned stays, unless the wish is another one. */
+  /**
+   * Gives the queue the songs that fit. What it has planned stays, unless the wish is another one. When none
+   * of them will play, the set goes on with the songs from before.
+   */
   private offerSongs(isNewWish = false) {
     const { fitting, isInOrder } = this.library;
     const find = (track: Track) => this.library.find(track);
     const wasMakingDo = this.isMakingDo;
-    this.isMakingDo = !fitting.length && 'live' in this.state;
-    if (this.isMakingDo) {
-      this.queue.update(
-        this.queue.songs.flatMap((track) => find(track) ?? []),
-        find,
-      );
-      return this.notify();
-    }
-    if (isNewWish || wasMakingDo || !this.queue.songs.length)
+    this.isMakingDo = !this.canPlay && 'live' in this.state;
+    const isOtherChoice = isNewWish || wasMakingDo || !this.queue.songs.length;
+    if (isOtherChoice && !this.isMakingDo)
       return this.changeQueue(() => this.queue.open(fitting, isInOrder));
-    const update = () => this.queue.update(fitting, find);
+    const songs = this.isMakingDo ? this.queue.songs.flatMap((song) => find(song) ?? []) : fitting;
+    const update = () => this.queue.update(songs, find);
     // With nothing on its way, one of the new tracks may be what is missing.
     if (!this.upcoming) return this.changeQueue(update);
     update();
@@ -306,7 +314,7 @@ export class Session {
   private async loadNext() {
     const load = ++this.load;
     this.retryAtS = Infinity;
-    const turn = this.queue.take();
+    const turn = this.queue.take() ?? this.makeDo();
     this.upcoming = turn;
     const result = turn ? await this.fetch(turn.track, load) : new Error('Nothing left to play');
     if (load !== this.load) return;
@@ -317,10 +325,11 @@ export class Session {
     // Not `turn`: it may have been tapped while it loaded.
     const { upcoming } = this;
     this.upcoming = null;
-    if (upcoming && result instanceof SourceUnreachable) {
+    if (upcoming && result instanceof SourceUnreachable && !this.isToBlame(upcoming.track)) {
       this.offline = true;
       this.queue.putBack(upcoming);
       this.retryAtS = this.ports.mixer.nowS() + RETRY_S;
+      void this.countAnswer(upcoming.track);
       return this.notify();
     }
     if (upcoming && result instanceof SoundNotStarted) {
@@ -328,6 +337,8 @@ export class Session {
       return this.send({ type: 'soundFailed' });
     }
     if (upcoming) {
+      this.offline = false;
+      this.answers.delete(upcoming.track.id);
       this.problems.set(upcoming.track.id, result.message);
       this.queue.markFailed(upcoming);
     }
@@ -335,11 +346,36 @@ export class Session {
     if (upcoming || this.state.phase === 'ANALYZING') this.send({ type: 'loadFailed' });
   }
 
+  /** None of the songs that fit will play. In the middle of a set, any song is better than silence. */
+  private makeDo(): Turn | null {
+    if (!('live' in this.state)) return null;
+    this.isMakingDo = true;
+    this.queue.open(this.library.versions, this.library.isInOrder);
+    return this.queue.take();
+  }
+
+  private isToBlame({ id }: Track): boolean {
+    return (this.answers.get(id) ?? 0) >= ENOUGH_ANSWERS;
+  }
+
+  /** Does the library answer although a song did not come? Once proves little: it may just have come back. */
+  private async countAnswer({ id }: Track) {
+    // The list of the demo can come out of the browser's cache, which proves nothing.
+    if (this.library.isInOrder) return;
+    const hasAnswered = await this.ports.source.crates().then(
+      () => true,
+      () => false,
+    );
+    if (hasAnswered) this.answers.set(id, (this.answers.get(id) ?? 0) + 1);
+    else this.answers.delete(id);
+  }
+
   /** Download, decode, analyse. Returns the reason when it does not work. */
   private async fetch(track: Track, load: number): Promise<LoadedTrack | Error> {
     try {
       const file = await this.ports.source.read(track.id);
       this.offline = false;
+      this.answers.delete(track.id);
       const known = file.analysis ?? this.analyses.get(track.id);
       const { deck, mono } = await this.fillDeck(track, load, file.audio, !known);
       const analysis = known ?? (mono && (await this.ports.analyser.analyse(mono)));

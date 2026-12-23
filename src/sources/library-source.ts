@@ -16,6 +16,8 @@ const ANALYSIS_SILENCE_MS = 60_000;
 /** The playlists on the owner's Mac, which also serves this page. */
 export class LibrarySource implements TrackSource, Studio {
   private readonly apiUrl: string;
+  /** Hangs up on the song that is being read. */
+  private reading = new AbortController();
 
   constructor(siteUrl: string) {
     this.apiUrl = new URL('api/', siteUrl).href;
@@ -36,9 +38,13 @@ export class LibrarySource implements TrackSource, Studio {
 
   async read(trackId: string): Promise<TrackFile> {
     const url = this.trackUrl(trackId);
+    // On a slow line the one before would hold up this one.
+    this.reading.abort();
+    this.reading = new AbortController();
+    const { signal } = this.reading;
     const [audio, analysis] = await Promise.all([
-      download(url, (response) => response.arrayBuffer()),
-      downloadJson<TrackAnalysis>(`${url}/analysis`, { silenceMs: ANALYSIS_SILENCE_MS }),
+      download(url, (response) => response.arrayBuffer(), { signal }),
+      downloadJson<TrackAnalysis>(`${url}/analysis`, { signal, silenceMs: ANALYSIS_SILENCE_MS }),
     ]);
     return { audio, analysis };
   }

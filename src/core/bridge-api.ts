@@ -58,7 +58,7 @@ export interface SyncRequest {
   crate?: string;
 }
 
-/** Any refusal by the bridge. */
+/** Any refusal by the bridge. A bad file has to be a 4xx, because the site asks again after a 5xx. */
 export interface BridgeError {
   error: string;
 }

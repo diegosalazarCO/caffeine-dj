@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FakeMixer } from '../core/fake-mixer.ts';
 import { steadyTrack } from '../core/fake-tracks.ts';
 import { MOODS, type Mood } from '../core/mood.ts';
-import type { Crate, Track } from '../core/ports.ts';
+import { SourceUnreachable, type Crate, type Track } from '../core/ports.ts';
 import { profileOf, type TrackAnalysis } from '../core/track.ts';
 import { Session, type SessionOptions } from './session.ts';
 
@@ -224,6 +224,97 @@ describe('the wish', () => {
     expect(listed().slice(1)).toEqual(['103']);
   });
 
+  describe('goes on with any song rather than fall silent', () => {
+    const [x, y] = [crate('x', at(100), at(102), at(104)), crate('y', at(106), at(108))];
+    const fourSongs = 4 * 80;
+
+    it('when nothing fits any more before the first song is there', async () => {
+      const { session, read, listed, wait, start } = await studio([x]);
+      let deliver = () => {};
+      read.mockImplementationOnce(
+        (id) =>
+          new Promise((resolve) => {
+            deliver = () => resolve({ audio: new ArrayBuffer(4), analysis: analyses.get(id)! });
+          }),
+      );
+      await start();
+      session.setWish({ leftOut: ['x'] });
+      expect(listed()).toEqual(['100']);
+      deliver();
+      await wait(fourSongs);
+      expect(session.view().songs).toBe(0);
+      expect(session.view().phase).not.toBe('IDLE');
+    });
+
+    it('when no song that fits will play, and says so', async () => {
+      const { session, mixer, read, reads, refresh, wait, start } = await studio([x, y]);
+      const broken = new ArrayBuffer(8);
+      mixer.brokenFiles.add(broken);
+      read.mockImplementation(async (id) => ({
+        audio: id === '106' || id === '108' ? broken : new ArrayBuffer(4),
+        analysis: analyses.get(id)!,
+      }));
+      await start();
+      session.setWish({ leftOut: ['x'] });
+      await settle();
+      expect(session.view()).toMatchObject({
+        songs: 2,
+        message: 'These songs will not play',
+        next: { ready: true },
+      });
+      // What is new and does not help leaves the next song alone.
+      const asked = reads().length;
+      await refresh({ ...x, tracks: [...x.tracks, at(105)] }, y);
+      expect(reads()).toHaveLength(asked);
+      await wait(fourSongs);
+      while (session.view().phase !== 'CRUISING') await wait(1);
+      await refresh(x, { ...y, tracks: [...y.tracks, at(107)] });
+      expect(session.view()).toMatchObject({ message: null, next: { track: { id: '107' } } });
+    });
+
+    it('when the last song that fits is deleted', async () => {
+      const { session, refresh, wait, start } = await studio([x, crate('y', at(106))], {
+        wish: { moods: [], leftOut: ['x'] },
+      });
+      await start();
+      await refresh(x, crate('y'));
+      await wait(fourSongs);
+      expect(session.view().phase).not.toBe('IDLE');
+    });
+  });
+
+  it('takes whatever comes when the library was empty for a while', async () => {
+    const { session, refresh, wait, start } = await studio([crate('x', at(100)), crate('y')], {
+      wish: { moods: [], leftOut: ['y'] },
+    });
+    await start();
+    await refresh(crate('x'), crate('y'));
+    await wait(120);
+    expect(session.view().next).toBeNull();
+    await refresh(crate('x'), crate('y', at(106)));
+    expect(session.view()).toMatchObject({ songs: 0, next: { track: { id: '106' }, ready: true } });
+  });
+
+  it('can start with the one song that fits, also when it was the last one to play', async () => {
+    const { session, list, read, wait, start } = await studio(
+      [crate('x', at(100)), crate('y', at(102))],
+      { wish: { moods: [], leftOut: ['y'] } },
+    );
+    await start();
+    for (const answer of [list, read]) answer.mockRejectedValue(new SourceUnreachable('asleep'));
+    await wait(400);
+    expect(session.view().phase).toBe('IDLE');
+    session.setWish({ leftOut: [] });
+    session.setWish({ leftOut: ['y'] });
+    expect(session.view()).toMatchObject({ canStart: true, songs: 1 });
+    read.mockImplementation(async (id) => ({
+      audio: new ArrayBuffer(4),
+      analysis: analyses.get(id)!,
+    }));
+    await start();
+    expect(session.view()).toMatchObject({ phase: 'CRUISING', live: { track: { id: '100' } } });
+  });
+
   it('is part of the choices, and a wish that is the same changes nothing', async () => {
     const wish = { moods: [ONE], leftOut: ['gone'] };
     const { session, reads, start } = await studio([crate('x', ...songs)], { wish });
@@ -262,6 +353,76 @@ describe('the search', () => {
     session.queueNext(found!);
     await settle();
     expect(session.view().next?.track.id).toBe('found');
+  });
+});
+
+describe('a song that does not come', () => {
+  const songs = [at(100), at(102), at(104), at(106)];
+  const [first, second, third] = ['100', '102', '104'];
+
+  /** The library with one song, or all of them, that the Mac does not send. */
+  async function troubled(isLost: (id: string) => boolean) {
+    const set = await studio([crate('x', ...songs)]);
+    set.read.mockImplementation(async (id) => {
+      if (isLost(id)) throw new SourceUnreachable('This file cannot be reached');
+      return { audio: new ArrayBuffer(4), analysis: analyses.get(id)! };
+    });
+    const isNext = (id: string) => set.session.view().next?.track.id === id;
+    return { ...set, isNext };
+  }
+
+  it('is skipped after three tries when the Mac answers all the same', async () => {
+    const { session, reads, isNext, wait, start } = await troubled((id) => id === second);
+    await start();
+    expect(session.view().message).toBe('Lost the connection');
+    await wait(12);
+    expect(reads()).toEqual([first, second, second, second, third]);
+    expect(session.view().message).toBeNull();
+    expect(isNext(third!)).toBe(true);
+    expect(session.view().problems.get(second!)).toBe('This file cannot be reached');
+  });
+
+  it('does not keep a set from starting', async () => {
+    const { session, reads, wait, start } = await troubled((id) => id === first);
+    await start();
+    expect(session.view().phase).toBe('ANALYZING');
+    await wait(12);
+    expect(session.view()).toMatchObject({ phase: 'CRUISING', live: { track: { id: second } } });
+    expect(reads().slice(0, 4)).toEqual([first, first, first, second]);
+  });
+
+  it('is skipped after a tap as well, and tried again after another one', async () => {
+    const { session, reads, isNext, wait, start } = await troubled((id) => id === third);
+    await start();
+    session.queueNext(songs[2]!);
+    await wait(12);
+    expect(isNext(second!)).toBe(true);
+    const tries = () => reads().filter((id) => id === third).length;
+    expect(tries()).toBe(3);
+    session.queueNext(songs[2]!);
+    await wait(12);
+    expect(tries()).toBe(6);
+  });
+
+  it('keeps its place while the Mac sleeps, and also when it wakes up between two tries', async () => {
+    let isAwake = true;
+    const { session, list, listed, isNext, wait, start } = await troubled(() => !isAwake);
+    await start();
+    session.queueNext(songs[2]!);
+    session.queueNext(songs[1]!);
+    const planned = listed();
+    isAwake = false;
+    list.mockRejectedValue(new SourceUnreachable('asleep'));
+    session.mixNext();
+    await wait(60);
+    expect(session.view()).toMatchObject({ message: 'Lost the connection', next: null });
+    expect(listed().slice(0, 3)).toEqual(planned.slice(1));
+    list.mockResolvedValue([crate('x', ...songs)]);
+    await wait(5);
+    isAwake = true;
+    await wait(5);
+    expect(isNext(second!)).toBe(true);
+    expect(session.view().problems.size).toBe(0);
   });
 });
 
