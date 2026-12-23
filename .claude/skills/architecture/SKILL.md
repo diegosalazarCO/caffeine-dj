@@ -22,7 +22,7 @@ exact numbers, and the same beat analyser can run in a browser worker and on the
 | `src/main.ts`   | Composition root: builds adapters, connects them. No logic                                              | everything in `src/`                 |
 | `shared/`       | Node helpers used by both the bridge and the scripts                                                    | `src/core`, Node, packages           |
 | `local-bridge/` | Mac-only server and playlist sync                                                                       | `src/core`, `shared`, Node, packages |
-| `scripts/`      | Developer tools: guardrails, listening, demo set                                                        | `src/core`, `shared`, Node, packages |
+| `scripts/`      | Developer tools: guardrails, listening, demo set, scoring the analyser                                  | `src/core`, `shared`, Node, packages |
 
 `npm run lint:arch` enforces the imports (`.dependency-cruiser.cjs`). `src/core/tsconfig.json` compiles
 `src/core` and `src/app` without DOM or Node types, so `window`, `AudioContext`, `fetch`, `process` and `setTimeout` are

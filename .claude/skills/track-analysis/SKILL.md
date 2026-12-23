@@ -100,7 +100,13 @@ One song has no known beat, hence 56. What is wrong and sure is half a beat off,
 - Unit tests use only `fake-songs.ts`: made-up songs in 20 styles whose every beat, chord and section is known.
   The beat of steady ones must be within 5 ms and the tempo within 0.02 BPM.
 - Do not tune a constant to one song. Keep them few, and explain each one where it stands.
-- Score real songs in a script outside git, and never commit them.
+- Then judge it on whole songs: `npm run score-analyser -- <truth.json>` runs it over every song of a truth file
+  (format in `scripts/score-analyser.ts`) and reports how many grids can be mixed on, bar lines, metre, key, and
+  whether the confidence tells right from wrong. Report its counts, and never commit the songs.
+- Keep the songs you tune on apart from the ones you count on. When a counted one fails, make another like it and
+  tune on that.
+- Do not trust a published BPM blindly. Of 52 songs whose maker states one, 18 were off by more than 0.5 %, mostly by
+  1 BPM.
 
 ## Ears
 
