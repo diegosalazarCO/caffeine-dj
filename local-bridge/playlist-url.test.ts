@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkPlaylistUrl } from './playlist-url.ts';
+import { checkPlaylistUrl, isSamePlaylist } from './playlist-url.ts';
 
 it.each([
   'https://music.youtube.com/playlist?list=PL1&si=x',
@@ -28,3 +28,20 @@ it.each([
 ])('refuses %s in plain words', (url, message) =>
   expect(() => checkPlaylistUrl(url)).toThrow(message),
 );
+
+it('knows one playlist by all of its addresses', () => {
+  const same = [
+    'https://music.youtube.com/playlist?list=PL1&si=x',
+    'https://www.youtube.com/playlist?list=PL1',
+    'https://m.youtube.com/watch?v=a&list=PL1&index=4',
+    'https://youtu.be/a?list=PL1',
+  ];
+  for (const url of same) expect(isSamePlaylist(url, same[0]!)).toBe(true);
+  const set = 'https://soundcloud.com/someone/sets/night';
+  expect(isSamePlaylist(set, 'https://m.soundcloud.com/someone/sets/night/?si=x')).toBe(true);
+
+  expect(isSamePlaylist(same[0]!, 'https://www.youtube.com/playlist?list=PL2')).toBe(false);
+  expect(isSamePlaylist(set, 'https://soundcloud.com/other/sets/night')).toBe(false);
+  const album = (band: string) => `https://${band}.bandcamp.com/album/x`;
+  expect(isSamePlaylist(album('a'), album('b'))).toBe(false);
+});

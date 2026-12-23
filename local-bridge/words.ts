@@ -84,7 +84,7 @@ export const STOPPED = {
 } as const;
 
 export function describeReport(report: SyncReport): string {
-  const { crate, tracks, unmeasured, unsaved, stopped, room } = report;
+  const { crate, tracks, stopped, room } = report;
   const details = DETAILS.flatMap(([outcome, heading]) => {
     const some = tracks.filter((track) => track.outcome === outcome);
     return some.length ? ['', heading, ...list(some.map(withReason))] : [];
@@ -99,17 +99,21 @@ export function describeReport(report: SyncReport): string {
           'Nothing could be downloaded. yt-dlp breaks when a site changes. Paste: brew upgrade yt-dlp',
         ]
       : []),
-    ...(unmeasured.length
-      ? ['', 'Could not be measured, so they mix with a plain fade. The next sync tries again:']
-      : []),
-    ...list(unmeasured.map(printable)),
-    ...(unsaved
-      ? ['', `New tracks mix with a plain fade until the next sync. ${printable(unsaved)}`]
-      : []),
     '',
     describeRoom(room),
   ].join('\n');
 }
+
+/** Empty when every song could be measured. */
+export function describeUnmeasured(files: readonly string[]): string {
+  if (!files.length) return '';
+  const heading =
+    'Your Mac could not read these. The files may be damaged. The studio tries them again:';
+  return [heading, ...list(files.map(printable))].join('\n');
+}
+
+export const describeUnsaved = ({ message }: Error): string =>
+  `The songs are here, but their beats could not be stored. The studio looks for them again. ${printable(message)}`;
 
 const withReason = ({ title, reason }: TrackOutcome) => (reason ? `${title}: ${reason}` : title);
 

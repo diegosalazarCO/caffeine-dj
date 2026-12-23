@@ -1,0 +1,154 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { steadyTrack } from '../src/core/fake-tracks.ts';
+import type { AnalysedFile } from './analysis.ts';
+import { readCache } from './cache.ts';
+import { Measurer, workersFor } from './measure.ts';
+
+let library: string;
+let stopping: AbortController;
+/** The songs whose measuring began, in order. */
+let started: string[];
+let running: Map<string, { finish(): void; fail(): void }>;
+
+beforeEach(() => {
+  library = mkdtempSync(path.join(tmpdir(), 'measure-'));
+  mkdirSync(path.join(library, 'House'));
+  stopping = new AbortController();
+  started = [];
+  running = new Map();
+});
+afterEach(() => rmSync(library, { recursive: true, force: true }));
+
+/** Takes until the test says that it is finished. */
+function analyse(file: string, signal: AbortSignal): Promise<AnalysedFile> {
+  const { name } = path.parse(file);
+  started.push(name);
+  return new Promise((resolve, reject) => {
+    const end = (step: () => void) => () => {
+      running.delete(name);
+      step();
+    };
+    signal.addEventListener('abort', () => reject(signal.reason));
+    running.set(name, {
+      finish: end(() => resolve({ analysis: steadyTrack(120), title: `Real ${name}` })),
+      fail: end(() => reject(new Error('damaged'))),
+    });
+  });
+}
+
+const songs = (...names: string[]) =>
+  names.forEach((name) => writeFileSync(path.join(library, 'House', `${name}.webm`), name));
+const measurerWith = (workers: number) => new Measurer(library, stopping.signal, analyse, workers);
+const sees = (...names: string[]) => vi.waitFor(() => expect(started).toEqual(names));
+
+it('leaves two cores free, and never takes more than four', () => {
+  expect([1, 2, 3, 4, 6, 8, 24].map(workersFor)).toEqual([1, 1, 1, 2, 4, 4, 4]);
+});
+
+it('measures a few songs at the same time, and says how far it is', async () => {
+  songs('1', '2', '3', '4');
+  const measurer = measurerWith(2);
+  expect(measurer.progress).toBeNull();
+  const pass = measurer.measureUnknown();
+  await sees('1', '2');
+  expect(measurer.progress).toEqual({ done: 0, total: 4 });
+  running.get('2')!.finish();
+  await sees('1', '2', '3');
+  expect(running.size).toBe(2);
+  expect(measurer.progress).toEqual({ done: 1, total: 4 });
+  running.get('1')!.finish();
+  await sees('1', '2', '3', '4');
+  running.get('3')!.finish();
+  running.get('4')!.fail();
+  expect(await pass).toEqual(['4.webm']);
+  expect(measurer.progress).toBeNull();
+  expect((await readCache(library)).size).toBe(3);
+});
+
+it('starts a song somebody wants to hear at once, and measures it only once', async () => {
+  songs('1', '2', '3', '4', '5');
+  const measurer = measurerWith(1);
+  const pass = measurer.measureUnknown();
+  await sees('1');
+  const wanted = ['1', '4'].map((name) => measurer.analysisOf('House', `${name}.webm`));
+  await sees('1', '4');
+  // A second one goes before the rest of the pass.
+  wanted.push(measurer.analysisOf('House', '5.webm'));
+  await sleep(50); // until it has looked at the file and joined the line
+  expect(measurer.progress).toEqual({ done: 0, total: 5 });
+  running.get('1')!.finish();
+  await sees('1', '4', '5');
+  running.get('4')!.finish();
+  running.get('5')!.finish();
+  expect(await Promise.all(wanted)).toEqual(Array(3).fill(steadyTrack(120)));
+  for (const name of ['2', '3']) {
+    await vi.waitFor(() => expect([...running.keys()]).toEqual([name]));
+    running.get(name)!.finish();
+  }
+  await pass;
+  expect(await measurer.analysisOf('House', '4.webm')).toEqual(steadyTrack(120));
+  expect(started).toEqual(['1', '4', '5', '2', '3']);
+});
+
+it('tells the listener when a file is damaged, and tries again the next time', async () => {
+  songs('1');
+  const measurer = measurerWith(1);
+  const first = measurer.analysisOf('House', '1.webm');
+  await sees('1');
+  running.get('1')!.fail();
+  await expect(first).rejects.toThrow('damaged');
+  const second = measurer.analysisOf('House', '1.webm');
+  await sees('1', '1');
+  running.get('1')!.finish();
+  expect(await second).toEqual(steadyTrack(120));
+});
+
+it('measures a library from before beats were found again, and touches no song', async () => {
+  songs('1', '2');
+  const file = path.join(library, 'House', '1.webm');
+  const { size, mtimeMs } = statSync(file);
+  const old = { version: 1, size, mtimeMs, durationS: 200, integratedLufs: -9, beat: null };
+  const cache = path.join(library, 'bpm-cache.json');
+  writeFileSync(cache, JSON.stringify({ 'House/1.webm': old, 'House/2.webm': old }));
+  const measurer = measurerWith(4);
+  const pass = measurer.measureUnknown();
+  await sees('1', '2');
+  for (const { finish } of [...running.values()]) finish();
+  await pass;
+  expect((await readCache(library)).get('House/1.webm')).toMatchObject({ title: 'Real 1' });
+  expect(statSync(file)).toMatchObject({ size, mtimeMs });
+  expect(readFileSync(file, 'utf8')).toBe('1');
+});
+
+it('skips a song that another program measured while it waited', async () => {
+  songs('1', '2');
+  const [studio, sync] = [measurerWith(1), measurerWith(1)];
+  const pass = studio.measureUnknown();
+  await sees('1');
+  const other = sync.analysisOf('House', '2.webm');
+  await sees('1', '2');
+  running.get('2')!.finish();
+  await other;
+  await sync.cache.save();
+  running.get('1')!.finish();
+  expect(await pass).toEqual([]);
+  expect(started).toEqual(['1', '2']);
+});
+
+it('stops at once, blames no file, and keeps what was finished', async () => {
+  songs('1', '2', '3');
+  const measurer = measurerWith(1);
+  const pass = measurer.measureUnknown();
+  await sees('1');
+  running.get('1')!.finish();
+  await sees('1', '2');
+  stopping.abort();
+  expect(await pass).toEqual([]);
+  expect(started).toEqual(['1', '2']);
+  expect([...(await readCache(library)).keys()]).toEqual(['House/1.webm']);
+  expect(measurer.progress).toBeNull();
+});

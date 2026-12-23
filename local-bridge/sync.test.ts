@@ -1,14 +1,16 @@
 // The whole sync in this process, against the stand-in for yt-dlp.
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { summarise } from './account.ts';
 import { readCache } from './cache.ts';
-import { measureUnknown } from './measure.ts';
+import { listCrateFiles } from './audio-files.ts';
+import { Measurer } from './measure.ts';
 import { hasRoom, syncPlaylist, type SyncJob } from './sync.ts';
 import { FakeMac, renderTone, track } from './testing/fake-mac.ts';
-import { describeReport } from './words.ts';
+import { listPlaylist } from './yt-dlp.ts';
 
+const LINK = 'https://music.youtube.com/playlist?list=PL1';
 const never = new AbortController().signal;
 let mac: FakeMac;
 vi.setConfig({ testTimeout: 30_000 });
@@ -22,11 +24,16 @@ afterEach(() => {
   mac.destroy();
 });
 
-const sync = (more: Partial<SyncJob> = {}) =>
-  syncPlaylist({
-    ...{ library: mac.library, url: 'https://youtu.be/x', crate: 'House', signal: never },
+const measureUnknown = () => new Measurer(mac.library, never).measureUnknown();
+async function sync(more: Partial<SyncJob> = {}) {
+  const measurer = new Measurer(mac.library, never);
+  const playlist = await listPlaylist(LINK, never);
+  const report = await syncPlaylist({
+    ...{ library: mac.library, url: LINK, playlist, crate: 'House', measurer, signal: never },
     ...more,
   });
+  return { ...report, unmeasured: await measurer.measureUnknown([report.crate]) };
+}
 const crateFiles = () => readdirSync(path.join(mac.library, 'House')).sort();
 
 describe('syncPlaylist', () => {
@@ -53,7 +60,7 @@ describe('syncPlaylist', () => {
     ]);
     expect([stopped, unmeasured]).toEqual([null, []]);
     expect(crateFiles()).toEqual([
-      ...['.download-archive.txt', 'AC⧸DC [1].jpg', 'AC⧸DC [1].webm'],
+      ...['.download-archive.txt', '.playlist.json', 'AC⧸DC [1].jpg', 'AC⧸DC [1].webm'],
       ...['hidden [8].jpg', 'hidden [8].webm'],
     ]);
   });
@@ -141,15 +148,6 @@ describe('syncPlaylist', () => {
     expect(summarise(report.tracks)).toBe('0 added, 2 not reached');
   });
 
-  it('adds the tracks, and says why, when the cache cannot be written', async () => {
-    mkdirSync(path.join(mac.library, 'bpm-cache.json.tmp'));
-    mac.playlist({ title: 'House', tracks: [track('1')] });
-    const report = await sync();
-    expect(summarise(report.tracks)).toBe('1 added');
-    expect(report.unmeasured).toEqual([]);
-    expect(describeReport(report)).toMatch(/plain fade until the next sync\. EISDIR/);
-  });
-
   it('gives a program nothing of the environment but what it needs', async () => {
     vi.stubEnv('SOME_TOKEN', 'secret');
     mac.playlist({ title: 'House', tracks: [track('1')] });
@@ -163,6 +161,54 @@ describe('syncPlaylist', () => {
   });
 });
 
+describe('the order of a crate', () => {
+  const titles = async () => {
+    const { tracks } = await listCrateFiles(mac.library, 'House');
+    return tracks.map((name) => name.replace(/( \[\w+\])?\.webm$/, ''));
+  };
+  const list = (...names: string[]) =>
+    mac.playlist({ title: 'House', tracks: names.map((title) => track(title, { title })) });
+
+  it('is the order of the playlist, also after it changed there', async () => {
+    list('Zebra', 'Apple', 'Mango');
+    await sync();
+    expect(await titles()).toEqual(['Zebra', 'Apple', 'Mango']);
+    list('Mango', 'Kiwi', 'Zebra');
+    renderTone(path.join(mac.library, 'House', 'By hand.webm'), 1);
+    await sync();
+    expect(await titles()).toEqual(['Mango', 'Kiwi', 'Zebra', 'Apple', 'By hand']);
+  });
+
+  it('comes back with a sync that finds nothing new, for a crate from before', async () => {
+    list('Zebra', 'Apple');
+    await sync();
+    rmSync(path.join(mac.library, 'House', '.playlist.json'));
+    expect(await titles()).toEqual(['Apple', 'Zebra']);
+    await sync();
+    expect(await titles()).toEqual(['Zebra', 'Apple']);
+    expect(mac.downloads()).toBe(1);
+  });
+
+  it('is right after a sync that was stopped in the middle', async () => {
+    const stopping = new AbortController();
+    const tracks = ['Zebra', 'Apple', 'Mango'].map((title) => track(title, { title }));
+    mac.playlist({ title: 'House', tracks: [...tracks, track('4', { downloadMs: 60_000 })] });
+    const report = await sync({
+      signal: stopping.signal,
+      onProgress: ({ done }) => done === 3 && stopping.abort(),
+    });
+    expect(report.stopped).toBe('interrupted');
+    expect(await titles()).toEqual(['Zebra', 'Apple', 'Mango']);
+  });
+
+  it('does without a file that was damaged by hand', async () => {
+    list('Zebra', 'Apple');
+    await sync();
+    writeFileSync(path.join(mac.library, 'House', '.playlist.json'), '{"url":"https://evil.test"');
+    expect(await titles()).toEqual(['Apple', 'Zebra']);
+  });
+});
+
 describe('the repair pass', () => {
   it('measures what is unknown or changed, and only that', async () => {
     mac.playlist({ title: 'House', tracks: [track('1'), track('2')] });
@@ -173,7 +219,7 @@ describe('the repair pass', () => {
     writeFileSync(file('._Song 1 [1].webm'), 'a Finder leftover');
     writeFileSync(file('broken.mp3'), 'not audio');
 
-    expect(await measureUnknown(mac.library, never)).toEqual(['broken.mp3']);
+    expect(await measureUnknown()).toEqual(['broken.mp3']);
     const cache = await readCache(mac.library);
     expect(Math.round(cache.get('House/Song 1 [1].webm')!.analysis.musicEndS)).toBe(5);
     expect(Math.round(cache.get('House/A\u00f1o.webm')!.analysis.musicEndS)).toBe(2);

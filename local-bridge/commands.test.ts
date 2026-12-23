@@ -1,5 +1,5 @@
 // The commands as the owner runs them: separate programs, against the stand-in for yt-dlp.
-import { existsSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,6 +64,23 @@ describe('npm run sync', () => {
       expect(text).toContain(`Cannot open ${mac.library}. Is the disk connected?`);
       expect(text).not.toMatch(STACK_TRACE);
     }
+  });
+
+  it('measures every song before it ends, and says how to play them', async () => {
+    mac.playlist({ title: 'House', tracks: [track('1'), track('2'), track('3')] });
+    const { text } = await mac.run('sync-playlist.ts', LINK, 'House');
+    expect(text).toContain('To play it: npm run studio');
+    expect((await readCache(mac.library)).size).toBe(3);
+  });
+
+  it('adds the songs, and says why, when the measurements cannot be stored', async () => {
+    mkdirSync(path.join(mac.library, 'bpm-cache.json.tmp'));
+    mac.playlist({ title: 'House', tracks: [track('1')] });
+    const { code, text } = await mac.run('sync-playlist.ts', LINK, 'House');
+    expect(code).toBe(0);
+    expect(text).toContain('House: 1 added');
+    expect(text).toMatch(/beats could not be stored\. .* EISDIR/);
+    expect(text).not.toMatch(STACK_TRACE);
   });
 
   it('refuses to run twice at once', async () => {

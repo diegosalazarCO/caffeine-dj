@@ -28,6 +28,12 @@ nowhere else.
 
    It asks for the link and a name, shows how much there is to download, and starts when you press Enter.
 
+5. Play it:
+
+   ```bash
+   npm run studio
+   ```
+
 If your playlist is private, first set it to **Unlisted** on its site. New playlists often start private.
 
 ## After that
@@ -38,13 +44,51 @@ Open Terminal and go to the folder with `cd caffeine-dj`. Then:
 | ------------------ | --------------------------------------------------------------------------- |
 | `npm run sync`     | Download what is new in a playlist. It never downloads a track twice        |
 | `npm run playlist` | See what a playlist holds and whether it fits, without downloading anything |
-| `npm run studio`   | Not finished: opens the app from your Mac, but only with the demo songs     |
+| `npm run studio`   | Play your playlists, on this Mac and on your iPhone. See "Play it"          |
 | `npm run doctor`   | Check that your Mac has what it needs                                       |
 
 - It downloads slowly on purpose, so that the site does not block you: a few tracks a minute.
 - Press Ctrl and C to stop. Nothing is lost: the same command carries on where it was.
 - A laptop goes to sleep when you close it. The download waits, and may need starting again.
+- For a playlist you already have, paste its link again and keep the name it suggests.
 - To skip the questions: `npm run sync -- "the link" "Friday Night"`. The link needs its quotes.
+
+## Play it
+
+`npm run studio` opens the app in your browser with all your playlists in it. Leave the Terminal window
+open while you listen. Ctrl and C stops the studio.
+
+The first time, your Mac listens through every song to find its beat, roughly 2 to 5 minutes for each 100
+songs. You can start playing meanwhile: the song you want goes first. It does this once for each song.
+
+**On your iPhone** you need [Tailscale](https://tailscale.com), a free app that connects your own devices to
+each other:
+
+1. On the Mac, paste `brew install --cask tailscale-app`. Open Tailscale and sign in. In its settings,
+   under **CLI integration**, choose **Install Now**.
+2. Give the Mac a short name in Tailscale, such as `studio`. Do this before the next step, because that
+   name then becomes public for ever. Your music does not.
+3. On the Tailscale website, under **DNS**, turn on **MagicDNS** and then **HTTPS Certificates**.
+4. Install Tailscale on the iPhone, and sign in with the same account.
+5. Start `npm run studio` again. It now also shows an address after "iPhone". Open that one in Safari, then
+   choose Share and **Add to Home Screen**.
+
+These steps come from Tailscale's own guide and have not been tried on a real iPhone yet.
+
+- The music comes from your Mac, so the Mac has to stay on, with its lid open and the studio running.
+- Only devices signed in to your Tailscale account can open the address.
+- New downloads are started on the Mac, not on the phone.
+
+## Get the newest version
+
+Stop the studio with Ctrl and C, paste this in the same folder, and start it again:
+
+```bash
+git pull
+```
+
+Your music stays where it is, and nothing has to be downloaded again. When the app has learned to listen
+better, the studio goes through your songs once more by itself.
 
 ## What works
 
@@ -75,4 +119,4 @@ brew upgrade yt-dlp
 
 The rules are in the `local-bridge` skill. `npm test` needs ffmpeg but not yt-dlp:
 `testing/yt-dlp-stand-in.ts` plays its part, and `testing/fake-mac.ts` gives each test its own programs,
-library and ports. Beat analysis goes in `beat.ts`, once the core has an analyser.
+library and ports. The beat comes from the analyser in `src/core`, the same one the browser uses.

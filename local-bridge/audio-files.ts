@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { readSavedPlaylist } from './saved-playlist.ts';
 
 /** The audio a browser plays, with the type it wants to be told. */
 export const AUDIO_TYPES: Partial<Record<string, string>> = {
@@ -17,22 +18,44 @@ export async function listCrates(library: string): Promise<string[]> {
   return found.filter((entry) => entry.isDirectory() && !isHidden(entry.name)).map((e) => e.name);
 }
 
+/** Downloads are called "Title [id].webm". A file from elsewhere has no id. */
+export function readName(file: string): { title: string; id?: string } {
+  const { name } = path.parse(file);
+  const [, title, id] = /^(.+) \[([^\]]+)\]$/.exec(name) ?? [];
+  return title && id ? { title, id } : { title: name };
+}
+
 export interface CrateFiles {
+  /** In the order of the playlist. What is not in it comes last, by name. */
   tracks: string[];
   /** Names of the pictures beside them. */
   covers: ReadonlySet<string>;
+  /** Missing for a crate that no sync has visited since addresses are saved. */
+  playlistUrl?: string;
 }
 
 export async function listCrateFiles(library: string, crate: string): Promise<CrateFiles> {
-  const found = await readdir(path.join(library, crate), { withFileTypes: true }).catch((error) => {
+  const dir = path.join(library, crate);
+  const found = await readdir(dir, { withFileTypes: true }).catch((error) => {
     if (error.code === 'ENOENT') return []; // deleted since the crates were listed
     throw error;
   });
   const names = found.filter((e) => e.isFile() && !isHidden(e.name)).map((e) => e.name);
+  const playlist = await readSavedPlaylist(dir);
   return {
-    tracks: names.filter((name) => AUDIO_TYPES[path.extname(name).toLowerCase()]).sort(),
+    tracks: inOrder(
+      names.filter((name) => AUDIO_TYPES[path.extname(name).toLowerCase()]),
+      playlist?.ids ?? [],
+    ),
     covers: new Set(names.filter((name) => name.endsWith('.jpg'))),
+    ...(playlist && { playlistUrl: playlist.url }),
   };
+}
+
+function inOrder(files: readonly string[], ids: readonly string[]): string[] {
+  const places = new Map(ids.map((id, place) => [id, place]));
+  const placeOf = (file: string) => places.get(readName(file).id ?? '') ?? ids.length;
+  return files.toSorted((a, b) => placeOf(a) - placeOf(b) || a.localeCompare(b));
 }
 
 export const coverOf = (track: string): string => `${path.parse(track).name}.jpg`;

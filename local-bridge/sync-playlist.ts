@@ -1,37 +1,64 @@
 // npm run sync                              asks for the link and the crate
 // npm run sync -- "<playlist link>" <crate>
 import { openLibrary } from './config.ts';
-import { findCrate, normalizeCrateName, suggestCrateName } from './crate.ts';
+import { chooseCrate, findCrate, normalizeCrateName } from './crate.ts';
 import { acquireLock, SYNC_LOCK } from './lock.ts';
+import { Measurer } from './measure.ts';
 import { checkPlaylistUrl } from './playlist-url.ts';
 import { Problem } from './problem.ts';
 import { requireDownloadTools } from './programs.ts';
 import { measureRoom } from './quota.ts';
-import { readArchive, syncPlaylist, type SyncProgress } from './sync.ts';
+import { readArchive } from './saved-playlist.ts';
+import { syncPlaylist, type SyncProgress } from './sync.ts';
 import { ask, runCommand, stayAwake } from './terminal.ts';
-import { describePlan, describeReport, nothingWorked } from './words.ts';
+import {
+  describePlan,
+  describeReport,
+  describeUnmeasured,
+  describeUnsaved,
+  nothingWorked,
+} from './words.ts';
 import { listPlaylist } from './yt-dlp.ts';
 
 const inTerminal = process.stdin.isTTY && process.stdout.isTTY;
 
+/** Shows a line in place of the last one, or nothing to clear it. */
+function showLine(text = ''): void {
+  if (inTerminal) process.stdout.write(`\r\x1b[K${text.slice(0, process.stdout.columns - 1)}`);
+}
+
 let shown = 0;
 function showProgress({ done, total, title, percent }: SyncProgress): void {
   const line = `${done} of ${total}  ${title}`;
-  if (inTerminal) {
-    const text = `${line}  ${Math.floor(percent)}%`.slice(0, process.stdout.columns - 1);
-    process.stdout.write(`\r\x1b[K${text}`);
-  } else if (done > shown) {
-    console.log(line);
-    shown = done;
-  }
+  showLine(`${line}  ${Math.floor(percent)}%`);
+  if (inTerminal || done <= shown) return;
+  console.log(line);
+  shown = done;
 }
 
 /** Asks for a crate name until one is allowed. */
-async function askCrate(title: string, signal: AbortSignal): Promise<string> {
+async function askCrate(suggested: string, signal: AbortSignal): Promise<string> {
   for (;;) {
-    const name = await ask('Name of the crate', signal, suggestCrateName(title));
+    const name = await ask('Name of the crate', signal, suggested);
     if (normalizeCrateName(name)) return name;
     console.log('Letters, numbers, spaces and simple punctuation only, please.');
+  }
+}
+
+/** Waits until every song of a crate is measured, and returns what there is to say about it. */
+async function finishMeasuring(measurer: Measurer, crate: string): Promise<string> {
+  const watch = setInterval(() => {
+    const { done, total } = measurer.progress ?? {};
+    if (total)
+      showLine(`Listening for the beat: ${done} of ${total}. Ctrl-C is fine: the studio goes on`);
+  }, 500);
+  try {
+    return describeUnmeasured(await measurer.measureUnknown([crate]));
+  } catch (error) {
+    return describeUnsaved(error as Error);
+  } finally {
+    clearInterval(watch);
+    showLine();
   }
 }
 
@@ -54,7 +81,10 @@ await runCommand(async (signal) => {
     console.log('Looking at the playlist…');
     const playlist = await listPlaylist(url, signal);
     const library = await openLibrary();
-    const crate = await findCrate(library, namedCrate || (await askCrate(playlist.title, signal)));
+    const crate = await findCrate(
+      library,
+      namedCrate || (await askCrate((await chooseCrate(library, url, playlist)).name, signal)),
+    );
     const plan = describePlan(playlist, await measureRoom(library), await readArchive(crate.dir));
     console.log(`\n${plan.text}\n`);
     if (!namedCrate && plan.newTracks) {
@@ -62,12 +92,19 @@ await runCommand(async (signal) => {
       if (/^n/i.test(answer)) return 0;
     }
 
+    const measurer = new Measurer(library, signal);
     const report = await syncPlaylist({
-      ...{ library, url, crate: crate.name, playlist, signal },
+      ...{ library, url, crate: crate.name, playlist, measurer, signal },
       onProgress: showProgress,
     });
-    console.log(`${inTerminal ? '\r\x1b[K' : ''}\n${describeReport(report)}`);
-    return report.stopped || nothingWorked(report.tracks) ? 1 : 0;
+    showLine();
+    console.log(`\n${describeReport(report)}`);
+    await release(); // the studio may download while the last songs are measured here
+    const unmeasured = await finishMeasuring(measurer, report.crate);
+    if (unmeasured) console.log(`\n${unmeasured}`);
+    if (report.stopped || nothingWorked(report.tracks)) return 1;
+    console.log('\nTo play it: npm run studio');
+    return 0;
   } finally {
     await release();
   }

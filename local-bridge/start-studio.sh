@@ -8,8 +8,16 @@ die() { echo "start-studio: $*" >&2; exit 1; }
 for tool in node ffmpeg ffprobe yt-dlp; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool not found. Run: npm run doctor"
 done
+HERE="http://localhost:$PORT/"
 STATUS="http://127.0.0.1:$PORT/api/status.json"
-if curl -fsS -o /dev/null "$STATUS" 2>/dev/null; then die "the studio is already running: http://localhost:$PORT/"; fi
+show_app() {                                  # nothing happens where there is no "open" command
+  if [ -z "${STUDIO_NO_OPEN:-}" ] && command -v open >/dev/null 2>&1; then open "$HERE" || true; fi
+}
+if curl -fsS "$STATUS" 2>/dev/null | grep -q '"mode":"studio"'; then
+  echo "The studio is already running: $HERE"
+  show_app
+  exit 0
+fi
 
 # The site is built here so that the owner never has to, and never opens an old one.
 if [ ! -d ../node_modules ] || [ ../package-lock.json -nt ../node_modules ]; then
@@ -55,7 +63,8 @@ until curl -fsS -o /dev/null "$STATUS" 2>/dev/null; do
   i=$((i + 1)); [ "$i" -lt 50 ] || die "server did not answer"
   sleep 0.2
 done
-echo "This Mac: http://localhost:$PORT/"
+echo "This Mac: $HERE"
+show_app
 if [ -n "$TS_HOST" ]; then
   "$TS" serve --yes --https=443 "http://127.0.0.1:$PORT" >/dev/null &   # foreground mode: config vanishes when it exits
   TS_PID=$!

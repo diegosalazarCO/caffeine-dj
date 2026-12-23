@@ -1,16 +1,15 @@
-import { readFile, rm } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { accountFor, isTooLong, type TrackOutcome } from './account.ts';
-import { AUDIO_TYPES, listCrateFiles } from './audio-files.ts';
+import { AUDIO_TYPES, listCrateFiles, readName } from './audio-files.ts';
 import { openCrate } from './crate.ts';
-import { measureTrack, measureUnknown } from './measure.ts';
-import { eachLine, requireDownloadTools, startProgram } from './programs.ts';
+import type { Measurer } from './measure.ts';
+import { eachLine, startProgram } from './programs.ts';
 import { measureRoom, type Room } from './quota.ts';
+import { readArchive, savePlaylist } from './saved-playlist.ts';
 import {
-  archivePath,
   incomingPath,
   LARGEST_DOWNLOAD_MB,
-  listPlaylist,
   readSyncLine,
   syncArgs,
   type Playlist,
@@ -24,11 +23,13 @@ export interface SyncJob {
   library: string;
   /** Checked by `checkPlaylistUrl`. */
   url: string;
+  /** What `listPlaylist` found there. */
+  playlist: Playlist;
   crate: string;
+  /** Gets every track as soon as it is there. The sync does not wait for the results. */
+  measurer: Measurer;
   /** Stops the sync. What is already finished stays, and the next run carries on. */
   signal: AbortSignal;
-  /** The playlist, when the caller has just listed it. */
-  playlist?: Playlist;
   limitBytes?: number;
   onProgress?(progress: SyncProgress): void;
 }
@@ -43,10 +44,6 @@ export interface SyncProgress {
 export interface SyncReport {
   crate: string;
   tracks: TrackOutcome[];
-  /** Files in the crate that could not be measured. The next sync tries them again. */
-  unmeasured: string[];
-  /** Why the measurements could not be stored, if they could not. */
-  unsaved?: string;
   /** Why it ended early, if it did. */
   stopped: 'interrupted' | 'full' | 'yt-dlp' | null;
   room: Room;
@@ -54,21 +51,14 @@ export interface SyncReport {
 
 export const hasRoom = (room: Room): boolean => room.leftBytes > LARGEST_DOWNLOAD_MB * 1024 * 1024;
 
-/**
- * Ids of the tracks yt-dlp has finished in a crate. It will not fetch them again, even if the
- * owner has deleted the file since.
- */
-export async function readArchive(dir: string): Promise<Set<string>> {
-  const text = await readFile(archivePath(dir), 'utf8').catch(() => '');
-  return new Set(text.split('\n').flatMap((line) => line.split(' ')[1] ?? []));
-}
-
-/** Downloads what is new in a playlist and measures it. The caller holds SYNC_LOCK. */
+/** Downloads what is new in a playlist. The caller holds SYNC_LOCK. */
 export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
-  const { library, url, signal } = job;
-  await requireDownloadTools();
-  const playlist = job.playlist ?? (await listPlaylist(url, signal));
+  const { library, url, playlist, measurer, signal } = job;
   const crate = await openCrate(library, job.crate);
+  const titles = new Map(playlist.entries.map((entry) => [entry.id, entry.title]));
+  // Before the first track, so that a sync that ends early leaves the right order behind. A disk that
+  // is full or gone is the download's to report.
+  await savePlaylist(crate.dir, { url, ids: [...titles.keys()] }).catch(() => {});
   const archived = await readArchive(crate.dir);
   const wanted = playlist.entries.some((entry) => !archived.has(entry.id) && !isTooLong(entry));
 
@@ -87,12 +77,11 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
   const watchRoom = () => void checkRoom().catch(() => {});
 
   const lines: SyncLine[] = [];
-  let measuring: Promise<unknown> = Promise.resolve();
-  const titles = new Map(playlist.entries.map((entry) => [entry.id, entry.title]));
   const total = titles.size;
   let done = [...titles.keys()].filter((id) => archived.has(id)).length;
   const report = (id: string, percent: number) =>
     job.onProgress?.({ done, total, title: titles.get(id) || id, percent });
+  job.onProgress?.({ done, total, title: playlist.title, percent: 0 });
 
   let crashed = false;
   const onLine = (text: string) => {
@@ -121,12 +110,7 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
       return;
     }
     lines.push(line);
-    // One at a time, while the next track downloads.
-    measuring = measuring.then(async () => {
-      if (signal.aborted) return;
-      // A failure is left to the repair pass below.
-      await measureTrack(library, crate.name, path.basename(line.file)).catch(() => {});
-    });
+    measurer.add(crate.name, path.basename(line.file));
   };
 
   if (wanted) await checkRoom();
@@ -143,28 +127,22 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
       clearInterval(watch);
     }
   }
-  await measuring;
+  // Nothing is left to stop, so a check of the room that is still under way no longer counts.
+  let endedBy = stopped;
   // Pieces of the tracks that failed. After an early stop they are what the next run resumes.
-  if (!stopped) await rm(incomingPath(crate.dir), { recursive: true, force: true });
-  let unsaved: string | undefined;
-  const unmeasured = await measureUnknown(library, signal, [crate.name]).catch((error: Error) => {
-    unsaved = error.message;
-    return [];
-  });
+  if (!endedBy) await rm(incomingPath(crate.dir), { recursive: true, force: true });
 
   const files = (await listCrateFiles(library, crate.name)).tracks;
   const tracks = accountFor({
     listed: playlist.entries,
     archived,
-    onDisk: new Set([...archived].filter((id) => files.some((file) => file.includes(`[${id}].`)))),
+    onDisk: new Set(files.flatMap((file) => readName(file).id ?? [])),
     lines,
-    complete: !stopped,
+    complete: !endedBy,
   });
   // The last track may take the last of the room. Then nothing was cut short.
-  if (stopped === 'full' && !tracks.some(({ outcome }) => outcome === 'not reached'))
-    stopped = null;
-  return {
-    ...{ crate: crate.name, tracks, unmeasured, unsaved, stopped },
-    room: await measureRoom(library, job.limitBytes),
-  };
+  if (endedBy === 'full' && !tracks.some(({ outcome }) => outcome === 'not reached'))
+    endedBy = null;
+  const room = await measureRoom(library, job.limitBytes);
+  return { crate: crate.name, tracks, stopped: endedBy, room };
 }

@@ -30,14 +30,22 @@ export function analyseFile(file: string): AnalysedFile {
   };
 }
 
-/** Off the main thread, because running ffmpeg would hold up every song the server is sending. */
-export function analyseInBackground(file: string): Promise<AnalysedFile> {
+/**
+ * Off the main thread, because running ffmpeg would hold up every song the server is sending. Ends early
+ * when `signal` aborts, at the latest when the ffmpeg in progress is through.
+ */
+export function analyseInBackground(file: string, signal: AbortSignal): Promise<AnalysedFile> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./analysis-worker.ts', import.meta.url), {
       workerData: file,
     });
+    const stop = () => void worker.terminate();
+    signal.addEventListener('abort', stop, { once: true });
     worker.once('message', resolve);
     worker.once('error', reject);
-    worker.once('exit', () => reject(new Error(`Nothing came back for ${file}`)));
+    worker.once('exit', () => {
+      signal.removeEventListener('abort', stop);
+      reject(new Error(`Nothing came back for ${file}`));
+    });
   });
 }

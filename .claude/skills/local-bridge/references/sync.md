@@ -1,7 +1,7 @@
 # Sync
 
-Contents: [arguments](#arguments) · [output](#output) · [running it](#running-it) · [quota and lock](#quota-and-lock)
-· [preview](#preview) · [testing without a music service](#testing-without-a-music-service)
+Contents: [arguments](#arguments) · [output](#output) · [running it](#running-it) · [measuring](#measuring) ·
+[quota and lock](#quota-and-lock) · [preview](#preview) · [testing without a music service](#testing-without-a-music-service)
 
 Ran with yt-dlp 2026.12.12 and ffmpeg 6.1 on Linux against synthetic files. Not yet run on a Mac or against
 a real playlist.
@@ -80,15 +80,24 @@ Read both outputs by line, splitting only at `\n` (`eachLine` in `local-bridge/p
 also ends a line at a lone `\r`, and yt-dlp writes `ERROR: \r[download] Got error: … Giving up after 10 retries`
 when a connection breaks, so the reason would be lost. Ignore a line whose JSON is cut off.
 
-For each `D|` line: check the quota, analyse the file, add it to the cache, then write
-the cache to `bpm-cache.json.tmp` and rename it over the old one, so a crash cannot leave half a file.
-Analyse while the next track downloads; the pauses between downloads are long enough.
+For each `D|` line: check the quota and hand the file to the `Measurer`. The sync itself is over when the last
+download is. Only the command in the terminal then waits for the measuring, because it ends with the program.
 
-- Catch a failed analysis per track and keep going. One bad file must not end the sync.
-- yt-dlp never visits an archived track again, so a track whose analysis failed would stay without a beat for ever.
-  Each sync and each server start therefore also analyses every file in a crate that the cache does not know.
-- Only one program writes the cache at a time. Read it again and merge before each write.
-- A cache that cannot be written is not the fault of a track: stop measuring, and say why.
+## Measuring
+
+`Measurer` in `local-bridge/measure.ts` is the only way to an analysis, for the sync, the pass at studio start and
+the listener who opens a song.
+
+- Up to four files at a time in worker threads, and two cores left free. A song somebody wants to hear goes first
+  and may use one of the free cores. Otherwise it first waits for another song to be through, about as long again.
+- A file is in line only once. Whoever asks for it again gets the same promise.
+- One bad file must not end the pass. yt-dlp never visits an archived track again, so each sync and each studio start
+  also measures every file the cache does not know, or knows from an older `ANALYSER_VERSION`.
+- Results are known in memory at once and written every five seconds, and at the end: with beat maps the file is
+  7 MB for 500 songs. `MeasurementCache` reads it again and merges under a lock before it writes, because a sync and
+  the studio can run side by side. After a crash the last five seconds are measured again.
+- A cache that cannot be written is not the fault of a track. Say why, and keep the results in memory.
+- Ctrl-C ends the workers, at the latest when the ffmpeg in progress is through, about a second.
 
 ## Quota and lock
 

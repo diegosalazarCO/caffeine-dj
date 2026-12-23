@@ -13,8 +13,17 @@ it('leaves the server free to send music while it measures a track', async () =>
   renderTone(file, 20);
   let served = 0;
   const serving = setInterval(() => served++, 5);
-  const measured = await analyseInBackground(file);
+  const measured = await analyseInBackground(file, new AbortController().signal);
   clearInterval(serving);
   expect(served).toBeGreaterThan(5);
   expect(measured).toEqual(analyseFile(file));
+});
+
+it('gives up when it is told to stop', async () => {
+  const file = path.join(mac.root, 'song.webm');
+  renderTone(file, 300);
+  const stopping = new AbortController();
+  const measuring = analyseInBackground(file, stopping.signal);
+  setTimeout(() => stopping.abort(), 200);
+  await expect(measuring).rejects.toThrow(/Nothing came back/);
 });

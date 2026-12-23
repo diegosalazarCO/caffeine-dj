@@ -2,10 +2,13 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Crate, LibraryTrack } from '../src/core/bridge-api.ts';
 import { profileOf } from '../src/core/track.ts';
-import { coverOf, listCrateFiles, listCrates } from './audio-files.ts';
-import { cacheKey, readCache, type CachedTrack } from './cache.ts';
+import { coverOf, listCrateFiles, listCrates, readName } from './audio-files.ts';
+import { cacheKey, type CachedTrack, type MeasurementCache } from './cache.ts';
 
 interface TrackFiles {
+  crate: string;
+  file: string;
+  /** Where they are. */
   audio: string;
   cover: string;
 }
@@ -15,28 +18,34 @@ const trackId = (key: string) => createHash('sha256').update(key).digest('base64
 /** The crates as the site sees them: tracks have opaque ids, and paths never leave the Mac. */
 export class Library {
   readonly root: string;
+  #cache: MeasurementCache;
   #files = new Map<string, TrackFiles>();
 
-  constructor(root: string) {
+  constructor(root: string, cache: MeasurementCache) {
     this.root = root;
+    this.#cache = cache;
   }
 
   async crates(): Promise<Crate[]> {
-    const cache = await readCache(this.root);
+    await this.#cache.refresh();
     const files = new Map<string, TrackFiles>();
     const names = (await listCrates(this.root)).sort((a, b) => a.localeCompare(b));
     const crates = await Promise.all(
       names.map(async (name) => {
-        const { tracks, covers } = await listCrateFiles(this.root, name);
+        const { tracks, covers, playlistUrl } = await listCrateFiles(this.root, name);
         return {
           name,
+          ...(playlistUrl && { playlistUrl }),
           tracks: tracks.map((file) => {
             const key = cacheKey(name, file);
             const id = trackId(key);
             const cover = coverOf(file);
             const dir = path.join(this.root, name);
-            files.set(id, { audio: path.join(dir, file), cover: path.join(dir, cover) });
-            return describeTrack(id, file, covers.has(cover), cache.get(key));
+            files.set(id, {
+              ...{ crate: name, file },
+              ...{ audio: path.join(dir, file), cover: path.join(dir, cover) },
+            });
+            return describeTrack(id, file, covers.has(cover), this.#cache.get(key));
           }),
         };
       }),
@@ -58,10 +67,9 @@ function describeTrack(
   hasCover: boolean,
   cached: CachedTrack | undefined,
 ): LibraryTrack {
-  const named = path.parse(file).name.replace(/ \[[^\]]+\]$/, '');
   return {
     id,
-    title: cached?.title ?? named,
+    title: cached?.title ?? readName(file).title,
     ...(cached?.artist && { artist: cached.artist }),
     hasCover,
     profile: cached ? profileOf(cached.analysis) : null,

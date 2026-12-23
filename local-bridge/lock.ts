@@ -7,7 +7,10 @@ import { LOCK_PORT } from './config.ts';
 export const CACHE_LOCK = LOCK_PORT;
 export const SYNC_LOCK = LOCK_PORT + 1;
 
-/** Resolves to a release function, or null when another program holds the lock. */
+/**
+ * Resolves to a release function, or null when another program holds the lock. Releasing twice does no
+ * harm.
+ */
 export function acquireLock(port: number): Promise<(() => Promise<void>) | null> {
   return new Promise((resolve, reject) => {
     const server = createServer((socket) => socket.destroy());
