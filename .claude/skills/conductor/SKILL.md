@@ -81,17 +81,34 @@ only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, 
 
 ## The order of a set
 
-`src/app/` owns the queue. "Queue Next" taps play first, in tap order; then the crate, wrapping round.
-Once the listener has chosen between mix order and the crate's own, that holds for every crate they open. Until then
-the crate decides: when its order is free (`keepOrder` is false), `src/core/set-order.ts` sorts by a greedy walk:
-from the current track choose the unplayed one with the lowest cost, where tempo distance counts most,
-then key, then the jump in loudness, which stands in for energy because the analysis has no such number. A
-dropped file has no analysis until it has been loaded once, and one in the library none until the Mac has got to it.
-Tracks without one keep their order at the end. What is left is put in order again only when the next track is taken,
-if songs or analyses have arrived, a song was tapped or one failed: a list that somebody reads must not jump, and
-sorting 4,000 tracks takes half a second. In a random pile only about a third of pairs can be beat-matched, so
-ordering does more for the sound than any effect. Never reorder a playlist without showing it, and keep
-its original order one tap away.
+A crate with `keepOrder` (the demo, always alone) plays in its order and starts again. Everything else is one
+library: the listener wishes for moods, and playlists only bring songs in. `src/app/` splits the work:
+
+- `library.ts` holds all songs, each `songId` once, and finds the pool: every crate that is not left out, and of
+  those the songs of any chosen mood. `sortByMood` compares songs with each other, so it gets all of them before
+  the filter, and again only when crates, profiles or `leftOut` change. A song nobody has analysed is in no mood
+  and plays only when none is chosen.
+- `queue.ts` holds what was tapped and a plan of 20 songs, more than an hour. New songs and profiles never move
+  the plan, because somebody may be reading it: only a song that vanished leaves it. When the next song is taken
+  and the first of the plan does not go with the one before (after a tap, a broken file, or because more is known
+  by now), the plan begins further down, or anew if nothing in it fits.
+- No song comes twice before all others in the pool have been heard, also across wishes, and then only
+  after half of the pool.
+
+`chooseNext` in `src/core/set-order.ts` picks one song at a time:
+
+1. The first song is any that has been analysed.
+2. Then any song that overlaps well: at most 6 % stretch, keys that do not clash. The chances of one at 6 % are half
+   of one at 0 %, and a jump of 12 LU, which stands in for energy, costs four fifths. An artist rests for 8 songs
+   if there is a choice.
+3. If there is none, the least bad one that can be beat-matched at all.
+4. If there is none, the beat has to stop anyway: the one of 12 that most others can follow.
+
+Do not go back to the closest neighbour. With 5,000 songs it stayed within a tenth of the tempos for
+50 songs, gave the same night every time and took a second. Chance reaches as many beat-matched pairs: 100 % in a
+library of 500 or more, 0.92 with all of 200 songs, 0.83 with all of 20, against 0.28 in a random pile. At most 1,000
+songs are compared, so a new wish takes about 25 ms with 5,000 songs in Node here (a phone is several times slower).
+`random` comes in as an option; without it the same library always gives the same set.
 
 ## Time
 

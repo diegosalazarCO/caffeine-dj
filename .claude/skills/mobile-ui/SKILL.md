@@ -75,8 +75,8 @@ Never let the public site look for the bridge on `localhost` or the tailnet. Saf
 would ask every portfolio visitor for permission to reach devices on their network.
 
 In the studio `main.ts` puts `LibrarySource` in the place of `DemoSource`, and `App` gets a `studio`: a store with how
-the Mac is doing, and `download`. In the demo that is null. Only the studio remembers the listener's choices
-(`src/platform/settings.ts`), and shows the picture of a song on the lock screen instead of the icon.
+the Mac is doing, and `download`. In the demo that is null. Only the studio remembers the listener's choices,
+moods and left-out playlists included (`src/platform/settings.ts`), and shows the picture of a song on the lock screen instead of the icon.
 
 Dropped files stay in memory and are never uploaded; say so in the interface.
 

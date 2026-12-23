@@ -83,6 +83,31 @@ describe('without a good neighbour', () => {
     const { loner, unknown } = shares(songs);
     expect([loner, unknown]).toEqual([0, 0]);
   });
+
+  it('goes anywhere when no song has followers', () => {
+    const songs = Array.from({ length: 40 }, (_, i) =>
+      song(`${i}`, steadyTrack(120, { confidence: 0 })),
+    );
+    const share = Object.values(shares(songs));
+    expect(Math.min(...share)).toBeGreaterThan(0);
+    expect(Math.max(...share)).toBeLessThan(0.1);
+  });
+
+  it('still lets an artist rest', () => {
+    const isTooSoon = ({ title }: Song) => title.startsWith('again');
+    const sour = { key: key('2A') };
+    const overlapping = [
+      song('again', steadyTrack(121, sour)),
+      song('other', steadyTrack(125, sour)),
+    ];
+    expect(shares(overlapping, { isTooSoon })).toMatchObject({ again: 0 });
+    const cuts = [
+      song('again 1', steadyTrack(95)),
+      song('again 2', steadyTrack(96)),
+      song('other', steadyTrack(80)),
+    ];
+    expect(shares(cuts, { isTooSoon })).toMatchObject({ other: expect.closeTo(1) });
+  });
 });
 
 describe('the first song', () => {

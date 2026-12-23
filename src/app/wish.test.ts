@@ -117,6 +117,27 @@ describe('the wish', () => {
     });
   });
 
+  it('has every song once, in the file that has been analysed', async () => {
+    const twin = (id: string) => at(100, { id, songId: 'same' });
+    const { listed, session, refresh } = await studio([
+      crate('x', unknown(twin('new')), at(102)),
+      crate('y', twin('known'), twin('late')),
+    ]);
+    expect(listed().toSorted()).toEqual(['102', 'known']);
+    // What is left out does not come back through its twin.
+    session.setWish({ leftOut: ['y'] });
+    await refresh(crate('x', unknown(twin('new')), at(103)), crate('y', twin('known')));
+    expect(listed().toSorted()).toEqual(['103', 'new']);
+  });
+
+  it('cannot start with a tapped song alone', async () => {
+    const { session } = await studio([crate('x', ...songs)], {
+      wish: { moods: [THREE], leftOut: [] },
+    });
+    session.queueNext(songs[0]!);
+    expect(session.view().canStart).toBe(false);
+  });
+
   it('never plays a song without analysis for a mood, and says so when a mood has none', async () => {
     const { session, listed } = await studio([crate('x', unknown(at(100, inMood(ONE))), at(102))]);
     expect(session.view()).toMatchObject({ canStart: true, songs: 2 });

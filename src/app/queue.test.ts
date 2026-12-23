@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seededRandom, steadyTrack } from '../core/fake-tracks.ts';
 import type { Track } from '../core/ports.ts';
+import { mixesWell } from '../core/set-order.ts';
 import { songKey } from './library.ts';
 import { Queue } from './queue.ts';
 
@@ -124,17 +125,18 @@ describe('the plan', () => {
     const songs = library(100, seededRandom(1));
     const { queue, coming } = queueOf(songs, { inOrder: false, random: seededRandom(2) });
     queue.tap(songs[7]!);
+    queue.tap(songs[8]!);
     const planned = coming();
-    const [gone, changed] = [planned[3]!, planned[5]!];
+    const [gone, changed] = [[planned[1]!, planned[3]!], planned[5]!];
     const now = songs
-      .filter(({ id }) => id !== gone)
+      .filter(({ id }) => !gone.includes(id))
       .map((track) => (track.id === changed ? { ...track, profile: steadyTrack(200) } : track))
       .concat(library(50, seededRandom(3)).map((track) => ({ ...track, id: `new ${track.id}` })));
     queue.update(now, mapOf(now));
-    const expected = planned.filter((id) => id !== gone);
+    const expected = planned.filter((id) => !gone.includes(id));
     expect(coming().slice(0, expected.length)).toEqual(expected);
     // Whoever takes it gets what is known now.
-    expect(queue.coming[4]!.profile!.grid.bpm).toBe(200);
+    expect(queue.coming[3]!.profile!.grid.bpm).toBe(200);
   });
 
   it('begins with a song that goes with the one that was tapped', () => {
@@ -145,6 +147,39 @@ describe('the plan', () => {
     queue.tap(song('tapped', 139));
     expect(take(1)).toEqual(['tapped']);
     expect(coming()).toEqual(['140', '141', '142', '101', '102', '100']);
+  });
+
+  it('stays as it is when that goes with nothing', () => {
+    const { queue, take, coming } = queueOf(library(300, seededRandom(1)), {
+      inOrder: false,
+      random: seededRandom(2),
+    });
+    const planned = coming();
+    queue.tap({ ...song('waltz'), profile: steadyTrack(120, { beatsPerBar: 3 }) });
+    take(1);
+    expect(coming().slice(0, planned.length)).toEqual(planned);
+  });
+
+  it('keeps its songs when it has to begin further down', () => {
+    const { queue, take, coming } = queueOf(library(300, seededRandom(1)), {
+      inOrder: false,
+      random: seededRandom(2),
+    });
+    const planned = coming();
+    const [first, ...others] = queue.coming;
+    const { profile } = others.find((other) => !mixesWell(other.profile, first!.profile))!;
+    queue.tap({ ...song('tapped'), ...(profile && { profile }) });
+    take(1);
+    expect(coming()).not.toEqual(planned);
+    expect(coming().toSorted()).toEqual(planned.toSorted());
+  });
+
+  it('goes on from what was tapped', () => {
+    const songs = Array.from({ length: 40 }, (_, i) => song(`${i}`, i < 20 ? 100 : 140));
+    const { queue, coming } = queueOf([], { inOrder: false });
+    queue.tap(song('tapped', 139));
+    queue.open(songs, false);
+    expect(coming().slice(0, 3)).toEqual(['tapped', '20', '21']);
   });
 
   it('is made anew when none of it goes with the song before, but others do', () => {
@@ -179,15 +214,15 @@ describe('the plan', () => {
 });
 
 describe('no song comes twice before all have been heard', () => {
-  const songs = Array.from({ length: 40 }, (_, i) => song(`${i}`, 90 + (i % 20)));
+  const songs = Array.from({ length: 100 }, (_, i) => song(`${i}`, 90 + (i % 20)));
 
   it('and then none that was heard a short while ago', () => {
     const { take } = queueOf(songs, { inOrder: false, random: seededRandom(1) });
-    const played = take(120);
+    const played = take(300);
     for (let round = 0; round < 3; round++)
-      expect(new Set(played.slice(40 * round, 40 * (round + 1))).size).toBe(40);
+      expect(new Set(played.slice(100 * round, 100 * (round + 1))).size).toBe(100);
     for (const [i, id] of played.entries())
-      expect(played.slice(Math.max(0, i - 15), i)).not.toContain(id);
+      expect(played.slice(Math.max(0, i - 49), i)).not.toContain(id);
   });
 
   it('also when the wish changes on the way', () => {
