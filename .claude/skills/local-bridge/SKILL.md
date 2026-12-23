@@ -83,7 +83,7 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
   a better rule needs no new measuring.
 - Write a whole file with `replaceFile`: a temporary file, then a rename.
 - Ignore names starting with a dot (`.DS_Store`, `._Title.webm`) and symbolic links.
-- The analysis is the core's, run on `decodeMono` from `shared/ffmpeg.ts`, with loudness from ffmpeg's
+- The analysis is the core's, run on the samples of `decodeMonoWithLog` from `shared/ffmpeg.ts`, with loudness from ffmpeg's
   `ebur128=peak=true:dualmono=true` (without `dualmono`, mono files read 3 LU too quiet). Digital silence measures
   minus infinity, which JSON turns into `null`. The browser and the Mac must
   agree on where a beat is, so never write a second analyser here.

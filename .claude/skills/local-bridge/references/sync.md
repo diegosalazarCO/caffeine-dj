@@ -111,7 +111,10 @@ YouTube's limit for a visitor without an account near 300.
 `Measurer` in `local-bridge/measure.ts` is the only way to an analysis, for the sync, the pass at studio start and
 the listener who opens a song.
 
-- Up to four files at a time in worker threads, and two cores left free. A song somebody wants to hear goes first
+- `backgroundAnalyser` keeps a thread for the next song, so what a module reads or works out at its top serves many
+  songs. A damaged file is an ordinary answer. A thread that dies takes only its own song with it, and one with
+  nothing to do for ten seconds ends, because it holds some 40 to 80 MB.
+- Up to four files at a time, and two cores left free. A song somebody wants to hear goes first
   and may use one of the free cores. Otherwise it first waits for another song to be through, about as long again.
 - A file is in line only once. Whoever asks for it again gets the same promise.
 - One bad file must not end the pass. yt-dlp never visits an archived track again, so each sync and each studio start
@@ -126,7 +129,8 @@ the listener who opens a song.
   new `ANALYSER_VERSION`.
 - A cache that cannot be written is not the fault of a track. Say why, and keep the results in memory.
 - `decodeMonoWithLog` measures the loudness and decodes for the analyser in one run of ffmpeg. The samples and numbers
-  are the same as from two runs, for 1.9 instead of 2.9 seconds of processor time per four minutes of Opus.
+  are the same as from two runs, for 1.9 instead of 2.9 seconds of processor time per four minutes of Opus. The loudness
+  is that of the untouched channels, and the samples are their mean: `-ac 1` to floats makes most stereo 3 dB louder.
 - Ctrl-C ends the workers, at the latest when the ffmpeg in progress is through, about a second.
 
 ## Quota and lock

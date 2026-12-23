@@ -3,8 +3,8 @@ import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import type { StudioStatus } from '../src/core/bridge-api.ts';
 import type { TrackAnalysis } from '../src/core/track.ts';
-import { analyseInBackground } from './analysis.ts';
 import { listCrateFiles, listCrates } from './audio-files.ts';
+import { backgroundAnalyser, type Analyse } from './background.ts';
 import {
   cacheKey,
   fingerprint,
@@ -33,7 +33,7 @@ export class Measurer {
   readonly cache: MeasurementCache;
   readonly #library: string;
   readonly #signal: AbortSignal;
-  readonly #analyse: typeof analyseInBackground;
+  readonly #analyse: Analyse;
   readonly #workers: number;
   /** Everything that waits or is being measured, by its key in the cache. */
   readonly #jobs = new Map<string, Job>();
@@ -45,7 +45,7 @@ export class Measurer {
   constructor(
     library: string,
     signal: AbortSignal,
-    analyse = analyseInBackground,
+    analyse: Analyse = backgroundAnalyser(),
     workers = workersFor(availableParallelism()),
   ) {
     this.#library = library;
