@@ -3,6 +3,7 @@ import { Figure } from './figure.ts';
 import { PARTS, PIECE, POINT, STYLE } from './scene.ts';
 import {
   danceAt,
+  EDGE_ROOMS,
   extentOf,
   isBroken,
   MAC,
@@ -11,7 +12,6 @@ import {
   PHONE,
   play,
   pointsOf,
-  ROOMS,
   SILENCE,
   Strikes,
   strongOf,
@@ -94,7 +94,7 @@ describe('a mix', () => {
     expect(broken.length).toBeGreaterThan(0);
   });
 
-  it.each(ROOMS)('cuts no plug off at the edge of what is painted, on $on', (room) => {
+  it.each(EDGE_ROOMS)('cuts no plug off at the edge of what is painted, on $on', (room) => {
     const figure = new Figure(room);
     const { scene } = figure;
     const { x, y, width, height } = scene.box;

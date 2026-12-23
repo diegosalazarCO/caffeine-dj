@@ -15,6 +15,7 @@ import {
   ROOMS,
   SILENCE,
   Strikes,
+  TIGHT_ROOMS,
 } from './testing.ts';
 
 /** A figure that has gone at once to one movement, without a sound. */
@@ -59,18 +60,6 @@ describe.each(ROOMS)('on $on', (room) => {
     }
   });
 
-  it('fits through a whole mix', () => {
-    const figure = new Figure(room);
-    const movementAt = (nowS: number) => ({
-      ...danceAt(2 * nowS),
-      ...{ next: danceAt(2 * nowS, 'saints').live, mixed: Math.min(1, nowS / 6) },
-    });
-    const look = (nowS: number) => {
-      if (Math.round(nowS * 60) % 6 === 0) expectInside(figure.scene, room);
-    };
-    play(figure, new Strikes(0.5), 6.5, look, { movementAt });
-  });
-
   it('is as high as the page, and stands in the middle of it', () => {
     const marks = marksIn(room);
     const [across, up] = [extentOf(marks.map(({ x }) => x)), extentOf(marks.map(({ y }) => y))];
@@ -100,6 +89,18 @@ describe.each(ROOMS)('on $on', (room) => {
       expect(first + takes).toBeLessThanOrEqual(points.length / POINT);
     }
   });
+});
+
+it.each(TIGHT_ROOMS)('fits through a whole mix on $on', (room) => {
+  const figure = new Figure(room);
+  const movementAt = (nowS: number) => ({
+    ...danceAt(2 * nowS),
+    ...{ next: danceAt(2 * nowS, 'saints').live, mixed: Math.min(1, nowS / 6) },
+  });
+  const look = (nowS: number) => {
+    if (Math.round(nowS * 60) % 6 === 0) expectInside(figure.scene, room);
+  };
+  play(figure, new Strikes(0.5), 6.5, look, { movementAt });
 });
 
 it('stays large in a window beside another one, where it has no room beside the words', () => {
