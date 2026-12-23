@@ -74,7 +74,16 @@ const ARTISTS = [
 /** Any two songs sound different, or they could not be sorted into moods. */
 function soundsLike(track: Track, i: number): Track {
   const share = (step: number) => ((i * step) % 101) / 100;
-  const sound = { energy: share(37), brightness: share(53), drive: share(71) };
+  const sound = {
+    energy: share(37),
+    glad: share(53),
+    electronic: share(71),
+    hypnotic: share(29),
+    heavy: share(43),
+    mellow: share(83),
+    soulful: share(61),
+    indie: share(97),
+  };
   return { ...track, profile: { ...track.profile!, integratedLufs: -20 + 14 * share(37), sound } };
 }
 

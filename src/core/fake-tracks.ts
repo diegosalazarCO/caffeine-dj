@@ -1,5 +1,5 @@
 // Made-up tracks for tests in any layer. The app never imports this.
-import type { TrackAnalysis } from './track.ts';
+import { profileOf, type Sound, type TrackAnalysis, type TrackProfile } from './track.ts';
 
 type Options = Partial<Omit<TrackAnalysis, 'grid'>> &
   Partial<TrackAnalysis['grid']> & { bars?: number };
@@ -62,6 +62,21 @@ export function playedTrack(
 interface Drummer {
   wander?: number;
   looseS?: number;
+}
+
+/** What a phone knows about a song that sounds like this. What is left out is neither one thing nor the other. */
+export function soundTrack(sound: Partial<Sound>): TrackProfile {
+  const ordinary: Sound = {
+    energy: 0.5,
+    glad: 0.5,
+    electronic: 0.5,
+    hypnotic: 0.5,
+    heavy: 0.5,
+    mellow: 0.5,
+    soulful: 0.5,
+    indie: 0.5,
+  };
+  return profileOf(steadyTrack(120, { sound: { ...ordinary, ...sound } }));
 }
 
 /** Repeatable random numbers from 0 to 1 (mulberry32), so that a failing test can be run again. */
