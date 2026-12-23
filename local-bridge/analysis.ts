@@ -1,5 +1,5 @@
 import { Worker } from 'node:worker_threads';
-import { decodeMono, filterLog, probe } from '../shared/ffmpeg.ts';
+import { decodeMonoWithLog, probe } from '../shared/ffmpeg.ts';
 import { loudnessFilter, readLoudness } from '../shared/loudness.ts';
 import { analyseMusic, ANALYSER_VERSION, ANALYSIS_RATE } from '../src/core/analysis.ts';
 import type { TrackAnalysis } from '../src/core/track.ts';
@@ -16,14 +16,15 @@ export interface AnalysedFile {
 /** Slow and blocking. Everyone but the worker calls `analyseInBackground`. */
 export function analyseFile(file: string): AnalysedFile {
   const { tags } = probe(file);
-  const { integratedLufs, peakDb } = readLoudness(filterLog(file, loudnessFilter('sample')));
+  const { mono, log } = decodeMonoWithLog(file, ANALYSIS_RATE, loudnessFilter('sample'));
+  const { integratedLufs, peakDb } = readLoudness(log);
   if (!Number.isFinite(integratedLufs)) throw new Error(`No audio in ${file}`);
   return {
     analysis: {
       version: ANALYSER_VERSION,
       integratedLufs,
       samplePeakDb: Math.max(peakDb, SILENCE_DB),
-      ...analyseMusic(decodeMono(file, ANALYSIS_RATE)),
+      ...analyseMusic(mono),
     },
     ...(tags.title && { title: tags.title }),
     ...(tags.artist && { artist: tags.artist }),
