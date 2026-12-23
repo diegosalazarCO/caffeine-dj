@@ -20,10 +20,12 @@
     enabled: boolean;
     /** The effect stays when the finger goes. */
     keep: boolean;
+    /** Something else stands where the pad explains itself. */
+    explained: boolean;
     onmove: (x: number, y: number) => void;
     onrelease: () => void;
   }
-  const { enabled, keep, onmove, onrelease }: Props = $props();
+  const { enabled, keep, explained, onmove, onrelease }: Props = $props();
 
   let width = $state(0);
   let height = $state(0);
@@ -144,7 +146,7 @@
   {#each effects as effect (effect.side)}
     <span class={[effect.side, { on: effect.amount }]}>{nameEffect(effect)}</span>
   {/each}
-  {#if !known}
+  {#if !known && !explained}
     <p>Press and drag to change the sound. <br />Let go, and it is back to normal.</p>
   {/if}
 </div>

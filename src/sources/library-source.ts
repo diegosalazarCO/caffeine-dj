@@ -1,0 +1,71 @@
+import type {
+  Crate as BridgeCrate,
+  LibraryTrack,
+  StudioStatus,
+  SyncRequest,
+} from '../core/bridge-api.ts';
+import type { Crate, Studio, Track, TrackFile, TrackSource } from '../core/ports.ts';
+import type { TrackAnalysis } from '../core/track.ts';
+import { download, downloadJson } from './download.ts';
+
+/** The interface has to say soon that the Mac is asleep. */
+const STATUS_SILENCE_MS = 10_000;
+/** A track nobody has analysed yet is analysed on the spot, and nothing arrives while that lasts. */
+const ANALYSIS_SILENCE_MS = 60_000;
+
+/** The playlists on the owner's Mac, which also serves this page. */
+export class LibrarySource implements TrackSource, Studio {
+  private readonly apiUrl: string;
+
+  constructor(siteUrl: string) {
+    this.apiUrl = new URL('api/', siteUrl).href;
+  }
+
+  async crates(): Promise<readonly Crate[]> {
+    // The browser asks whether its copy is still good, which saves the download but never shows old songs.
+    const crates = await downloadJson<BridgeCrate[]>(`${this.apiUrl}crates`, { cache: 'no-cache' });
+    return crates.map(({ name, playlistUrl, tracks }) => ({
+      id: name,
+      name,
+      keepOrder: false,
+      ...(playlistUrl && { playlistUrl }),
+      tracks: tracks.map((track) => this.toTrack(track)),
+    }));
+  }
+
+  async read(trackId: string): Promise<TrackFile> {
+    const url = this.trackUrl(trackId);
+    const [audio, analysis] = await Promise.all([
+      download(url, (response) => response.arrayBuffer()),
+      downloadJson<TrackAnalysis>(`${url}/analysis`, { silenceMs: ANALYSIS_SILENCE_MS }),
+    ]);
+    return { audio, analysis };
+  }
+
+  status(): Promise<StudioStatus> {
+    return downloadJson(`${this.apiUrl}status.json`, { silenceMs: STATUS_SILENCE_MS });
+  }
+
+  async startSync(request: SyncRequest): Promise<void> {
+    await download(`${this.apiUrl}sync`, (response) => response.text(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    });
+  }
+
+  private toTrack({ id, songId, title, artist, hasCover, profile }: LibraryTrack): Track {
+    return {
+      id,
+      ...(songId && { songId }),
+      title,
+      ...(artist && { artist }),
+      ...(profile && { profile }),
+      ...(hasCover && { coverUrl: `${this.trackUrl(id)}/cover` }),
+    };
+  }
+
+  private trackUrl(id: string): string {
+    return `${this.apiUrl}tracks/${encodeURIComponent(id)}`;
+  }
+}

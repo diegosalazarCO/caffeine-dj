@@ -106,20 +106,28 @@ of its beats, and `src/audio` places every lane point with it.
 
 ## Queue and failures
 
-- Order: queued taps, then the crate, wrapping. A crate of one mixes into itself, so name a loaded track by its
-  deck and never by its id. A load that was replaced can still finish: count loads and drop all but the latest. An empty crate disables
-  Start and says why.
-- No song follows itself, unless somebody taps it or nothing else plays. That can happen when the crate starts
-  again, when a crate is opened or sorted during a mix, and when a waiting track is tapped twice. A tap on the track
-  that is next anyway counts as a tap: later taps wait for it.
+- Order: queued taps, then the plan (`SKILL.md`, "The order of a set"). A library of one song mixes into itself, so
+  name a loaded track by its deck and never by its id. A load that was replaced can still finish: count loads and drop
+  all but the latest. When nothing fits the wish, Start is disabled and the message says why.
+- No song follows itself, unless somebody taps it or nothing else plays. That can happen when all songs have been
+  heard, when the wish changes during a mix, and when a waiting track is tapped twice. A tap on the track that is next
+  anyway counts as a tap: later taps wait for it.
+- The library can grow at any time, as during a download. `refresh` takes over what is new and never touches the next
+  track that is loaded or on its way. It does nothing at all when nothing has changed, and one listing waits for the
+  other, so that an old answer cannot arrive last.
+- A new wish replaces the next song in `CRUISING` and lets the live one go on. While nothing fits, the set goes on
+  with the songs from before, and the message says so, until something does.
 - A tapped track replaces the loaded next one in `CRUISING`, and the old one is freed before the new one is
   decoded. From `PHASE_LOCKING` on it waits its turn.
-- A file that fails is marked in the crate with the reason, and the set moves on. So is one under 8 bars.
+- A file that fails is skipped until it is tapped, and `problems` has the reason. So is one under 8 bars.
 - A mixer that does not start is no song's fault: the song goes back into the queue. A worklet that did not arrive
   counts as a lost connection, anything else ends in `IDLE` with `noSound`.
 - If the bridge disappears, what is loaded keeps playing. Retry every 5 seconds of the audio clock, which
-  stands still before Start and while paused: until then `main.ts` has to call `refresh` again itself. Never switch the badge to
-  `DEMO` in the middle of a set.
+  stands still before Start and while paused. A listing that failed is retried the same way. In the studio
+  `StudioWatch` has a clock of its own and calls `refresh` when the Mac is back. It also does so while the Mac adds or
+  analyses songs, but after a listing that took t seconds it waits 50 t, and 5 s at least, because thousands of songs
+  keep a phone busy. Only the end of the work does not wait. The mode is found out once, when the
+  page opens, so a set never turns into the demo.
 
 ## Track data
 

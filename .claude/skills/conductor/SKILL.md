@@ -81,14 +81,42 @@ only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, 
 
 ## The order of a set
 
-`src/app/` owns the queue. "Queue Next" taps play first, in tap order; then the crate, wrapping round.
-When the crate order is free (`keepOrder` is false), `src/core/set-order.ts` sorts by a greedy walk:
-from the current track choose the unplayed one with the lowest cost, where tempo distance counts most,
-then key, then the jump in loudness, which stands in for energy because the analysis has no such number. A
-dropped file has no analysis until it has been loaded once. Tracks without one keep their order at the end, and
-take their place when the crate starts again. In a random pile only about a third of pairs can be beat-matched, so
-ordering does more for the sound than any effect. Never reorder a playlist without showing it, and keep
-its original order one tap away.
+A crate with `keepOrder` (the demo, always alone) plays in its order and starts again. Everything else is one
+library: the listener wishes for moods, and playlists only bring songs in. `src/app/` splits the work:
+
+- `library.ts` holds all songs and finds the pool: every crate that is not left out, and of those the songs of any
+  chosen mood. A song counts once, in the first file that has been analysed. Files are the same song when they
+  have the same `songId`, or the same artist and title in `names.ts`, which ignores case, accents and punctuation:
+  the owner's library has many songs both as album version and as music video. "(Live)" and "(Remix)" stay other songs.
+  The search shows all versions. `sortByMood` compares songs with each other, so it gets all of them before the
+  filter, and again only when crates, profiles or `leftOut` change. A song nobody has analysed is in no mood and
+  plays only when none is chosen.
+- `queue.ts` holds what was tapped and a plan of 20 songs, more than an hour. New songs and profiles never move
+  the plan, because somebody may be reading it: only a song that vanished leaves it, and a new one goes before songs that
+  would be heard again. When the next song is taken
+  and the first of the plan does not go with the one before (after a tap, a broken file, or because more is known
+  by now), the plan begins further down, or anew if nothing in it fits.
+- No song comes twice before all others in the pool have been heard, also across wishes, and then only
+  after half of the pool.
+- `artist-spread.ts` keeps the songs of an artist apart, by every name in a field such as "A, B & C". Few bands can
+  hold much of a library. An artist with one song in `e` of those left rests for three quarters of `e` songs, at most
+  8, and then has `e / (e - rest)` times the chances. Without that factor their songs pile up at the end: with 575 made-up
+  songs, 40 % of them by three bands, 13 % of the last 230 came right after another of the same band. Now 3 % do.
+
+`chooseNext` in `src/core/set-order.ts` picks one song at a time:
+
+1. The first song is any that has been analysed.
+2. Then any song that overlaps well and whose artist is rested: at most 6 % stretch, keys that do not clash. The
+   chances of one at 6 % are half of one at 0 %, and a jump of 12 LU, which stands in for energy, costs four fifths.
+3. If there is none, the least bad one that can be beat-matched at all. Twice the same artist in a row is worse
+   than a clashing key, and any overlap is better than a cut.
+4. If there is none, the beat has to stop anyway: the one of 12 that most others can follow.
+
+Do not go back to the closest neighbour. With 5,000 songs it stayed within about 10 BPM for 50 songs,
+gave the same night every time and took a second. Chance reaches as many beat-matched pairs: 100 % in a
+library of 500 or more, 0.92 with all of 200 songs, 0.83 with all of 20, against 0.28 in a random pile. At most 1,000
+songs are compared, so a new wish takes about 25 ms with 5,000 songs in Node here (a phone is several times slower).
+`random` comes in as an option; without it the same library always gives the same set.
 
 ## Time
 
@@ -97,4 +125,4 @@ its original order one tap away.
 - Pause is not a state. The app fades out, suspends the context and later resumes it. The audio clock
   stops too, so every scheduled moment is still right.
 - Demo mode passes `maxSoloBars = 32`, so a visitor hears the first mix after about a minute instead of
-  four. Studio mode passes `Infinity`.
+  four. The studio passes `Infinity` (`STUDIO_OPTIONS`), and there every song leaves at its end.

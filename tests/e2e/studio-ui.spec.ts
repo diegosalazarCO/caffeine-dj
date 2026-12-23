@@ -1,0 +1,400 @@
+// The owner's own songs, on the Mac and on the phone, in a real browser. The Mac is played by
+// src/ui/testing/fake-studio.ts.
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { StudioStatus, SyncRequest } from '../../src/core/bridge-api.ts';
+import {
+  address,
+  advance,
+  button,
+  calls,
+  fingers,
+  LAYOUT_PROBLEMS,
+  middleOf,
+  songs,
+  start,
+  until,
+  useStage,
+} from './stage.ts';
+
+useStage();
+
+const MAC = { width: 1440, height: 900 };
+const RUNNING = {
+  crate: 'Sunday Kitchen',
+  state: 'running',
+  done: 12,
+  total: 48,
+  message: 'Paper Boats',
+} as const;
+const LINK = 'https://music.youtube.com/playlist?list=PL123';
+
+const open = async (page: Page, query: string) => {
+  await page.goto(`${address}?studio=${query}`);
+  await expect(page.getByRole('main')).not.toBeEmpty();
+};
+const say = (page: Page, change: Partial<StudioStatus>) =>
+  page.evaluate(`stage.studio.say(${JSON.stringify(change)})`);
+const asked = (page: Page) => page.evaluate('stage.studio.asked') as Promise<SyncRequest[]>;
+const bring = (page: Page, name: string, count: number) =>
+  page.evaluate(`stage.bring('${name}', ${count})`);
+const moodsOf = (page: Page, which: 'live' | 'next') =>
+  page.evaluate(`stage.moodsOf(stage.view().${which}.track.id)`) as Promise<string[]>;
+
+const pads = (page: Page) => page.getByRole('group', { name: 'Moods' });
+const pad = (page: Page, mood: string) => pads(page).getByRole('button', { name: mood });
+const startSet = (page: Page) => button(page, 'Start Set');
+const sheet = (page: Page) => page.getByRole('dialog');
+const nextTitle = (page: Page) => songs(page).getByRole('heading').last();
+const countOn = async (locator: Locator) =>
+  Number(
+    /([\d,]+) song/
+      .exec((await locator.ariaSnapshot()).replaceAll('\n', ' '))![1]!
+      .replace(',', ''),
+  );
+
+async function play(page: Page) {
+  await startSet(page).click();
+  await advance(page, 1);
+  await expect(button(page, 'Pause')).toBeVisible();
+  await expect(startSet(page)).toBeHidden();
+}
+
+async function openPage(page: Page, name: 'Playlists' | 'Settings') {
+  await button(page, /^(Moods|Songs$)/).click();
+  await sheet(page).getByText(name, { exact: true }).click();
+}
+
+test('one tap plays from all 5,012 songs', async ({ page }) => {
+  await open(page, 'phone&library=huge');
+  await expect(startSet(page)).toContainText('5,012 songs');
+  await expect(pads(page).getByRole('button', { pressed: true })).toHaveCount(0);
+  await play(page);
+});
+
+test('a finger picks moods, they add up, and the set is made of them', async ({ page }) => {
+  await open(page, 'phone&library=huge');
+  const finger = await fingers(page);
+  const { x, y, width } = await middleOf(pad(page, 'Party'));
+  await finger.press(1, x, y);
+  // It gives way under the finger, before anything is chosen.
+  await expect.poll(async () => (await middleOf(pad(page, 'Party'))).width).toBeLessThan(width);
+  await finger.lift(1);
+  await expect(pad(page, 'Party')).toHaveAttribute('aria-pressed', 'true');
+  const party = await countOn(pad(page, 'Party'));
+  await expect(startSet(page)).toContainText(`${party} songs`);
+
+  await pad(page, 'Late Night').tap();
+  expect(await countOn(startSet(page))).toBeGreaterThan(party);
+  await pad(page, 'Party').tap();
+  await expect(pad(page, 'Party')).toHaveAttribute('aria-pressed', 'false');
+  expect(await countOn(startSet(page))).toBe(await countOn(pad(page, 'Late Night')));
+
+  await play(page);
+  expect(await moodsOf(page, 'live')).toContain('late');
+  expect(await moodsOf(page, 'next')).toContain('late');
+});
+
+test('a mood without songs says so and why, and nothing moves when they arrive', async ({
+  page,
+}) => {
+  await open(page, 'phone&library=fresh');
+  await say(page, { measuring: { done: 5, total: 340 } });
+  await expect(page.getByText('Still listening to your songs: 5 of 340.')).toBeVisible();
+  const empty = pads(page).getByRole('button', { name: 'No songs', disabled: true });
+  expect(await empty.count()).toBeGreaterThan(0);
+  await expect(empty.first()).toContainText('None');
+  await empty.first().tap({ force: true });
+  await expect(pads(page).getByRole('button', { pressed: true })).toHaveCount(0);
+  await expect(startSet(page)).toBeEnabled();
+
+  const places = () =>
+    page
+      .locator('main button')
+      .evaluateAll((all) => all.map((one) => JSON.stringify(one.getBoundingClientRect())));
+  const before = await places();
+  await bring(page, 'Friday Night', 340);
+  await say(page, { measuring: null });
+  await expect(empty).toHaveCount(0);
+  expect(await places()).toEqual(before);
+});
+
+test('on the phone another mood is two taps away, and the next song is from it', async ({
+  page,
+}) => {
+  await start(page, '?studio=phone&library=huge');
+  const live = await songs(page).getByRole('heading').first().textContent();
+  await button(page, 'Moods').tap();
+  await pad(page, 'Sunny').tap();
+  await expect.poll(() => moodsOf(page, 'next')).toContain('sunny');
+  // Seen without closing anything.
+  await expect(nextTitle(page)).toBeInViewport();
+  await expect(nextTitle(page)).toHaveText(
+    (await page.evaluate('stage.view().next.track.title')) as string,
+  );
+  await expect(songs(page).getByRole('heading').first()).toHaveText(live!);
+  await button(page, 'Close').tap();
+  await expect(button(page, 'Moods, Sunny')).toBeVisible();
+
+  await until(page, 'TRANSITIONING');
+  await until(page, 'CRUISING');
+  expect(await moodsOf(page, 'live')).toContain('sunny');
+});
+
+test('on the Mac the moods are always there, also from the keyboard', async ({ page }) => {
+  await page.setViewportSize(MAC);
+  await start(page, '?studio=mac&library=huge');
+  await pad(page, 'Heavy').click();
+  await expect.poll(() => moodsOf(page, 'next')).toContain('heavy');
+  await button(page, /^Songs$/).click();
+  await expect(pads(page)).toHaveCount(1);
+  await expect(pad(page, 'Heavy')).toBeInViewport();
+  await page.keyboard.press('Escape');
+
+  await pad(page, 'Chill').press('Space');
+  await expect(pad(page, 'Chill')).toHaveAttribute('aria-pressed', 'true');
+  expect(await calls(page)).not.toContain('pause');
+});
+
+test('a song is found among 5,012, and comes next', async ({ page }) => {
+  await start(page, '?studio=phone&library=huge');
+  await button(page, 'Moods').tap();
+  await expect(sheet(page)).toContainText('Coming up from 5,012 songs');
+  expect(await sheet(page).getByRole('listitem').count()).toBeLessThanOrEqual(50);
+
+  const field = sheet(page).getByRole('searchbox', { name: 'Find a song' });
+  await field.tap();
+  await field.pressSequentially('cartagena 40');
+  await expect(sheet(page).getByRole('listitem').first()).toContainText(
+    'Morning in Cartagena, part 40',
+  );
+  expect(await sheet(page).getByRole('listitem').count()).toBeLessThanOrEqual(50);
+  // The keyboard of the phone will take the lower half.
+  expect((await middleOf(field)).y).toBeLessThan(120);
+
+  await sheet(page).getByRole('listitem').first().getByRole('button').tap();
+  await expect(sheet(page).getByRole('listitem').first()).toContainText('Next');
+  await button(page, 'Cancel').tap();
+  await expect(field).toHaveValue('');
+  await expect(pads(page)).toBeVisible();
+  await expect(nextTitle(page)).toHaveText('Morning in Cartagena, part 40');
+
+  await field.fill('no such thing');
+  await expect(sheet(page).getByRole('status')).toHaveText('No song like that.');
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toBeHidden();
+});
+
+test('typing plays, mixes and builds nothing', async ({ page }) => {
+  await page.setViewportSize(MAC);
+  await start(page, '?studio=mac');
+  await advance(page, 10);
+  await button(page, /^Songs$/).click();
+  await sheet(page).getByRole('searchbox').pressSequentially('nb 123 n');
+  await sheet(page).getByText('Playlists', { exact: true }).click();
+  await page.getByLabel('Paste a YouTube Music playlist link').pressSequentially('nb 123 n');
+  await advance(page, 1);
+  expect(await calls(page)).not.toContain('pause');
+  expect(await page.evaluate('stage.view().phase')).toBe('CRUISING');
+  expect(await page.evaluate('stage.view().preset')).toBe('blend');
+  expect(await page.evaluate('stage.commands()')).not.toContain('startBuild');
+});
+
+test('a playlist can be left out, and taken in again', async ({ page }) => {
+  await start(page, '?studio=phone&library=small');
+  await openPage(page, 'Playlists');
+  const run = sheet(page).getByRole('switch', { name: 'Run' });
+  await expect(run).toBeChecked();
+  await run.tap();
+  await expect(run).not.toBeChecked();
+  await expect(run).toContainText('Left out 112 songs');
+  await expect.poll(() => page.evaluate('stage.view().songs')).toBe(71);
+  await run.tap();
+  await expect.poll(() => page.evaluate('stage.view().songs')).toBe(183);
+});
+
+test('with every playlist left out, the start page offers them all again', async ({ page }) => {
+  await open(page, 'phone&library=one&leftout=friday-night');
+  await expect(page.getByRole('status')).toHaveText('Every playlist is left out');
+  await expect(startSet(page)).toBeDisabled();
+  await button(page, 'Use all playlists').tap();
+  await expect(startSet(page)).toBeEnabled();
+});
+
+test('the first playlist: paste, watch, play', async ({ page }) => {
+  await page.setViewportSize(MAC);
+  await open(page, 'mac&library=empty');
+  await expect(page.getByText('Add your first playlist.')).toBeVisible();
+  await expect(startSet(page)).toBeHidden();
+  const field = page.getByLabel('Paste a YouTube Music playlist link');
+  await button(page, 'Download').click();
+  await expect(field).toBeFocused();
+  expect(await asked(page)).toEqual([]);
+
+  await field.fill(LINK);
+  await field.press('Enter');
+  expect(await asked(page)).toEqual([{ url: LINK }]);
+  const news = page.getByRole('status').filter({ hasText: /playlist|Downloading|added/ });
+  await expect(news).toHaveText('Opening the playlist…');
+  // One at a time.
+  await expect(button(page, 'Download')).toBeHidden();
+
+  await say(page, { sync: RUNNING });
+  await expect(news).toHaveText('Downloading Sunday Kitchen');
+  await expect(page.getByText('12 of 48')).toBeVisible();
+  await expect(page.getByText('Paper Boats')).toBeVisible();
+  await say(page, { sync: { ...RUNNING, done: 13, message: 'Tin Roof Rain' } });
+  await expect(page.getByText('13 of 48')).toBeVisible();
+  // A screen reader does not hear every song.
+  await expect(news).toHaveText('Downloading Sunday Kitchen');
+
+  await bring(page, 'Sunday Kitchen', 13);
+  await expect(startSet(page)).toContainText('13 songs');
+  await play(page);
+  await say(page, { sync: { ...RUNNING, state: 'finished', message: '45 added, 3 failed' } });
+  await openPage(page, 'Playlists');
+  await expect(sheet(page).getByRole('status')).toHaveText('Sunday Kitchen: 45 added, 3 failed');
+});
+
+test('a refused link stays in the field, with the reason beside it', async ({ page }) => {
+  await page.setViewportSize(MAC);
+  await open(page, 'mac&library=small');
+  await button(page, 'Add a playlist').click();
+  const field = page.getByLabel('Paste a YouTube Music playlist link');
+  await expect(field).toBeFocused();
+  await page.evaluate("stage.studio.refuse('This is not a playlist.')");
+  await field.fill('https://example.org');
+  await button(page, 'Download').click();
+  await expect(page.getByText('This is not a playlist.')).toBeVisible();
+  await expect(field).toHaveValue('https://example.org');
+
+  await page.evaluate('stage.studio.refuse(null)');
+  await field.fill(LINK);
+  await button(page, 'Download').click();
+  await expect(page.getByText('This is not a playlist.')).toBeHidden();
+  expect((await asked(page)).at(-1)).toEqual({ url: LINK });
+});
+
+test('new songs for a playlist, one download at a time, and another try', async ({ page }) => {
+  await page.setViewportSize(MAC);
+  await start(page, '?studio=mac&library=many');
+  await openPage(page, 'Playlists');
+  // Nobody downloaded the last one, so nobody knows where it is from.
+  await expect(button(page, 'Get new songs for')).toHaveCount(11);
+  await button(page, 'Get new songs for Run').click();
+  const wish = { url: 'https://music.youtube.com/playlist?list=run', crate: 'Run' };
+  expect(await asked(page)).toEqual([wish]);
+  await say(page, { sync: { ...RUNNING, crate: 'Run' } });
+  await expect(sheet(page).getByRole('switch', { name: 'Run' })).toContainText(
+    'downloading 12 of 48',
+  );
+  await expect(button(page, 'Get new songs for Friday Night')).toBeDisabled();
+
+  await say(page, { sync: { ...RUNNING, crate: 'Run', state: 'failed', message: 'No answer.' } });
+  await expect(sheet(page).getByRole('status')).toHaveText('Run: No answer.');
+  await button(page, 'Try again').click();
+  expect(await asked(page)).toEqual([wish, wish]);
+});
+
+test('the phone shows what the Mac does, and starts nothing on it', async ({ page }) => {
+  await open(page, 'phone&library=empty');
+  await expect(page.getByText('Add a playlist on your Mac, and it shows up here.')).toBeVisible();
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await say(page, { sync: { ...RUNNING, done: 0 } });
+  await expect(page.getByText('Your first playlist is on its way.')).toBeVisible();
+  await bring(page, 'Sunday Kitchen', 12);
+  await say(page, { sync: RUNNING });
+  await play(page);
+  await openPage(page, 'Playlists');
+  await expect(sheet(page).getByText('12 of 48', { exact: true })).toBeVisible();
+  await expect(button(page, /Get new songs|Add a playlist|Download/)).toHaveCount(0);
+});
+
+test('when the Mac does not answer it says what to do, and goes on by itself', async ({ page }) => {
+  await open(page, 'phone&offline');
+  await expect(page.getByText('Your Mac does not answer.')).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('Is the Mac awake');
+  await page.evaluate('stage.goOnline()');
+  await play(page);
+
+  await page.evaluate('stage.goOffline()');
+  await expect(songs(page)).toContainText('Lost the connection');
+  await expect(page.getByText('Is the Mac awake')).toBeVisible();
+  await expect(button(page, 'Pause')).toBeVisible();
+  await page.evaluate('stage.goOnline()');
+  await expect(page.getByText('Is the Mac awake')).toBeHidden();
+});
+
+test('it warns before the Mac is full', async ({ page }) => {
+  await page.setViewportSize(MAC);
+  await open(page, 'mac');
+  await say(page, { usedBytes: 35.9e9 });
+  await expect(page.getByText('Nearly full')).toBeHidden();
+  await say(page, { usedBytes: 36e9 });
+  await expect(page.getByText('Nearly full 36 of 40 GB used')).toBeVisible();
+});
+
+test('how a song ends can be chosen', async ({ page }) => {
+  await start(page, '?studio=phone');
+  await openPage(page, 'Settings');
+  await page.getByText('Leave when it cools down').tap();
+  expect(await page.evaluate('stage.view().leaving')).toBe('cooldown');
+});
+
+/** The contrast between the letters and what is behind them, as WCAG defines it, for every pad. */
+const CONTRASTS = `[...document.querySelectorAll('[aria-label="Moods"] button')].map((pad) => {
+  const context = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+  const luminance = (colour) => {
+    context.fillStyle = colour;
+    context.fillRect(0, 0, 1, 1);
+    const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((byte) =>
+      byte / 255 <= 0.04045 ? byte / 255 / 12.92 : ((byte / 255 + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const { color, backgroundColor } = getComputedStyle(pad);
+  const [dark, light] = [color, backgroundColor].map(luminance).sort((a, b) => a - b);
+  return (light + 0.05) / (dark + 0.05);
+})`;
+test('every pad can be read, chosen or not', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, 'phone&library=huge');
+  const worst = async () => Math.min(...((await page.evaluate(CONTRASTS)) as number[]));
+  await expect(pad(page, 'Party')).toBeEnabled();
+  expect(await worst()).toBeGreaterThan(4.5);
+  await pad(page, 'Party').tap();
+  expect(await worst()).toBeGreaterThan(4.5);
+  await open(page, 'phone&library=fresh');
+  expect(await worst()).toBeGreaterThan(4.5);
+});
+
+for (const [width, height, who] of [
+  [390, 844, 'phone'],
+  [390, 664, 'phone'],
+  [320, 568, 'phone'],
+  [844, 390, 'phone'],
+  [820, 1180, 'phone'],
+  [1100, 760, 'mac'],
+  [1440, 900, 'mac'],
+] as const)
+  test(`the moods have their place at ${width}x${height} on the ${who}`, async ({ page }) => {
+    const layout = () => expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+    await page.setViewportSize({ width, height });
+    await open(page, `${who}&library=huge`);
+    await expect(startSet(page)).toBeInViewport({ ratio: 1 });
+    await layout();
+    await say(page, { measuring: { done: 1240, total: 5012 } });
+    await pad(page, 'Underground').click();
+    await layout();
+    await expect(startSet(page)).toBeInViewport({ ratio: 1 });
+    // No name is cut off.
+    const cut =
+      "[...document.querySelectorAll('main button span')].filter((name) => name.scrollWidth > name.parentElement.clientWidth).length";
+    expect(await page.evaluate(cut)).toBe(0);
+
+    await play(page);
+    await layout();
+    expect((await page.getByRole('slider').boundingBox())!.height).toBeGreaterThan(130);
+    await page.evaluate('stage.goOffline()');
+    await layout();
+  });

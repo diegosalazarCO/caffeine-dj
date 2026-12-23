@@ -1,23 +1,42 @@
 <script lang="ts">
+  import { MediaQuery } from 'svelte/reactivity';
   import type { Readable } from 'svelte/store';
   import { fly } from 'svelte/transition';
   import type { Session } from '../app/session.ts';
+  import type { StudioWatch } from '../app/studio.ts';
+  import type { Wish } from '../app/view.ts';
   import type { Track } from '../core/ports.ts';
   import Controls from './Controls.svelte';
   import Crates from './Crates.svelte';
+  import { Downloads } from './lib/downloads.svelte.ts';
   import { keyCommand } from './lib/keys.ts';
   import { motion } from './lib/motion.ts';
+  import { adviceFor } from './lib/mac.ts';
+  import MoodPads from './MoodPads.svelte';
   import Pad from './Pad.svelte';
   import './page.css';
   import Songs from './Songs.svelte';
   import Start from './Start.svelte';
+  import StudioSheet from './StudioSheet.svelte';
+  import StudioStart from './StudioStart.svelte';
 
   interface Props {
     session: Session;
     /** The phone took the sound away, for a call or a pause on the lock screen. */
     interrupted: Readable<boolean>;
+    /** The Mac that holds the owner's music. Null in the demo. */
+    studio: Pick<StudioWatch, 'subscribe' | 'download'> | null;
   }
-  const { session, interrupted }: Props = $props();
+  const { session, interrupted, studio }: Props = $props();
+  // It lasts as long as the page.
+  // svelte-ignore state_referenced_locally
+  const downloads = studio && new Downloads(studio);
+
+  /** Room for the moods on the main screen. */
+  const roomy = new MediaQuery('(min-width: 1100px) and (min-height: 760px)');
+
+  /** What the session says when it cannot reach the songs. */
+  const LOST = 'Lost the connection';
 
   let opening = $state(true);
   let building = $state(false);
@@ -31,6 +50,9 @@
   const playing = $derived(!idle && !view.paused && !$interrupted);
   const canMixNext = $derived(playing && view.canMixNext);
   const audible = $derived(playing && view.live !== null);
+  const mac = $derived(studio ? $studio : null);
+  const offline = $derived(mac?.offline ?? false);
+  const lost = $derived(offline || view.message === LOST);
 
   async function openLibrary() {
     opening = true;
@@ -39,6 +61,8 @@
     opening = false;
   }
   void openLibrary();
+
+  const wish = (change: Partial<Wish>) => session.setWish(change);
 
   function togglePlay() {
     if (idle) session.start();
@@ -72,16 +96,19 @@
       queued = queued.filter((id) => !arrived.includes(id));
   });
 
-  const isControl = (target: EventTarget | null) =>
-    target instanceof Element && target.closest('button, input') !== null;
+  const isIn = (target: EventTarget | null, selector: string) =>
+    target instanceof Element && target.closest(selector) !== null;
+  const isText = (target: EventTarget | null) => isIn(target, 'input:not([type=radio])');
+  const isControl = (target: EventTarget | null) => isIn(target, 'button, input');
 
   /** A click leaves the focus where it was, as in Safari, or Space would press that button again. */
   function onmousedown(event: MouseEvent) {
     // Without a focus on Start Set, browsers would draw the ring of a keyboard user around Pause.
-    if (!idle && isControl(event.target)) event.preventDefault();
+    if (!idle && isControl(event.target) && !isText(event.target)) event.preventDefault();
   }
 
   function onkeydown(event: KeyboardEvent) {
+    if (isText(event.target)) return;
     if (event.key === ' ') {
       // It presses the button that has the focus, but not one that got it while Space was down.
       if (isControl(event.target) && !event.repeat) return;
@@ -114,7 +141,18 @@
     {/if}
   </header>
 
-  {#if idle}
+  {#if idle && mac && downloads}
+    <StudioStart
+      {view}
+      {mac}
+      {downloads}
+      {opening}
+      {lost}
+      onwish={wish}
+      onstart={() => session.start()}
+      onretry={openLibrary}
+    />
+  {:else if idle}
     <Start
       first={view.tracks[0] ?? null}
       problem={view.message}
@@ -125,14 +163,30 @@
       onretry={openLibrary}
     />
   {:else}
-    <div class="songs"><Songs {view} {playing} /></div>
+    <div class="songs">
+      <Songs {view} {playing} message={view.message ?? (offline ? LOST : null)} />
+      {#if mac && roomy.current}
+        <div class="moods" inert={$interrupted}>
+          <MoodPads
+            inOneRow
+            chosen={view.wish.moods}
+            counts={view.moods}
+            onchoose={(moods) => wish({ moods })}
+          />
+        </div>
+      {/if}
+    </div>
     <div class="centre" inert={showsCrates || $interrupted}>
       <Pad
         enabled={audible}
+        explained={mac !== null && lost}
         keep={keepsEffect}
         onmove={(x, y) => session.movePad(x, y)}
         onrelease={() => session.releasePad()}
       />
+      <div class="advice" role="status">
+        {#if mac && lost}<p>{adviceFor(mac.status?.maySync ?? false)}</p>{/if}
+      </div>
     </div>
     <div class="controls" inert={showsCrates || $interrupted}>
       <Controls
@@ -141,6 +195,7 @@
         canBuild={audible}
         {canMixNext}
         preset={view.preset}
+        moods={mac && !roomy.current ? view.wish.moods : null}
         onplay={togglePlay}
         onbuild={build}
         onmixnext={mixNext}
@@ -151,7 +206,22 @@
     </div>
     {#if showsCrates}
       <div class="sheet" transition:fly={motion({ y: 400, duration: 260, opacity: 1 })}>
-        <Crates {view} {queued} onqueue={queue} onclose={() => (showsCrates = false)} />
+        {#if mac && downloads}
+          <StudioSheet
+            {view}
+            {mac}
+            {downloads}
+            {queued}
+            onqueue={queue}
+            hasPads={!roomy.current}
+            onwish={wish}
+            onsearch={(text) => session.search(text)}
+            onleaving={(leaving) => session.setLeaving(leaving)}
+            onclose={() => (showsCrates = false)}
+          />
+        {:else}
+          <Crates {view} {queued} onqueue={queue} onclose={() => (showsCrates = false)} />
+        {/if}
       </div>
     {/if}
     {#if $interrupted}
@@ -182,6 +252,7 @@
   }
 
   header {
+    grid-area: 1 / 1;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -205,11 +276,46 @@
   .songs {
     grid-area: 2 / 1;
   }
+  .moods {
+    --across: 100vw - var(--left) - var(--right);
+    --down: 64px;
+    margin-top: 20px;
+    padding: 0 var(--right) 12px var(--left);
+  }
   .centre {
+    position: relative;
     grid-area: 3 / 1;
     display: grid;
     min-height: 0;
     padding: 8px var(--right) 4px var(--left);
+  }
+  /* In the place of the words that explain the pad, and like them a tag on its cable. */
+  .advice {
+    position: absolute;
+    top: min(50% + 28px, 100% - 48px);
+    justify-self: center;
+    max-width: 20em;
+    pointer-events: none;
+  }
+  .advice p {
+    padding: 4px 8px;
+    background: var(--page);
+    text-align: center;
+    text-wrap: balance;
+  }
+  @media (max-height: 480px) {
+    .advice {
+      max-width: none;
+    }
+  }
+  /* The moods take from the height of the pad, so what stands on it has one line. */
+  .songs:has(.moods) + .centre {
+    :global(br) {
+      display: none;
+    }
+    .advice {
+      max-width: none;
+    }
   }
   .controls {
     grid-area: 4 / 1;
@@ -222,6 +328,12 @@
     z-index: 1;
     min-height: 0;
     background: var(--blue);
+  }
+  /* The keyboard of a phone covers half the screen, so what was found needs all the rest. */
+  @media (max-width: 699px), (max-height: 599px) {
+    .sheet:has(:global(.finding)) {
+      grid-row: 1 / 5;
+    }
   }
   @media (min-width: 700px) and (min-height: 600px) {
     .centre {

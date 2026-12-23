@@ -16,8 +16,8 @@ exact numbers, and the same beat analyser can run in a browser worker and on the
 | `src/core/`     | Tempo, beat grid, phrases, key, conductor, transition plans, track analysis, DSP kernels, port types    | `src/core` only                      |
 | `src/app/`      | The session: feeds events to the conductor, runs its commands through ports, queue, retries, view state | `src/core`                           |
 | `src/audio/`    | Web Audio adapters and `worklets/`                                                                      | `src/core`, packages                 |
-| `src/sources/`  | Where tracks come from: demo set, dropped files, Mac bridge                                             | `src/core`, packages                 |
-| `src/platform/` | Browser services: wake lock, page visibility, lock-screen controls                                      | `src/core`, packages                 |
+| `src/sources/`  | Where tracks come from: the demo set or the Mac bridge, and which of the two this page has              | `src/core`, packages                 |
+| `src/platform/` | Browser services: wake lock, page visibility, lock-screen controls, remembered choices                  | `src/core`, packages                 |
 | `src/ui/`       | Svelte components                                                                                       | `src/app`, `src/core`, packages      |
 | `src/main.ts`   | Composition root: builds adapters, connects them. No logic                                              | everything in `src/`                 |
 | `shared/`       | Node helpers used by both the bridge and the scripts                                                    | `src/core`, Node, packages           |
@@ -52,10 +52,12 @@ search these three homes, and extend what is there:
 
 | Home            | For                                                 | Already there                                                                                                                                                                                                 |
 | --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/core/lib/` | Pure maths and signal processing, usable everywhere | `stats.ts`: `quantile`, `roundTo`. `decibels.ts`: `dbToGain`, `gainToDb`. `series.ts`: `valueAtIndex`, `indexOfValue`                                                                                         |
+| `src/core/lib/` | Pure maths and signal processing, usable everywhere | `stats.ts`: `quantile`, `roundTo`. `decibels.ts`: `dbToGain`, `gainToDb`. `series.ts`: `valueAtIndex`, `indexOfValue`. `same.ts`: `isSame` compares plain data                                                |
 | `shared/`       | Node-only helpers                                   | `ffmpeg.ts`: `ffmpeg`, `probe`, `filterLog`, `decodeMono`, `audioInput`. `loudness.ts`: ffmpeg's loudness and peak. `programs.ts`: a clean environment for other programs. `wav.ts`: `encodeWav`, `decodeWav` |
-| `src/ui/lib/`   | Svelte actions and small shared components          | `hold.ts`, `keys.ts`, `motion.ts`, `pad.ts`, `time.ts`, and the drawing of cables in `wire.ts` and `plug.ts`                                                                                                  |
+| `src/ui/lib/`   | Svelte actions and small shared components          | `hold.ts`, `keys.ts`, `moods.ts`, `motion.ts`, `pad.ts`, `time.ts`, `words.ts`, and the drawing of cables in `wire.ts` and `plug.ts`                                                                          |
 
+- A helper for one layer stays in that layer: `src/sources/download.ts` is how every source fetches. It gives up
+  after 20 seconds of silence, never on a slow line, and tells "try again later" from a refusal.
 - Nothing else in the repo starts ffmpeg, computes a decibel or runs an FFT its own way. Two versions
   of the same measurement drift apart, and then the browser and the Mac disagree about a track.
 - Write code for its first caller, in that caller's file. When a second caller appears, move it to the
@@ -70,9 +72,11 @@ A port is a TypeScript interface in `src/core/ports.ts`, named for what the core
 the technology behind it (`TrackSource`, not `BridgeClient`). The bridge's request and response types, with
 their validators, are in `src/core/bridge-api.ts`, because the site may not import `local-bridge/`. `src/app` may not import an adapter,
 so everything it reaches outside the core has a port, and those are written first. Anywhere else, create one only
-when a second implementation or a test double needs it. `src/sources` turns the bridge's `Crate` into the port's
+when a second implementation or a test double needs it. `LibrarySource` implements two, `TrackSource` for the
+session and `Studio` for `StudioWatch`. `src/sources` turns the bridge's `Crate` into the port's
 `Crate`: they share a name and not a shape. Test doubles sit beside what they stand in for and are
-called `fake-*.ts`: `fake-mixer.ts` checks every order it gets, `fake-tracks.ts` makes steady and human tracks.
+called `fake-*.ts`: `fake-mixer.ts` checks every order it gets, `fake-tracks.ts` makes steady and human tracks,
+`fake-server.ts` answers for the web server.
 Only tests import them.
 
 The transition plan is the most important boundary. The conductor returns **data** (which parameter,

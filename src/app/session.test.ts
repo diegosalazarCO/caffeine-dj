@@ -9,7 +9,7 @@ import {
   type TrackFile,
 } from '../core/ports.ts';
 import type { TrackAnalysis } from '../core/track.ts';
-import { Session } from './session.ts';
+import { Session, type SessionOptions } from './session.ts';
 import { WRONG_BROWSER } from './view.ts';
 
 /** What the source knows about each song, by id. */
@@ -26,7 +26,7 @@ const settle = async () => {
   for (let turn = 0; turn < 30; turn++) await null;
 };
 
-async function studio(tracks: Track[], options?: { maxSoloBars: number }) {
+async function studio(tracks: Track[], options?: SessionOptions) {
   const mixer = new FakeMixer();
   const [resume, pause] = [vi.spyOn(mixer, 'resume'), vi.spyOn(mixer, 'pause')];
   const files = new Map<string, ArrayBuffer>();
@@ -108,7 +108,10 @@ describe('a set', () => {
 
   it('will not start without music, and says why', async () => {
     const { session, mixer } = await studio([]);
-    expect(session.view()).toMatchObject({ canStart: false, message: 'This crate is empty' });
+    expect(session.view()).toMatchObject({
+      canStart: false,
+      message: 'There are no songs here yet',
+    });
     session.start();
     expect(session.view().phase).toBe('IDLE');
     expect(mixer.commands).toEqual([]);
@@ -318,41 +321,6 @@ describe('when something fails', () => {
 describe('the crates', () => {
   const [a, b, c] = [song('a', at120), song('b', at120), song('c', at120)];
 
-  it('replace the loaded track when another one is opened', async () => {
-    const { session, mixer, crates, start } = await studio([a, b]);
-    const other = { ...crateOf([a, c]), id: 'other' };
-    crates.mockResolvedValue([crateOf([a, b]), other]);
-    await session.refresh();
-    await start();
-    session.openCrate('other');
-    await settle();
-    // Track a is playing, so it does not come again at once.
-    expect(session.view()).toMatchObject({ crateId: 'other', next: { track: { id: 'c' } } });
-    expect(mixer.peakLoaded).toBe(2);
-  });
-
-  it('replace the loaded track when a new order puts another one first', async () => {
-    const [slow, fast, close] = [100, 150, 104].map((bpm) =>
-      song(`${bpm}`, steadyTrack(bpm, { bars: 40 })),
-    );
-    const { session, mixer, start } = await studio([slow!, fast!, close!]);
-    await start();
-    expect(session.view().next?.track.id).toBe('150');
-    session.setMixOrder(true);
-    await settle();
-    expect(session.view()).toMatchObject({ inMixOrder: true, next: { track: { id: '104' } } });
-    expect(mixer.peakLoaded).toBe(2);
-  });
-
-  it('do not bring a track twice when one is opened during a mix', async () => {
-    const { session, read, wait, start } = await studio([a, b, c]);
-    await start();
-    session.mixNext();
-    session.openCrate('c');
-    await wait(30);
-    expect(readIds(read)).toEqual(['a', 'b', 'c']);
-  });
-
   it('take over what is new without touching the next track', async () => {
     const { session, crates, read, wait, start } = await studio([a, b]);
     await start();
@@ -363,7 +331,7 @@ describe('the crates', () => {
     expect(readIds(read)).toEqual(['a', 'b', 'c']);
   });
 
-  it('open by themselves once there is something in them', async () => {
+  it('are ready once there is something in them', async () => {
     const { session, crates } = await studio([]);
     crates.mockResolvedValue([crateOf([a])]);
     await session.refresh();
@@ -377,24 +345,6 @@ describe('the crates', () => {
     expect(session.view()).toMatchObject({ message: 'Lost the connection', canStart: true });
     await session.refresh();
     expect(session.view().message).toBeNull();
-  });
-
-  it('can be put in order once their tracks have been analysed', async () => {
-    const { session, mixer, analyse, wait, start } = await studio([
-      song('1'),
-      song('2'),
-      song('3'),
-    ]);
-    for (const bpm of [100, 150, 104])
-      analyse.mockResolvedValueOnce(steadyTrack(bpm, { bars: 40 }));
-    await start();
-    while (analyse.mock.calls.length < 3) await wait(1);
-    session.setMixOrder(true);
-    await settle();
-    // Track 2 is on. Its neighbours count as unknown no longer.
-    expect(session.view().tracks.map(({ profile }) => profile?.grid.bpm)).toEqual([100, 150, 104]);
-    expect(session.view().inMixOrder).toBe(true);
-    expect(mixer.peakLoaded).toBe(2);
   });
 });
 
@@ -549,6 +499,24 @@ describe('the view', () => {
     expect(live?.mixWindow).toEqual({ fromS: expect.closeTo(16), toS: expect.closeTo(32) });
     expect(next?.mixWindow).toEqual({ fromS: 0, toS: expect.closeTo(16) });
   });
+});
+
+it('starts with the choices of the last time, and with its own words for songs that will not play', async () => {
+  const choices = {
+    wish: { moods: [], leftOut: ['gone'] },
+    leaving: 'cooldown',
+    preset: 'sweep',
+  } as const;
+  const { session, mixer, files, start } = await studio([song('bad', at120)], {
+    ...choices,
+    nothingPlays: 'None of them',
+  });
+  expect(session.choices).toEqual(choices);
+  expect(session.view()).toMatchObject(choices);
+  files.set('bad', new ArrayBuffer(8));
+  mixer.brokenFiles.add(files.get('bad')!);
+  await start();
+  expect(session.view().message).toBe('None of them');
 });
 
 it('sends the pad home on a quarter beat, and back at once when nothing plays', async () => {
