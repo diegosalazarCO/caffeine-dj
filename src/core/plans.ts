@@ -125,13 +125,13 @@ const ECHO_ALONE_BEATS = 2;
 
 /**
  * The live track dissolves into its own repeats. For two beats there is little else, then the next one drops. With a
- * whole bar of that, and two without a bass, real songs fell into a hole of 10 LU.
+ * whole bar of that, or of no bass, real songs fell into a hole of 10 LU. The bass leaves without an echo: one of its
+ * repeats would land on the first kick of the next song.
  */
 export function echo(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
   const end = bars * beatsPerBar;
   const gone = end - ECHO_ALONE_BEATS;
   const thrown = end - 2 * beatsPerBar;
-  const bassless = end - beatsPerBar;
   const intoEcho: Point[] = [
     [0, 0, 'step'],
     [thrown, 0, 'step'],
@@ -147,10 +147,9 @@ export function echo(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
         [0, 1, 'step'],
         [end, 0, 'step'],
       ],
-      low: openUntil(bassless),
+      low: openUntil(gone),
       mid: openUntil(gone),
       high: openUntil(gone),
-      lowEcho: lastBeatBefore(bassless, 0.6),
       midEcho: intoEcho,
       highEcho: intoEcho,
       echoFb: [
@@ -162,7 +161,7 @@ export function echo(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
       fader: [
         [0, 0, 'step'],
         [end / 2, 0, 'step'],
-        [bassless, 0.7, 'linear'],
+        [end - beatsPerBar, 0.7, 'linear'],
         [end, 1, 'step'],
       ],
       ...highsOnlyUntil(end),
