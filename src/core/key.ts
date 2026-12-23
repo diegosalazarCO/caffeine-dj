@@ -16,6 +16,15 @@ export function keysClash(a: MusicalKey | undefined, b: MusicalKey | undefined):
   return !(distance === 0 || (distance === 1 && from.ring === to.ring));
 }
 
+/** Semitones from C up to the first note of the scale, or null when the key is a guess. */
+export function rootOf(key: MusicalKey | undefined): number | null {
+  const position = wheelPosition(key);
+  if (!position) return null;
+  // One step on the wheel is a fifth. 8B is C major and 8A is A minor.
+  const steps = (position.hour - 8) * 7 + (position.ring === 'A' ? 9 : 0);
+  return ((steps % 12) + 12) % 12;
+}
+
 function wheelPosition(key: MusicalKey | undefined) {
   if (!key || key.confidence < MIN_KEY_CONFIDENCE) return null;
   const match = /^(1[0-2]|[1-9])([AB])$/.exec(key.camelot);

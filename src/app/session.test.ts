@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeMixer } from '../core/fake-mixer.ts';
-import { seededRandom, steadyTrack } from '../core/fake-tracks.ts';
+import { seededRandom, SOUNDS, steadyTrack } from '../core/fake-tracks.ts';
 import {
   SoundNotStarted,
   SourceUnreachable,
@@ -511,6 +511,34 @@ describe('the view', () => {
     expect(heard.track.id).toBe('b');
     expect(heard.beat).toBeCloseTo(((heard.positionS - 0.3) * 126) / 60);
     expect(heard.bpm).toBeCloseTo(126);
+  });
+
+  it('counts with our own band while that leads from one song to the next', async () => {
+    const [rock, house] = [
+      steadyTrack(120, { bars: 40, sound: SOUNDS.rock }),
+      steadyTrack(150, { bars: 40, sound: SOUNDS.house }),
+    ];
+    const { session, mixer, wait, start } = await studio([song('a', rock), song('b', house)]);
+    await start();
+    await wait(10);
+    session.mixNext();
+    const beats: number[] = [];
+    const speeds: number[] = [];
+    while (session.view().live!.track.id === 'a') {
+      await wait(0.25);
+      const { live, message } = session.view();
+      if (message !== 'Jamming' || live!.track.id !== 'a') continue;
+      beats.push(live!.beat!);
+      speeds.push(live!.bpm!);
+    }
+    const mix = mixer.commands.flatMap((c) => (c.type === 'mix' ? [c.mix] : []))[0]!;
+    // It goes on counting where the song was, and follows the tempo from the first song to the second.
+    expect(beats[0]).toBeGreaterThanOrEqual(24);
+    expect(beats.at(-1)! - beats[0]!).toBeGreaterThan(mix.plan.beats - 2);
+    expect(speeds[0]).toBeCloseTo(120);
+    expect(speeds.at(-1)).toBeCloseTo(150);
+    for (const [i, bpm] of speeds.slice(1).entries())
+      expect(bpm).toBeGreaterThan(speeds[i]! - 1e-6);
   });
 
   it('shows where both tracks are and which part is mixed', async () => {

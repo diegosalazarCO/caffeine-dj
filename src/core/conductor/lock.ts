@@ -14,7 +14,9 @@ export function lockMix(
 ): Step {
   const taste = request.taste ?? tasteFor(state, state.live.analysis, next.analysis);
   const { mix, arriving } = planMix(state.live, next, { ...request, taste });
-  const [build, endBuild] = cutBuild(state.build, mix.endS);
+  // In a bridge the band changes the tempo as soon as the live track is gone.
+  const leadsUntilS = mix.plan.drums ? mix.beatTimesS[mix.plan.drums.aloneBeats[0]]! : mix.endS;
+  const [build, endBuild] = cutBuild(state.build, leadsUntilS);
   const played = [mix.plan.style, ...state.played].slice(0, REMEMBERED);
   return [
     {

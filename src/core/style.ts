@@ -1,7 +1,8 @@
+import { genreOf } from './genre.ts';
 import { usableCue } from './grid.ts';
 import { keysClash } from './key.ts';
 import { drawnInTurn, seededRandom } from './lib/random.ts';
-import type { CutStyle, FadeStyle, OverlapStyle, PlanStyle } from './plan.ts';
+import type { CutStyle, FadeStyle, MixStyle, OverlapStyle, PlanStyle } from './plan.ts';
 import type { TrackAnalysis } from './track.ts';
 
 /** The listener's choice of style. `auto` leaves it to the DJ. */
@@ -19,8 +20,8 @@ export interface Habits {
 /** What to do with a pair of songs. */
 export interface Taste {
   /** Best first. The first one for which there is room is played. */
-  readonly overlaps: readonly OverlapStyle[];
-  /** When the songs cannot overlap. */
+  readonly mixes: readonly MixStyle[];
+  /** When there is no room for any. */
   readonly cut: CutStyle;
   /** When there is no beat to trust. */
   readonly fade: FadeStyle;
@@ -33,10 +34,12 @@ interface Pair {
   readonly drops: boolean;
   /** One of them is too gentle for a trick. */
   readonly calm: boolean;
+  /** They are of two genres, as far as anybody knows. */
+  readonly changes: boolean;
 }
 
 /** How well each style suits two songs. 1 is well. */
-const FIT: Readonly<Record<OverlapStyle, (pair: Pair) => number>> = {
+const FIT: Readonly<Record<MixStyle, (pair: Pair) => number>> = {
   // The only one in which both melodies are heard together for long.
   blend: ({ clash }) => (clash ? 0.3 : 1),
   relay: () => 1,
@@ -44,10 +47,14 @@ const FIT: Readonly<Record<OverlapStyle, (pair: Pair) => number>> = {
   // Without a drop at the end, a build-up promises something that never comes.
   sweep: ({ drops }) => (drops ? 1 : 0.3),
   glitch: ({ drops, calm }) => (calm ? 0.1 : drops ? 1 : 0.3),
+  // Inside one genre there is nowhere to lead to. Then our band only helps where the songs cannot overlap.
+  bridge: ({ changes }) => (changes ? BAND_FIT : 0),
 };
 const CUTS: readonly CutStyle[] = ['brakeCut', 'echoCut'];
 const FADES: readonly FadeStyle[] = ['safeFade', 'echoFade', 'sinkFade'];
 
+/** How much rather our own band leads from one genre to the next than anything else does. */
+const BAND_FIT = 2;
 /** What is left of the chances of a style that was heard two mixes ago. The one before has none. */
 const HEARD_LATELY = 0.4;
 /** A fifth of the owner's library is below. */
@@ -67,23 +74,33 @@ export function tasteFor(
   live: TrackAnalysis,
   next: TrackAnalysis,
 ): Taste {
-  if (preset === 'echo') return { overlaps: [preset], cut: 'echoCut', fade: 'echoFade' };
-  if (preset !== 'auto') return { overlaps: [preset], cut: 'brakeCut', fade: 'safeFade' };
+  if (preset === 'echo') return { mixes: [preset], cut: 'echoCut', fade: 'echoFade' };
+  if (preset !== 'auto') return { mixes: [preset], cut: 'brakeCut', fade: 'safeFade' };
   const pair: Pair = {
     clash: keysClash(live.key, next.key),
     drops: usableCue(next, 'dropBar') !== undefined,
     calm: isCalm(live) || isCalm(next),
+    changes: isOtherGenre(live, next),
   };
+  // It is what everybody notices most, so our band rests for two mixes, even where songs cannot overlap.
+  const styles = (Object.keys(FIT) as MixStyle[]).filter(
+    (style) => style !== 'bridge' || !played.includes('bridge'),
+  );
   const random = seededRandom(seed);
   const draw = <Style extends PlanStyle>(
     styles: readonly Style[],
     fit: (style: Style) => number = () => 1,
   ) => drawnInTurn(styles, (style) => fit(style) * freshness(style, played), random);
   return {
-    overlaps: draw(Object.keys(FIT) as OverlapStyle[], (style) => FIT[style](pair)),
+    mixes: draw(styles, (style) => FIT[style](pair)),
     cut: draw(CUTS)[0]!,
     fade: draw(FADES)[0]!,
   };
+}
+
+function isOtherGenre(live: TrackAnalysis, next: TrackAnalysis): boolean {
+  const [from, to] = [genreOf(live), genreOf(next)];
+  return from !== null && to !== null && from !== to;
 }
 
 function freshness(style: PlanStyle, [last, before]: readonly PlanStyle[]): number {

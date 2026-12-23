@@ -1,4 +1,6 @@
 import { beatAt, timeOfBeat, type Deck } from '../deck.ts';
+import { valueAtIndex } from '../lib/series.ts';
+import type { Mix } from '../plan.ts';
 import type { Feel } from '../track.ts';
 import type { OnAir } from './state.ts';
 
@@ -36,7 +38,18 @@ function lineOn(state: OnAir, deck: Deck, notBeforeS: number, every: number | 'b
   };
 }
 
+/** Our own drums leave the tempo of the live track behind, and with it the beats that are heard. */
+function heardInBridge({ startS, beatTimesS }: Mix, live: Deck, beat: number): number {
+  const passed = beat - Math.round(beatAt(live, startS));
+  if (passed <= 0) return timeOfBeat(live, beat);
+  const [almost, end] = beatTimesS.slice(-2) as [number, number];
+  const over = passed - (beatTimesS.length - 1);
+  return over > 0 ? end + over * (end - almost) : valueAtIndex(beatTimesS, passed);
+}
+
 function heardAt(state: OnAir, deck: Deck, beat: number): number {
+  if ('mix' in state && state.mix.plan.drums && deck === state.live)
+    return heardInBridge(state.mix, deck, beat);
   if (state.phase !== 'HOLD_LOOP') return timeOfBeat(deck, beat);
   const { beatsPerBar } = deck.analysis.grid;
   const [start, end] = [state.loop.startBar * beatsPerBar, state.loop.endBar * beatsPerBar];

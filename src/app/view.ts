@@ -8,6 +8,7 @@ import {
   type Leaving,
 } from '../core/deck.ts';
 import { averageBpm } from '../core/grid.ts';
+import { indexOfValue } from '../core/lib/series.ts';
 import type { Mood } from '../core/mood.ts';
 import type { Mix, PlanStyle } from '../core/plan.ts';
 import type { Crate, Track } from '../core/ports.ts';
@@ -69,6 +70,7 @@ export const DOING: Readonly<Record<PlanStyle, string>> = {
   echo: 'Echoing out',
   sweep: 'Sweeping',
   glitch: 'Glitching',
+  bridge: 'Jamming',
   brakeCut: 'Slowing down',
   echoCut: 'Echoing out',
   dropCut: 'Dropping',
@@ -137,7 +139,7 @@ export function describeSession(
     leaving: state.leaving,
     live: live && view(live),
     next: arriving ? view(arriving) : upcoming && waiting(upcoming, state),
-    bpm: live && heardBpm(live, nowS),
+    bpm: live && beatHeard(live, mix, nowS).bpm,
     locked: mix?.plan.beatMatched ?? false,
     message: describeMoment(state, { ...shown, offline, canPlay, nothingPlays }, nowS),
     canStart: state.phase === 'IDLE' && canPlay,
@@ -150,17 +152,31 @@ function deckView(track: Track, deck: Deck, mix: Mix | null, nowS: number): Deck
   const inFile = (timeS: number) => Math.min(lengthS, Math.max(0, sourceAt(deck, timeS)));
   // The incoming deck has a position only once it starts; until then it waits at its entry.
   const startS = deck.segments[0].atS;
-  const bpm = heardBpm(deck, nowS);
+  const { beat, bpm } = beatHeard(deck, mix, nowS);
   return {
     track,
     ready: true,
     positionS: inFile(Math.max(nowS, startS)),
-    beat: bpm === null ? null : beatAt(deck, nowS),
+    beat,
     bpm,
     beatsPerBar: deck.analysis.grid.beatsPerBar,
     lengthS,
     mixWindow: mix && { fromS: inFile(Math.max(mix.startS, startS)), toS: inFile(mix.endS) },
   };
+}
+
+/** In a bridge our own band sets the beat, and the song it leads away from has gone silent. */
+function beatHeard(deck: Deck, mix: Mix | null, nowS: number): Pick<DeckView, 'beat' | 'bpm'> {
+  if (mix?.plan.drums && mix.outgoing === deck.id && nowS >= mix.startS && nowS < mix.endS) {
+    const passed = indexOfValue(mix.beatTimesS, nowS);
+    const [from, to] = [0, 1].map((n) => mix.beatTimesS[Math.floor(passed) + n]!) as [
+      number,
+      number,
+    ];
+    return { beat: Math.round(beatAt(deck, mix.startS)) + passed, bpm: 60 / (to - from) };
+  }
+  const bpm = heardBpm(deck, nowS);
+  return { beat: bpm === null ? null : beatAt(deck, nowS), bpm };
 }
 
 function waiting(track: Track, state: ConductorState): DeckView {

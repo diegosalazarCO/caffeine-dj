@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { keysClash } from './key.ts';
+import { keysClash, rootOf } from './key.ts';
 
 const key = (camelot: string, confidence = 1) => ({ camelot, confidence });
 
@@ -19,4 +19,11 @@ it('never blames a key it does not know', () => {
   expect(keysClash(undefined, key('2A'))).toBe(false);
   expect(keysClash(key('8A'), key('2A', 0.3))).toBe(false);
   expect(keysClash(key('8A'), key('13C'))).toBe(false);
+});
+
+it('knows the first note of a key, in semitones from C', () => {
+  const roots = { '8B': 0, '8A': 9, '9B': 7, '7A': 2, '2A': 3, '12B': 4, '1A': 8 };
+  for (const [camelot, root] of Object.entries(roots)) expect(rootOf(key(camelot))).toBe(root);
+  expect(rootOf(key('8A', 0.3))).toBe(null);
+  expect(rootOf(undefined)).toBe(null);
 });

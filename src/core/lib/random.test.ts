@@ -1,12 +1,13 @@
 import { expect, it } from 'vitest';
 import { drawnInTurn, seededRandom } from './random.ts';
+import { mean } from './stats.ts';
 
-it('gives the same numbers for the same seed, and others for the next one', () => {
-  const [a, b, c] = [seededRandom(7), seededRandom(7), seededRandom(8)];
-  const first = [a(), a(), a()];
-  expect([b(), b(), b()]).toEqual(first);
-  expect([c(), c(), c()]).not.toEqual(first);
-  for (const x of first) expect(x >= 0 && x < 1).toBe(true);
+it('gives the same numbers for the same seed, spread evenly from 0 to 1', () => {
+  const draw = (seed: number) => Array.from({ length: 10_000 }, seededRandom(seed));
+  expect(draw(3)).toEqual(draw(3));
+  expect(draw(3)).not.toEqual(draw(4));
+  expect(mean(draw(3))).toBeCloseTo(0.5, 1);
+  expect(draw(3).every((x) => x >= 0 && x < 1)).toBe(true);
 });
 
 it('draws by weight, and what has none comes last', () => {

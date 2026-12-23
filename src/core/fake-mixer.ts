@@ -139,3 +139,10 @@ export class FakeMixer implements Mixer {
       throw new Error(`an order for ${atS} s arrived at ${this.timeS} s, too late to carry out`);
   }
 }
+
+/** Our own band is the music between the two songs of a bridge, and the only thing that is heard. */
+export function bandPlaysAlone(mix: Mix | null | undefined, timeS: number): boolean {
+  if (!mix?.plan.drums) return false;
+  const [fromS, toS] = mix.plan.drums.aloneBeats.map((beat) => mix.beatTimesS[beat]!);
+  return timeS >= fromS! && timeS < toS!;
+}

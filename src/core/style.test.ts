@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { steadyTrack } from './fake-tracks.ts';
+import { SOUNDS, steadyTrack } from './fake-tracks.ts';
 import type { PlanStyle } from './plan.ts';
 import { tasteFor, type Habits } from './style.ts';
 import type { Sound } from './track.ts';
@@ -10,15 +10,17 @@ const plain = steadyTrack(120, { cues });
 
 /** How often each style is the first choice, in 2,000 draws. */
 function shares(live = plain, next = plain, played: readonly PlanStyle[] = []) {
-  const counts = { blend: 0, relay: 0, echo: 0, sweep: 0, glitch: 0 };
+  const counts = { blend: 0, relay: 0, echo: 0, sweep: 0, glitch: 0, bridge: 0 };
   for (let seed = 0; seed < 2000; seed++)
-    counts[tasteFor({ preset: 'auto', seed, played }, live, next).overlaps[0]!] += 1 / 2000;
+    counts[tasteFor({ preset: 'auto', seed, played }, live, next).mixes[0]!] += 1 / 2000;
   return counts;
 }
 
 describe('on auto', () => {
   it('gives every style about the same chance with two songs that suit them all', () => {
-    for (const share of Object.values(shares())) expect(share).toBeCloseTo(1 / 5, 1);
+    const { bridge, ...others } = shares();
+    for (const share of Object.values(others)) expect(share).toBeCloseTo(1 / 5, 1);
+    expect(bridge).toBe(0);
   });
 
   it('never begins with the style of the last mix, and seldom with the one before', () => {
@@ -29,9 +31,25 @@ describe('on auto', () => {
   });
 
   it('keeps every style in reserve, the last one at the end', () => {
-    const { overlaps } = tasteFor({ preset: 'auto', seed: 1, played: ['relay'] }, plain, plain);
-    expect(overlaps.toSorted()).toEqual(['blend', 'echo', 'glitch', 'relay', 'sweep']);
-    expect(overlaps.at(-1)).toBe('relay');
+    for (let seed = 0; seed < 50; seed++) {
+      const { mixes } = tasteFor({ preset: 'auto', seed, played: ['relay'] }, plain, plain);
+      expect(mixes.toSorted()).toEqual(['blend', 'bridge', 'echo', 'glitch', 'relay', 'sweep']);
+      expect(mixes.slice(-2)).toContain('relay');
+    }
+  });
+
+  it('likes to lead from one genre to another with a band, but not in the next two mixes', () => {
+    const [rock, house] = [SOUNDS.rock, SOUNDS.house].map((sound) =>
+      steadyTrack(120, { cues, sound }),
+    );
+    expect(shares(rock, house).bridge).toBeCloseTo(2 / 7, 1);
+    expect(shares(rock, rock).bridge).toBe(0);
+    // Nobody knows what the other one is.
+    expect(shares(rock, plain).bridge).toBe(0);
+    for (const played of [['bridge'], ['echo', 'bridge']] as const) {
+      const { mixes } = tasteFor({ preset: 'auto', seed: 1, played }, rock!, house!);
+      expect(mixes).not.toContain('bridge');
+    }
   });
 
   it('avoids long blends of keys that clash', () => {
@@ -56,6 +74,6 @@ describe('on auto', () => {
 it('does what the listener chose', () => {
   const taste = (preset: Habits['preset']) =>
     tasteFor({ preset, seed: 5, played: [preset as PlanStyle] }, plain, plain);
-  expect(taste('sweep')).toEqual({ overlaps: ['sweep'], cut: 'brakeCut', fade: 'safeFade' });
-  expect(taste('echo')).toEqual({ overlaps: ['echo'], cut: 'echoCut', fade: 'echoFade' });
+  expect(taste('sweep')).toEqual({ mixes: ['sweep'], cut: 'brakeCut', fade: 'safeFade' });
+  expect(taste('echo')).toEqual({ mixes: ['echo'], cut: 'echoCut', fade: 'echoFade' });
 });

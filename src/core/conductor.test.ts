@@ -9,7 +9,7 @@ import {
 } from './conductor.ts';
 import type { Leaving } from './deck.ts';
 import { FakeMixer } from './fake-mixer.ts';
-import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
+import { playedTrack, seededRandom, SOUNDS, steadyTrack } from './fake-tracks.ts';
 import type { Preset } from './style.ts';
 import type { TrackAnalysis } from './track.ts';
 
@@ -117,6 +117,76 @@ describe('a song that cannot overlap the next one', () => {
     const { mixes } = play(cooling, { next: at100, untilS: 270, leaving: 'cooldown' });
     expect(mixes[0]).toMatchObject({ plan: { style: 'brakeCut' } });
     expect(mixes[0]!.startS).toBeCloseTo(122.2, 9);
+  });
+
+  it('has the band over its last four bars, or over the four before it has cooled down', () => {
+    const [live, next] = [
+      { ...cooling, sound: SOUNDS.rock },
+      { ...at100, sound: SOUNDS.jazz },
+    ];
+    const options = { next, untilS: 290, preset: 'auto' } as const;
+    const atItsEnd = play(live, options);
+    expect(atItsEnd.mixes[0]!.plan.style).toBe('bridge');
+    expect(atItsEnd.mixes[0]!.startS).toBeCloseTo(248.2, 9);
+    expect(atItsEnd.phases.slice(-3)).toEqual(['TRANSITIONING', 'DECK_SWAP', 'CRUISING']);
+    const cooled = play(live, { ...options, leaving: 'cooldown' });
+    expect(cooled.mixes[0]!.startS).toBeCloseTo(114.2, 9);
+  });
+
+  it('ends a Build where the song goes silent, because the band then changes the tempo', () => {
+    const live = steadyTrack(100, { sound: SOUNDS.rock });
+    const next = steadyTrack(80, { sound: SOUNDS.jazz });
+    // The next song arrives so late that the first one already loops, so the mix begins at once.
+    const script: Script = [
+      [275, { type: 'buildDown' }],
+      [276.5, loaded(next)],
+    ];
+    const { mixes, all, phases } = play(live, { untilS: 300, preset: 'auto', script });
+    expect(phases).toContain('HOLD_LOOP');
+    const { plan, beatTimesS } = mixes[0]!;
+    expect(plan.style).toBe('bridge');
+    const goneS = beatTimesS[plan.drums!.aloneBeats[0]]!;
+    expect(all('startBuild')[0]!.command.build.endS).toBeGreaterThan(goneS + 0.1);
+    expect(all('endBuild').at(-1)!.command.atS).toBeCloseTo(goneS, 9);
+  });
+
+  it('gets no band when the listener chose another style', () => {
+    const live = { ...cooling, sound: SOUNDS.rock };
+    const next = { ...at100, sound: SOUNDS.jazz };
+    expect(play(live, { next, untilS: 290, preset: 'sweep' }).mixes[0]!.plan.style).toBe(
+      'brakeCut',
+    );
+  });
+
+  it('gets no band if the two overlap after all, and mixes at the usual moment', () => {
+    const live = { ...cooling, sound: SOUNDS.rock };
+    const next = steadyTrack(126, { sound: SOUNDS.rock });
+    for (let seed = 0; seed < 12; seed++) {
+      const options = { untilS: 270, leaving: 'cooldown', preset: 'auto', seed } as const;
+      const [mix] = play(live, { next, ...options }).mixes;
+      expect(mix).toEqual(play(cooling, { next: steadyTrack(126), ...options }).mixes[0]);
+      expect(mix!.plan.beatMatched).toBe(true);
+    }
+  });
+
+  it('often has the band before a song of another genre, though the two would fit together', () => {
+    const live = steadyTrack(120, { sound: SOUNDS.rock });
+    const next = steadyTrack(126, { sound: SOUNDS.house });
+    let bridges = 0;
+    for (let seed = 0; seed < 24; seed++) {
+      const [mix] = play(live, { next, untilS: 290, preset: 'auto', seed }).mixes;
+      const isBridge = mix!.plan.style === 'bridge';
+      if (isBridge) bridges++;
+      // At its end and not where a mix would have begun, because nothing plays over it for long.
+      if (isBridge) expect(mix!.startS).toBeCloseTo(248.2, 9);
+      else expect(mix!.startS).toBeLessThan(241);
+      const script: Script = [[40, mixNext]];
+      const asked = play(live, { next, untilS: 100, preset: 'auto', seed, script }).mixes[0]!;
+      expect(asked.plan.style === 'bridge').toBe(isBridge);
+      expect(asked.startS).toBeCloseTo(48.2, 9);
+    }
+    expect(bridges).toBeGreaterThan(3);
+    expect(bridges).toBeLessThan(18);
   });
 
   it('follows a change of mind while it plays on', () => {

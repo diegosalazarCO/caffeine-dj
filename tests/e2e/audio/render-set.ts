@@ -23,7 +23,7 @@ const { values, positionals } = parseArgs({
     minutes: { type: 'string', default: '6' },
     preset: { type: 'string', default: 'auto' },
     /** Another one gives another set on `auto`. */
-    seed: { type: 'string', default: '0' },
+    seed: { type: 'string', default: String(DEMO_OPTIONS.seed) },
     folder: { type: 'string', default: 'public' },
     port: { type: 'string', default: '4180' },
   },

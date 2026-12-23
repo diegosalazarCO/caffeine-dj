@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import manifest from '../../public/demo-manifest.json';
-import { FakeMixer } from '../core/fake-mixer.ts';
+import { bandPlaysAlone, FakeMixer } from '../core/fake-mixer.ts';
 import { beatAtSource } from '../core/grid.ts';
 import { CHOSEN_SET, MOODS, sortByMood, type Mood } from '../core/mood.ts';
 import type { Mix } from '../core/plan.ts';
@@ -84,8 +84,9 @@ async function play(
         played.mixes.push({ ...command.mix, from: live!.track.id, to: next!.track.id });
 
     const heard = mixer.heard();
-    // The first song starts a moment after the tap, and nothing may be silent after that.
-    if (mixer.timeS > 0.5) expect(heard.length, `at ${mixer.timeS} s`).toBeGreaterThan(0);
+    // The first song starts a moment after the tap, and nothing may be silent after that but where our band plays alone.
+    if (mixer.timeS > 0.5 && !bandPlaysAlone(played.mixes.at(-1), mixer.timeS))
+      expect(heard.length, `at ${mixer.timeS} s`).toBeGreaterThan(0);
     if (heard.length !== 1 || !live) continue;
     const bar = beatAtSource(analysisOf(live.track.id).grid, heard[0]!.sourceS) / 4;
     const last = played.alone.at(-1);
@@ -123,7 +124,7 @@ describe('the demo set', () => {
     }
   });
 
-  it.each(['auto', 'blend', 'relay', 'echo', 'sweep', 'glitch'] as const)(
+  it.each(['blend', 'relay', 'echo', 'sweep', 'glitch'] as const)(
     'cuts only around the two fast metal songs in %s, and beat-matches the rest',
     async (preset) => {
       const { mixes } = await play(length, { preset });
@@ -133,8 +134,7 @@ describe('the demo set', () => {
         'used > fearful',
       ]);
       const styles = cuts.map(({ plan }) => plan.style);
-      if (preset === 'auto') expect(new Set(styles)).toEqual(new Set(['brakeCut', 'echoCut']));
-      else expect(new Set(styles)).toEqual(new Set([preset === 'echo' ? 'echoCut' : 'brakeCut']));
+      expect(new Set(styles)).toEqual(new Set([preset === 'echo' ? 'echoCut' : 'brakeCut']));
     },
   );
 });
@@ -149,10 +149,13 @@ it.each(['blend', 'relay', 'echo', 'sweep', 'glitch'] as const)(
   },
 );
 
-it('shows a visitor six different handovers in six minutes', async () => {
-  const { mixes } = await play(6, { preset: 'auto' });
-  const styles = mixes.slice(0, 6).map(({ plan }) => plan.style);
-  expect(styles).toEqual(['sweep', 'blend', 'echo', 'brakeCut', 'relay', 'echoCut']);
+it('shows a visitor six different handovers in six minutes, and our band where the beat would stop', async () => {
+  const { mixes } = await play(tracks.length, { preset: 'auto' });
+  const styles = mixes.map(({ plan }) => plan.style);
+  expect(styles.slice(0, 6)).toEqual(['sweep', 'relay', 'echo', 'bridge', 'blend', 'brakeCut']);
+  expect(mixes[3]).toMatchObject({ from: 'clay-heart', to: 'politicold' });
+  expect(mixes[5]!.endS).toBeLessThan(370);
+  expect(new Set(styles).size).toBe(7);
 });
 
 it('survives a visitor who cannot stop tapping Mix Next', async () => {

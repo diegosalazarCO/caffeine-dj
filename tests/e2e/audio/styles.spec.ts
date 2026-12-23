@@ -3,7 +3,7 @@ import { listen } from '../../../scripts/listen.ts';
 import { playedTrack, seededRandom } from '../../../src/core/fake-tracks.ts';
 import { sourceAtBeat } from '../../../src/core/grid.ts';
 import { gainToDb } from '../../../src/core/lib/decibels.ts';
-import type { Preset } from '../../../src/core/style.ts';
+import { tasteFor, type Preset } from '../../../src/core/style.ts';
 import { chooseTouch, type TouchStyle } from '../../../src/core/touches.ts';
 import type { TrackAnalysis } from '../../../src/core/track.ts';
 import { expect, RATE, report, steady, test, track, type Lab } from './lab.ts';
@@ -24,6 +24,16 @@ const noBeat = (bpm: number): TrackAnalysis => {
   return { ...analysis, grid: { ...analysis.grid, confidence: 0 } };
 };
 
+const firstSeed = (suits: (seed: number) => boolean) => {
+  for (let seed = 0; ; seed++) if (suits(seed)) return seed;
+};
+/** Only the DJ itself does this one. */
+const sinking = { live: steady(124), next: noBeat(128) };
+const sinkSeed = firstSeed((seed) => {
+  const habits = { preset: 'auto', seed, played: [] } as const;
+  return tasteFor(habits, sinking.live, sinking.next).fade === 'sinkFade';
+});
+
 interface Handover {
   readonly style: string;
   readonly preset: Preset;
@@ -37,8 +47,7 @@ const HANDOVERS: readonly Handover[] = [
   { style: 'echo', preset: 'echo', live: steady(124), next: steady(128) },
   { style: 'echoCut', preset: 'echo', live: steady(124), next: steady(150) },
   { style: 'echoFade', preset: 'echo', live: steady(124), next: noBeat(128) },
-  // Only the DJ itself does this one, and with this seed first of all.
-  { style: 'sinkFade', preset: 'auto', seed: 1, live: steady(124), next: noBeat(128) },
+  { style: 'sinkFade', preset: 'auto', seed: sinkSeed, ...sinking },
 ];
 
 for (const { style, preset, seed, live, next } of HANDOVERS)
@@ -56,7 +65,8 @@ for (const { style, preset, seed, live, next } of HANDOVERS)
     const set = await lab.set(style, { ...options, tracks: pair({}, {}) });
     const [mix] = mixesOf(set);
     const samplePeakDb = gainToDb(peakOf(set.channels));
-    const { silences, loudnessBump } = listen(set.file, { from: 0.6 });
+    // The set goes on with other styles, which have their own tests.
+    const { silences, loudnessBump } = listen(set.file, { from: 0.6, to: mix!.endS + 8 });
     // Without its bass, the made-up song itself rests for up to 0.09 s between two kicks.
     const gaps = silences.filter(({ startS, endS }) => endS - startS > 0.1);
     const kicksDb = [0, 1, 2, 3].map((beat) => {
@@ -104,14 +114,12 @@ const LIFT_BAR = 16;
 const song = (options: object = {}) =>
   track('124', { ...steady(124), cues: { liftBars: [LIFT_BAR] } }, options);
 /** With this one the DJ begins with the touch in question. */
-const seedFor = (style: TouchStyle) => {
-  for (let seed = 0; ; seed++)
-    if (
+const seedFor = (style: TouchStyle) =>
+  firstSeed(
+    (seed) =>
       chooseTouch(steady(124), { last: null, maxBeats: 12 }, seededRandom(seed + LIFT_BAR))
-        ?.style === style
-    )
-      return seed;
-};
+        ?.style === style,
+  );
 
 for (const style of ['throw', 'bassOut', 'riser', 'stutter'] as const)
   test(`a ${style} leads into the lift without a click, and lets go on its downbeat`, async ({

@@ -65,18 +65,20 @@ Evaluated when the mix locks; the first match wins:
    bars for Blend and Relay and 8 for the others. Mix Next always takes 8, at the next 4-bar line at least half a
    second away.
 
-On `auto`, the default, `tasteFor` in `src/core/style.ts` draws the order of the five overlaps, a cut (`brakeCut` or
-`echoCut`) and a fade (`safeFade`, `echoFade` or `sinkFade`) for each pair:
+On `auto`, the default, `tasteFor` in `src/core/style.ts` draws the order of the five overlaps and the bridge, a cut
+(`brakeCut` or `echoCut`) and a fade (`safeFade`, `echoFade` or `sinkFade`) for each pair:
 
 - What suits the pair weighs 1. Blend has 0.3 when keys clash, because it is the only style in which both melodies
   sound together for long. Styles that build up to a drop have 0.3 to 0.5 when the next song has none. Glitch has 0.1
   when either song is calm (`sound.energy` under 0.5).
+- The bridge has 2 between songs of two genres. Inside one it has 0 and is the last resort before a cut. It rests for two
+  mixes, also where songs cannot overlap, because nobody overlooks a band. Only `auto` has it.
 - The style of the last mix is always the last resort, and the one before has 0.4 of its chances.
 - The seed is part of the state and goes up by one with each mix, so the same set can be played again. The studio
   starts with a random one, the demo always with the same.
 
-In 18 simulated hours on the owner's 1,244 songs, blends went from 91 % to 22 %, and the longest run of one style from 57
-to 1.
+In 18 simulated hours on the owner's 1,244 songs, blends went from 91 % to 18 %, bridges are 14 %, and the longest run of
+one style went from 57 to 1.
 
 ## Touches
 
@@ -100,11 +102,28 @@ are not neighbours on the Camelot wheel (same number, one step either side, or t
 other letter), shorten Blend and Relay to 8 bars. The others only ever tease the next track's highs, so they
 need no change. At 0.5 the analyser is as often right as wrong about a clash. Otherwise only the order of the tracks depends on key.
 
+**Bridge.** A band of our own plays, in
+the genre of the live song and then of the next: over the live song, alone, alone, under the next song. Each of the four
+parts lasts 4 bars, or 2 below 110 BPM. The two songs are never heard together. It needs two clear beats in 4 and a song
+that has been listened to.
+
+- `genre.ts` chooses the beat from `Sound`, and from whether people or a machine keep the beat, which tells cumbia from
+  reggaeton. Its comment has the scores. Songs of a new library can be scored in the same way: by artists you know.
+- `grooves.ts` has the layers of each genre as text, one letter for each sixteenth. The kick waits until the live song has
+  gone. A groove is played at half speed over a song that is much faster than its home tempo.
+- The tempo moves in the first part alone, so the next genre begins at its own tempo. If half or double is nearer it goes
+  there, and only the counting changes.
+- The bass plays only roots, fifths and octaves, and never under a song whose key is a guess.
+- Each style has its own moment: a bridge begins over the last bars of the live song, an overlap up to 16 bars before.
+  `cruise.ts` takes the styles in the order of the taste, and waits for the moment of the first for which there is room.
+- The band changes the tempo as soon as the live song is gone, so a Build that was held before ends there and not at T1.
+- The band sets the beat that the screen shows (`beatHeard` in `view.ts`), because the live song has gone silent.
+
 ## Two sets of controls
 
 The conductor owns the **deck strips** and the listener owns the **master rack**. They never write the
 same parameter, so dragging the pad during a mix needs no special case. Build needs two, because it is timed in
-beats: it ends where the music under it changes course (T1, and where a hold loop begins or stops to jump back), and the
+beats: it ends where the music under it changes course (T1, in a bridge where the live song goes silent, and where a hold loop begins or stops to jump back), and the
 tempo does not glide while it lasts. A plan names
 only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, `roll`, `brake`, and for the echo of the
 deck `lowEcho`, `midEcho`, `highEcho` (how much of a band goes in, whatever its own gain), `echoFb` and `echoOut`.

@@ -11,7 +11,7 @@ import {
 import { PHRASE_BARS, wholeBars } from '../grid.ts';
 import { tasteFor } from '../style.ts';
 import { glideHome } from '../tempo.ts';
-import { automaticMixBars, canOverlap, handoverS } from '../transition.ts';
+import { automaticMixBars, bridgeHandover, handover, hasRoomFor } from '../transition.ts';
 import { startHold } from './hold.ts';
 import { lockMix } from './lock.ts';
 import { COMMIT_BARS, LEAD_S, MIN_LEAD_S, type Cruising, type Step } from './state.ts';
@@ -58,18 +58,29 @@ function mixOnSchedule(state: Cruising, nowS: number): Step | null {
   const { live, next, maxSoloBars, leaving } = state;
   if (next.status !== 'ready') return null;
   const taste = tasteFor(state, live.analysis, next.analysis);
-  for (const style of taste.overlaps) {
+  const limits = { leaving, maxSoloBars };
+  const moments = taste.mixes.map((style) => {
     const maxBars = automaticMixBars(style, live.analysis, next.analysis);
-    const line = dueLine(state, automaticBar(live, maxBars, maxSoloBars), nowS);
-    // Its time will come, even if that of a longer one is over.
-    if (!line) return null;
-    if (canOverlap(live, next, { line, maxBars }, style))
-      return lockMix(state, next, { line, maxBars, taste: { ...taste, overlaps: [style] } });
+    const bar =
+      style === 'bridge'
+        ? finalBar(live, { ...limits, ...bridgeHandover(live) })
+        : automaticBar(live, maxBars, maxSoloBars);
+    return { style, maxBars, bar };
+  });
+  // Whether two songs fit takes too long to ask all the time.
+  if (moments.every(({ bar }) => nowS < timeOfBar(live, bar - COMMIT_BARS))) return null;
+  for (const { style, maxBars, bar } of moments) {
+    const due = dueLine(state, bar, nowS);
+    const line = due ?? { bar, timeS: timeOfBar(live, bar) };
+    if (!hasRoomFor(live, next, { line, maxBars }, style)) continue;
+    // Its time will come, even if that of another one is now.
+    if (!due) return null;
+    return lockMix(state, next, { line, maxBars, taste: { ...taste, mixes: [style] } });
   }
 
   // Nothing has to fit under the next track, so this one may play on.
-  const options = { leaving, maxSoloBars, handoverS: handoverS(live, next, taste) };
-  const lastLine = dueLine(state, finalBar(live, options), nowS);
+  const lastBar = finalBar(live, { ...limits, ...handover(live, next, taste) });
+  const lastLine = dueLine(state, lastBar, nowS);
   if (!lastLine) return null;
   // The music is over, because the page was frozen. Anything is better than silence.
   const drop = lastLine.bar >= wholeBars(live.analysis);

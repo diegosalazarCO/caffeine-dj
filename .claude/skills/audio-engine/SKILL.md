@@ -16,15 +16,16 @@ Master rack (one, driven only by the listener)
   both strips → Build (roll → high-pass) → pad (filter → flanger → echo) → limiter → volume → out
 ```
 
-| File in `src/audio`                               | Does                                                                              |
-| ------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `web-mixer.ts`                                    | The `Mixer` port: turns every `SoundCommand` into calls on the decks and the rack |
-| `engine.ts`                                       | Loads the worklets, builds two decks and the rack, once, after the first `resume` |
-| `sound-deck.ts`, `stretch-deck.ts`                | A deck that survives a broken player, and the player itself                       |
-| `deck-strip.ts`                                   | The lanes of a plan on one deck                                                   |
-| `master-rack.ts`, `build.ts`, `pad.ts`, `echo.ts` | What the listener plays with                                                      |
-| `params.ts`                                       | The only code that draws curves on an `AudioParam`                                |
-| `effects.ts`, `worklets/`                         | One constructor and one thin shell per kernel in `src/core/dsp/`                  |
+| File in `src/audio`                               | Does                                                                                                       |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `web-mixer.ts`                                    | The `Mixer` port: turns every `SoundCommand` into calls on the decks and the rack                          |
+| `engine.ts`                                       | Loads the worklets, builds two decks and the rack, once, after the first `resume`                          |
+| `sound-deck.ts`, `stretch-deck.ts`                | A deck that survives a broken player, and the player itself                                                |
+| `deck-strip.ts`                                   | The lanes of a plan on one deck                                                                            |
+| `drummer.ts`                                      | Our own band in a bridge, through a third `DeckStrip`. Each sound is made when first needed, 10 MB for all |
+| `master-rack.ts`, `build.ts`, `pad.ts`, `echo.ts` | What the listener plays with                                                                               |
+| `params.ts`                                       | The only code that draws curves on an `AudioParam`                                                         |
+| `effects.ts`, `worklets/`                         | One constructor and one thin shell per kernel in `src/core/dsp/`                                           |
 
 - **Two owners, no shared parameters.** With one rack for both, the listener's thumb and the conductor
   would fight over the same knob in the middle of a mix, and the conductor could not thin out one track
@@ -133,6 +134,10 @@ For each change, extend a test there and hold these:
   attack of a kick measures more than most of them.
 - Every strip holds bass back by 3 ms (the isolator) and the limiter everything by 5 ms. Both decks get the same,
   so only a comparison with the clock has to know.
+- Every groove of the band is as loud as a song, within 1 LU. After changing one, measure it alone, and each layer too: a
+  layer 15 dB below the others is not there.
+- `render-set --folder` plays the demo and not your folder while there is a `dist/`, which `npm run build` and
+  `npm run e2e` leave behind: the server looks there first. Remove `dist/`, and check the names in the list of mixes.
 - `listen` reports the true peak. Take the sample peak from the samples.
 - Low-pass, flanger and stretch at rest give back the input. The isolator and the parked high-pass keep every
   level but shift the phase, so subtracting the input from the output proves nothing there: compare tones.

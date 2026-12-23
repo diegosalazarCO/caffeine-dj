@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Deck, DeckId } from './deck.ts';
-import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
+import { playedTrack, seededRandom, SOUNDS, steadyTrack } from './fake-tracks.ts';
+import { sourceAtBeat } from './grid.ts';
 import { laneAt } from './plan.ts';
-import { tasteFor, type Preset } from './style.ts';
+import { tasteFor, type Preset, type Taste } from './style.ts';
 import type { TrackAnalysis } from './track.ts';
 import { automaticMixBars, planMix, type MixRequest } from './transition.ts';
 
@@ -20,22 +21,21 @@ const onDeck = (analysis: TrackAnalysis, rate = 1): Deck => ({
 
 interface Request extends Partial<Omit<MixRequest, 'taste'>> {
   readonly preset?: Preset;
+  /** What the DJ would like best, instead of what `preset` says. */
+  readonly mixes?: Taste['mixes'];
 }
 
 /** Plans a mix from bar 64 of the live track. */
 function mixInto(
   live: TrackAnalysis,
   next: TrackAnalysis,
-  { preset = 'blend', ...request }: Request = {},
+  { preset = 'blend', mixes, ...request }: Request = {},
 ) {
   const { bpm, beatsPerBar } = live.grid;
   const line = { bar: 64, timeS: START_S + (64 * beatsPerBar * 60) / bpm };
   const deck: DeckId = 'B';
-  return planMix(
-    onDeck(live),
-    { deck, analysis: next },
-    { line, taste: tasteOf(preset, live, next), maxBars: 16, ...request },
-  );
+  const taste = { ...tasteOf(preset, live, next), ...(mixes && { mixes }) };
+  return planMix(onDeck(live), { deck, analysis: next }, { line, taste, maxBars: 16, ...request });
 }
 
 const styleOf = (...args: Parameters<typeof mixInto>) => {
@@ -216,5 +216,78 @@ describe('music played by people', () => {
     };
     expect(rollOf(triplet, steadyTrack(80))).toBe(1 / 3);
     expect(rollOf(steadyTrack(80), triplet)).toBe(1 / 2);
+  });
+});
+
+describe('a bridge', () => {
+  const mixes = ['bridge', 'blend'] as const;
+  const rock = (bpm: number, options = {}) => steadyTrack(bpm, { sound: SOUNDS.rock, ...options });
+  const house = (bpm: number, options = {}) =>
+    steadyTrack(bpm, { sound: SOUNDS.house, cues: { dropBar: 16 }, ...options });
+
+  it('is played before what comes after it in the taste, also when the songs would fit together', () => {
+    expect(styleOf(rock(120), house(126), { mixes })).toEqual(['bridge', 64]);
+    expect(styleOf(rock(120), house(126))).toEqual(['blend', 64]);
+    expect(styleOf(rock(120), house(126), { mixes: ['blend', 'bridge'] })).toEqual(['blend', 64]);
+  });
+
+  it('takes the place of a cut inside a genre, and is shorter with slow songs', () => {
+    expect(styleOf(rock(120), rock(170), { mixes })).toEqual(['bridge', 64]);
+    expect(styleOf(rock(120), rock(90), { mixes })).toEqual(['bridge', 48]);
+    expect(styleOf(rock(120), rock(90))).toEqual(['brakeCut', 4]);
+  });
+
+  it('leaves the other rules alone', () => {
+    expect(styleOf(rock(120), house(126), { mixes, drop: true })).toEqual(['dropCut', 0]);
+    const unsure = house(120, { confidence: 0.4 });
+    expect(styleOf(rock(120), unsure, { mixes })).toEqual(['safeFade', 4]);
+  });
+
+  it('needs room in both songs, four beats in a bar, and a song that somebody has listened to', () => {
+    const cut = ['brakeCut', 4];
+    expect(styleOf(rock(120, { bars: 67 }), house(100), { mixes })).toEqual(cut);
+    expect(styleOf(rock(120, { bars: 68 }), house(100), { mixes })).toEqual(['bridge', 48]);
+    expect(styleOf(rock(120), rock(100, { bars: 17 }), { mixes })).toEqual(cut);
+    expect(styleOf(rock(120), house(100, { beatsPerBar: 3 }), { mixes })).toEqual(cut);
+    expect(styleOf(steadyTrack(120), steadyTrack(100), { mixes })).toEqual(cut);
+    // One is enough: its beat then plays for both.
+    expect(styleOf(steadyTrack(120), rock(100), { mixes })).toEqual(['bridge', 48]);
+  });
+
+  it('lands an early drop of the next song on T1, at its own speed', () => {
+    const next = house(120, { firstDownbeatS: 0.3 });
+    const { mix, arriving } = mixInto(rock(120), next, { mixes });
+    expect(arriving.entryBar).toBe(16);
+    expect(arriving.segments).toHaveLength(1);
+    const [{ atS, sourceS, rate }] = arriving.segments;
+    expect(rate).toBe(1);
+    expect(atS).toBe(mix.beatTimesS[mix.plan.drums!.aloneBeats[1]]);
+    expect(sourceS + mix.endS - atS).toBeCloseTo(sourceAtBeat(next.grid, 64), 9);
+  });
+
+  it('does not skip most of a song for a late drop', () => {
+    const next = house(120, { cues: { mixInBar: 8, dropBar: 96 } });
+    expect(mixInto(rock(120), next, { mixes }).arriving.entryBar).toBe(12);
+  });
+
+  it('keeps to the beats of whichever drummer is heard', () => {
+    const random = seededRandom(5);
+    const live = playedTrack(140, random, { sound: SOUNDS.rock });
+    const drummer = playedTrack(114, random, { sound: SOUNDS.house });
+    const { mix, arriving } = mixInto(live, drummer, { mixes });
+    expect(mix.plan.style).toBe('bridge');
+    const { beatTimesS } = mix;
+    expect(beatTimesS).toHaveLength(65);
+    const [{ atS, sourceS }] = arriving.segments;
+    for (let beat = 1; beat <= 16; beat++) {
+      const inLive = sourceAtBeat(live.grid, 256 + beat) - sourceAtBeat(live.grid, 256);
+      expect(beatTimesS[beat]! - beatTimesS[0]!).toBeCloseTo(inLive, 9);
+      const inNext = sourceS + beatTimesS[48 + beat]! - atS;
+      expect(inNext).toBeCloseTo(sourceAtBeat(drummer.grid, beat), 9);
+    }
+    // No beat is much longer or shorter than the one before it.
+    const lengths = beatTimesS.slice(1).map((timeS, i) => timeS - beatTimesS[i]!);
+    for (const [i, length] of lengths.slice(1).entries())
+      expect(Math.abs(Math.log(length / lengths[i]!))).toBeLessThan(0.04);
   });
 });

@@ -1,6 +1,7 @@
 // Made-up tracks for tests in any layer. The app never imports this.
-export { seededRandom } from './lib/random.ts';
 import { profileOf, type Sound, type TrackAnalysis, type TrackProfile } from './track.ts';
+
+export { seededRandom } from './lib/random.ts';
 
 type Options = Partial<Omit<TrackAnalysis, 'grid'>> &
   Partial<TrackAnalysis['grid']> & { bars?: number };
@@ -65,17 +66,25 @@ interface Drummer {
   looseS?: number;
 }
 
+const ORDINARY: Sound = {
+  energy: 0.5,
+  glad: 0.5,
+  electronic: 0.5,
+  hypnotic: 0.5,
+  heavy: 0.5,
+  mellow: 0.5,
+  soulful: 0.5,
+  indie: 0.5,
+};
+
+/** Songs that nobody could take for another genre. */
+export const SOUNDS = {
+  rock: { ...ORDINARY, heavy: 1, mellow: 0.1, soulful: 0.1, hypnotic: 0.05, electronic: 0.2 },
+  house: { ...ORDINARY, electronic: 1, glad: 0.8, energy: 0.7, mellow: 0.2, indie: 0.2 },
+  jazz: { ...ORDINARY, energy: 0.2, glad: 0.3, mellow: 0.9, soulful: 0.8, electronic: 0.3 },
+} satisfies Record<string, Sound>;
+
 /** What a phone knows about a song that sounds like this. What is left out is neither one thing nor the other. */
 export function soundTrack(sound: Partial<Sound>): TrackProfile {
-  const ordinary: Sound = {
-    energy: 0.5,
-    glad: 0.5,
-    electronic: 0.5,
-    hypnotic: 0.5,
-    heavy: 0.5,
-    mellow: 0.5,
-    soulful: 0.5,
-    indie: 0.5,
-  };
-  return profileOf(steadyTrack(120, { sound: { ...ordinary, ...sound } }));
+  return profileOf(steadyTrack(120, { sound: { ...ORDINARY, ...sound } }));
 }

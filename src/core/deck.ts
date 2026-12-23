@@ -80,21 +80,31 @@ export function automaticBar(deck: Deck, mixBars: 8 | 16, maxSoloBars: number): 
 
 /**
  * Bar where the live track should hand over to one that it cannot overlap: the last that leaves room for
- * a handover of `handoverS` seconds, or earlier after `maxSoloBars` alone, or where it has cooled down.
+ * its handover, or earlier after `maxSoloBars` alone, or where it has cooled down.
  */
-export function finalBar(deck: Deck, { leaving, maxSoloBars, handoverS }: FinalBarOptions): number {
+export function finalBar(
+  deck: Deck,
+  { leaving, maxSoloBars, handoverS, overBars }: FinalBarOptions,
+): number {
   const bars = wholeBars(deck.analysis);
   const latestS = timeOfBar(deck, bars) - handoverS;
   let last = bars - 1;
   while (last > 0 && timeOfBar(deck, last) > latestS) last--;
-  const cue = leaving === 'cooldown' ? mixOutCue(deck) : Infinity;
+  const cue = leaving === 'cooldown' ? mixOutCue(deck) - overBars : Infinity;
   return Math.max(0, Math.min(last, soloLimit(deck, maxSoloBars), cue));
 }
 
-export interface FinalBarOptions {
+/** What a track still has to do with the next one before it is silent. */
+export interface Handover {
+  /** How long it takes, if that is more than the one bar of a cut. */
+  readonly handoverS: number;
+  /** For so many bars something plays over it. It should not have cooled down before they are over. */
+  readonly overBars: number;
+}
+
+export interface FinalBarOptions extends Handover {
   readonly leaving: Leaving;
   readonly maxSoloBars: number;
-  readonly handoverS: number;
 }
 
 function soloLimit({ entryBar }: Deck, maxSoloBars: number): number {

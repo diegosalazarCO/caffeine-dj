@@ -1,4 +1,5 @@
 import type { DeckId, Segment } from './deck.ts';
+import type { Instrument } from './dsp/kit.ts';
 
 /** How a lane travels from the previous point to this one. `cosine` and `sine` keep equal power. */
 export type Curve = 'step' | 'linear' | 'exponential' | 'cosine' | 'sine';
@@ -33,11 +34,13 @@ export type Lanes = Partial<Record<Lane, readonly Point[]>>;
 
 /** Both tracks together, beat on beat. */
 export type OverlapStyle = 'blend' | 'relay' | 'echo' | 'sweep' | 'glitch';
+/** What needs room in both tracks. In a bridge a band of our own plays between them, and they are never heard together. */
+export type MixStyle = OverlapStyle | 'bridge';
 /** One track after the other, for beats that cannot overlap. */
 export type CutStyle = 'brakeCut' | 'echoCut';
 /** For a track whose beat we do not trust. */
 export type FadeStyle = 'safeFade' | 'echoFade' | 'sinkFade';
-export type PlanStyle = OverlapStyle | CutStyle | FadeStyle | 'dropCut';
+export type PlanStyle = MixStyle | CutStyle | FadeStyle | 'dropCut';
 
 /** A transition as pure data. Lanes that are not listed stay neutral. */
 export interface Plan {
@@ -48,6 +51,27 @@ export interface Plan {
   readonly beatMatched: boolean;
   readonly outgoing: Lanes;
   readonly incoming: Lanes;
+  /** What our own band plays between the two songs. */
+  readonly drums?: DrumPart;
+}
+
+/** Drums and bass of our own. The lanes are those of a strip like the one that each deck has. */
+export interface DrumPart {
+  /** From and to which beat no song is heard. */
+  readonly aloneBeats: readonly [number, number];
+  /** In order of time. */
+  readonly hits: readonly Hit[];
+  readonly lanes: Lanes;
+}
+
+export interface Hit {
+  readonly drum: Instrument;
+  /** Beat of the plan. */
+  readonly beat: number;
+  /** A full stroke is 1. */
+  readonly gain: number;
+  /** For the bass, which holds a note for so many beats. */
+  readonly note?: { readonly hz: number; readonly beats: number };
 }
 
 /** A plan with its place in time. Sent whole, so that nothing has to be on time afterwards. */
@@ -58,8 +82,8 @@ export interface Mix {
   /** T1, where the incoming track stands alone. */
   readonly endS: number;
   /**
-   * Audio time of every beat of the plan, first and last included. People do not play them evenly;
-   * between two of them time runs evenly.
+   * Audio time of every beat of the plan, first and last included. People do not play them evenly, and a
+   * bridge moves from one tempo to another; between two of them time runs evenly.
    */
   readonly beatTimesS: readonly number[];
   /** Seconds between two repeats of the echo. */
