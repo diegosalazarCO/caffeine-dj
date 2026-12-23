@@ -2,7 +2,7 @@ import { CHOSEN_SET, MOODS, sortByMood, type Mood } from '../core/mood.ts';
 import type { Crate, Track } from '../core/ports.ts';
 import type { TrackProfile } from '../core/track.ts';
 import { cratesFor, toggledSection, wishFor, type Wish } from '../core/wish.ts';
-import { nameOf } from './names.ts';
+import { nameOf } from '../core/lib/names.ts';
 import type { SectionView } from './view.ts';
 
 /** Which song it is. In a track from the library, all versions of a song have the same `songId`. */

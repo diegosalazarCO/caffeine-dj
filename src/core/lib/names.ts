@@ -1,5 +1,3 @@
-import type { Track } from '../core/ports.ts';
-
 /** Words and signs between the artists of one song. */
 const BETWEEN = /[,;&/+]|\s(?:feat|ft|featuring|vs|x|and)\b\.?\s/iu;
 
@@ -16,7 +14,7 @@ export function plain(text: string): string {
  * The same for two videos of a song, such as the album version and the music video. A live version or a remix
  * says so in its title. Null when there is too little to go by.
  */
-export function nameOf({ title, artist }: Track): string | null {
+export function nameOf({ title, artist }: { title: string; artist?: string }): string | null {
   const words = [plain(artist ?? ''), plain(title)];
   return words.every((text) => text.trim()) ? words.join('|') : null;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { artistsIn, nameOf } from './names.ts';
 
 const name = (title: string, artist?: string) =>
-  nameOf({ id: 'x', title, ...(artist !== undefined && { artist }) });
+  nameOf({ title, ...(artist !== undefined && { artist }) });
 
 describe('two videos', () => {
   it.each([

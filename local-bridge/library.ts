@@ -5,7 +5,7 @@ import { profileOf } from '../src/core/track.ts';
 import { coverOf, listCrateFiles, listCrates, readName } from './audio-files.ts';
 import { cacheKey, type CachedTrack, type MeasurementCache } from './cache.ts';
 import { isMix } from './playlist-url.ts';
-import { cleanSongName, type SongName } from './song-name.ts';
+import { cleanSongName, Musicians, type SongName } from './song-name.ts';
 
 interface Place {
   crate: string;
@@ -27,6 +27,7 @@ export class Library {
   #places = new Map<string, Place>();
   /** Cleaning 5,000 names takes as long as everything else in the list. */
   #names = new WeakMap<CachedTrack, SongName>();
+  #musicians = new Musicians([]);
 
   constructor(root: string, cache: MeasurementCache) {
     this.root = root;
@@ -37,36 +38,44 @@ export class Library {
     await this.#cache.refresh();
     const places = new Map<string, Place>();
     const names = (await listCrates(this.root)).sort((a, b) => a.localeCompare(b));
-    const crates = await Promise.all(
-      names.map(async (crate) => {
-        const { tracks, covers, playlistUrl } = await listCrateFiles(this.root, crate);
+    const found = await Promise.all(
+      names.map(async (crate) => ({ crate, ...(await listCrateFiles(this.root, crate)) })),
+    );
+    this.#meet(found.flatMap(({ crate, tracks }) => tracks.map((file) => cacheKey(crate, file))));
+    const crates = found.map(({ crate, tracks, covers, playlistUrl }) => ({
+      name: crate,
+      ...(playlistUrl && { playlistUrl }),
+      ...(playlistUrl && isMix(playlistUrl) && { isMix: true }),
+      tracks: tracks.map((file) => {
+        const key = cacheKey(crate, file);
+        const id = trackId(key);
+        places.set(id, { crate, file });
+        const cached = this.#cache.get(key);
+        const { title, id: songId } = readName(file);
         return {
-          name: crate,
-          ...(playlistUrl && { playlistUrl }),
-          ...(playlistUrl && isMix(playlistUrl) && { isMix: true }),
-          tracks: tracks.map((file) => {
-            const key = cacheKey(crate, file);
-            const id = trackId(key);
-            places.set(id, { crate, file });
-            const cached = this.#cache.get(key);
-            const { title, id: songId } = readName(file);
-            return {
-              id,
-              ...(songId && { songId }),
-              ...(cached ? this.#nameOf(cached, title) : cleanSongName({ title })),
-              hasCover: covers.has(coverOf(file)),
-              profile: cached ? profileOf(cached.analysis) : null,
-            };
-          }),
+          id,
+          ...(songId && { songId }),
+          ...(cached ? this.#nameOf(cached, title) : cleanSongName({ title }, this.#musicians)),
+          hasCover: covers.has(coverOf(file)),
+          profile: cached ? profileOf(cached.analysis) : null,
         };
       }),
-    );
+    }));
     this.#places = places;
     return crates;
   }
 
+  /** A song can tell who the musician is in the name of another one. */
+  #meet(keys: readonly string[]) {
+    const musicians = new Musicians(keys.map((key) => this.#cache.get(key)?.artist));
+    if (musicians.isSame(this.#musicians)) return;
+    this.#musicians = musicians;
+    this.#names = new WeakMap();
+  }
+
   #nameOf(cached: CachedTrack, fallback: string): SongName {
-    const name = this.#names.get(cached) ?? cleanSongName({ title: fallback, ...cached });
+    const name =
+      this.#names.get(cached) ?? cleanSongName({ title: fallback, ...cached }, this.#musicians);
     this.#names.set(cached, name);
     return name;
   }

@@ -133,6 +133,16 @@ describe('reading', () => {
     expect(own!.tracks[0]).toMatchObject({ title: 'The Song', artist: 'The Band' });
   });
 
+  it('learns from the other songs who is a musician', async () => {
+    const crate = path.join(mac.library, 'Film');
+    mkdirSync(crate);
+    writeFileSync(path.join(crate, 'The Song - Someone [2].webm'), '');
+    const name = async () => (await crates()).find((one) => one.name === 'Film')!.tracks[0];
+    expect(await name()).toMatchObject({ title: 'Someone', artist: 'The Song' });
+    await measurer.measureUnknown();
+    expect(await name()).toMatchObject({ title: 'The Song', artist: 'Someone' });
+  });
+
   it('measures a song on the spot when somebody wants to hear it, and only once', async () => {
     const { id } = await firstTrack();
     const url = `/api/tracks/${id}/analysis`;

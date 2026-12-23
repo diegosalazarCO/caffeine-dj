@@ -1,6 +1,6 @@
 import type { Track } from '../core/ports.ts';
 import type { Choice } from '../core/set-order.ts';
-import { artistsIn } from './names.ts';
+import { artistsIn } from '../core/lib/names.ts';
 
 /** For so many songs an artist is not heard again. */
 export const LONGEST_REST = 8;

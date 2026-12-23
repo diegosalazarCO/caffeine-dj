@@ -1,5 +1,5 @@
 import type { Track } from '../core/ports.ts';
-import { plain } from './names.ts';
+import { plain } from '../core/lib/names.ts';
 
 const MOST = 50;
 /** Letters with a plain form that Unicode does not know. */

@@ -87,7 +87,8 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
   that is in two playlists. YouTube's ids have 11 characters and those of SoundCloud and Bandcamp are plain numbers,
   so nothing is added to keep the sites apart. Only `readName` decides what an id is: "Song [Live].mp3" has none.
 - `cleanSongName` makes the names for the site. The cache keeps the tags as they are and the files are never renamed, so
-  a better rule needs no new measuring.
+  a better rule needs no new measuring. Many uploaders write "The Song - The Band". `Musicians`, everybody whose own
+  uploads are in the library, tells which of the two is the band; without them the first one counts as the band.
 - Write a whole file with `replaceFile`: a temporary file, then a rename.
 - Ignore names starting with a dot (`.DS_Store`, `._Title.webm`) and symbolic links. `sendFile` opens none either.
 - The analysis is the core's, run on the samples of `decodeMonoWithLog` from `shared/ffmpeg.ts`, with loudness from ffmpeg's

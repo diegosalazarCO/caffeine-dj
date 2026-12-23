@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { cleanSongName } from './song-name.ts';
+import { describe, expect, it } from 'vitest';
+import { cleanSongName, Musicians } from './song-name.ts';
 
 const clean = (title: string, artist?: string) => {
   const name = cleanSongName({ title, ...(artist && { artist }) });
@@ -68,3 +68,42 @@ it.each([
 
 it('takes a track number for no artist', () =>
   expect(clean('03 - The Song')).toEqual(['03 - The Song']));
+
+describe('a song by somebody else than the uploader', () => {
+  const known = new Musicians(['The Band', 'Guest, Beyoncé', 'SomeoneVEVO', undefined]);
+  const cleanKnowing = (title: string, artist?: string) =>
+    cleanSongName({ title, ...(artist && { artist }) }, known);
+
+  it.each([
+    ['The Song - The Band', 'The Song', 'The Band'],
+    ['The Song - The Band (Official Video)', 'The Song', 'The Band'],
+    ['The Song - The Band (Live at the Hall)', 'The Song (Live at the Hall)', 'The Band'],
+    ['The Song - The Band | Live in Session', 'The Song | Live in Session', 'The Band'],
+    ['The Song - The Band & Stranger', 'The Song', 'The Band & Stranger'],
+    ['The Song - The Band y Stranger', 'The Song', 'The Band y Stranger'],
+    ['The Song - The Band ft. Stranger', 'The Song', 'The Band ft. Stranger'],
+    ['The Song - Beyonce', 'The Song', 'Beyonce'],
+    ['The Song - Some One', 'The Song', 'Some One'],
+    // YouTube has titles with a mark that nobody sees in front of the dash.
+    [
+      'The Song - The Band \u200e- The Film (Original Motion Picture Soundtrack)',
+      'The Song',
+      'The Band',
+    ],
+  ])('%j names a musician who is known, so that one comes last', (title, song, artist) =>
+    expect(cleanKnowing(title, 'Some Records')).toEqual({ title: song, artist }),
+  );
+
+  it.each([
+    ['The Band - The Song', 'The Song', 'The Band'],
+    ['The Band - Guest', 'Guest', 'The Band'],
+    ['Stranger - The Song', 'The Song', 'Stranger'],
+    ['Stranger - The Song ft. The Band', 'The Song ft. The Band', 'Stranger'],
+    ['Some Soundtrack - The Band - The Song', 'The Band - The Song', 'Some Soundtrack'],
+  ])('%j stays in the usual order', (title, song, artist) =>
+    expect(cleanKnowing(title, 'Some Records')).toEqual({ title: song, artist }),
+  );
+
+  it('takes a track number for no song', () =>
+    expect(cleanKnowing('03 - The Band')).toEqual({ title: '03 - The Band' }));
+});
