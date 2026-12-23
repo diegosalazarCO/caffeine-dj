@@ -82,7 +82,7 @@ test('another website cannot show the studio inside itself', async ({ page }) =>
 test('its own page is the studio, with the songs on the Mac and none of the demo', async ({
   page,
 }) => {
-  cpSync(mac.tone, `${mac.library}/Party/Song from the Mac [1].webm`);
+  cpSync(mac.tone, `${mac.library}/Party/Song from the Mac [owned].webm`);
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
   await page.goto(studio);

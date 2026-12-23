@@ -152,6 +152,34 @@ describe('the wish', () => {
     expect(reads().at(-1)).toBe('album');
   });
 
+  describe('knows a song by its name', () => {
+    const named = { title: 'The Song', artist: 'A Band' };
+    const album = at(100, { id: 'album', songId: 'v1', ...named });
+    const video = at(100, { id: 'video', songId: 'v2', ...named });
+    const others = [101, 102, 103, 104].map((bpm) => at(bpm));
+
+    it('when it is tapped as it stands in a playlist', async () => {
+      const { session, listed, start } = await studio([crate('x', ...others, album, video)]);
+      await start();
+      session.queueNext(video);
+      await settle();
+      expect(listed().slice(0, 2)).toEqual(['101', 'video']);
+      expect(listed()).not.toContain('album');
+    });
+
+    it('when only another file of it is left', async () => {
+      const { session, listed, refresh, start } = await studio([
+        crate('x', ...others, album, video),
+      ]);
+      await start();
+      session.queueNext(others[3]!);
+      session.queueNext(album);
+      expect(listed().slice(0, 3)).toEqual(['101', '104', 'album']);
+      await refresh(crate('x', ...others, video));
+      expect(listed().slice(0, 3)).toEqual(['101', '104', 'video']);
+    });
+  });
+
   it('cannot start with a tapped song alone', async () => {
     const { session } = await studio([crate('x', ...songs)], {
       wish: { moods: [THREE], leftOut: [] },

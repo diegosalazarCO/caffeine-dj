@@ -19,14 +19,11 @@ export class ArtistSpread {
 
   /** Begins to choose among these songs. */
   begin(songs: readonly Track[]) {
+    this.songs = songs.length;
     this.counts.clear();
-    this.songs = 0;
-    for (const song of songs) this.add(song, 1);
-  }
-
-  /** One of the songs has been chosen. */
-  drop(song: Track) {
-    this.add(song, -1);
+    for (const song of songs)
+      for (const name of this.namesOf(song))
+        this.counts.set(name, (this.counts.get(name) ?? 0) + 1);
   }
 
   /** What speaks for a song after these, of which the last one comes right before it. */
@@ -55,12 +52,6 @@ export class ArtistSpread {
   private paceOf(name: string) {
     const every = this.songs / (this.counts.get(name) ?? 1);
     return { every, rest: Math.min(LONGEST_REST, Math.floor(RESTED_SHARE * every)) };
-  }
-
-  private add(song: Track, count: 1 | -1) {
-    this.songs += count;
-    for (const name of this.namesOf(song))
-      this.counts.set(name, (this.counts.get(name) ?? 0) + count);
   }
 
   private namesOf({ artist = '' }: Track): readonly string[] {
