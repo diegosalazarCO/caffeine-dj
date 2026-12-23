@@ -68,7 +68,7 @@ Traps that cost time, so do not walk into them again:
 - A map can still slip by half a beat in a break. Drums that stop leave no clue, so the confidence of a map falls
   where it slides faster than people change their tempo.
 - The first and last seconds are the largest change of a song and say nothing about its bars.
-- **Published tempos are often wrong**: 7 of the 52 below. When the analyser disagrees with a label, check the file
+- **Published tempos are often wrong**: 7 of the 52 below, and 18 of another 52. When the analyser disagrees with a label, check the file
   before you touch the code.
 - The confidence is not how well something fits. Free piano fits some tempo well for a few seconds.
 
@@ -93,6 +93,19 @@ Made-up metal and rock around real strokes from the Groove MIDI dataset, held to
 | 48 in fast three, 140 to 215 BPM         | 45              | 45 of 48         |
 | 64 whose tempo drifts by 0.6 to 2.5 %    | 25              | 18 of 40         |
 
+On 150 songs that it was not built with, gathered and timed by somebody else, 95 % of the beats within 25 ms:
+
+| Songs                                                              | Can be mixed on |
+| ------------------------------------------------------------------ | --------------- |
+| 58 finished recordings: rock, metal, blues, folk, hip-hop and more | 52              |
+| 32 real drummers to a click, inside made-up bands                  | 30              |
+| 15 bands whose tempo wanders                                       | 7               |
+| 34 with one trap each, such as half-time drums or a long breakdown | 33              |
+| 11 without a beat: all doubted, as they should be                  |                 |
+
+When it is sure, 89 % of the songs can be mixed on, and 96 % from a confidence of 0.9. Of the rest that it is sure
+of, 10 have a few beats 25 to 50 ms off and 4 are wrong: three with three against two, and a ragtime.
+
 One song has no known beat, hence 56. What is wrong and sure is half a beat off, all but a few times.
 
 - Beat position: within 3 ms on steady synthesised songs and the 4 steady demo songs. With a wandering tempo,
@@ -101,8 +114,8 @@ One song has no known beat, hence 56. What is wrong and sure is half a beat off,
 - Key: right on 4 demo songs, and the relative minor on the fifth. On the synthesised songs 85 of 120 right and
   115 right or a neighbour. Of the 116 it was sure of, 3 would clash.
 - Speed on one cloud core: 1.3 s for 4 minutes of music, 4 s for 10, in a process of 300 MB.
-- All 57 real songs are electronic or programmed. **No recording of a live band with a singer has been
-  measured.** Singing, drummers, swing and waltzes were only synthesised.
+- The 57 real songs of the first table are electronic or programmed. Singing, drummers, swing and waltzes were only
+  synthesised, apart from the finished recordings among the 150.
 - The bar lines of the 52 songs are not published. They were taken from the start of the file, where nearly all of
   them begin on a first beat. The two that are half a beat off could be files that do not.
 - 6/8 is counted in dotted beats, four to a bar, and marked `triplet`, as are swing and shuffles whose beats are
