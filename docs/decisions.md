@@ -45,9 +45,23 @@ The owner's idea, sent as a picture on 2026-12-22. It replaces the black interfa
 - One flat blue on an empty, warm off-white page. No outlines, no shading.
 - The current song on the left, the next one on the right, and few controls.
 
-The launch has the page, the layout and the controls, with the middle left open. The figure comes after the
-launch. The picture is a reference and may be somebody else's work, so it is not in this repository, and
-the figure has to be drawn from scratch.
+The picture is a reference and may be somebody else's work, so it is not in this repository, and the figure
+is drawn from scratch. The owner asked for it before the launch, on 2026-12-23. Out of three versions they chose
+the leg that stands on the ball of its foot, with thinner lines, and suggested that it turns.
+
+- **It is a body, not a picture.** `src/ui/lib/leg.ts` holds a leg in centimetres, seen by a camera. That is what
+  lets it bend, tap and turn without one drawing for each position.
+- **Lines are 0.45 to 1.9 pixels wide**, in every room. At every height a stronger cable lies on each edge
+  that the camera sees, because 30 to 60 even hairs look like a stocking and not like a leg. Two cables take turns on
+  each edge.
+- **Each song has a wave of its own**, worked out from its id, and comes in half a crest away from the one that plays.
+  In a mix both songs are on the same beat, so with the same wave nobody could see one cable after the other go over.
+- **It is SVG.** With the processor slowed 4 times a frame takes about 2.5 ms on the size of a phone and about
+  3.5 ms on that of a Mac. The same lines on a 2D canvas took 19 to 22 ms in the first design.
+- **The words of the pad moved** into the corner that the leg leaves free, and "Echo" and "Swirl" to the left of
+  their cable.
+- **Not corrected:** the delay of Bluetooth speakers, where the leg moves a little before the beat is heard, and the
+  slowing down in a brake cut, where it goes on at full speed for that one bar.
 
 ## Corrections: how it sounds
 

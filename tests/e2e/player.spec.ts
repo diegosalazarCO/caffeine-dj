@@ -291,6 +291,97 @@ test('a slow song says that it is loading, and the pressed button is not forgott
   await expect(songs(page).getByRole('status')).toHaveText(/^Mixing in/);
 });
 
+test.describe('the leg behind the pad', () => {
+  const shape = (page: Page) =>
+    page.evaluate(`[...document.querySelectorAll('.centre > [aria-hidden] path')]
+      .map((path) => path.getAttribute('d')).join()`) as Promise<string>;
+  test.beforeEach(({ page }) =>
+    page.addInitScript(`window.drawn = 0;
+      const ask = window.requestAnimationFrame;
+      window.requestAnimationFrame = (draw) => { window.drawn++; return ask(draw); }`),
+  );
+  /** Whether it looks different after a while. When it does not, nobody may ask for a frame either. */
+  const moves = async (page: Page) => {
+    const look = async () => [await shape(page), await page.evaluate('drawn')] as const;
+    const [before, drawnBefore] = await look();
+    expect(before).not.toBe('');
+    await page.waitForTimeout(250);
+    const [after, drawnAfter] = await look();
+    return after !== before || drawnAfter !== drawnBefore;
+  };
+
+  test('moves while music plays, and stands still while it does not', async ({ page }) => {
+    await start(page);
+    expect(await moves(page)).toBe(true);
+    await button(page, 'Pause').tap();
+    await expect.poll(() => moves(page)).toBe(false);
+    await button(page, 'Play').tap();
+    expect(await moves(page)).toBe(true);
+    await page.evaluate('stage.interrupt()');
+    await expect.poll(() => moves(page)).toBe(false);
+  });
+
+  test('costs nothing while nobody sees the page', async ({ page }) => {
+    await start(page);
+    const show = (hidden: boolean) =>
+      page.evaluate(`Object.defineProperty(document, 'hidden', { value: ${hidden}, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'))`);
+    await show(true);
+    expect(await moves(page)).toBe(false);
+    await show(false);
+    expect(await moves(page)).toBe(true);
+  });
+
+  test('stands still for those who asked for less movement', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await start(page);
+    expect(await moves(page)).toBe(false);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect.poll(() => moves(page)).toBe(true);
+    // Whoever allows movement during a pause sees none until the music goes on.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await button(page, 'Pause').tap();
+    await expect.poll(() => moves(page)).toBe(false);
+    const still = await shape(page);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    expect(await moves(page)).toBe(false);
+    expect(await shape(page)).toBe(still);
+  });
+
+  test('gives way to the pad in the lowest rooms, and costs nothing there', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await start(page);
+    expect(await shape(page)).toBe('');
+    const drawn = () => page.evaluate('drawn');
+    const before = await drawn();
+    await page.waitForTimeout(250);
+    expect(await drawn()).toBe(before);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(() => shape(page)).not.toBe('');
+    expect(await moves(page)).toBe(true);
+  });
+
+  test('is in nobody’s way', async ({ page }) => {
+    await start(page);
+    // It stands behind the pad.
+    expect(
+      await page.evaluate(`document.querySelector('.centre > [aria-hidden]')
+      .compareDocumentPosition(document.querySelector('[role=slider]'))`),
+    ).toBe(4);
+    const touched = await page.evaluate(`(() => {
+      const { left, top, width, height } = document.querySelector('.centre').getBoundingClientRect();
+      const names = new Set();
+      for (let x = 0.05; x < 1; x += 0.1)
+        for (let y = 0.05; y < 1; y += 0.1) {
+          const node = document.elementFromPoint(left + x * width, top + y * height);
+          if (node.closest('.centre > [aria-hidden]')) names.add(node.tagName);
+        }
+      return [...names];
+    })()`);
+    expect(touched).toEqual([]);
+  });
+});
+
 test('nothing moves by itself for those who asked for less movement', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await start(page);
@@ -372,6 +463,25 @@ for (const [width, height] of [
       await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
       expect(await middleOf(pad(page, 'Chill'))).toEqual(before);
     });
+
+for (const [width, height] of [
+  [375, 553],
+  [667, 375],
+  [640, 360],
+  [667, 331],
+  [568, 320],
+] as const)
+  test(`the words of the pad lie on nothing in the low room at ${width}x${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await start(page);
+    await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+    // In the lowest two there is no room beside the cable.
+    if (height < 340) return;
+    const { y } = await middleOf(page.getByRole('slider'));
+    expect((await page.getByText('Press and drag').boundingBox())!.y).toBeGreaterThan(y);
+  });
 
 for (const [width, height] of [
   [390, 844],

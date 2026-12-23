@@ -10,6 +10,7 @@
   import Controls from './Controls.svelte';
   import Crates from './Crates.svelte';
   import { Downloads } from './lib/downloads.svelte.ts';
+  import Leg from './Leg.svelte';
   import { keyCommand } from './lib/keys.ts';
   import { motion } from './lib/motion.ts';
   import { adviceFor } from './lib/mac.ts';
@@ -189,16 +190,14 @@
       {/if}
     </div>
     <div class="centre" inert={showsCrates || $interrupted}>
+      <Leg {view} {audible} />
       <Pad
         enabled={audible}
-        explained={mac !== null && lost}
+        advice={mac && lost ? adviceFor(mac.status.maySync) : null}
         keep={keepsEffect}
         onmove={(x, y) => session.movePad(x, y)}
         onrelease={() => session.releasePad()}
       />
-      <div class="advice" role="status">
-        {#if mac && lost}<p>{adviceFor(mac.status.maySync)}</p>{/if}
-      </div>
     </div>
     <div class="controls" inert={showsCrates || $interrupted}>
       <Controls
@@ -307,38 +306,11 @@
   }
   .centre {
     position: relative;
+    container-type: size;
     grid-area: 3 / 1;
     display: grid;
     min-height: 0;
     padding: 8px var(--right) 4px var(--left);
-  }
-  /* In the place of the words that explain the pad, and like them a tag on its cable. */
-  .advice {
-    position: absolute;
-    top: min(50% + 28px, 100% - 48px);
-    justify-self: center;
-    max-width: 20em;
-    pointer-events: none;
-  }
-  .advice p {
-    padding: 4px 8px;
-    background: var(--page);
-    text-align: center;
-    text-wrap: balance;
-  }
-  @media (max-height: 480px) {
-    .advice {
-      max-width: none;
-    }
-  }
-  /* The moods take from the height of the pad, so what stands on it has one line. */
-  .songs:has(.moods) + .centre {
-    :global(br) {
-      display: none;
-    }
-    .advice {
-      max-width: none;
-    }
   }
   .controls {
     grid-area: 4 / 1;

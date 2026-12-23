@@ -11,7 +11,7 @@ import { averageBpm } from '../core/grid.ts';
 import type { Mood } from '../core/mood.ts';
 import type { Mix } from '../core/plan.ts';
 import type { Crate, Track } from '../core/ports.ts';
-import { hasClearBeat } from '../core/track.ts';
+import { hasClearBeat, type BeatsPerBar } from '../core/track.ts';
 import type { Preset } from '../core/transition.ts';
 
 /** What the listener is in the mood for. */
@@ -64,6 +64,15 @@ export interface DeckView {
   readonly ready: boolean;
   /** Seconds in the file. */
   readonly positionS: number;
+  /**
+   * The beat that is heard now, for what moves with the music. Whole at each beat, and 0 at the first
+   * downbeat. A song that is about to start already counts in to its first beat. Null while it only waits
+   * for its turn, and when we do not trust our own guess. Knows nothing of the slowing down in a brake cut.
+   */
+  readonly beat: number | null;
+  /** How fast that beat goes. Null where the beat is. */
+  readonly bpm: number | null;
+  readonly beatsPerBar: BeatsPerBar;
   /** Zero until the track has been analysed. */
   readonly lengthS: number;
   /** The part of this track that is mixed, once the mix is settled. */
@@ -123,10 +132,14 @@ function deckView(track: Track, deck: Deck, mix: Mix | null, nowS: number): Deck
   const inFile = (timeS: number) => Math.min(lengthS, Math.max(0, sourceAt(deck, timeS)));
   // The incoming deck has a position only once it starts; until then it waits at its entry.
   const startS = deck.segments[0].atS;
+  const bpm = heardBpm(deck, nowS);
   return {
     track,
     ready: true,
     positionS: inFile(Math.max(nowS, startS)),
+    beat: bpm === null ? null : beatAt(deck, nowS),
+    bpm,
+    beatsPerBar: deck.analysis.grid.beatsPerBar,
     lengthS,
     mixWindow: mix && { fromS: inFile(Math.max(mix.startS, startS)), toS: inFile(mix.endS) },
   };
@@ -135,7 +148,9 @@ function deckView(track: Track, deck: Deck, mix: Mix | null, nowS: number): Deck
 function waiting(track: Track, state: ConductorState): DeckView {
   const ready = 'next' in state && state.next.status === 'ready' ? state.next : null;
   const lengthS = ready?.analysis.musicEndS ?? track.profile?.musicEndS ?? 0;
-  return { track, ready: ready !== null, positionS: 0, lengthS, mixWindow: null };
+  const beatsPerBar = (ready?.analysis ?? track.profile)?.grid.beatsPerBar ?? 4;
+  const ahead = { positionS: 0, beat: null, bpm: null, mixWindow: null };
+  return { ...ahead, track, ready: ready !== null, beatsPerBar, lengthS };
 }
 
 /** The average over the bar around the playhead, so the number does not flicker with each beat. */

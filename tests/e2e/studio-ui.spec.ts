@@ -420,6 +420,20 @@ test('when the Mac does not answer it says what to do, and goes on by itself', a
   await expect(page.getByText('Is the Mac awake')).toBeHidden();
 });
 
+for (const [width, height, who] of [
+  [375, 553, 'phone'],
+  [667, 375, 'phone'],
+  [640, 360, 'mac'],
+] as const)
+  test(`what to do for a lost Mac lies on nothing at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, who);
+    await play(page);
+    await page.evaluate('stage.goOffline()');
+    await expect(page.getByText('The rest happens by itself')).toBeVisible();
+    await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+  });
+
 test('songs that did not arrive at first come by themselves', async ({ page }) => {
   await page.clock.install();
   await open(page, 'phone&cut');

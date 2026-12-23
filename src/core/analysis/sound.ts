@@ -1,5 +1,6 @@
 // What a song is like: measured in the sound itself, and heard by the listening model.
 import { ANALYSIS_RATE } from '../analysis.ts';
+import { asShare } from '../lib/share.ts';
 import { PowerSpectrum } from '../lib/fft.ts';
 import { quantile, roundTo } from '../lib/stats.ts';
 import type { Sound } from '../track.ts';
@@ -108,7 +109,7 @@ export function energyOf(mono: Float32Array): number {
 }
 
 function scale(value: number, { none, full }: { none: number; full: number }): number {
-  return Math.min(1, Math.max(0, (value - none) / (full - none)));
+  return asShare((value - none) / (full - none));
 }
 
 interface Frames {

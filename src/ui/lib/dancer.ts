@@ -1,0 +1,140 @@
+import { asShare, partWay } from '../../core/lib/share.ts';
+import type { DeckView, SessionView } from '../../app/view.ts';
+import { beatNow, lookAgain, type BeatClock } from './beat-clock.ts';
+import {
+  DELAY,
+  FULL_TURN,
+  liftAt,
+  rippleOf,
+  strengthAt,
+  TURN,
+  waveOf,
+  type Movement,
+  type Wave,
+} from './dance.ts';
+
+/** A song that the leg moves to. */
+interface Partner {
+  readonly id: string;
+  readonly wave: Wave;
+  /** In crests. A song comes in half a crest away from the one that plays, so that a mix can be seen. */
+  readonly shift: number;
+  readonly beatsPerBar: number;
+  /** Null for a song without a clear beat. */
+  readonly clock: BeatClock | null;
+}
+
+/** A song without a clear beat: one slow wave in this time, half as strong as a first beat. */
+const CALM_MS = 5200;
+const CALM = 0.5;
+/** The leg has turned to both sides and is back after so many beats or milliseconds. */
+const TURN_BEATS = 32;
+const CALM_TURN_MS = 32_000;
+/** How long it takes to start, and to come to rest. */
+const [WAKE_MS, REST_MS] = [500, 350];
+/** A page that was away for longer goes on from where it was. */
+const LONGEST_FRAME_MS = 100;
+
+/** Dances to what the session says ten times a second, for a screen that asks as often as it wants. */
+export class Dancer {
+  private live: Partner | null = null;
+  private next: Partner | null = null;
+  /** How much of the mix is over. It runs on between two looks like a beat. */
+  private mix: BeatClock | null = null;
+  private awake = false;
+  /** The sound has stood still, so the clocks are wrong. */
+  private stood = false;
+  /** Where the song was at the last look. */
+  private heardAt: number | null = null;
+  /** From 0, at rest, to 1. */
+  private energy = 0;
+  private turned = 0;
+  private calm = 0;
+  private lastMs = 0;
+
+  /** False once it stands still, so that nobody has to draw. */
+  get moving(): boolean {
+    return this.awake || this.energy > 0;
+  }
+
+  setAwake(awake: boolean, nowMs: number) {
+    if (awake && !this.moving) this.lastMs = nowMs;
+    this.awake = awake;
+    this.stood ||= !awake;
+  }
+
+  look({ phase, live, next }: Pick<SessionView, 'phase' | 'live' | 'next'>, nowMs: number) {
+    const mixing = phase === 'TRANSITIONING' && live?.mixWindow && next;
+    // The next song has become the one that plays. Its wave goes on.
+    if (this.mix && !mixing) this.live = this.next;
+    if (this.stood) this.stopClocks();
+    this.live = live && partnerFor(live, this.live, nowMs);
+    const apart = 0.5 - (this.live?.shift ?? 0);
+    this.next = mixing ? partnerFor(next, this.next, nowMs, apart) : null;
+    this.mix = mixing ? followMix(live, this.mix, nowMs) : null;
+    // After a pause a phone may need a moment until the sound really goes on.
+    const heardAt = live && (live.beat ?? live.positionS);
+    this.stood = heardAt === this.heardAt;
+    this.heardAt = heardAt;
+  }
+
+  private stopClocks() {
+    this.mix = null;
+    this.live &&= { ...this.live, clock: null };
+    this.next &&= { ...this.next, clock: null };
+  }
+
+  /** What the leg does now. Ask once for each frame. */
+  movementAt(nowMs: number): Movement {
+    const passedMs = Math.min(LONGEST_FRAME_MS, Math.max(0, nowMs - this.lastMs));
+    this.lastMs = nowMs;
+    const change = this.awake ? passedMs / WAKE_MS : -passedMs / REST_MS;
+    this.energy = asShare(this.energy + change);
+    this.calm += passedMs / CALM_MS;
+    const clock = this.live?.clock;
+    const turns = clock ? (passedMs * clock.speed) / TURN_BEATS : passedMs / CALM_TURN_MS;
+    this.turned = (this.turned + turns * this.energy) % 1;
+
+    const mixed = this.mix ? asShare(beatNow(this.mix, nowMs)) : 0;
+    const [live, next] = [this.stepsOf(this.live, nowMs), this.stepsOf(this.next, nowMs)];
+    return {
+      turn: TURN * Math.sin(FULL_TURN * this.turned),
+      lift: this.energy * partWay(live.lift, next.lift, mixed),
+      ...{ live: live.ripple, next: next.ripple, mixed },
+    };
+  }
+
+  private stepsOf(partner: Partner | null, nowMs: number) {
+    if (!partner || !this.energy) return { lift: 0, ripple: null };
+    const { wave, shift, clock, beatsPerBar } = partner;
+    const { energy, calm } = this;
+    if (!clock) return { lift: 0, ripple: rippleOf(wave, calm + shift, () => energy * CALM) };
+    const beat = beatNow(clock, nowMs);
+    const strength = (along: number) =>
+      energy * strengthAt({ beat: beat - DELAY * along, beatsPerBar });
+    return { lift: liftAt({ beat, beatsPerBar }), ripple: rippleOf(wave, beat + shift, strength) };
+  }
+}
+
+function partnerFor(
+  { track, beat, bpm, beatsPerBar }: DeckView,
+  before: Partner | null,
+  nowMs: number,
+  shift = 0,
+): Partner {
+  const known = before?.id === track.id ? before : null;
+  return {
+    id: track.id,
+    wave: known?.wave ?? waveOf(track.id),
+    shift: known?.shift ?? shift,
+    beatsPerBar,
+    clock: beat === null || bpm === null ? null : lookAgain(known?.clock ?? null, beat, nowMs, bpm),
+  };
+}
+
+function followMix(live: DeckView, before: BeatClock | null, nowMs: number): BeatClock {
+  const { fromS, toS } = live.mixWindow!;
+  // The mix may be a moment long, or lie where the file has already ended.
+  const lengthS = Math.max(0.1, toS - fromS);
+  return lookAgain(before, (live.positionS - fromS) / lengthS, nowMs, 60 / lengthS);
+}

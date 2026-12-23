@@ -13,8 +13,8 @@ nothing should need explaining. Light, calm, one thumb.
 Full height (`100dvh`), no scrolling, safe-area padding.
 
 The look is the owner's ("The look" in `docs/decisions.md`): one flat blue, `#009FD4`, on a warm off-white
-page, `#E9E8E0`, with much empty space. Later a leg and foot made of audio cables moves in the middle, so the
-middle is one component of its own and nothing else depends on what is in it. The blue has a contrast of
+page, `#E9E8E0`, with much empty space. A leg and foot made of audio cables moves in the middle, behind the pad.
+It is one component of its own and nothing else depends on it. The blue has a contrast of
 only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.5, controls 3.
 
 - **Before the first tap**: the moods and Start Set (`StartBay.svelte`), in the demo and in the studio. Start Set unlocks the sound.
@@ -34,8 +34,27 @@ only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.
   button or choice that has the focus, and plays or pauses everywhere else. A click must therefore not move
   the focus, or people with a mouse press the same button again when they want to pause.
 
-The figure and anything else that moves with the music come after the launch. Do not add canvas or shaders
-before that.
+## The figure
+
+`Leg.svelte` draws it, and it takes no touches. The work is in `src/ui/lib/`, as pure code with tests:
+
+| File            | Holds                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------------- |
+| `leg.ts`        | The body, its cables, the camera, and where it stands in a room (`standIn`, `drawLeg`)              |
+| `dance.ts`      | What one beat does: the wave, the tap, and which cables follow the next song in a mix               |
+| `beat-clock.ts` | Carries `DeckView.beat`, which is new ten times a second, on between two looks                      |
+| `dancer.ts`     | Puts them together for one moment, starts and comes to rest, and says when there is nothing to draw |
+
+- It never listens to the sound. `beat` is null for a song without a clear beat, and then it sways slowly.
+- The loop stops while the music is paused or interrupted, the page is hidden, the room is too low for a leg, or
+  less movement is asked for.
+- Widths are in pixels and lengths in centimetres. A line under 0.45 pixels disappears on a phone.
+- To judge a change, look at stills from the whole turn (-20 to 20 degrees) and the whole tap in every room, not
+  only at the leg at rest. Then measure a frame with the processor slowed 4 times: at most 8 ms.
+- In a room under 96 pixels there is no leg, because the handle would cover the whole knee.
+- The leg leaves the corner below and to the right of the handle free for words: `.corner` in `Pad.svelte`, which follows
+  the height of the room (`@container`), not of the screen. The words hang from its lower edge, so that too many of them
+  grow over the pad and not over the buttons. Whatever else stands on the leg needs the colour of the page behind it.
 
 ## The pad
 

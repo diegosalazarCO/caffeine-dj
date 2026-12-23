@@ -486,6 +486,30 @@ describe('the view', () => {
     const { session, start } = await studio([song('a', drone)]);
     await start();
     expect(session.view().bpm).toBeNull();
+    expect(session.view().live).toMatchObject({ beat: null, bpm: null, beatsPerBar: 4 });
+  });
+
+  it('counts the beats that are heard, for what moves with them', async () => {
+    const waltz = steadyTrack(126, { bars: 40, beatsPerBar: 3, firstDownbeatS: 0.3 });
+    const { session, wait, start } = await studio([song('a', at120), song('b', waltz)]);
+    await start();
+    await wait(10);
+    const { live, next } = session.view();
+    expect(live).toMatchObject({ beat: expect.closeTo(2 * live!.positionS), beatsPerBar: 4 });
+    // The next one is silent, so it has no beat yet.
+    expect(next).toMatchObject({ beat: null, beatsPerBar: 3 });
+    session.mixNext();
+    await wait(1);
+    // Once it is on a deck it counts in, so nothing that moves with it has to guess how fast it is.
+    const [early, late] = [session.view().next!.beat!, (await wait(1), session.view().next!.beat!)];
+    expect(session.view().phase).toBe('PHASE_LOCKING');
+    expect(late).toBeLessThan(0);
+    expect(late - early).toBeCloseTo(126 / 60);
+    await wait(18);
+    const heard = session.view().live!;
+    expect(heard.track.id).toBe('b');
+    expect(heard.beat).toBeCloseTo(((heard.positionS - 0.3) * 126) / 60);
+    expect(heard.bpm).toBeCloseTo(126);
   });
 
   it('shows where both tracks are and which part is mixed', async () => {

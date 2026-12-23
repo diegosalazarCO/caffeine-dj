@@ -1,3 +1,4 @@
+import { asShare } from '../core/lib/share.ts';
 import { createEcho } from './echo.ts';
 import { createFlanger } from './effects.ts';
 import { createHighPass, NO_RESONANCE_DB, PARKED_HZ } from './filters.ts';
@@ -43,7 +44,7 @@ export function padSettings(x: number, y: number, openHz: number): Settings {
 
 /** 0 inside the silent middle and 1 at the edge, with no jump in between. */
 function pushed(towards: number): number {
-  return Math.min(1, Math.max(0, (towards - SILENT_SHARE) / (1 - SILENT_SHARE)));
+  return asShare((towards - SILENT_SHARE) / (1 - SILENT_SHARE));
 }
 
 /** Equal distances on the pad are equal musical intervals. */

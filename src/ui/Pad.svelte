@@ -20,12 +20,12 @@
     enabled: boolean;
     /** The effect stays when the finger goes. */
     keep: boolean;
-    /** Something else stands where the pad explains itself. */
-    explained: boolean;
+    /** What to do now. It stands where the pad explains itself. */
+    advice: string | null;
     onmove: (x: number, y: number) => void;
     onrelease: () => void;
   }
-  const { enabled, keep, explained, onmove, onrelease }: Props = $props();
+  const { enabled, keep, advice, onmove, onrelease }: Props = $props();
 
   let width = $state(0);
   let height = $state(0);
@@ -136,6 +136,16 @@
   onblur={letGo}
 >
   <svg {width} {height} aria-hidden="true">
+    <clipPath id="pad"><rect {width} {height} /></clipPath>
+    <g class="space" clip-path="url(#pad)">
+      {#each effects as { side, amount } (side)}
+        <path
+          d={cablePath(side, at, { width, height })}
+          stroke-width={amount && 7.5 + 11 * amount}
+        />
+      {/each}
+      <circle cx={at.x} cy={at.y} r="17" />
+    </g>
     {#each effects as { side, amount } (side)}
       <path d={cablePath(side, at, { width, height })} stroke-width={1.5 + 11 * amount} />
     {/each}
@@ -146,14 +156,22 @@
   {#each effects as effect (effect.side)}
     <span class={[effect.side, { on: effect.amount }]}>{nameEffect(effect)}</span>
   {/each}
-  {#if !known && !explained}
-    <p>Press and drag to change the sound. <br />Let go, and it is back to normal.</p>
+</div>
+
+<div class="corner">
+  <div role="status">
+    {#if advice}<p>{advice}</p>{/if}
+  </div>
+  {#if !known && !advice}
+    <p>Press and drag to change the sound.</p>
+    <p>Let go, and it is back to normal.</p>
   {/if}
 </div>
 
 <style>
   .pad {
     position: relative;
+    grid-area: 1 / 1;
     justify-self: center;
     width: 100%;
     max-width: 880px;
@@ -179,6 +197,18 @@
     fill: var(--blue);
     stroke: none;
   }
+  /* Keeps the figure away from the cables and the handle that stand in front of it. */
+  .space {
+    stroke: var(--page);
+    circle {
+      fill: var(--page);
+    }
+  }
+  @media (forced-colors: active) {
+    .space {
+      --page: Canvas;
+    }
+  }
   .ring {
     fill: none;
     stroke: var(--blue);
@@ -190,13 +220,10 @@
   }
 
   /* Tags on the cables, which may run behind them. */
-  span,
-  p {
-    position: absolute;
-    background: var(--page);
-  }
   span {
+    position: absolute;
     padding: 0 4px;
+    background: var(--page);
     color: var(--quiet);
   }
   .on {
@@ -213,22 +240,70 @@
   }
   .top {
     top: 0;
-    left: calc(50% + 14px);
+    right: calc(50% + 14px);
   }
   .bottom {
     bottom: 0;
-    left: calc(50% + 14px);
+    right: calc(50% + 14px);
+  }
+  /* The smallest room has space for the names of the effects only, on both sides of the cable. */
+  @container (max-height: 40px) {
+    .bottom {
+      right: auto;
+      left: calc(50% + 14px);
+    }
+  }
+
+  /*
+   * The corner below and to the right of the handle, which the figure leaves free. Words that need more
+   * room than it has grow upwards, and not over the buttons below. See `.centre` in App.svelte: this is
+   * about the height of the room, not of the screen.
+   */
+  .corner {
+    position: relative;
+    grid-area: 1 / 1;
+    align-self: end;
+    justify-self: start;
+    min-height: calc(50% - 18px);
+    max-width: 24em;
+    margin-left: calc(50% + 14px);
+    pointer-events: none;
   }
   p {
-    top: calc(50% + 28px);
-    left: 50%;
-    padding: 4px 8px;
-    text-align: center;
-    white-space: nowrap;
-    translate: -50%;
+    width: fit-content;
+    padding: 0 4px;
+    background: var(--page);
+    text-wrap: balance;
   }
-  @media (max-height: 480px) {
-    br {
+  @container (max-height: 260px) {
+    .corner {
+      font-size: 15px;
+    }
+  }
+  /* Here they take many lines, so they may stand closer to the edge of the screen. */
+  @container (max-height: 260px) and (max-width: 540px) {
+    .corner {
+      min-height: calc(50% - 10px);
+      margin-right: -14px;
+    }
+  }
+  /* A small phone held sideways. */
+  @container (max-height: 120px) {
+    .corner {
+      min-height: 0;
+    }
+    p {
+      line-height: 1.15;
+    }
+  }
+  @container (max-height: 60px) {
+    .corner:has([role='status'] p) {
+      max-width: none;
+      margin-left: 0;
+    }
+  }
+  @container (max-height: 40px) {
+    .corner > p {
       display: none;
     }
   }
