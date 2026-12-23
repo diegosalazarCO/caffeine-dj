@@ -135,6 +135,10 @@ Nothing here ever deletes your music. You can delete any track yourself, and it 
 For YouTube that holds even when another playlist has it too. You can also give a crate's folder another name
 in Finder.
 
+**Latina.** Playlists whose names begin with `Latina - `, such as `Latina - Vallenato`, get a tile of their own beside the
+moods. It plays only their songs. Give a playlist such a name when `npm run sync` asks for one. You can also change the name of its
+folder later, but then your Mac has to listen to its songs again: start the studio anew and reload the page.
+
 Changed your mind about a song? If it is still in the Trash, put it back from there. Otherwise run
 `npm run sync` with the link of that one song, and keep the crate it suggests: the one the song was in. On
 YouTube the link is under **Share**. A link with `list=` in it is a whole playlist, and leaves the song out.

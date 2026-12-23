@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { SessionView } from '../app/view.ts';
+  import type { Wish } from '../core/wish.ts';
   import type { Mood } from '../core/mood.ts';
   import { songs } from './lib/words.ts';
   import MoodPads from './MoodPads.svelte';
@@ -16,7 +17,7 @@
     listening?: boolean;
     /** Something stands below. */
     footed?: boolean;
-    onchoose: (moods: Mood[]) => void;
+    onwish: (change: Partial<Wish>) => void;
     onstart: () => void;
   }
   const {
@@ -26,20 +27,14 @@
     looking,
     listening = false,
     footed = false,
-    onchoose,
+    onwish,
     onstart,
   }: Props = $props();
 </script>
 
 <div class={['bay', { footed }]}>
   <div class="pads">
-    <MoodPads
-      {moods}
-      chosen={view.wish.moods}
-      counts={opening ? null : view.moods}
-      {listening}
-      {onchoose}
-    />
+    <MoodPads {view} {moods} {opening} {listening} {onwish} />
   </div>
   <Plug goesIn disabled={!view.canStart} onclick={onstart}>
     <span class="start">Start Set</span>

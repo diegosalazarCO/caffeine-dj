@@ -29,6 +29,18 @@ it('finds what was chosen on the next visit', () => {
   expect(createSettings().load()).toEqual(choices);
 });
 
+it('knows whether the section was on, and what it put aside', () => {
+  const aside = { moods: [MOOD], leftOut: ['For the kids'] };
+  const wish = { moods: [], leftOut: ['Carols'], section: { on: true, aside } };
+  createSettings().save({ wish });
+  expect(createSettings().load()).toEqual({ wish });
+});
+
+it.each([7, 'on', null, true, {}, { on: 1 }])('takes %j for no section', (section) => {
+  getItem.mockReturnValue(JSON.stringify({ wish: { section } }));
+  expect(createSettings().load().wish).not.toHaveProperty('section');
+});
+
 it('writes only what is new', () => {
   const { save } = createSettings();
   for (let tick = 0; tick < 3; tick++) save({ leaving: 'end', preset: 'blend' });
@@ -45,10 +57,15 @@ it.each(['', 'nonsense', 'null', '7', '"end"', '[]', '{"wish":7}', '{"wish":{"mo
 );
 
 it('drops what does not exist any more, and keeps the rest', () => {
-  const wish = { moods: ['a mood of last year', MOOD], leftOut: ['Party', 7] };
+  const moods = ['a mood of last year', MOOD];
+  const wish = { moods, leftOut: ['Party', 7], section: { on: false, aside: 7 } };
   getItem.mockReturnValue(JSON.stringify({ wish, leaving: 'end', preset: 'scratch', volume: 11 }));
   expect(createSettings().load()).toEqual({
-    wish: { moods: [MOOD], leftOut: ['Party'] },
+    wish: {
+      moods: [MOOD],
+      leftOut: ['Party'],
+      section: { on: false, aside: { moods: [], leftOut: [] } },
+    },
     leaving: 'end',
   });
 });

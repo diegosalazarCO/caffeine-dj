@@ -13,14 +13,7 @@ import type { Mix } from '../core/plan.ts';
 import type { Crate, Track } from '../core/ports.ts';
 import { hasClearBeat, type BeatsPerBar } from '../core/track.ts';
 import type { Preset } from '../core/transition.ts';
-
-/** What the listener is in the mood for. */
-export interface Wish {
-  /** Songs of any of these. None at all means every song. */
-  readonly moods: readonly Mood[];
-  /** Ids of crates whose songs the listener does not want now. A new crate takes part by itself. */
-  readonly leftOut: readonly string[];
-}
+import { cratesFor, type Wish } from '../core/wish.ts';
 
 /** Everything the interface shows. */
 export interface SessionView {
@@ -42,6 +35,8 @@ export interface SessionView {
   readonly wish: Wish;
   /** How many songs of each mood there are in the crates that take part. */
   readonly moods: ReadonlyMap<Mood, number>;
+  /** Null when the library has no songs for it. A new object each time, so look at what is in it. */
+  readonly section: SectionView | null;
   /** How many songs fit the wish. */
   readonly songs: number;
   /** The live song and what comes after it, soonest first. For the demo, all its songs: those that
@@ -49,6 +44,14 @@ export interface SessionView {
   readonly tracks: readonly Track[];
   /** Why a track was skipped, by track id. */
   readonly problems: ReadonlyMap<string, string>;
+}
+
+/** The songs for one occasion, which can be played alone. */
+export interface SectionView {
+  /** Nothing else plays now. */
+  readonly on: boolean;
+  /** How many it has or would have, whatever their mood. */
+  readonly songs: number;
 }
 
 /** For the start page. The songs of the demo are known to be good, so the browser is the reason. */
@@ -82,7 +85,7 @@ export interface DeckView {
 /** What the session knows and the conductor does not. */
 export interface SessionFacts extends Pick<
   SessionView,
-  'paused' | 'crates' | 'wish' | 'moods' | 'songs' | 'tracks' | 'problems'
+  'paused' | 'crates' | 'wish' | 'moods' | 'section' | 'songs' | 'tracks' | 'problems'
 > {
   readonly offline: boolean;
   /** One of the songs that fit will play, as far as we know. */
@@ -191,7 +194,7 @@ function whatIsMissing({ crates, wish, songs }: MomentFacts): string {
   if (songs) return 'These songs will not play';
   const filled = crates.filter(({ tracks }) => tracks.length);
   if (!filled.length) return 'There are no songs here yet';
-  if (filled.every(({ id }) => wish.leftOut.includes(id))) return 'Every playlist is left out';
+  if (!cratesFor(filled, wish).length) return 'Every playlist is left out';
   return wish.moods.length > 1 ? 'No songs for these moods yet' : 'No songs for this mood yet';
 }
 

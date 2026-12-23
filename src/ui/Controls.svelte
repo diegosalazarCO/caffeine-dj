@@ -1,11 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { MOODS, type Mood } from '../core/mood.ts';
   import type { Preset } from '../core/transition.ts';
   import Choices from './Choices.svelte';
   import { hold } from './lib/hold.ts';
   import { PRESETS } from './lib/keys.ts';
-  import { TILES } from './lib/moods.ts';
+  import { TILES, type Tile } from './lib/moods.ts';
   import { JACK, JACK_BOX } from './lib/plug.ts';
 
   interface Props {
@@ -15,8 +14,8 @@
     canMixNext: boolean;
     preset: Preset;
     keepsEffect: boolean;
-    /** What the listener is in the mood for. Null where that is not asked, or can be seen already. */
-    moods?: readonly Mood[] | null;
+    /** What the listener is in the mood for. Null where that can be seen already. */
+    chosen: readonly Tile[] | null;
     onplay: () => void;
     onbuild: (held: boolean) => void;
     onmixnext: () => void;
@@ -30,7 +29,7 @@
     canMixNext,
     preset,
     keepsEffect = $bindable(),
-    moods = null,
+    chosen,
     onplay,
     onbuild,
     onmixnext,
@@ -51,16 +50,16 @@
         <path d={playing ? 'M4 3h5v18H4zM15 3h5v18h-5z' : 'M5 2 22 12 5 22z'} />
       </svg>
     </button>
-    {#if moods}
+    {#if chosen}
       <button
         class="crates"
-        aria-label={['Moods', ...moods.map((mood) => TILES[mood].label)].join(', ')}
+        aria-label={['Moods', ...chosen.map(({ label }) => label)].join(', ')}
         onclick={oncrates}
       >
         Moods
         <span class="lights">
-          {#each moods.length ? moods : MOODS as mood (mood)}
-            <i style:background={TILES[mood].colour}></i>
+          {#each chosen.length ? chosen : Object.values(TILES) as { label, colour } (label)}
+            <i style:background={colour}></i>
           {/each}
         </span>
       </button>

@@ -6,6 +6,7 @@ import { MOODS } from '../core/mood.ts';
 import type { Crate, Track } from '../core/ports.ts';
 import { profileOf } from '../core/track.ts';
 import { Session } from './session.ts';
+import { SECTION, toggledSection } from '../core/wish.ts';
 
 // The core may not look at a clock, but its test may.
 declare const performance: { now(): number };
@@ -37,7 +38,7 @@ const songs: readonly Track[] = Array.from({ length: SONGS }, (_, i) => ({
 const cratesWith = (count: number): Crate[] =>
   Array.from({ length: CRATES }, (_, crate) => ({
     id: `Crate ${crate}`,
-    name: `Crate ${crate}`,
+    name: `${crate % 5 ? '' : SECTION.prefix}Crate ${crate}`,
     keepOrder: false,
     tracks: JSON.parse(
       JSON.stringify(songs.slice(0, count).filter((_, i) => i % CRATES === crate)),
@@ -87,7 +88,9 @@ describe(`with ${SONGS} songs`, () => {
       session.setWish({ moods: time % 2 ? [MOODS[0]!] : [] }),
     );
     const leftOut = await medianMs(5, (time) => session.setWish({ leftOut: [`Crate ${time}`] }));
-    for (const tookMs of [moods, everything, leftOut]) expect(tookMs).toBeLessThan(PATIENCE_MS);
+    const section = await medianMs(4, () => session.setWish(toggledSection(session.view().wish)));
+    for (const tookMs of [moods, everything, leftOut, section])
+      expect(tookMs).toBeLessThan(PATIENCE_MS);
     expect(session.view().songs).toBe(SONGS - SONGS / CRATES);
   });
 

@@ -5,7 +5,7 @@
   import { DEMO_MOODS } from '../app/demo.ts';
   import type { Session } from '../app/session.ts';
   import type { StudioWatch } from '../app/studio.ts';
-  import type { Wish } from '../app/view.ts';
+  import type { Wish } from '../core/wish.ts';
   import type { Track } from '../core/ports.ts';
   import Controls from './Controls.svelte';
   import Crates from './Crates.svelte';
@@ -14,6 +14,7 @@
   import { keyCommand } from './lib/keys.ts';
   import { HANDOVER, motion } from './lib/motion.ts';
   import { adviceFor } from './lib/mac.ts';
+  import { chosenTiles } from './lib/moods.ts';
   import MoodPads from './MoodPads.svelte';
   import Pad from './Pad.svelte';
   import './page.css';
@@ -185,11 +186,10 @@
         <div class="moods" inert={$interrupted}>
           <MoodPads
             inOneRow
+            {view}
             moods={mac ? undefined : DEMO_MOODS}
-            chosen={view.wish.moods}
-            counts={view.moods}
             listening={mac !== null && mac.status.measuring !== null}
-            onchoose={(moods) => wish({ moods })}
+            onwish={wish}
           />
         </div>
       {/if}
@@ -210,7 +210,7 @@
         canBuild={audible}
         {canMixNext}
         preset={view.preset}
-        moods={roomy.current ? null : view.wish.moods}
+        chosen={roomy.current ? null : chosenTiles(view)}
         onplay={togglePlay}
         onbuild={build}
         onmixnext={mixNext}

@@ -458,6 +458,11 @@ test('nothing moves by itself for those who asked for less movement', async ({ p
   expect(await moving()).toBe(0);
 });
 
+test('the demo has its moods and nothing for an occasion', async ({ page }) => {
+  await page.goto(address);
+  await expect(pads(page).getByRole('button')).toHaveCount(9);
+});
+
 test('a visitor picks a mood first, and the set begins with it', async ({ page }) => {
   await page.goto(address);
   await expect(page.getByText(/^First up/)).toHaveText(/House of the Rising Sun/);

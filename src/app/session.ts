@@ -21,10 +21,11 @@ import {
 } from '../core/ports.ts';
 import { profileOf, type TrackAnalysis } from '../core/track.ts';
 import type { LoadedTrack, Preset } from '../core/transition.ts';
+import type { Wish } from '../core/wish.ts';
 import { Library } from './library.ts';
 import { Queue, type Turn } from './queue.ts';
 import { searchSongs } from './search.ts';
-import { describeSession, WRONG_BROWSER, type SessionView, type Wish } from './view.ts';
+import { describeSession, WRONG_BROWSER, type SessionView } from './view.ts';
 
 export interface SessionPorts {
   readonly mixer: Mixer;
@@ -141,6 +142,7 @@ export class Session {
         crates: this.library.crates,
         wish: this.library.wish,
         moods: this.library.counts,
+        section: this.library.section,
         songs: this.library.fitting.length,
         tracks: this.listTracks(),
         problems: this.problems,
@@ -296,8 +298,12 @@ export class Session {
     }
     if (!this.offline && isSame(crates, this.library.crates)) return;
     this.offline = false;
+    const wasOn = this.library.section?.on;
     this.library.list(crates);
-    this.offerSongs();
+    // Without its playlists, the section has been turned off. After another name for one, its songs are in other files.
+    const isTurnedOff = wasOn && !this.library.section?.on;
+    if (isTurnedOff) this.queue.update(this.library.fitting, (track) => this.library.find(track));
+    this.offerSongs(isTurnedOff);
   }
 
   /**
@@ -378,7 +384,7 @@ export class Session {
 
   /**
    * None of the songs that fit will play. In the middle of a set any other is better than silence, and those that
-   * are left out come last.
+   * take no part come last.
    */
   private makeDo(): Turn | null {
     if (!('live' in this.state)) return null;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { StudioView } from '../app/studio.ts';
-  import type { SessionView, Wish } from '../app/view.ts';
+  import type { SessionView } from '../app/view.ts';
+  import { cratesFor, type Wish } from '../core/wish.ts';
   import type { Downloads } from './lib/downloads.svelte.ts';
   import { isNearlyFull } from '../core/bridge-api.ts';
   import { adviceFor } from './lib/mac.ts';
@@ -30,9 +31,7 @@
   const measuring = $derived(status.measuring);
   const filled = $derived(view.crates.filter(({ tracks }) => tracks.length));
   const hasPads = $derived(!lost && (opening || filled.length > 0));
-  const allLeftOut = $derived(
-    filled.length > 0 && filled.every(({ id }) => view.wish.leftOut.includes(id)),
-  );
+  const allLeftOut = $derived(filled.length > 0 && !cratesFor(filled, view.wish).length);
   const promise = $derived.by(() => {
     if (lost) return onMac ? 'The studio has stopped.' : 'Your Mac does not answer.';
     if (hasPads) return 'Pick a mood, or just start.';
@@ -78,7 +77,7 @@
       looking="Looking for your songs…"
       listening={measuring !== null}
       footed={onMac}
-      onchoose={(moods) => onwish({ moods })}
+      {onwish}
       {onstart}
     />
     {#if onMac}

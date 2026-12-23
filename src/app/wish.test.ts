@@ -5,6 +5,7 @@ import { steadyTrack } from '../core/fake-tracks.ts';
 import { MOODS, type Mood } from '../core/mood.ts';
 import { SourceUnreachable, type Crate, type Track } from '../core/ports.ts';
 import { profileOf, type TrackAnalysis } from '../core/track.ts';
+import { SECTION, toggledSection } from '../core/wish.ts';
 import { Session, type SessionOptions } from './session.ts';
 
 // How songs sound in a mood is not the question here, so their titles say it.
@@ -338,6 +339,182 @@ describe('the wish', () => {
       next: { track: { id: '102' }, ready: true },
     });
     expect(mixer.peakLoaded).toBe(2);
+  });
+});
+
+describe('the section', () => {
+  const [carols, dances] = [`${SECTION.prefix}Carols`, `${SECTION.prefix}Dances`];
+  const usual = crate('Rock', at(100, inMood(ONE)), at(102, inMood(TWO)));
+  const special = [
+    crate(carols, at(104, inMood(TWO))),
+    crate(dances, at(106, inMood(TWO, THREE)), at(108)),
+  ];
+  const all = [usual, ...special];
+  const toggle = ({ session }: Awaited<ReturnType<typeof studio>>) =>
+    session.setWish(toggledSection(session.view().wish));
+
+  it('is there only when the library has songs for it', async () => {
+    const { session, refresh } = await studio([
+      usual,
+      crate(SECTION.label, at(110)),
+      crate(`My ${carols}`, at(111)),
+      crate(dances),
+    ]);
+    expect(session.view().section).toBeNull();
+    await refresh(...all);
+    expect(session.view().section).toEqual({ on: false, songs: 3 });
+    await refresh(usual);
+    expect(session.view().section).toBeNull();
+  });
+
+  it('plays nothing but its songs, and everything again when it is turned off', async () => {
+    const set = await studio(all);
+    expect(set.session.view().songs).toBe(5);
+    toggle(set);
+    expect(set.session.view()).toMatchObject({ songs: 3, section: { on: true, songs: 3 } });
+    expect(set.listed().toSorted()).toEqual(['104', '106', '108']);
+    await set.start();
+    await set.wait(600);
+    expect(set.reads().length).toBeGreaterThan(5);
+    expect(set.reads()).not.toEqual(expect.arrayContaining([expect.stringMatching(/10[02]/)]));
+    toggle(set);
+    expect(set.session.view()).toMatchObject({ songs: 5, section: { on: false, songs: 3 } });
+  });
+
+  it('lets the live song play on when it is turned on, and then begins', async () => {
+    const set = await studio(all, { wish: { moods: [ONE], leftOut: [] } });
+    await set.start();
+    toggle(set);
+    await settle();
+    const { live, next } = set.session.view();
+    expect(live!.track.id).toBe('100');
+    expect(['104', '106', '108']).toContain(next!.track.id);
+  });
+
+  it('begins with all of its songs whatever the mood was, and gives that back afterwards', async () => {
+    // Nothing in the section is in this mood.
+    const set = await studio(all, { wish: { moods: [ONE], leftOut: [] } });
+    toggle(set);
+    expect(set.session.view()).toMatchObject({ canStart: true, songs: 3, wish: { moods: [] } });
+    set.session.setWish({ moods: [THREE] });
+    expect(set.listed()).toEqual(['106']);
+    toggle(set);
+    expect(set.session.view().wish).toMatchObject({ moods: [ONE], leftOut: [] });
+    expect(set.listed()).toEqual(['100']);
+    // The other night was another party.
+    toggle(set);
+    expect(set.session.view()).toMatchObject({ songs: 3, wish: { moods: [] } });
+  });
+
+  it('counts the moods of its own songs only', async () => {
+    const set = await studio(all);
+    const counts = () => [ONE, TWO, THREE].map((mood) => set.session.view().moods.get(mood));
+    expect(counts()).toEqual([1, 3, 1]);
+    toggle(set);
+    expect(counts()).toEqual([0, 2, 1]);
+  });
+
+  it('has switches of its own, and the usual ones come back', async () => {
+    // Kept out of the usual mix, it is still one tap away.
+    const set = await studio(all, { wish: { moods: [], leftOut: [carols, dances] } });
+    expect(set.listed().toSorted()).toEqual(['100', '102']);
+    expect(set.session.view().section).toEqual({ on: false, songs: 3 });
+    toggle(set);
+    expect(set.session.view()).toMatchObject({ songs: 3, wish: { leftOut: [] } });
+    set.session.setWish({ leftOut: [carols] });
+    expect(set.session.view()).toMatchObject({ songs: 2, section: { on: true, songs: 2 } });
+    toggle(set);
+    expect(set.session.view()).toMatchObject({
+      songs: 2,
+      wish: { leftOut: [carols, dances] },
+      section: { on: false, songs: 2 },
+    });
+    expect(set.listed().toSorted()).toEqual(['100', '102']);
+    toggle(set);
+    expect(set.listed().toSorted()).toEqual(['106', '108']);
+  });
+
+  it('gets a new playlist beside the others, also when all are kept out of the usual mix', async () => {
+    const set = await studio(all, { wish: { moods: [], leftOut: [carols, dances] } });
+    toggle(set);
+    await set.refresh(...all, crate(`${SECTION.prefix}New`, at(112)));
+    expect(set.session.view()).toMatchObject({ songs: 4, section: { on: true, songs: 4 } });
+  });
+
+  it('can be turned on and off with all of its playlists left out, and says so', async () => {
+    const set = await studio(all);
+    toggle(set);
+    set.session.setWish({ leftOut: [carols, dances] });
+    expect(set.session.view()).toMatchObject({
+      canStart: false,
+      message: 'Every playlist is left out',
+      section: { on: true, songs: 0 },
+    });
+    toggle(set);
+    expect(set.session.view()).toMatchObject({ canStart: true, songs: 5 });
+  });
+
+  it('has a song that another playlist has as well', async () => {
+    const twin = (id: string) => at(104, { id, songId: 'same' });
+    const set = await studio([crate('Rock', twin('a'), at(100)), crate(carols, twin('b'))]);
+    expect(set.session.view()).toMatchObject({ songs: 2, section: { songs: 1 } });
+    toggle(set);
+    expect(set.listed()).toEqual(['b']);
+  });
+
+  describe('when its playlists are gone', () => {
+    it('is turned off, and does not come back by itself with new ones', async () => {
+      const set = await studio(all, { wish: { moods: [ONE], leftOut: [] } });
+      toggle(set);
+      await set.start();
+      await set.refresh(usual);
+      expect(set.session.view()).toMatchObject({ songs: 1, section: null, wish: { moods: [ONE] } });
+      expect(set.session.view().next?.track.id).toBe('100');
+      await set.refresh(...all);
+      expect(set.session.view()).toMatchObject({ songs: 1, section: { on: false, songs: 3 } });
+    });
+
+    it('keeps the songs that were tapped when they only got another folder', async () => {
+      const songs = (folder: string) =>
+        [104, 106, 108, 109].map((bpm) => at(bpm, { id: `${folder} ${bpm}`, songId: `${bpm}` }));
+      const old = songs('old');
+      const set = await studio([usual, crate(carols, ...old)]);
+      toggle(set);
+      await set.start();
+      for (const song of old.slice(1)) set.session.queueNext(song);
+      await set.refresh(usual, crate('Carols', ...songs('new')));
+      expect(set.session.view()).toMatchObject({ section: null, songs: 6 });
+      // The first one that was tapped had been loaded already.
+      expect(set.listed().slice(2, 4)).toEqual(['new 108', 'new 109']);
+      await set.wait(600);
+      expect(set.reads().filter((id) => id.startsWith('old'))).toHaveLength(2);
+    });
+
+    it('is turned off as well when that happened while the page was closed', async () => {
+      const set = await studio(all);
+      toggle(set);
+      const later = await studio([usual], { wish: set.session.choices.wish! });
+      expect(later.session.view()).toMatchObject({ canStart: true, songs: 2, section: null });
+    });
+
+    it('waits for a library that is empty for a moment', async () => {
+      const set = await studio(all);
+      toggle(set);
+      await set.refresh();
+      await set.refresh(...all);
+      expect(set.session.view()).toMatchObject({ songs: 3, section: { on: true } });
+    });
+  });
+
+  it('is there before the first listing when it was there the last time', async () => {
+    const before = await studio(all);
+    toggle(before);
+    const ports = { mixer: new FakeMixer(), source: { crates: before.list, read: before.read } };
+    const analyser = { analyse: () => Promise.reject(new Error('the Mac has it all')) };
+    const session = new Session({ ...ports, analyser }, before.session.choices);
+    expect(session.view().section).toEqual({ on: true, songs: 0 });
+    await session.refresh();
+    expect(session.view()).toMatchObject({ songs: 3, section: { on: true, songs: 3 } });
   });
 });
 

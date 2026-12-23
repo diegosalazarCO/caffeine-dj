@@ -1,64 +1,104 @@
 <script lang="ts">
+  import type { SessionView } from '../app/view.ts';
+  import { toggledSection, type Wish } from '../core/wish.ts';
   import { MOODS, type Mood } from '../core/mood.ts';
-  import { TILES, toggled } from './lib/moods.ts';
+  import { SECTION_TILE, TILES, toggled, type Tile } from './lib/moods.ts';
   import { JACK, JACK_BOX } from './lib/plug.ts';
   import { grouped, songs } from './lib/words.ts';
 
   interface Props {
-    /** The tiles there are. */
+    view: SessionView;
+    /** The moods there are. */
     moods?: readonly Mood[];
-    chosen: readonly Mood[];
-    /** How many songs each mood has. Null until the library is there. */
-    counts: ReadonlyMap<Mood, number> | null;
+    /** The library is not there yet, so nobody knows how many songs a mood has. */
+    opening?: boolean;
     /** The Mac has not heard every song yet, so a mood without songs may still get some. */
     listening?: boolean;
     /** All of them beside each other. */
     inOneRow?: boolean;
-    onchoose: (moods: Mood[]) => void;
+    onwish: (change: Partial<Wish>) => void;
   }
   const {
+    view,
     moods = MOODS,
-    chosen,
-    counts,
+    opening = false,
     listening = false,
     inOneRow = false,
-    onchoose,
+    onwish,
   }: Props = $props();
 
+  const wish = $derived(view.wish);
+  const counts = $derived(view.moods);
+  const hasSection = $derived(view.section !== null);
+  const sectionOn = $derived(view.section?.on ?? false);
+  const sectionSongs = $derived(view.section?.songs ?? 0);
+
+  interface Pad extends Tile {
+    readonly on: boolean;
+    readonly count: number;
+    /** What a press wishes for. */
+    readonly change: () => Partial<Wish>;
+    /** Not a mood: all of them are made of its songs while it is on. */
+    readonly isSection?: true;
+  }
+  const pads = $derived<Pad[]>([
+    ...moods.map((mood) => ({
+      ...TILES[mood],
+      on: wish.moods.includes(mood),
+      count: counts.get(mood) ?? 0,
+      change: () => ({ moods: toggled(wish.moods, mood) }),
+    })),
+    ...(hasSection
+      ? [
+          {
+            ...SECTION_TILE,
+            on: sectionOn,
+            count: sectionSongs,
+            change: () => toggledSection(wish),
+            isSection: true as const,
+          },
+        ]
+      : []),
+  ]);
+
   /** Under a finger. A phone shows `:active` late, or not at all. */
-  let held = $state<Mood | null>(null);
+  let held = $state<string | null>(null);
   const letGo = () => (held = null);
 
-  /** Three columns on a phone held upright, and two rows where there is more room. */
-  const blanks = $derived([
-    { threes: moods.length % 3 > 0, twos: moods.length % 2 > 0 },
-    { threes: moods.length % 3 === 1 },
-  ]);
+  /** What the moods leave free in the last row: three columns on a phone held upright, two rows elsewhere. */
+  const free = $derived({ threes: (3 - (moods.length % 3)) % 3, twos: moods.length % 2 });
+  /** The section fills that row on a phone, and has one of its own when there is no room in it. */
+  const wide = $derived(hasSection ? free.threes || 3 : 0);
 </script>
 
 <svelte:window onpointerup={letGo} onpointercancel={letGo} />
 
 <div
-  class={['pads', { choosing: chosen.length, row: inOneRow }]}
+  class={['pads', { choosing: wish.moods.length, row: inOneRow }]}
   role="group"
   aria-label="Moods"
   style:--count={moods.length}
+  style:--wider={wide}
+  style:--beside={hasSection ? 1 : 0}
 >
-  {#each moods as mood, i (mood)}
-    {const { label, colour, dark } = TILES[mood]}
-    {const count = $derived(counts?.get(mood) ?? 0)}
-    {const on = $derived(chosen.includes(mood))}
-    {const none = $derived(counts !== null && !count)}
-    {const counted = $derived(counts !== null && !(none && listening))}
-    <div class={['slot', { on, dark, none }]} style:--i={i} style:--tile={colour}>
+  {#each pads as { label, colour, dark, on, count, change, isSection }, i (label)}
+    {const none = $derived(!opening && !count)}
+    <!-- The section has switches of its own, which can be reached only while it is on. -->
+    {const canPress = $derived(on || !none || isSection)}
+    {const counted = $derived(!opening && !(none && listening))}
+    <div
+      class={['slot', { on, dark, none, section: isSection }]}
+      style:--i={i}
+      style:--tile={colour}
+    >
       <!-- Not `disabled`: songs may arrive while the finger is on its way. -->
       <button
-        class={{ held: held === mood && (on || !none) }}
+        class={{ held: held === label && canPress }}
         aria-pressed={on}
-        aria-disabled={none && !on}
+        aria-disabled={!canPress}
         aria-label="{label}{counted ? `, ${songs(count)}` : ''}"
-        onpointerdown={() => (held = mood)}
-        onclick={() => (on || !none) && onchoose(toggled(chosen, mood))}
+        onpointerdown={() => (held = label)}
+        onclick={() => canPress && onwish(change())}
       >
         <small>
           {#if counted}{count ? grouped(count) : 'None'}{/if}
@@ -73,7 +113,9 @@
   {/each}
   {#if !inOneRow}
     <!-- Pads without a name, as on the real thing, so that the last row has no hole. -->
-    {#each blanks as inRowsOf, i (i)}<i class={inRowsOf}></i>{/each}
+    {#each { length: 2 }, i}
+      <i class={{ threes: !hasSection && i < free.threes, twos: i < free.twos }}></i>
+    {/each}
   {/if}
 </div>
 
@@ -83,9 +125,11 @@
    * a text, so no pad moves while songs arrive. `--lead` is how thick the cables are that leave to the right.
    */
   .pads {
-    --columns: 3;
+    /* How many moods lie beside each other, and how many pads. */
+    --moods: 3;
+    --columns: var(--moods);
     --gap: 6px;
-    --rows: round(up, var(--count) / var(--columns), 1);
+    --rows: round(up, (var(--count) + var(--wider)) / 3, 1);
     --wide: min((var(--across) + var(--gap)) / var(--columns) - var(--gap), 240px);
     --high: min((var(--down) + var(--gap)) / var(--rows) - var(--gap), var(--wide));
     display: grid;
@@ -161,7 +205,12 @@
     /* What is free above the name. */
     --free: calc(var(--high) - var(--wide) * 0.3 - var(--plug) - 2px);
     --lower: min(var(--lead, 0px) * 1.6, var(--free) / (var(--columns) - 1));
-    --at: calc(var(--wide) * 0.06 + mod(var(--i), var(--columns)) * var(--lower));
+    --column: mod(var(--i), var(--moods));
+    --at: calc(var(--wide) * 0.06 + var(--column) * var(--lower));
+  }
+  /* As large as two pads, because it is not one more mood: it decides what all of them are made of. */
+  .section {
+    grid-column: span var(--wider);
   }
   svg {
     position: absolute;
@@ -201,8 +250,14 @@
   }
   @media (min-width: 700px), (orientation: landscape) {
     .pads {
-      --columns: round(up, var(--count) / 2, 1);
+      --moods: round(up, var(--count) / 2, 1);
+      --columns: calc(var(--moods) + var(--beside));
+      --rows: 2;
       --gap: 10px;
+    }
+    .section {
+      --column: var(--moods);
+      grid-area: 1 / -2 / span 2 / -1;
     }
     .threes {
       display: none;
@@ -212,8 +267,12 @@
     }
   }
   .row {
-    --columns: var(--count);
+    --moods: var(--count);
+    --rows: 1;
     --gap: 6px;
+  }
+  .row .section {
+    grid-area: auto;
   }
   @media (prefers-reduced-motion: reduce) {
     button,

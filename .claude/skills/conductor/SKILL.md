@@ -84,12 +84,15 @@ A crate with `keepOrder` (the demo, always alone) plays in its order and starts 
 chosen as in a library, because the order was made for all of its songs. Everything else is one
 library: the listener wishes for moods, and playlists only bring songs in. `src/app/` splits the work:
 
-- `library.ts` holds all songs and finds the pool: every crate that is not left out, and of those the songs of any
+- `src/core/wish.ts` says what the listener can wish for, and which crates that means (`cratesFor`). It is the only place that knows
+  the section "Latina": its name, its crates, and that it has moods and switches of its own, which `toggledSection` swaps with the
+  usual ones. `wishFor` fits the wish to every new listing: the section is in it exactly while the library has songs for it.
+- `library.ts` holds all songs and finds the pool: every crate that takes part, and of those the songs of any
   chosen mood. A song counts once, in the first file that has been analysed. Files are the same song when they
   have the same `songId`, or the same artist and title in `names.ts`, which ignores case, accents and punctuation:
   the owner's library has many songs both as album version and as music video. "(Live)" and "(Remix)" stay other songs.
   The search shows all versions. `sortByMood` compares songs with each other, so it gets all of them before the
-  filter, and again only when crates, profiles or `leftOut` change. A song nobody has analysed is in no mood and
+  filter, and again only when crates, profiles, `leftOut` or the section change. A song nobody has analysed is in no mood and
   plays only when none is chosen.
 - `queue.ts` holds what was tapped and a plan of 20 songs, more than an hour. New songs and profiles never move
   the plan, because somebody may be reading it: only a song that vanished leaves it, and a new one goes before songs that

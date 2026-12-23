@@ -101,7 +101,7 @@ would ask every portfolio visitor for permission to reach devices on their netwo
 
 In the studio `main.ts` puts `LibrarySource` in the place of `DemoSource`, and `App` gets a `studio`: a store with how
 the Mac is doing, and `download`. In the demo that is null. Only the studio remembers the listener's choices,
-moods and left-out playlists included (`src/platform/settings.ts`), and shows the picture of a song on the lock screen instead of the icon.
+moods, left-out playlists and Latina included (`src/platform/settings.ts`), and shows the picture of a song on the lock screen instead of the icon.
 
 ## The studio's screens
 
@@ -115,6 +115,10 @@ The listener picks moods, and the app mixes from everything there is. Playlists 
   any text. So nothing moves while songs arrive, and 6 to 12 tiles fit: three columns on a phone held upright, two
   rows elsewhere, one row on the main screen. Blank pads fill the last row. The font is 15% of a tile, at which "Underground"
   just fits; a longer name needs a smaller one.
+- **The section "Latina"** (`SECTION` in `src/core/wish.ts`, its colour in `moods.ts`) is one more pad, there only when `view.section` is.
+  It is as large as two, because it decides what all the moods are made of. On a phone it lies on the two blank pads, so that no mood moves when it comes;
+  in two rows it stands at the end of both, and in one row it is as wide as the others. The button "Moods" wears its colour too.
+  The browser remembers that it was there, so on the next visit it has its place before the songs arrive.
 - **Start page**: the pads and Start Set, which always works: no mood means every song. A mood without songs is grey and says
   "None", but nothing while the Mac still listens, and the line above says how far that is. Room for that line is kept free.
 - **During a set**: on a Mac the pads stay on the main screen (from 1100x760). Elsewhere the button "Moods", which wears
@@ -129,7 +133,8 @@ The listener picks moods, and the app mixes from everything there is. Playlists 
 - Lists never have more than 50 songs. The view is new ten times a second, so rows read `$state` that is set only
   when it changes, not `$derived`: with 500 rows that took 0.4 to 1.5 ms per update in place of 6.
 
-`src/ui/testing/stage.html?studio=mac` or `=phone` shows all this without a Mac. `library=huge` has 5,012 songs.
+`src/ui/testing/stage.html?studio=mac` or `=phone` shows all this without a Mac. `library=huge` has 5,012 songs, and
+`library=latina` has the section.
 
 Dropped files stay in memory and are never uploaded; say so in the interface.
 

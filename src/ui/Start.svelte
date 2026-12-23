@@ -1,6 +1,7 @@
 <script lang="ts">
   import { DEMO_MOODS } from '../app/demo.ts';
-  import type { SessionView, Wish } from '../app/view.ts';
+  import type { SessionView } from '../app/view.ts';
+  import type { Wish } from '../core/wish.ts';
   import Plug from './Plug.svelte';
   import StartBay from './StartBay.svelte';
   import StartPage from './StartPage.svelte';
@@ -44,7 +45,7 @@
       moods={DEMO_MOODS}
       {opening}
       looking="Looking for the songs…"
-      onchoose={(moods) => onwish({ moods })}
+      {onwish}
       {onstart}
     />
   {/if}

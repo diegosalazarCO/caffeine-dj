@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { StudioView } from '../app/studio.ts';
-  import type { SessionView, Wish } from '../app/view.ts';
+  import type { SessionView } from '../app/view.ts';
+  import type { Wish } from '../core/wish.ts';
   import type { Leaving } from '../core/deck.ts';
   import type { Track } from '../core/ports.ts';
   import Choices from './Choices.svelte';
@@ -81,12 +82,7 @@
   {#if page === 'songs'}
     {#if hasPads && !finding}
       <div class="pads">
-        <MoodPads
-          chosen={view.wish.moods}
-          counts={view.moods}
-          listening={mac.status.measuring !== null}
-          onchoose={(moods) => onwish({ moods })}
-        />
+        <MoodPads {view} listening={mac.status.measuring !== null} {onwish} />
       </div>
     {/if}
     <form
@@ -128,6 +124,7 @@
     <Playlists
       crates={view.crates}
       leftOut={view.wish.leftOut}
+      onlySection={view.section?.on}
       {mac}
       {downloads}
       onleaveout={(leftOut) => onwish({ leftOut })}

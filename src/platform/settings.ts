@@ -1,10 +1,11 @@
 import type { Leaving } from '../core/deck.ts';
-import { MOODS, type Mood } from '../core/mood.ts';
+import { MOODS } from '../core/mood.ts';
 import type { Preset } from '../core/transition.ts';
+import type { Wish } from '../core/wish.ts';
 
 /** What a listener chose. Anything can be missing. */
 export interface Choices {
-  readonly wish?: { readonly moods: readonly Mood[]; readonly leftOut: readonly string[] };
+  readonly wish?: Wish;
   readonly leaving?: Leaving;
   readonly preset?: Preset;
 }
@@ -20,11 +21,11 @@ export function createSettings() {
     /** Leaves out whatever this version of the app does not know, such as a mood that is gone. */
     load(): Choices {
       const { wish, leaving, preset } = read();
-      const { moods, leftOut } = Object(wish) as Record<string, unknown>;
+      const { on, aside } = fieldsOf(fieldsOf(wish).section);
       return {
         wish: {
-          moods: MOODS.filter((mood) => listOf(moods).includes(mood)),
-          leftOut: listOf(leftOut).filter((id) => typeof id === 'string'),
+          ...picksIn(wish),
+          ...(typeof on === 'boolean' && { section: { on, aside: picksIn(aside) } }),
         },
         ...only('leaving', LEAVINGS, leaving),
         ...only('preset', PRESETS, preset),
@@ -44,15 +45,25 @@ export function createSettings() {
   };
 }
 
-function read(): Record<string, unknown> {
+function read(): Fields {
   try {
-    return Object(JSON.parse(localStorage.getItem(KEY) ?? '{}'));
+    return fieldsOf(JSON.parse(localStorage.getItem(KEY) ?? '{}'));
   } catch {
     return {};
   }
 }
 
+type Fields = Record<string, unknown>;
+const fieldsOf = (value: unknown): Fields => Object(value);
 const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+
+function picksIn(value: unknown) {
+  const { moods, leftOut } = fieldsOf(value);
+  return {
+    moods: MOODS.filter((mood) => listOf(moods).includes(mood)),
+    leftOut: listOf(leftOut).filter((id) => typeof id === 'string'),
+  };
+}
 
 function only<Name extends string, T>(name: Name, possible: readonly T[], value: unknown) {
   const known = possible.find((one) => one === value);

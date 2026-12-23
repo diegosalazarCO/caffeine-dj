@@ -1,6 +1,7 @@
 <script lang="ts">
   import { DEMO_MOODS } from '../app/demo.ts';
-  import type { SessionView, Wish } from '../app/view.ts';
+  import type { SessionView } from '../app/view.ts';
+  import type { Wish } from '../core/wish.ts';
   import type { Track } from '../core/ports.ts';
   import Help from './Help.svelte';
   import MoodPads from './MoodPads.svelte';
@@ -27,12 +28,7 @@
   {/snippet}
   {#if hasPads}
     <div class="pads">
-      <MoodPads
-        moods={DEMO_MOODS}
-        chosen={view.wish.moods}
-        counts={view.moods}
-        onchoose={(moods) => onwish({ moods })}
-      />
+      <MoodPads {view} moods={DEMO_MOODS} {onwish} />
     </div>
   {/if}
   <SongList {view} {queued} {onqueue} />

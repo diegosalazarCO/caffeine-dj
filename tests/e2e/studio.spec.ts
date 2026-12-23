@@ -7,6 +7,7 @@ import { ffmpeg } from '../../shared/ffmpeg.ts';
 import { encodeWav } from '../../shared/wav.ts';
 import { ANALYSIS_RATE } from '../../src/core/analysis.ts';
 import { renderSong, steadyBeats, STYLES } from '../../src/core/analysis/fake-songs.ts';
+import { SECTION } from '../../src/core/wish.ts';
 
 /** Title, artist, style and tempo. All of them can be mixed with each other. */
 const SONGS = [
@@ -39,7 +40,9 @@ function putSong(crate: string, [title, artist, style, bpm]: (typeof SONGS)[numb
 
 test.beforeAll(async () => {
   mac = new FakeMac();
-  SONGS.forEach((song, i) => putSong(i < 2 ? 'Kitchen' : 'Bus', song, `song-${i}`));
+  SONGS.forEach((song, i) =>
+    putSong(i < 2 ? 'Kitchen' : `${SECTION.prefix}Bus`, song, `song-${i}`),
+  );
   studio = `http://localhost:${mac.port}`;
   bridge = mac.start('server.ts');
   await expect(async () => expect((await fetch(studio)).ok).toBe(true)).toPass({ timeout: 10_000 });
@@ -108,4 +111,40 @@ test("plays the owner's songs, and mixes them without a gap", async ({ page }) =
   }).toPass({ timeout: 70_000, intervals: [250] });
   expect(Math.min(...peaks)).toBeGreaterThan(0.05);
   expect(problems).toEqual([]);
+});
+
+test('plays only the section after one tap, also when the page is opened again', async ({
+  page,
+}) => {
+  const latina = page.getByRole('button', { name: SECTION.label });
+  const places = () =>
+    page
+      .getByRole('group', { name: 'Moods' })
+      .getByRole('button')
+      .evaluateAll((all) => all.map((one) => JSON.stringify(one.getBoundingClientRect())));
+  const start = page.getByRole('button', { name: /Start Set/ });
+  await page.goto(studio);
+  await expect(start).toContainText('4 songs');
+  await latina.click();
+  await expect(start).toContainText('2 songs');
+
+  // The songs take a while, and until then no tile moves under the finger.
+  let send = () => {};
+  const sent = new Promise<void>((resolve) => (send = resolve));
+  await page.route('**/api/crates', (route) => sent.then(() => route.continue()));
+  await page.reload();
+  await expect(start).toContainText('Looking for your songs');
+  await expect(latina).toHaveAttribute('aria-pressed', 'true');
+  const before = await places();
+  send();
+  await expect(start).toContainText('2 songs');
+  expect(await places()).toEqual(before);
+  await expect(latina).toHaveAttribute('aria-pressed', 'true');
+  await start.click();
+  const names = page.getByRole('region', { name: 'Now and next' }).getByRole('heading');
+  await expect(names).toHaveText([/Night Bus|Copper Moon/, /Night Bus|Copper Moon/]);
+
+  await page.reload();
+  await latina.click();
+  await expect(start).toContainText('4 songs');
 });

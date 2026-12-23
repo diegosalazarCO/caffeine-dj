@@ -1,3 +1,5 @@
+import type { SessionView } from '../../app/view.ts';
+import { SECTION } from '../../core/wish.ts';
 import { MOODS, type Mood } from '../../core/mood.ts';
 
 export interface Tile {
@@ -20,6 +22,13 @@ export const TILES: Record<Mood, Tile> = {
   late: { label: 'Late Night', colour: '#2b4192', dark: true },
   chill: { label: 'Chill', colour: '#8fd6c8' },
 };
+
+export const SECTION_TILE: Tile = { label: SECTION.label, colour: '#b5213c', dark: true };
+
+/** What is chosen, for where the tiles themselves have no room. */
+export function chosenTiles({ section, wish }: Pick<SessionView, 'section' | 'wish'>): Tile[] {
+  return [...(section?.on ? [SECTION_TILE] : []), ...wish.moods.map((mood) => TILES[mood])];
+}
 
 /** Puts a mood in or takes it out. They stay in the order of the tiles. */
 export function toggled(chosen: readonly Mood[], mood: Mood): Mood[] {

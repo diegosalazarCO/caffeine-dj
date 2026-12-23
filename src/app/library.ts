@@ -1,8 +1,9 @@
 import { CHOSEN_SET, MOODS, sortByMood, type Mood } from '../core/mood.ts';
 import type { Crate, Track } from '../core/ports.ts';
 import type { TrackProfile } from '../core/track.ts';
+import { cratesFor, toggledSection, wishFor, type Wish } from '../core/wish.ts';
 import { nameOf } from './names.ts';
-import type { Wish } from './view.ts';
+import type { SectionView } from './view.ts';
 
 /** Which song it is. In a track from the library, all versions of a song have the same `songId`. */
 export const songKey = ({ songId, id }: Track): string => songId ?? id;
@@ -22,11 +23,12 @@ export class Library {
   counts: ReadonlyMap<Mood, number> = new Map();
   /** The songs that fit the wish. */
   fitting: readonly Track[] = [];
-  /** Every song that is not left out. Those that fit the wish come first. */
+  /** Every song of the crates that take part. Those that fit the wish come first. */
   sorted: readonly Track[] = [];
   /** One file of every video in any crate. A song can have several. */
   versions: readonly Track[] = [];
   private files: readonly File[] = [];
+  private sectionSongs = 0;
   private readonly songIds = new Map<string, string>();
   /** For tracks that came without a profile, by track id. */
   private readonly learned = new Map<string, TrackProfile>();
@@ -49,17 +51,24 @@ export class Library {
     return this.isInOrder && !this.wish.moods.length;
   }
 
+  /** Before the first listing it is as it was the last time. */
+  get section(): SectionView | null {
+    const { section } = this.wish;
+    return section ? { on: section.on, songs: this.sectionSongs } : null;
+  }
+
   fits(track: Track): boolean {
     return this.fitting.some((song) => songKey(song) === songKey(track));
   }
 
-  /** Every song that is not left out, whatever its mood. */
+  /** Every song of the crates that take part, whatever its mood. */
   get takingPart(): readonly Track[] {
     return [...this.present.values()];
   }
 
   list(crates: readonly Crate[]) {
     this.crates = crates;
+    this.wish = wishFor(crates, this.wish);
     this.files = crates.flatMap(({ id: crateId, tracks }) =>
       tracks.map((track) => ({ crateId, video: songKey(track), track: this.identified(track) })),
     );
@@ -78,7 +87,8 @@ export class Library {
   }
 
   setWish(wish: Wish) {
-    const hasSameCrates = wish.leftOut === this.wish.leftOut;
+    const { leftOut, section } = this.wish;
+    const hasSameCrates = wish.leftOut === leftOut && wish.section?.on === section?.on;
     this.wish = wish;
     if (hasSameCrates) this.select();
     else this.gather();
@@ -94,7 +104,11 @@ export class Library {
   }
 
   private gather() {
-    const { leftOut } = this.wish;
+    const { wish } = this;
+    const idsOf = (crates: readonly Crate[]) => new Set(crates.map(({ id }) => id));
+    const wanted = idsOf(cratesFor(this.crates, wish));
+    const special = idsOf(cratesFor(this.crates, wish.section?.on ? wish : toggledSection(wish)));
+    const inSection = new Set<string>();
     const byId = new Map<string, Track>();
     const versions = new Map<string, Track>();
     const present = new Map<string, Track>();
@@ -108,12 +122,15 @@ export class Library {
       const file = learned ? { ...track, profile: learned } : track;
       byId.set(file.id, file);
       add(versions, video, file);
-      if (!leftOut.includes(crateId)) add(present, songKey(file), file);
+      if (wanted.has(crateId)) add(present, songKey(file), file);
+      if (special.has(crateId)) inSection.add(songKey(file));
     }
     this.byId = byId;
     this.versions = [...versions.values()];
     this.present = present;
-    // Songs are compared with each other, so this needs all of them, whatever the listener wishes for.
+    this.sectionSongs = inSection.size;
+    // Songs are compared with each other, so this needs all that take part, in whatever mood. While the section is on,
+    // that is its songs alone: beside a library of rock, nearly all of them would be for a party.
     this.moods = sortByMood(this.takingPart, this.isInOrder ? CHOSEN_SET : undefined);
     this.counts = new Map(MOODS.map((mood) => [mood, this.moods.get(mood)?.length ?? 0]));
     this.select();

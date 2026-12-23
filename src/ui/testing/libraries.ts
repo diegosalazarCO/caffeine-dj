@@ -1,4 +1,5 @@
 // Made-up songs and playlists. The names are chosen to be awkward: long, short, in many scripts.
+import { SECTION } from '../../core/wish.ts';
 import { steadyTrack } from '../../core/fake-tracks.ts';
 import type { Crate, Track } from '../../core/ports.ts';
 import { profileOf, type TrackProfile } from '../../core/track.ts';
@@ -161,9 +162,27 @@ MANY.push({ ...MANY.pop()!, playlistUrl: undefined });
 // YouTube makes this one up as it goes.
 MANY.unshift({ ...playlist('My Mix', 50, { from: 552 }), isMix: true });
 
+/** Bright and never heavy, as the owner's are: some moods have nothing in there. */
+const latin = (crate: Crate): Crate => ({
+  ...crate,
+  tracks: crate.tracks.map((track) => {
+    const { sound, ...profile } = track.profile!;
+    const { glad, heavy, hypnotic } = sound!;
+    const bright = { glad: 0.6 + 0.4 * glad, heavy: 0.3 * heavy, hypnotic: 0.4 * hypnotic };
+    return { ...track, profile: { ...profile, sound: { ...sound!, ...bright } } };
+  }),
+});
+
 export const LIBRARIES: Record<string, Crate[]> = {
   one: library(['Friday Night', 48]),
   small: library(...SMALL),
+  /** With the playlists of the section. */
+  latina: library(
+    ...SMALL,
+    [`${SECTION.prefix}Beéle`, 44],
+    [`${SECTION.prefix}Navidad Colombiana`, 103],
+    [`${SECTION.prefix}Vallenato en parranda`, 119],
+  ).map((crate) => (crate.name.startsWith(SECTION.prefix) ? latin(crate) : crate)),
   many: MANY,
   empty: [],
   /** The Mac has heard 5 of its songs, too few for every mood. */

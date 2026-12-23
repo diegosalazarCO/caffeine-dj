@@ -2,6 +2,7 @@
 // src/ui/testing/fake-studio.ts.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { StudioStatus, SyncRequest } from '../../src/core/bridge-api.ts';
+import { SECTION } from '../../src/core/wish.ts';
 import {
   address,
   advance,
@@ -27,6 +28,10 @@ const RUNNING = {
   message: 'Paper Boats',
 } as const;
 const LINK = 'https://music.youtube.com/playlist?list=PL123';
+/** The section, which may get another name. */
+const { label: LATINA, prefix } = SECTION;
+/** What the ids of its songs begin with, as libraries.ts makes them. */
+const FROM_LATINA = new RegExp(`^${prefix.toLowerCase().replaceAll(' ', '-')}`);
 
 const open = async (page: Page, query: string) => {
   await page.goto(`${address}?studio=${query}`);
@@ -156,6 +161,79 @@ test('on the Mac the moods are always there, also from the keyboard', async ({ p
   await pad(page, 'Chill').press('Space');
   await expect(pad(page, 'Chill')).toHaveAttribute('aria-pressed', 'true');
   expect(await calls(page)).not.toContain('pause');
+});
+
+test('one tap plays only the Latina playlists, in every mood they have', async ({ page }) => {
+  await open(page, 'phone&library=latina');
+  const latina = pad(page, LATINA);
+  await expect(latina).toHaveAccessibleName(`${LATINA}, 266 songs`);
+  await expect(startSet(page)).toContainText('449 songs');
+  // Nothing in there is heavy.
+  await pad(page, 'Heavy').tap();
+  await latina.tap();
+  await expect(latina).toHaveAttribute('aria-pressed', 'true');
+  await expect(pads(page).getByRole('button', { pressed: true })).toHaveCount(1);
+  await expect(startSet(page)).toContainText('266 songs');
+  await expect(pad(page, 'Heavy')).toContainText('None');
+
+  await pad(page, 'Party').tap();
+  const party = await countOn(pad(page, 'Party'));
+  expect(party).toBeGreaterThan(20);
+  expect(party).toBeLessThan(266 / 2);
+  expect(await countOn(startSet(page))).toBe(party);
+  await play(page);
+  const crateOf = (which: 'live' | 'next') => page.evaluate(`stage.view().${which}.track.id`);
+  for (const which of ['live', 'next'] as const) expect(await crateOf(which)).toMatch(FROM_LATINA);
+
+  // On a phone the button wears what is chosen.
+  await button(page, `Moods, ${LATINA}, Party`).tap();
+  await expect(sheet(page)).toContainText(`Coming up from ${party} songs`);
+  await latina.tap();
+  await expect.poll(() => crateOf('next')).not.toMatch(FROM_LATINA);
+  await button(page, 'Close').tap();
+  await expect(button(page, 'Moods, Heavy')).toBeVisible();
+});
+
+test('on the Mac Latina stays beside the moods, and the playlists say that it is on', async ({
+  page,
+}) => {
+  await page.setViewportSize(MAC);
+  await start(page, '?studio=mac&library=latina');
+  await pad(page, LATINA).press('Space');
+  await expect(pad(page, LATINA)).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => page.evaluate('stage.view().next.track.id')).toMatch(FROM_LATINA);
+  expect(await calls(page)).not.toContain('pause');
+  await openPage(page, 'Playlists');
+  await expect(sheet(page)).toContainText(`${LATINA} is on, and has switches of its own.`);
+  const run = sheet(page).getByRole('switch', { name: 'Run' });
+  await expect(run).toContainText(`Not in ${LATINA} 112 songs`);
+  await expect(run).toBeDisabled();
+  await expect(run).not.toBeChecked();
+  // Without the carols.
+  await sheet(page).getByRole('switch', { name: 'Navidad' }).click();
+  await expect(pad(page, LATINA)).toHaveAccessibleName(`${LATINA}, 163 songs`);
+  await pad(page, LATINA).click();
+  await expect(sheet(page)).toContainText('Your moods are mixed from these.');
+  await expect(run).toBeChecked();
+  await expect(sheet(page).getByRole('switch', { name: 'Navidad' })).toBeChecked();
+});
+
+test('there is no Latina without its playlists, and it takes no room from the moods', async ({
+  page,
+}) => {
+  await open(page, 'phone&library=small');
+  await expect(startSet(page)).toContainText('183 songs');
+  await expect(pads(page).getByRole('button')).toHaveCount(10);
+  const places = () =>
+    pads(page)
+      .getByRole('button')
+      .evaluateAll((all) =>
+        all.slice(0, 10).map((one) => JSON.stringify(one.getBoundingClientRect())),
+      );
+  const before = await places();
+  await bring(page, `${prefix}Top Colombia 2026`, 64);
+  await expect(pad(page, LATINA)).toHaveAccessibleName(`${LATINA}, 64 songs`);
+  expect(await places()).toEqual(before);
 });
 
 test('a song is found among 5,012, and comes next', async ({ page }) => {
@@ -529,17 +607,61 @@ test('every pad can be read, chosen or not', async ({ page }) => {
   expect(await worst()).toBeGreaterThan(4.5);
   await open(page, 'phone&library=fresh');
   expect(await worst()).toBeGreaterThan(4.5);
+  await open(page, 'phone&library=latina');
+  for (const name of [LATINA, 'Party', LATINA]) {
+    await pad(page, name).tap();
+    expect(await worst()).toBeGreaterThan(4.5);
+  }
+  // A mood is chosen, and Latina is not.
+  await pad(page, 'Party').tap();
+  await expect(pad(page, LATINA)).toHaveAttribute('aria-pressed', 'false');
+  expect(await worst()).toBeGreaterThan(4.5);
 });
+
+const isCut = `[...document.querySelectorAll('main button span')].filter(
+  (name) => name.scrollWidth > name.parentElement.clientWidth).length`;
 
 for (const [where, width, height, who] of [
   ['a small phone held sideways', 667, 375, 'phone'],
   ['a small Mac at 200 %', 640, 360, 'mac'],
 ] as const)
-  test(`the moods can be read on ${where}`, async ({ page }) => {
+  for (const library of ['huge', 'latina'])
+    test(`the moods can be read on ${where}, library ${library}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, `${who}&library=${library}`);
+      await expect(startSet(page)).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+      expect(await page.evaluate(isCut)).toBe(0);
+    });
+
+for (const [width, height, who] of [
+  [390, 844, 'phone'],
+  [390, 664, 'phone'],
+  [320, 568, 'phone'],
+  [844, 390, 'phone'],
+  [820, 1180, 'phone'],
+  [1100, 760, 'mac'],
+  [1440, 900, 'mac'],
+] as const)
+  test(`Latina has its place among the moods at ${width}x${height}`, async ({ page }) => {
+    const layout = () => expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
     await page.setViewportSize({ width, height });
-    await open(page, `${who}&library=huge`);
+    await open(page, `${who}&library=latina`);
+    await pad(page, LATINA).click();
+    await pad(page, 'Party').click();
+    await layout();
     await expect(startSet(page)).toBeInViewport({ ratio: 1 });
-    await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+    await play(page);
+    await layout();
+    if (width < 1100) await button(page, /^Moods/).click();
+    // As far to the right as the pads go, and as low.
+    const boxes = await pads(page)
+      .getByRole('button')
+      .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
+    const latina = boxes.at(-1);
+    for (const edge of ['right', 'bottom'])
+      expect(latina[edge]).toBeCloseTo(Math.max(...boxes.map((box) => box[edge])), 0);
+    expect(await page.evaluate(isCut)).toBe(0);
   });
 
 for (const [width, height, who] of [
@@ -561,10 +683,7 @@ for (const [width, height, who] of [
     await pad(page, 'Underground').click();
     await layout();
     await expect(startSet(page)).toBeInViewport({ ratio: 1 });
-    // No name is cut off.
-    const cut =
-      "[...document.querySelectorAll('main button span')].filter((name) => name.scrollWidth > name.parentElement.clientWidth).length";
-    expect(await page.evaluate(cut)).toBe(0);
+    expect(await page.evaluate(isCut)).toBe(0);
 
     await play(page);
     await layout();

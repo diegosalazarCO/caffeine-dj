@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { StudioView } from '../app/studio.ts';
+  import { isInSection, SECTION } from '../core/wish.ts';
   import { isNearlyFull } from '../core/bridge-api.ts';
   import type { Crate } from '../core/ports.ts';
   import { describeDownload, type Downloads } from './lib/downloads.svelte.ts';
@@ -13,11 +14,13 @@
     crates: readonly Crate[];
     /** Ids of those whose songs should not come. */
     leftOut: readonly string[];
+    /** Only the playlists of the section are playing, and `leftOut` is about them. */
+    onlySection?: boolean;
     mac: StudioView;
     downloads: Downloads;
     onleaveout: (leftOut: string[]) => void;
   }
-  const { crates, leftOut, mac, downloads, onleaveout }: Props = $props();
+  const { crates, leftOut, onlySection = false, mac, downloads, onleaveout }: Props = $props();
 
   const status = $derived(mac.status);
   const download = $derived(describeDownload(mac, downloads.asking));
@@ -39,14 +42,24 @@
 <div class="page">
   <div class={{ work: hasWork(status) }}><MacWork {mac} {downloads} {crates} /></div>
   <div class="list">
-    <p>Your moods are mixed from these. Switch off what you do not want to hear.</p>
+    <p>
+      {#if onlySection}
+        {SECTION.label} is on, and has switches of its own. The usual ones come back when it is off.
+      {:else}
+        Your moods are mixed from these.
+      {/if}
+      Switch off what you do not want to hear.
+    </p>
     <ul>
       {#each crates as crate (crate.id)}
+        {const isOut = $derived(leftOut.includes(crate.id))}
+        {const isElsewhere = $derived(onlySection && !isInSection(crate))}
         <Row
           title={crate.name}
-          status={leftOut.includes(crate.id) ? 'Left out' : null}
+          status={isElsewhere ? `Not in ${SECTION.label}` : isOut ? 'Left out' : null}
           detail={detailOf(crate)}
-          checked={!leftOut.includes(crate.id)}
+          checked={!isElsewhere && !isOut}
+          disabled={isElsewhere}
           onclick={() => toggle(crate.id)}
         >
           {#if status.maySync && crate.playlistUrl}
