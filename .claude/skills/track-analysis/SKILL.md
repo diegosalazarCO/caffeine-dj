@@ -90,10 +90,12 @@ Error of the beat map on the same synthetic drummers, given the right tempo and 
 
 - The constant offset was -9 to -12 ms, from the onset curve. Calibrate it once against the synthetic machine
   track, or every human track plays early.
-- **Open problem: fast tempos.** The coarse tempo step reads straight eighths at 168 and 174 BPM as 112 and 117,
-  two thirds of the truth. Slow ones often come out double, which is harmless. Three scoring variants did not fix
-  the first. Until something does, compare the candidates at 2/3 and 3/2 and lower the confidence when they are
-  close, and set the demo tracks' tempo by hand.
+- **Fast tempos.** The prototype leans towards 122 BPM too hard and reads 168 to 182 BPM as two thirds of that.
+  Widen the curve in its coarse step from 0.55 to 1.3 octaves. On 26 synthetic drummers that took wrong tempos from 3
+  to 0. On 43 real tracks with a published BPM it only went from 6 to 5, and two more came out at half or double,
+  which is harmless.
+- **Still open:** those 5 real misses land on ratios such as 2/3 and 4/5, and look confident. Lower the confidence
+  when a tempo at 2/3, 3/4, 4/3 or 3/2 of the best scores nearly as well, and check every demo track by hand.
 - **Metre.** Count 6/8, as in _House of the Rising Sun_, in dotted beats with two bars to our bar of 4, and mark
   the feel as `triplet`. Mark 3/4 with `beatsPerBar: 3`.
 
