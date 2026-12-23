@@ -13,9 +13,8 @@ const SAFE = ['--ignore-config', '--use-extractors', 'default,-generic', '--yes-
 /** `dir` must be absolute, or `home:` and `temp:` disagree about where it is. */
 export const syncArgs = (dir: string, url: string): string[] => [
   ...SAFE,
-  // Good Opus as it is, whatever file it comes in, otherwise the best audio there is. Nothing is
-  // re-encoded. SoundCloud's Opus is 64 kbps and its AAC is better, hence the lower limit.
-  ...['-f', 'bestaudio[acodec=opus][abr>?80]/bestaudio/best', '-x', '--audio-format', 'best'],
+  // Opus as it is, whatever file it comes in, otherwise the best audio there is. Nothing is re-encoded.
+  ...['-f', 'bestaudio[acodec=opus]/bestaudio/best', '-x', '--audio-format', 'best'],
   ...['--remux-video', 'opus>webm/ogg>webm'],
   ...['--embed-metadata', '--write-thumbnail', '--convert-thumbnails', 'jpg'],
   // Otherwise the playlist's own picture lands in the crate beside the tracks.
@@ -61,7 +60,9 @@ export type SyncLine =
   | { kind: 'progress'; id: string; percent: number }
   | { kind: 'opened'; entry: Entry }
   | { kind: 'saved'; entry: Entry; file: string }
-  | { kind: 'error'; id?: string; reason: string };
+  | { kind: 'error'; id?: string; reason: string }
+  /** yt-dlp itself broke. It ends with 1, as it does when one track fails. */
+  | { kind: 'crash' };
 
 /** Reads one line of what a sync prints. Null for anything that is not ours. */
 export function readSyncLine(line: string): SyncLine | null {
@@ -71,12 +72,14 @@ export function readSyncLine(line: string): SyncLine | null {
     return { kind: 'progress', id, percent: parseFloat(percent) || 0 };
   }
   if (kind) {
-    const json = JSON.parse(rest);
-    const entry = readEntry(json);
+    const json = parseItem(rest);
+    const entry = json && readEntry(json);
     if (!entry) return null;
-    return kind === 'D' ? { kind: 'saved', entry, file: json.filepath } : { kind: 'opened', entry };
+    if (kind === 'S') return { kind: 'opened', entry };
+    return json.filepath ? { kind: 'saved', entry, file: json.filepath } : null;
   }
-  const error = /^ERROR: (?:\[[^\]]+\] (?:(\S+): )?)?(.+)$/.exec(line);
+  if (line.startsWith('Traceback (most recent call last)')) return { kind: 'crash' };
+  const error = /^ERROR:\s+(?:\[[^\]]+\] (?:(\S+): )?)?(.+)$/.exec(line);
   if (!error || error[2] === 'Interrupted by user') return null;
   return { kind: 'error', ...(error[1] && { id: error[1] }), reason: plainReason(error[2]!) };
 }
@@ -88,7 +91,18 @@ interface RawItem {
   duration?: number | null;
   is_live?: boolean | null;
   ie_key?: string;
+  filepath?: string | null;
   entries?: (RawItem | null)[];
+}
+
+/** Null for anything but an object, such as half a line from a yt-dlp that was killed. */
+function parseItem(text: string): RawItem | null {
+  try {
+    const json = JSON.parse(text);
+    return typeof json === 'object' ? json : null;
+  } catch {
+    return null;
+  }
 }
 
 function readEntry({ id, title, duration, is_live }: RawItem): Entry | null {
@@ -112,7 +126,10 @@ const REASONS: readonly [RegExp, string][] = [
     'the site no longer has it',
   ],
   [/\b403\b|unable to extract|signature|format is not available/i, UPDATE],
-  [/name resolution|resolve host|network|timed out|connection/i, 'the internet connection failed'],
+  [
+    /name resolution|resolve host|network|timed out|connection|giving up after/i,
+    'the internet connection failed',
+  ],
 ];
 
 export function plainReason(message: string): string {
@@ -134,7 +151,9 @@ export async function listPlaylist(url: string, signal: AbortSignal): Promise<Pl
       `Could not open that playlist: ${reason}.\nIf it is private, set it to "Unlisted" on the site. If it plays in your browser, paste: brew upgrade yt-dlp`,
     );
   }
-  return readPlaylist(JSON.parse(stdout));
+  const json = parseItem(stdout);
+  if (!json) throw new Problem('yt-dlp gave no answer. Paste: brew upgrade yt-dlp');
+  return readPlaylist(json);
 }
 
 export function readPlaylist(json: RawItem): Playlist {

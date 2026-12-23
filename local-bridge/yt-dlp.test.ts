@@ -12,6 +12,14 @@ describe('arguments', () => {
     expect(args[args.indexOf('--use-extractors') + 1]).toBe('default,-generic');
     expect(args.slice(-2)).toEqual(['--', URL]);
   });
+
+  // The stand-in follows the other arguments. It neither waits nor finds a file in its way.
+  it('waits between downloads, and never writes over a file', () => {
+    const args = syncArgs('/crate', URL);
+    expect(args).toContain('--no-overwrites');
+    expect(Number(args[args.indexOf('--sleep-interval') + 1])).toBeGreaterThanOrEqual(5);
+    expect(Number(args[args.indexOf('--sleep-requests') + 1])).toBeGreaterThan(0);
+  });
 });
 
 describe('readSyncLine', () => {
@@ -39,15 +47,19 @@ describe('readSyncLine', () => {
       'ERROR: unable to download video data: HTTP Error 403: Forbidden',
       { reason: 'yt-dlp is probably out of date. Paste: brew upgrade yt-dlp' },
     ],
+    [
+      'ERROR: \r[download] Got error: 9 bytes read, 5 more expected. Giving up after 10 retries',
+      { reason: 'the internet connection failed' },
+    ],
     ['ERROR: Postprocessing: Conversion failed!', { reason: 'Postprocessing: Conversion failed!' }],
   ])('reads %s', (line, expected) => {
     expect(readSyncLine(line)).toEqual({ kind: 'error', ...expected });
   });
 
-  it.each(['', 'WARNING: slow', '[download] 5%', 'ERROR: Interrupted by user'])(
-    'ignores %j',
-    (line) => expect(readSyncLine(line)).toBeNull(),
-  );
+  it.each([
+    ...['', 'WARNING: slow', '[download] 5%', 'ERROR: Interrupted by user'],
+    ...['S|{"id":"abc","ti', 'D|', 'S|null', 'D|{"id":"abc"}'], // cut off, or not a track
+  ])('ignores %j', (line) => expect(readSyncLine(line)).toBeNull());
 
   it('takes terminal commands out of titles and errors', () => {
     const line = readSyncLine(String.raw`S|{"id":"a","title":"\u001b]0;x\u0007Hi\u202e\nthere"}`);

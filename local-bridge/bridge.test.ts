@@ -174,6 +174,7 @@ describe('the site', () => {
     ...['/../secret.txt', '/%2e%2e/secret.txt', '/..%2fsecret.txt', '/api/../../secret.txt'],
     ...['/api/tracks/../../secret.txt', '/%00', '/%zz', '/api/tracks/..%2f..%2fsecret'],
     ...['//etc/passwd', '/nothing', '/api/nothing', '/api/tracks/AAAAAAAAAAAAAAAA'],
+    `/${'a'.repeat(400)}`,
   ])('gives nothing away for %s', async (target) => {
     const { status, body } = await ask(target);
     expect([400, 404]).toContain(status);
@@ -205,6 +206,13 @@ describe('POST api/sync', () => {
     await vi.waitFor(async () => expect((await status())!.state).toBe('finished'), 5000);
     expect((await status())!.message).toBe('2 added');
     expect((await crates()).map(({ name }) => name)).toEqual(['Años 80', 'New']);
+  });
+
+  it('says what to do when yt-dlp itself breaks', async () => {
+    mac.playlist({ title: 'x', tracks: [track('1')], crash: 2 });
+    await start({ url: LINK, crate: 'New' });
+    await vi.waitFor(async () => expect((await status())!.state).toBe('failed'), 5000);
+    expect((await status())!.message).toMatch(/^0 added, 1 not reached\. .*brew upgrade yt-dlp$/s);
   });
 
   it('says a sync from the terminal is running', async () => {

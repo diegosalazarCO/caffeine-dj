@@ -1,4 +1,5 @@
-// Plays the part of yt-dlp in the tests: same arguments, same lines, same files, no network.
+// Plays the part of yt-dlp in the tests: same arguments, same lines, same files, no network. It prints
+// and skips only what its arguments ask for, so that a missing argument fails a test.
 //   node yt-dlp-stand-in.ts <scenario.json> <yt-dlp arguments…>
 import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { existsSync, writeFileSync } from 'node:fs';
@@ -13,8 +14,12 @@ export interface FakeTrack {
   audio?: string;
   /** SoundCloud and Bandcamp lists come without lengths. */
   hideLength?: boolean;
-  /** `private` fails when it is opened, `broken` during the download, `huge` is skipped silently. */
-  fate?: 'private' | 'broken' | 'huge' | 'unnamed';
+  isLive?: boolean;
+  /**
+   * `private` fails when it is opened, `broken` and `dropped` during the download. `huge` is skipped
+   * silently.
+   */
+  fate?: 'private' | 'unnamed' | 'broken' | 'dropped' | 'huge';
   /** How long its download takes. */
   downloadMs?: number;
 }
@@ -48,6 +53,22 @@ log('run', { pid: process.pid, args, env: Object.keys(process.env).sort() });
 /** Every value given to an option, in order. */
 const values = (option: string) => args.flatMap((arg, i) => (arg === option ? [args[i + 1]!] : []));
 
+/** What `--print <stage>:S|%(.{id,title})j` asks for. */
+function print(stage: string, facts: Record<string, unknown>): void {
+  for (const value of values('--print')) {
+    const [, when, prefix, fields = ''] = /^(\w+):(.*)%\(\.\{(.+)\}\)j$/.exec(value)!;
+    const asked = fields.split(',').map((name) => [name, facts[name]]);
+    if (when === stage) console.log(prefix + JSON.stringify(Object.fromEntries(asked)));
+  }
+}
+
+function printProgress(id: string, percent: string): void {
+  const template = values('--progress-template')[0]!.replace('download:', '');
+  console.log(
+    template.replace('%(info.id)s', id).replace('%(progress._percent_str)s', ` ${percent}`),
+  );
+}
+
 const { tracks, title } = scenario;
 if (args.includes('-J')) list();
 else process.exitCode = await download();
@@ -73,8 +94,11 @@ async function download(): Promise<number> {
       .slice(type.length + 1);
   const [home, temp] = [folder('home'), folder('temp')];
   const archive = values('--download-archive')[0]!;
-  const longest = Number(/duration<\?(\d+)/.exec(values('--match-filters')[0]!)![1]);
+  const filter = values('--match-filters')[0]!;
+  const longest = Number(/duration<\?(\d+)/.exec(filter)![1]);
   mkdirSync(temp, { recursive: true });
+  if (!args.includes('--no-write-playlist-metafiles'))
+    writeFileSync(path.join(home, `${title} [PL].jpg`), 'the picture of the playlist');
 
   let code = 0;
   for (const track of tracks) {
@@ -90,14 +114,16 @@ async function download(): Promise<number> {
       code = 1;
       continue;
     }
-    const facts = { id, title: track.title, duration: durationS, is_live: false };
-    console.log(`S|${JSON.stringify(facts)}`);
-    if (durationS >= longest || fate === 'huge') continue;
+    const { isLive = false } = track;
+    const facts = { id, title: track.title, duration: durationS, is_live: isLive };
+    print('pre_process', facts);
+    if (durationS >= longest || (isLive && filter.includes('!is_live'))) continue;
+    if (fate === 'huge' && args.includes('--max-filesize')) continue;
 
     const name = fileName(track.title, id);
     const part = path.join(temp, `${name}.webm.part`);
     writeFileSync(part, 'half a song');
-    console.log(`P|${id}|  50.0%`);
+    printProgress(id, '50.0%');
     await sleep(track.downloadMs ?? scenario.downloadMs ?? 0);
     if (fate === 'broken') {
       await pause();
@@ -106,20 +132,30 @@ async function download(): Promise<number> {
       code = 1;
       continue;
     }
+    if (fate === 'dropped') {
+      fail(
+        '\r[download] Got error: 1024 bytes read, 5000 more expected. Giving up after 10 retries',
+      );
+      await pause();
+      code = 1;
+      continue;
+    }
     copyFileSync(track.audio!, part);
-    console.log(`P|${id}| 100.0%`);
+    printProgress(id, '100.0%');
     const filepath = path.join(home, `${name}${path.extname(track.audio!)}`);
     renameSync(part, filepath);
     writeFileSync(path.join(home, `${name}.jpg`), 'a picture');
-    console.log(`D|${JSON.stringify({ ...facts, filepath })}`);
+    print('after_move', { ...facts, filepath });
     appendFileSync(archive, `youtube ${id}\n`);
   }
   return code;
 }
 
-/** `%(title).150B [%(id)s]`, with the title's leading dots and slashes dealt with. */
+/** `%(title).150B [%(id)s]`, after `--replace-in-metadata title` and without slashes. */
 function fileName(rawTitle: string, id: string): string {
-  let short = rawTitle.replace(/^[.\s]+|\p{Cc}/gu, '').replaceAll('/', '⧸');
+  const at = args.indexOf('--replace-in-metadata');
+  const replaced = at < 0 ? rawTitle : rawTitle.replace(new RegExp(args[at + 2]!), args[at + 3]!);
+  let short = replaced.replace(/\p{Cc}/gu, '').replaceAll('/', '⧸');
   while (Buffer.byteLength(short) > 150) short = short.slice(0, -1);
   return `${short} [${id}]`;
 }

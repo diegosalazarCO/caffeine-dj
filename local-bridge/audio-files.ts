@@ -24,7 +24,10 @@ export interface CrateFiles {
 }
 
 export async function listCrateFiles(library: string, crate: string): Promise<CrateFiles> {
-  const found = await readdir(path.join(library, crate), { withFileTypes: true });
+  const found = await readdir(path.join(library, crate), { withFileTypes: true }).catch((error) => {
+    if (error.code === 'ENOENT') return []; // deleted since the crates were listed
+    throw error;
+  });
   const names = found.filter((e) => e.isFile() && !isHidden(e.name)).map((e) => e.name);
   return {
     tracks: names.filter((name) => AUDIO_TYPES[path.extname(name).toLowerCase()]).sort(),

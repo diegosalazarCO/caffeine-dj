@@ -1,8 +1,8 @@
 // The launcher with stand-ins for npm, tailscale and caffeinate, on a copy of the app.
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FakeMac } from './testing/fake-mac.ts';
+import { FakeMac, isRunning } from './testing/fake-mac.ts';
 
 const REPO = path.join(import.meta.dirname, '..');
 let mac: FakeMac;
@@ -40,14 +40,6 @@ afterEach(() => mac.destroy());
 
 const launch = () => mac.exec(path.join(app, 'local-bridge/start-studio.sh'));
 const log = () => readFileSync(path.join(mac.root, 'log'), 'utf8');
-const isRunning = (pid: number) => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-};
-
 it('serves the studio, tells the phone where, and leaves nothing running after Ctrl-C', async () => {
   const studio = launch();
   await studio.sees(/Leave this window open/);
@@ -82,10 +74,13 @@ it('refuses to start while Funnel would publish the library', async () => {
   expect(existsSync(path.join(mac.root, 'serve-pid'))).toBe(false);
 });
 
-it('works while Tailscale is disconnected, and says the phone is off', async () => {
+it('works while Tailscale is disconnected, and installs packages that changed', async () => {
   mac.install('tailscale', `echo '{"BackendState":"Stopped"}'`);
+  const later = new Date(Date.now() + 60_000);
+  utimesSync(path.join(app, 'package-lock.json'), later, later);
   const studio = launch();
   await studio.sees(/Leave this window open/);
   studio.kill('SIGTERM');
   expect((await studio.finished).text).toContain('iPhone:   off');
+  expect(log()).toContain('npm ci --ignore-scripts');
 });

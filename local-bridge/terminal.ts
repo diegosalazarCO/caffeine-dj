@@ -10,6 +10,10 @@ export async function runCommand(command: (signal: AbortSignal) => Promise<numbe
   // SIGHUP comes from closing the window.
   for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
     process.on(name, () => controller.abort());
+  // Closing the window can also break a write before its SIGHUP is handled. Left alone, that ends us
+  // on the spot, with yt-dlp still running and the lock free.
+  for (const stream of [process.stdout, process.stderr])
+    stream.on('error', () => controller.abort());
   try {
     process.exitCode = await command(controller.signal);
   } catch (error) {

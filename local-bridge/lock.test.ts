@@ -1,5 +1,5 @@
 import { connect } from 'node:net';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { acquireLock, withLock } from './lock.ts';
 
 const port = 31_000 + Math.floor(Math.random() * 1500);
@@ -12,6 +12,14 @@ it('lets one of two that start together through, and the next one after the rele
   const next = await acquireLock(port);
   expect(next).not.toBeNull();
   await next!();
+});
+
+it('keeps the same locks when the studio moves to another port', async () => {
+  vi.stubEnv('PORT', '9000');
+  vi.resetModules();
+  const { CACHE_LOCK, SYNC_LOCK } = await import('./lock.ts');
+  expect([CACHE_LOCK, SYNC_LOCK]).toEqual([8763, 8764]);
+  vi.unstubAllEnvs();
 });
 
 it('releases even when something connected to the port', async () => {

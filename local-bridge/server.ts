@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createBridge } from './bridge.ts';
 import { openLibrary, PORT } from './config.ts';
 import { measureUnknown } from './measure.ts';
-import { Problem } from './problem.ts';
+import { Problem, printable } from './problem.ts';
 import { StudioSync } from './studio-sync.ts';
 import { runCommand } from './terminal.ts';
 
@@ -32,8 +32,8 @@ await runCommand(async (signal) => {
 
   const unreadable = measureUnknown(library, signal);
   unreadable.then(
-    (files) => files.forEach((file) => console.error(`Could not measure ${file}`)),
-    (error) => console.error('Could not measure new tracks:', error),
+    (files) => files.forEach((file) => console.error(`Could not measure ${printable(file)}`)),
+    (error) => console.error(`Could not store what was measured: ${error.message}`),
   );
 
   if (!signal.aborted) await once(signal, 'abort');

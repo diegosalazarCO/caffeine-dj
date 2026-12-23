@@ -1,11 +1,11 @@
 // The commands as the owner runs them: separate programs, against the stand-in for yt-dlp.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readCache } from './cache.ts';
 import { ytDlpAgeDays } from './checks.ts';
-import { FakeMac, track } from './testing/fake-mac.ts';
+import { FakeMac, isRunning, track } from './testing/fake-mac.ts';
 
 const LINK = 'https://music.youtube.com/playlist?list=PL1';
 const STACK_TRACE = /\n\s+at |node:internal/;
@@ -14,14 +14,6 @@ vi.setConfig({ testTimeout: 30_000 });
 
 beforeEach(() => (mac = new FakeMac()));
 afterEach(() => mac.destroy());
-
-const isRunning = (pid: number) => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-};
 
 describe('npm run sync', () => {
   it('stops cleanly on Ctrl-C, and carries on the next time', async () => {
@@ -45,6 +37,33 @@ describe('npm run sync', () => {
     expect(next).toMatchObject({ code: 0 });
     expect(next.text).toContain('House: 2 added, 3 already there');
     expect((await readCache(mac.library)).size).toBe(5);
+  });
+
+  it.each(['SIGHUP', 'SIGTERM'] as const)('stops cleanly on %s too', async (signal) => {
+    mac.playlist({ title: 'House', tracks: [track('1'), track('2', { downloadMs: 60_000 })] });
+    const running = mac.start('sync-playlist.ts', LINK, 'House');
+    await running.sees(/1 of 2/);
+    await sleep(300);
+    running.kill(signal);
+    const { code, text } = await running.finished;
+    expect(code).toBe(130);
+    expect(text).toContain('House: 1 added, 1 not reached');
+    const interrupted = mac.ytDlpLog().filter(([event]) => event === 'interrupted');
+    expect(interrupted).toHaveLength(1);
+    expect(isRunning(interrupted[0]![1])).toBe(false);
+  });
+
+  it('says what to do when the library is on a disk that is not there', async () => {
+    writeFileSync(path.join(mac.root, 'Volumes'), '');
+    rmSync(mac.library, { recursive: true });
+    symlinkSync(path.join(mac.root, 'Volumes/Music'), mac.library);
+    mac.playlist({ title: 'House', tracks: [track('1')] });
+    for (const command of ['sync-playlist.ts', 'show-playlist.ts']) {
+      const { code, text } = await mac.run(command, LINK, 'House');
+      expect(code).toBe(1);
+      expect(text).toContain(`Cannot open ${mac.library}. Is the disk connected?`);
+      expect(text).not.toMatch(STACK_TRACE);
+    }
   });
 
   it('refuses to run twice at once', async () => {
@@ -88,6 +107,14 @@ describe('npm run sync', () => {
 });
 
 describe('npm run playlist', () => {
+  it.each(['exit 0', 'echo null', 'echo half{'])('explains a yt-dlp that does %s', async (body) => {
+    mac.install('yt-dlp', body);
+    const { code, text } = await mac.run('show-playlist.ts', LINK);
+    expect(code).toBe(1);
+    expect(text).toContain('yt-dlp gave no answer. Paste: brew upgrade yt-dlp');
+    expect(text).not.toMatch(STACK_TRACE);
+  });
+
   it('shows what there is, downloads nothing, and lets no title touch the terminal', async () => {
     const title = '\u001b[2J../../$(touch pwned)`touch pwned`';
     const tracks = [track('1', { title }), track('2', { title, durationS: 4000 })];

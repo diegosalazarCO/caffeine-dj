@@ -79,6 +79,22 @@ export function startProgram(
   return { child, exited };
 }
 
+/**
+ * Hands over a program's output line by line. Not `readline`, which also ends a line at a lone carriage
+ * return: yt-dlp writes "ERROR: \r[download] Got error…" when a connection breaks, and the reason
+ * would be lost.
+ */
+export function eachLine(stream: Readable, onLine: (line: string) => void): void {
+  let rest = '';
+  stream.setEncoding('utf8');
+  stream.on('data', (text: string) => {
+    const lines = (rest + text).split('\n');
+    rest = lines.pop()!;
+    lines.forEach(onLine);
+  });
+  stream.on('end', () => rest && onLine(rest));
+}
+
 /** Runs a program to its end and returns what it printed. */
 export async function runProgram(
   name: string,

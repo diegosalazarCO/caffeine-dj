@@ -1,12 +1,13 @@
 // The whole sync in this process, against the stand-in for yt-dlp.
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { summarise } from './account.ts';
 import { readCache } from './cache.ts';
 import { measureUnknown } from './measure.ts';
-import { syncPlaylist, type SyncJob } from './sync.ts';
+import { hasRoom, syncPlaylist, type SyncJob } from './sync.ts';
 import { FakeMac, renderTone, track } from './testing/fake-mac.ts';
+import { describeReport } from './words.ts';
 
 const never = new AbortController().signal;
 let mac: FakeMac;
@@ -37,15 +38,18 @@ describe('syncPlaylist', () => {
         ...[track('3', { fate: 'broken' }), track('4', { fate: 'huge' })],
         ...[track('5', { durationS: 700 }), track('6', { durationS: 700, hideLength: true })],
         ...[track('7', { fate: 'unnamed' }), track('8', { title: '..hidden' })],
+        ...[track('9', { fate: 'dropped' }), track('10', { isLive: true })],
       ],
     });
     const { tracks, stopped, unmeasured } = await sync();
     expect(tracks.map(({ outcome }) => outcome)).toEqual([
       ...['added', 'failed', 'failed', 'failed', 'too long', 'too long', 'failed', 'added'],
+      ...['failed', 'failed'],
     ]);
     expect(tracks.map(({ reason }) => reason)).toEqual([
       ...[undefined, 'it is private', expect.stringContaining('brew upgrade yt-dlp')],
       ...['it is larger than 200 MB', '11:40', '11:40', 'it is private', undefined],
+      ...['the internet connection failed', 'it is a live stream'],
     ]);
     expect([stopped, unmeasured]).toEqual([null, []]);
     expect(crateFiles()).toEqual([
@@ -113,11 +117,41 @@ describe('syncPlaylist', () => {
     expect(mac.ytDlpLog().filter(([event]) => event === 'interrupted')).toHaveLength(1);
   });
 
+  it('is not cut short when the last track takes the last of the room', async () => {
+    mac.playlist({ title: 'House', tracks: [track('1')] });
+    await sync();
+    const { usedBytes } = (await sync()).room;
+    mac.playlist({ title: 'House', tracks: [track('1'), track('2', { downloadMs: 500 })] });
+    const report = await sync({ limitBytes: usedBytes + 200 * 1024 * 1024 + 10_000 });
+    expect(hasRoom(report.room)).toBe(false);
+    expect(summarise(report.tracks)).toBe('1 added, 1 already there');
+    expect(report.stopped).toBeNull();
+  });
+
   it('says so when yt-dlp itself breaks', async () => {
     mac.playlist({ title: 'House', tracks: [track('1')], crash: 2 });
     const report = await sync();
     expect(report.stopped).toBe('yt-dlp');
     expect(summarise(report.tracks)).toBe('0 added, 1 not reached');
+  });
+
+  it('does not take a yt-dlp that crashed half way for tracks that failed', async () => {
+    mac.playlist({ title: 'House', tracks: [track('1'), track('2')] });
+    const list = '{"title":"House","entries":[{"id":"1","title":"A"},{"id":"2","title":"B"}]}';
+    const crash = `echo 'S|{"id":"1","title":"A"}'; echo 'Traceback (most recent call last):' >&2`;
+    mac.install('yt-dlp', `case "$*" in *-J*) echo '${list}' ;; *) ${crash}; exit 1 ;; esac`);
+    const report = await sync();
+    expect(report.stopped).toBe('yt-dlp');
+    expect(summarise(report.tracks)).toBe('0 added, 2 not reached');
+  });
+
+  it('adds the tracks, and says why, when the cache cannot be written', async () => {
+    mkdirSync(path.join(mac.library, 'bpm-cache.json.tmp'));
+    mac.playlist({ title: 'House', tracks: [track('1')] });
+    const report = await sync();
+    expect(summarise(report.tracks)).toBe('1 added');
+    expect(report.unmeasured).toEqual([]);
+    expect(describeReport(report)).toMatch(/plain fade until the next sync\. EISDIR/);
   });
 
   it('gives a program nothing of the environment but what it needs', async () => {

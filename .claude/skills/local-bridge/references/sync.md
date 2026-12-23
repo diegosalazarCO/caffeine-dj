@@ -14,8 +14,9 @@ a real playlist.
 export const syncArgs = (dir: string, url: string): string[] => [
   // Nothing from the owner's own yt-dlp config, and no fetching of arbitrary web pages.
   ...['--ignore-config', '--use-extractors', 'default,-generic', '--yes-playlist'],
-  // Opus as it is, whatever file it comes in, otherwise the best audio there is. Nothing is re-encoded.
-  ...['-f', 'bestaudio[acodec=opus]/bestaudio/best', '-x', '--audio-format', 'best'],
+  // Opus as it is, whatever file it comes in, otherwise the best audio there is. Nothing is re-encoded,
+  // except WAV and AIFF, which become MP3.
+  ...['-f', 'bestaudio[acodec=opus][abr>?80]/bestaudio/best', '-x', '--audio-format', 'best'],
   ...['--remux-video', 'opus>webm/ogg>webm'],
   ...['--embed-metadata', '--write-thumbnail', '--convert-thumbnails', 'jpg'],
   // A title that starts with a dot would become a hidden file.
@@ -48,7 +49,8 @@ export const syncArgs = (dir: string, url: string): string[] => [
 - `P|id|percent` is progress. `D|{json}` is a finished file, printed only once it is in its final place.
 - Lines on stderr that start with `ERROR:` are tracks that failed. One failure makes the exit code 1 even
   when everything else worked, so report "38 added, 4 already there, 1 failed" and do not treat 1 as a
-  broken run. With `-x`, `acodec` can be missing from the JSON; ask ffprobe if you need it.
+  broken run. A yt-dlp that crashes also ends with 1: if the last thing it wrote was
+  `Traceback (most recent call last)`, call the rest "not reached", not failed. Code 2 means it refused an argument. With `-x`, `acodec` can be missing from the JSON; ask ffprobe if you need it.
 - Private and deleted videos in a playlist are normal. Name them, keep going.
 - **Skipped tracks print nothing at all**: ones already in the archive, longer than the limit, or over the size. A
   playlist with extended mixes would lose them without a word. So take the full list from the preview first, and at the
@@ -74,7 +76,11 @@ const exited = new Promise<number | null>((resolve, reject) => {
 exited.catch(() => {}); // still handled where it is awaited
 ```
 
-Read stdout by line. For each `D|` line: check the quota, analyse the file, add it to the cache, then write
+Read both outputs by line, splitting only at `\n` (`eachLine` in `local-bridge/programs.ts`). Node's `readline`
+also ends a line at a lone `\r`, and yt-dlp writes `ERROR: \r[download] Got error: … Giving up after 10 retries`
+when a connection breaks, so the reason would be lost. Ignore a line whose JSON is cut off.
+
+For each `D|` line: check the quota, analyse the file, add it to the cache, then write
 the cache to `bpm-cache.json.tmp` and rename it over the old one, so a crash cannot leave half a file.
 Analyse while the next track downloads; the pauses between downloads are long enough.
 
@@ -82,6 +88,7 @@ Analyse while the next track downloads; the pauses between downloads are long en
 - yt-dlp never visits an archived track again, so a track whose analysis failed would stay without a beat for ever.
   Each sync and each server start therefore also analyses every file in a crate that the cache does not know.
 - Only one program writes the cache at a time. Read it again and merge before each write.
+- A cache that cannot be written is not the fault of a track: stop measuring, and say why.
 
 ## Quota and lock
 
@@ -106,7 +113,8 @@ export function acquireSyncLock(port = 8764): Promise<(() => void) | null> {
 }
 ```
 
-`createServer` is from `node:net`.
+`createServer` is from `node:net`. The lock ports are fixed and do not follow `PORT`: with ports worked out from it,
+two writers on different ports lost half the cache.
 
 ## Preview
 

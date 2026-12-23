@@ -5,6 +5,7 @@ import { acquireLock, SYNC_LOCK } from './lock.ts';
 import { checkPlaylistUrl } from './playlist-url.ts';
 import { Problem } from './problem.ts';
 import { syncPlaylist } from './sync.ts';
+import { STOPPED } from './words.ts';
 
 /** Downloads started from the studio page, one at a time. */
 export class StudioSync {
@@ -44,9 +45,8 @@ export class StudioSync {
         onProgress: ({ done, total, title }) =>
           Object.assign(status, { done, total, message: title }),
       });
-      const why = stopped === 'full' ? 'The library is full. ' : '';
       status.state = stopped ? 'failed' : 'finished';
-      status.message = `${why}${summarise(tracks)}`;
+      status.message = `${summarise(tracks)}${stopped ? `. ${STOPPED[stopped].trim()}` : ''}`;
     } catch (error) {
       if (this.#stopping.signal.aborted) return; // the studio is closing
       if (!(error instanceof Problem)) console.error(error);

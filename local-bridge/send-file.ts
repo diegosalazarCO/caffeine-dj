@@ -11,7 +11,7 @@ export async function sendFile(
   type: string,
 ): Promise<void> {
   const file = await open(path, 'r').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+    if (['ENOENT', 'ENOTDIR', 'ENAMETOOLONG'].includes(error.code!)) return null;
     throw error;
   });
   if (!file) return void res.writeHead(404).end();

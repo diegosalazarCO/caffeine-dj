@@ -75,7 +75,7 @@ const DETAILS: readonly [Outcome, string][] = [
   ['removed by you', 'You deleted these earlier, so they were not downloaded again:'],
 ];
 
-const STOPPED = {
+export const STOPPED = {
   interrupted:
     'Stopped. Everything finished so far is safe; the same command carries on from here.',
   full: 'Stopped, because there is no room for more. Delete music you no longer want from the library folder, then run it again.',
@@ -84,7 +84,7 @@ const STOPPED = {
 } as const;
 
 export function describeReport(report: SyncReport): string {
-  const { crate, tracks, unmeasured, stopped, room } = report;
+  const { crate, tracks, unmeasured, unsaved, stopped, room } = report;
   const details = DETAILS.flatMap(([outcome, heading]) => {
     const some = tracks.filter((track) => track.outcome === outcome);
     return some.length ? ['', heading, ...list(some.map(withReason))] : [];
@@ -103,6 +103,9 @@ export function describeReport(report: SyncReport): string {
       ? ['', 'Could not be measured, so they mix with a plain fade. The next sync tries again:']
       : []),
     ...list(unmeasured.map(printable)),
+    ...(unsaved
+      ? ['', `New tracks mix with a plain fade until the next sync. ${printable(unsaved)}`]
+      : []),
     '',
     describeRoom(room),
   ].join('\n');

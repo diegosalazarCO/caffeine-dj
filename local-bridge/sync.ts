@@ -1,11 +1,10 @@
 import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
 import { accountFor, isTooLong, type TrackOutcome } from './account.ts';
 import { AUDIO_TYPES, listCrateFiles } from './audio-files.ts';
 import { openCrate } from './crate.ts';
 import { measureTrack, measureUnknown } from './measure.ts';
-import { requireDownloadTools, startProgram } from './programs.ts';
+import { eachLine, requireDownloadTools, startProgram } from './programs.ts';
 import { measureRoom, type Room } from './quota.ts';
 import {
   archivePath,
@@ -46,6 +45,8 @@ export interface SyncReport {
   tracks: TrackOutcome[];
   /** Files in the crate that could not be measured. The next sync tries them again. */
   unmeasured: string[];
+  /** Why the measurements could not be stored, if they could not. */
+  unsaved?: string;
   /** Why it ended early, if it did. */
   stopped: 'interrupted' | 'full' | 'yt-dlp' | null;
   room: Room;
@@ -71,7 +72,7 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
   const archived = await readArchive(crate.dir);
   const wanted = playlist.entries.some((entry) => !archived.has(entry.id) && !isTooLong(entry));
 
-  let stopped: SyncReport['stopped'] = signal.aborted ? 'interrupted' : null;
+  let stopped = (signal.aborted ? 'interrupted' : null) as SyncReport['stopped'];
   const stopping = new AbortController();
   const stop = (reason: 'interrupted' | 'full') => {
     stopped ??= reason;
@@ -93,9 +94,11 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
   const report = (id: string, percent: number) =>
     job.onProgress?.({ done, total, title: titles.get(id) || id, percent });
 
+  let crashed = false;
   const onLine = (text: string) => {
     const line = readSyncLine(text);
     if (!line) return;
+    crashed = line.kind === 'crash'; // unless it went on afterwards
     if (line.kind === 'progress') return report(line.id, line.percent);
     if (line.kind === 'error' && stopped) return; // the noise of being stopped
     if (line.kind !== 'saved') lines.push(line);
@@ -131,11 +134,11 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
     const watch = setInterval(watchRoom, ROOM_CHECK_MS);
     try {
       const { child, exited } = startProgram('yt-dlp', syncArgs(crate.dir, url), stopping.signal);
-      for (const stream of [child.stdout, child.stderr])
-        createInterface({ input: stream }).on('line', onLine);
+      eachLine(child.stdout, onLine);
+      eachLine(child.stderr, onLine);
       const code = await exited;
       // 1 only says that at least one track failed.
-      if (code !== 0 && code !== 1) stopped ??= 'yt-dlp';
+      if (crashed || (code !== 0 && code !== 1)) stopped ??= 'yt-dlp';
     } finally {
       clearInterval(watch);
     }
@@ -143,22 +146,25 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
   await measuring;
   // Pieces of the tracks that failed. After an early stop they are what the next run resumes.
   if (!stopped) await rm(incomingPath(crate.dir), { recursive: true, force: true });
-  const unmeasured = await measureUnknown(library, signal, [crate.name]);
+  let unsaved: string | undefined;
+  const unmeasured = await measureUnknown(library, signal, [crate.name]).catch((error: Error) => {
+    unsaved = error.message;
+    return [];
+  });
 
   const files = (await listCrateFiles(library, crate.name)).tracks;
+  const tracks = accountFor({
+    listed: playlist.entries,
+    archived,
+    onDisk: new Set([...archived].filter((id) => files.some((file) => file.includes(`[${id}].`)))),
+    lines,
+    complete: !stopped,
+  });
+  // The last track may take the last of the room. Then nothing was cut short.
+  if (stopped === 'full' && !tracks.some(({ outcome }) => outcome === 'not reached'))
+    stopped = null;
   return {
-    crate: crate.name,
-    tracks: accountFor({
-      listed: playlist.entries,
-      archived,
-      onDisk: new Set(
-        [...archived].filter((id) => files.some((file) => file.includes(`[${id}].`))),
-      ),
-      lines,
-      complete: !stopped,
-    }),
-    unmeasured,
-    stopped,
+    ...{ crate: crate.name, tracks, unmeasured, unsaved, stopped },
     room: await measureRoom(library, job.limitBytes),
   };
 }

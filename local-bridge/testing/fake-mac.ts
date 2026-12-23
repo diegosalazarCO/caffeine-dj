@@ -36,7 +36,7 @@ export class FakeMac {
   #scenario = path.join(this.root, 'scenario.json');
 
   constructor() {
-    // The bridge uses this port and the two below it, and test files run at the same time.
+    // The bridge uses this port, the two below it are its locks, and test files run at the same time.
     this.port = 10_000 + Math.floor(Math.random() * 7000) * 3;
     mkdirSync(this.library);
     mkdirSync(this.bin);
@@ -97,6 +97,7 @@ export class FakeMac {
       TMPDIR: this.root,
       DJ_CRATES: this.library,
       PORT: String(this.port),
+      DJ_LOCK_PORT: String(this.port - 2),
     };
   }
 
@@ -142,6 +143,14 @@ export class FakeMac {
 
   destroy(): void {
     rmSync(this.root, { recursive: true, force: true });
+  }
+}
+
+export function isRunning(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
   }
 }
 

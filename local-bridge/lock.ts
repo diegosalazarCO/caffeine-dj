@@ -2,10 +2,10 @@
 // any crash. A lock file let two syncs through when both found a stale one.
 import { createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { PORT } from './config.ts';
+import { LOCK_PORT } from './config.ts';
 
-export const SYNC_LOCK = PORT - 1;
-export const CACHE_LOCK = PORT - 2;
+export const CACHE_LOCK = LOCK_PORT;
+export const SYNC_LOCK = LOCK_PORT + 1;
 
 /** Resolves to a release function, or null when another program holds the lock. */
 export function acquireLock(port: number): Promise<(() => Promise<void>) | null> {
