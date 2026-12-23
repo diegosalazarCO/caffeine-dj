@@ -17,6 +17,20 @@ owner's Mac, and hosting costs nothing.
 | **Follow human drummers**          | Those genres are played by people, and a fixed tempo grid is 85 to 219 ms off on them. We track every beat and bend the next song to it. |
 | **Shorter solos in the demo**      | A portfolio visitor should hear a mix after about a minute, not four. In the studio, tracks play in full.                                |
 | **Numbers instead of ears**        | Agents cannot hear. `scripts/listen.ts` measures loudness, peaks, gaps and beat timing, and draws a picture, so quality can be checked.  |
+| **A figure made of cables**        | The owner's idea for the look: a leg and foot drawn as audio cables, with jack plugs for toes, waving to the beat. See below.            |
+
+## The look
+
+The owner's idea, sent as a picture on 2026-12-22. It replaces the black interface in the brief.
+
+- A leg and foot drawn as a bundle of audio cables, thick and hair-thin, with jack plugs for toes. Waves
+  run through the cables to the beat.
+- One flat blue on an empty, warm off-white page. No outlines, no shading.
+- The current song on the left, the next one on the right, and few controls.
+
+The launch has the page, the layout and the controls, with the middle left open. The figure comes after the
+launch. The picture is a reference and may be somebody else's work, so it is not in this repository, and
+the figure has to be drawn from scratch.
 
 ## Corrections: how it sounds
 

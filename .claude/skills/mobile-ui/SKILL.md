@@ -6,28 +6,35 @@ description: The caffeine-dj interface and how it behaves on a phone - XY pad, t
 # Interface and phone behaviour
 
 The person holding this has never used DJ gear. Everything they press should sound intentional, and
-nothing should need explaining. Dark, calm, one thumb.
+nothing should need explaining. Light, calm, one thumb.
 
 ## Screen
 
-Full height (`100dvh`), no scrolling, surface `#08080A`, safe-area padding.
+Full height (`100dvh`), no scrolling, safe-area padding.
+
+The look is the owner's ("The look" in `docs/decisions.md`): one flat blue, `#009FD4`, on a warm off-white
+page, `#E9E8E0`, with much empty space. Later a leg and foot made of audio cables moves in the middle, so the
+middle is one component of its own and nothing else depends on what is in it. The blue has a contrast of
+only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.5, controls 3.
 
 - **Before the first tap**: a full-screen Start Set button over everything. It unlocks the sound.
-- **Top**: play or pause, both track titles with the live one first, tempo and lock state
-  (`124.0 BPM • LOCKED`), a progress bar for both that shows the coming mix window, and a mode badge (`DEMO`
-  or `MAC STUDIO`). No "Deck A" or "Deck B": they swap after every mix.
+- **Left and right**: the current song on the left, the next one on the right, on a phone too. Each with title,
+  artist and progress that shows the coming mix window. No "Deck A" or "Deck B": they swap after every mix.
+- **Small, at the edge**: play or pause, tempo and lock state (`124.0 BPM • LOCKED`), and a mode badge (`DEMO`
+  or `MAC STUDIO`).
 - **One status line** for countdowns and problems: `Mixing in 3 bars`, `Loading next…`, `Lost the library`.
 - **Middle**: the XY pad, as large as possible, with a crosshair and plain-language readouts.
 - **Bottom, in thumb reach**: crate drawer on the left, Hold to Build and Mix Next in the centre,
   transition style and Latch on the right.
 - **Crate drawer**: tracks, and each one's artist and licence link in the demo, because CC BY requires
   visible credit. In studio mode also the storage meter and the sync form.
-- **Desktop**: the crates become a sidebar. Keys: `Space` play or pause, `N` mix next, `1` to `3`
+- **Desktop**: the crates still open on request, so that the page stays empty. Keys: `Space` play or pause, `N` mix next, `1` to `3`
   transition style, `B` hold build. `Shift` also works, but five taps of it open Sticky Keys on Windows.
   Ignore `event.repeat` and typing in fields, and prevent the default on `Space`, or it also presses
   whichever button has focus.
 
-Visuals driven by the music are a later phase. Do not add canvas or shaders now.
+The figure and anything else that moves with the music come after the launch. Do not add canvas or shaders
+before that.
 
 ## The pad
 
