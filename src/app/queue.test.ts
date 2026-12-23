@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { steadyTrack } from '../core/fake-tracks.ts';
+import { seededRandom, steadyTrack } from '../core/fake-tracks.ts';
 import type { Track } from '../core/ports.ts';
-
+import { songKey } from './library.ts';
 import { Queue } from './queue.ts';
 
 const song = (id: string, bpm = 120): Track => ({ id, title: id, profile: steadyTrack(bpm) });
 const [a, b, c] = [song('a'), song('b'), song('c')];
 
-function queueOf(tracks: Track[], { inOrder = true, random = () => 0 } = {}) {
+const mapOf = (tracks: readonly Track[]) => new Map(tracks.map((track) => [songKey(track), track]));
+
+function queueOf(tracks: Track[], { inOrder = true, random = (): number => 0 } = {}) {
   const queue = new Queue(random);
   queue.open(tracks, inOrder);
   const take = (count: number) => Array.from({ length: count }, () => queue.take()?.track.id);
@@ -93,5 +95,116 @@ describe('no track follows itself', () => {
     queue.tap(c);
     queue.markFailed(queue.take()!);
     expect(take(1)).toEqual(['b']);
+  });
+});
+
+describe('the plan', () => {
+  const library = (count: number, random: () => number) =>
+    Array.from({ length: count }, (_, i) => song(`${i}`, 80 + 80 * random()));
+
+  it('has at most fifty songs, and reaches as far as it can in a small library', () => {
+    const { coming } = queueOf(library(300, seededRandom(1)), { inOrder: false });
+    expect(coming().length).toBeGreaterThanOrEqual(15);
+    expect(coming().length).toBeLessThanOrEqual(50);
+    const small = queueOf([a, b, c], { inOrder: false });
+    expect(small.coming()).toHaveLength(3);
+  });
+
+  it('is what plays', () => {
+    const { coming, take } = queueOf(library(300, seededRandom(1)), {
+      inOrder: false,
+      random: seededRandom(2),
+    });
+    const planned = coming();
+    expect(take(10)).toEqual(planned.slice(0, 10));
+    expect(coming().slice(0, 5)).toEqual(planned.slice(10, 15));
+  });
+
+  it('stays while songs and profiles arrive, and only loses what has vanished', () => {
+    const songs = library(100, seededRandom(1));
+    const { queue, coming } = queueOf(songs, { inOrder: false, random: seededRandom(2) });
+    queue.tap(songs[7]!);
+    const planned = coming();
+    const [gone, changed] = [planned[3]!, planned[5]!];
+    const now = songs
+      .filter(({ id }) => id !== gone)
+      .map((track) => (track.id === changed ? { ...track, profile: steadyTrack(200) } : track))
+      .concat(library(50, seededRandom(3)).map((track) => ({ ...track, id: `new ${track.id}` })));
+    queue.update(now, mapOf(now));
+    const expected = planned.filter((id) => id !== gone);
+    expect(coming().slice(0, expected.length)).toEqual(expected);
+    // Whoever takes it gets what is known now.
+    expect(queue.coming[4]!.profile!.grid.bpm).toBe(200);
+  });
+
+  it('begins with a song that goes with the one that was tapped', () => {
+    const songs = [100, 101, 102, 140, 141, 142].map((bpm) => song(`${bpm}`, bpm));
+    const { queue, take, coming } = queueOf(songs, { inOrder: false });
+    expect(coming()).toEqual(['100', '101', '102', '140', '141', '142']);
+    take(1);
+    queue.tap(song('tapped', 139));
+    expect(take(1)).toEqual(['tapped']);
+    expect(coming()).toEqual(['140', '141', '142', '101', '102', '100']);
+  });
+
+  it('is made anew when none of it goes with the song before, but others do', () => {
+    const [slow, fast] = [100, 140].map((bpm) =>
+      Array.from({ length: 40 }, (_, i) => song(`${bpm}-${i}`, bpm)),
+    );
+    const { queue, take } = queueOf([...slow!, ...fast!], { inOrder: false });
+    take(1);
+    queue.tap(song('tapped', 139));
+    take(1);
+    expect(queue.coming.slice(0, 10).every(({ profile }) => profile!.grid.bpm === 140)).toBe(true);
+  });
+
+  it('begins with songs that have been analysed by the time they are needed', () => {
+    const songs = Array.from({ length: 60 }, (_, i) => ({ id: `${i}`, title: `${i}` }));
+    const { queue, take } = queueOf(songs, { inOrder: false });
+    take(1);
+    const now = songs.map((track, i) => (i % 9 ? track : song(track.id)));
+    queue.update(now, mapOf(now));
+    take(1);
+    const taken = Array.from({ length: 5 }, () => queue.take()!.track);
+    expect(taken.every(({ profile }) => profile)).toBe(true);
+  });
+
+  it('lets an artist rest for eight songs', () => {
+    const songs = Array.from({ length: 200 }, (_, i) => ({ ...song(`${i}`), artist: `${i % 20}` }));
+    const { queue } = queueOf(songs, { inOrder: false, random: seededRandom(4) });
+    const artists = Array.from({ length: 60 }, () => queue.take()!.track.artist);
+    for (const [i, artist] of artists.entries())
+      expect(artists.slice(Math.max(0, i - 8), i)).not.toContain(artist);
+  });
+});
+
+describe('no song comes twice before all have been heard', () => {
+  const songs = Array.from({ length: 40 }, (_, i) => song(`${i}`, 90 + (i % 20)));
+
+  it('and then none that was heard a short while ago', () => {
+    const { take } = queueOf(songs, { inOrder: false, random: seededRandom(1) });
+    const played = take(120);
+    for (let round = 0; round < 3; round++)
+      expect(new Set(played.slice(40 * round, 40 * (round + 1))).size).toBe(40);
+    for (const [i, id] of played.entries())
+      expect(played.slice(Math.max(0, i - 15), i)).not.toContain(id);
+  });
+
+  it('also when the wish changes on the way', () => {
+    const random = seededRandom(9);
+    const { queue, take } = queueOf(songs, { inOrder: false, random });
+    const heard = new Set<string>();
+    let pool = songs;
+    for (let turn = 0; turn < 200; turn++) {
+      if (turn % 7 === 0) {
+        const from = Math.floor(random() * 20);
+        queue.open((pool = songs.slice(from, from + 20)), false);
+      }
+      const isNewLeft = pool.some(({ id }) => !heard.has(id));
+      const [id] = take(1);
+      expect(heard.has(id!)).toBe(!isNewLeft);
+      heard.add(id!);
+    }
+    expect(heard.size).toBeGreaterThan(30);
   });
 });

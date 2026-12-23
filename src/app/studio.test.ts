@@ -23,6 +23,8 @@ let mac: StudioStatus;
 let clockS: number;
 let watch: StudioWatch;
 let views: StudioView[];
+/** How long a listing of the crates takes. */
+let listingS: number;
 /** When the Mac was asked, and when the crates were listed. */
 let askedAtS: number[];
 let newsAtS: number[];
@@ -32,7 +34,7 @@ const startSync = vi.fn(async () => {});
 /** Lets the clock run, as the page does. */
 async function run(seconds: number) {
   for (const untilS = clockS + seconds; clockS < untilS - 1e-6;) {
-    watch.tick(clockS);
+    watch.tick();
     for (let turn = 0; turn < 10; turn++) await null;
     clockS = Math.round((clockS + 0.1) * 10) / 10;
   }
@@ -45,12 +47,18 @@ beforeEach(() => {
   views = [];
   askedAtS = [];
   newsAtS = [];
+  listingS = 0;
   startSync.mockReset();
   status.mockReset().mockImplementation(async () => {
     askedAtS.push(clockS - 100);
     return mac;
   });
-  watch = new StudioWatch({ status, startSync }, () => newsAtS.push(clockS - 100));
+  const list = async () => {
+    newsAtS.push(clockS - 100);
+    // Nothing else happens on the page while it takes over the songs.
+    clockS += listingS;
+  };
+  watch = new StudioWatch({ status, startSync }, list, () => clockS);
   watch.subscribe((view) => views.push(view));
 });
 
@@ -148,10 +156,46 @@ describe('news', () => {
     mac = quiet;
     await run(30);
     const pauses = newsAtS.slice(1).map((atS, i) => atS - newsAtS[i]!);
-    expect(Math.min(...pauses)).toBeGreaterThanOrEqual(5 - 1e-6);
+    expect(Math.min(...pauses.slice(0, -1))).toBeGreaterThanOrEqual(5 - 1e-6);
     expect(newsAtS).toHaveLength(5);
     // The Mac was done after 20 seconds.
     expect(newsAtS.at(-1)).toBeGreaterThan(20);
+  });
+
+  it('of a big library takes 2 % of the time at the most, but the end of the work does not wait', async () => {
+    listingS = 0.4;
+    for (let done = 0; done < 100; done++) {
+      mac = measuring(done);
+      await run(1);
+    }
+    const [first, ...others] = newsAtS;
+    expect(first).toBeLessThan(5);
+    // 20 seconds after each one has ended.
+    expect(others.length).toBeGreaterThanOrEqual(4);
+    for (const [i, atS] of others.entries())
+      expect(atS - newsAtS[i]!).toBeGreaterThanOrEqual(50 * 0.4 + 0.4 - 1e-6);
+    await run(20 - ((clockS - 100 - newsAtS.at(-1)!) % 20) + 3);
+    const [endedS, count] = [clockS - 100, newsAtS.length];
+    mac = quiet;
+    await run(3);
+    expect(newsAtS).toHaveLength(count + 1);
+    expect(newsAtS.at(-1)! - endedS).toBeLessThan(3);
+  });
+
+  it('waits for the listing before', async () => {
+    let finish = () => {};
+    const list = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    watch = new StudioWatch({ status, startSync }, list, () => clockS);
+    for (let done = 0; done < 20; done++) {
+      mac = measuring(done);
+      await run(1);
+    }
+    mac = quiet;
+    await run(3);
+    expect(list).toHaveBeenCalledTimes(1);
+    finish();
+    await run(0.2);
+    expect(list).toHaveBeenCalledTimes(2);
   });
 
   it('is that the Mac is back', async () => {

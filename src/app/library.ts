@@ -51,25 +51,30 @@ export class Library {
 
   private gather() {
     const songs = new Map<string, Track>();
-    const add = (crate: Crate) => {
-      for (const track of crate.tracks) {
-        const key = songKey(track);
-        const known = songs.get(key);
-        const profile = track.profile ?? this.learned.get(track.id);
-        // Of two files with the same song, the one that has been analysed.
-        if (known && (known.profile || !profile)) continue;
-        songs.set(key, profile && !track.profile ? { ...track, profile } : track);
-      }
+    const add = (track: Track) => {
+      const profile = this.profileOf(track);
+      songs.set(songKey(track), profile && !track.profile ? { ...track, profile } : track);
     };
-    const isLeftOut = ({ id }: Crate) => this.wish.leftOut.includes(id);
-    for (const crate of this.crates) if (!isLeftOut(crate)) add(crate);
+    const tracksOf = (isLeftOut: boolean) =>
+      this.crates
+        .filter(({ id }) => this.wish.leftOut.includes(id) === isLeftOut)
+        .flatMap(({ tracks }) => tracks);
+    for (const track of tracksOf(false)) {
+      const known = songs.get(songKey(track));
+      // Of two files with the same song, the one that has been analysed.
+      if (!known || (!known.profile && this.profileOf(track))) add(track);
+    }
     this.present = [...songs.values()];
-    for (const crate of this.crates) if (isLeftOut(crate)) add(crate);
+    for (const track of tracksOf(true)) if (!songs.has(songKey(track))) add(track);
     this.songs = songs;
     // Songs are compared with each other, so this needs all of them, whatever the listener wishes for.
     this.moods = sortByMood(this.present);
     this.counts = new Map(MOODS.map((mood) => [mood, this.moods.get(mood)?.length ?? 0]));
     this.select();
+  }
+
+  private profileOf({ id, profile }: Track): TrackProfile | undefined {
+    return profile ?? this.learned.get(id);
   }
 
   private select() {

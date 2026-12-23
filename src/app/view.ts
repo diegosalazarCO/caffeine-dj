@@ -82,12 +82,14 @@ export interface SessionFacts extends Pick<
   readonly trackOn: (deck: DeckId) => Track | undefined;
 }
 
+type MomentFacts = Pick<SessionFacts, 'crates' | 'wish' | 'songs' | 'offline' | 'nothingPlays'>;
+
 export function describeSession(
   state: ConductorState,
   facts: SessionFacts,
   nowS: number,
 ): SessionView {
-  const { offline: _, nothingPlays: __, upcoming, trackOn, ...shown } = facts;
+  const { offline, nothingPlays, upcoming, trackOn, ...shown } = facts;
   const live = 'live' in state ? state.live : null;
   const mix = 'mix' in state ? state.mix : null;
   const arriving = 'arriving' in state ? state.arriving : null;
@@ -104,7 +106,7 @@ export function describeSession(
     next: arriving ? view(arriving) : upcoming && waiting(upcoming, state),
     bpm: live && heardBpm(live, nowS),
     locked: mix?.plan.beatMatched ?? false,
-    message: describeMoment(state, facts, nowS),
+    message: describeMoment(state, { ...shown, offline, nothingPlays }, nowS),
     canStart:
       state.phase === 'IDLE' &&
       shown.songs > 0 &&
@@ -140,7 +142,7 @@ function heardBpm(deck: Deck, nowS: number): number | null {
   return averageBpm(deck.analysis.grid, beat - 2, beat + 2) * lastSegment(deck).rate;
 }
 
-function describeMoment(state: ConductorState, facts: SessionFacts, nowS: number): string | null {
+function describeMoment(state: ConductorState, facts: MomentFacts, nowS: number): string | null {
   if (state.phase === 'PHASE_LOCKING') return countdown(state.live, state.mix, nowS);
   if (state.phase === 'TRANSITIONING') return 'Mixing';
   if (facts.offline) return 'Lost the connection';
@@ -167,7 +169,7 @@ function describeMoment(state: ConductorState, facts: SessionFacts, nowS: number
 }
 
 /** Why no song fits the wish. */
-function whatIsMissing({ crates, wish }: SessionFacts): string {
+function whatIsMissing({ crates, wish }: MomentFacts): string {
   const filled = crates.filter(({ tracks }) => tracks.length);
   if (!filled.length) return 'There are no songs here yet';
   if (filled.every(({ id }) => wish.leftOut.includes(id))) return 'Every playlist is left out';

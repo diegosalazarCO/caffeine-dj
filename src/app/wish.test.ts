@@ -117,6 +117,54 @@ describe('the wish', () => {
     });
   });
 
+  it('never plays a song without analysis for a mood, and says so when a mood has none', async () => {
+    const { session, listed } = await studio([crate('x', unknown(at(100, inMood(ONE))), at(102))]);
+    expect(session.view()).toMatchObject({ canStart: true, songs: 2 });
+    session.setWish({ moods: [ONE] });
+    expect(session.view()).toMatchObject({
+      canStart: false,
+      songs: 0,
+      message: 'No songs for this mood yet',
+    });
+    expect(listed()).toEqual([]);
+    session.setWish({ moods: [ONE, THREE] });
+    expect(session.view().message).toBe('No songs for these moods yet');
+    session.start();
+    expect(session.view().phase).toBe('IDLE');
+  });
+
+  it('goes on with the songs from before while nothing fits, until something does', async () => {
+    const { session, reads, listed, refresh, wait, start } = await studio([crate('x', ...songs)], {
+      wish: { moods: [ONE], leftOut: [] },
+    });
+    await start();
+    session.setWish({ moods: [THREE] });
+    expect(session.view()).toMatchObject({
+      songs: 0,
+      message: 'No songs for this mood yet',
+      next: { track: { id: '104' } },
+    });
+    await wait(110);
+    while (session.view().phase !== 'CRUISING') await wait(1);
+    expect(new Set(reads())).toEqual(new Set(['100', '104']));
+    await refresh(crate('x', ...songs, at(103, inMood(THREE))));
+    expect(session.view()).toMatchObject({ songs: 1, next: { track: { id: '103' } } });
+    expect(session.view().message).not.toBe('No songs for this mood yet');
+    expect(listed().slice(1)).toEqual(['103']);
+  });
+
+  it('is part of the choices, and a wish that is the same changes nothing', async () => {
+    const wish = { moods: [ONE], leftOut: ['gone'] };
+    const { session, reads, start } = await studio([crate('x', ...songs)], { wish });
+    expect(session.choices.wish).toEqual(wish);
+    await start();
+    session.setWish({ moods: [ONE] });
+    await settle();
+    expect(reads()).toHaveLength(2);
+    session.setWish({ leftOut: [] });
+    expect(session.choices.wish).toEqual({ moods: [ONE], leftOut: [] });
+  });
+
   it('chooses the next song anew in the middle of a set, and lets the live one go on', async () => {
     const { session, mixer, start } = await studio([crate('x', ...songs)]);
     await start();
@@ -144,4 +192,77 @@ describe('the search', () => {
     await settle();
     expect(session.view().next?.track.id).toBe('found');
   });
+});
+
+describe('the list', () => {
+  const songs = Array.from({ length: 80 }, (_, i) => at(100 + i / 10));
+
+  it('is the live song, the next one and the plan, and at most fifty', async () => {
+    const { session, reads, listed, wait, start } = await studio([crate('x', ...songs)]);
+    const before = listed();
+    await start();
+    expect(listed().slice(0, before.length)).toEqual(before);
+    expect(listed().slice(0, 2)).toEqual(reads());
+    const { live, next } = session.view();
+    expect(listed().slice(0, 2)).toEqual([live?.track.id, next?.track.id]);
+    expect(listed().length).toBeLessThanOrEqual(50);
+    const planned = listed();
+    session.mixNext();
+    await wait(60);
+    expect(listed().slice(0, 5)).toEqual(planned.slice(1, 6));
+  });
+
+  it('is the same object until something changes, like the moods and the crates', async () => {
+    const { session, refresh, wait, start } = await studio([crate('x', ...songs)]);
+    await start();
+    const before = session.view();
+    await wait(5);
+    await refresh(crate('x', ...songs));
+    const after = session.view();
+    for (const part of ['tracks', 'moods', 'crates', 'wish'] as const)
+      expect(after[part]).toBe(before[part]);
+  });
+
+  it('stays while new songs, profiles and playlists arrive', async () => {
+    const early = songs.map((song, i) => (i % 2 ? unknown(song) : song));
+    const { session, mixer, reads, listed, refresh, wait, start } = await studio([
+      crate('x', ...early),
+    ]);
+    await start();
+    const before = listed();
+    await refresh(crate('y', at(99)), crate('x', at(98), ...songs));
+    expect(listed()).toEqual(before);
+    expect(session.view().songs).toBe(82);
+    await wait(5);
+    expect(reads()).toHaveLength(2);
+    expect(mixer.peakLoaded).toBe(2);
+  });
+
+  it('loses a song that was deleted, and one whose playlist is left out', async () => {
+    const [first, second] = [songs.slice(0, 10), songs.slice(10, 20)];
+    const { session, listed, refresh, start } = await studio([
+      crate('x', ...first),
+      crate('y', ...second),
+    ]);
+    await start();
+    const gone = listed().at(4)!;
+    const isLeft = ({ id }: Track) => id !== gone;
+    await refresh(crate('x', ...first.filter(isLeft)), crate('y', ...second.filter(isLeft)));
+    expect(listed()).not.toContain(gone);
+    expect(listed()).toHaveLength(19);
+    const { live } = session.view();
+    session.setWish({ leftOut: ['x', 'z'] });
+    await settle();
+    const [playing, ...others] = listed();
+    expect(playing).toBe(live?.track.id);
+    expect(others.every((id) => second.some((song) => song.id === id))).toBe(true);
+  });
+});
+
+it('plays what the Mac found out about a song on the spot into its choice', async () => {
+  const songs = [at(100, inMood(ONE)), at(101, inMood(ONE))].map(unknown);
+  const { session, start } = await studio([crate('x', ...songs)]);
+  expect(session.view().moods.get(ONE)).toBe(0);
+  await start();
+  expect(session.view().moods.get(ONE)).toBe(2);
 });

@@ -48,7 +48,7 @@ session.subscribe(({ live, paused }) => lockScreen.show(live?.track ?? null, !pa
 mount(App, { target, props: { session, studio, interrupted } });
 setInterval(() => {
   session.tick();
-  studio?.tick(performance.now() / 1000);
+  studio?.tick();
 }, TICK_MS);
 
 function openDemo() {
@@ -62,6 +62,10 @@ function openStudio() {
   const options = { ...STUDIO_OPTIONS, ...settings.load(), random: Math.random };
   const session = new Session({ mixer, source, analyser }, options);
   session.subscribe(() => settings.save(session.choices));
-  const studio = new StudioWatch(source, () => session.refresh().catch(console.error));
+  const studio = new StudioWatch(
+    source,
+    () => session.refresh().catch(console.error),
+    () => performance.now() / 1000,
+  );
   return { session, studio };
 }

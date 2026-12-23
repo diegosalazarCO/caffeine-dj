@@ -14,8 +14,10 @@ export const STUDIO_OPTIONS: SessionOptions = {
 /** How often the Mac is asked how it is doing: while it works on the songs, and otherwise. */
 const BUSY_S = 2;
 const QUIET_S = 15;
-/** Listing a big library takes a while, so it has to be worth it. */
+/** Between two listings of the crates. */
 const NEWS_S = 5;
+/** A listing of thousands of songs keeps a phone busy, and their analysis lasts an hour: that makes 2 %. */
+const NEWS_PAUSES = 50;
 /** `maySync` is only true on the Mac itself, so whoever asks for a download sits in front of it. */
 const NO_ANSWER = 'The studio does not answer. Is its Terminal window still open?';
 
@@ -32,21 +34,29 @@ export interface StudioView {
 /** Keeps an eye on the Mac, and fetches the crates again when there is something new in them. */
 export class StudioWatch {
   private readonly studio: Studio;
-  private readonly onNews: () => void;
+  private readonly onNews: () => Promise<unknown>;
+  private readonly nowS: () => number;
   private readonly listeners = new Set<(view: StudioView) => void>();
   private shown: StudioView = { status: null, offline: false, refusal: null };
-  private nowS = 0;
   private asking = false;
   private askAtS = -Infinity;
   /** Questions in a row without an answer. */
   private misses = 0;
   private hasNews = false;
+  private telling = false;
+  /** The Mac is back or has finished its work, and nothing else may come for a while. */
+  private isUrgent = false;
   private nextNewsAtS = -Infinity;
 
-  /** `onNews` is called when songs were added or analysed. */
-  constructor(studio: Studio, onNews: () => void) {
+  /**
+   * `onNews` is called when songs were added or analysed. It resolves when they have been taken over, and
+   * also when that did not work.
+   * `nowS` is any clock that never stops.
+   */
+  constructor(studio: Studio, onNews: () => Promise<unknown>, nowS: () => number) {
     this.studio = studio;
     this.onNews = onNews;
+    this.nowS = nowS;
   }
 
   /** Calls back at once and after every change, as a Svelte store does. */
@@ -56,14 +66,12 @@ export class StudioWatch {
     return () => this.listeners.delete(listener);
   }
 
-  /** Has to be called several times a second, with the seconds of any clock that never stops. */
-  tick(nowS: number) {
-    this.nowS = nowS;
+  /** Has to be called several times a second. */
+  tick() {
+    const nowS = this.nowS();
     if (!this.asking && nowS >= this.askAtS) void this.ask();
-    if (!this.hasNews || nowS < this.nextNewsAtS) return;
-    this.hasNews = false;
-    this.nextNewsAtS = nowS + NEWS_S;
-    this.onNews();
+    if (!this.hasNews || this.telling) return;
+    if (nowS >= this.nextNewsAtS || this.isUrgent) void this.tellNews();
   }
 
   /** Asks the Mac to download a playlist, or what is new in one. Resolves to whether it has begun. */
@@ -77,8 +85,18 @@ export class StudioWatch {
       return false;
     }
     this.askAtS = -Infinity;
-    this.tick(this.nowS);
+    this.tick();
     return true;
+  }
+
+  private async tellNews() {
+    const startS = this.nowS();
+    this.hasNews = this.isUrgent = false;
+    this.telling = true;
+    await this.onNews();
+    this.telling = false;
+    const endS = this.nowS();
+    this.nextNewsAtS = endS + Math.max(NEWS_S, NEWS_PAUSES * (endS - startS));
   }
 
   private async ask() {
@@ -90,7 +108,7 @@ export class StudioWatch {
     );
     this.asking = false;
     // A download that began in the meantime wants an answer at once.
-    this.askAtS = Math.min(this.askAtS, this.nowS + pauseS);
+    this.askAtS = Math.min(this.askAtS, this.nowS() + pauseS);
   }
 
   /** Returns how long the Mac is left in peace, and so does `miss`. */
@@ -98,9 +116,10 @@ export class StudioWatch {
     const { status: before, offline } = this.shown;
     // The crates were listed when the page opened, so the first answer is no news.
     if (offline || (before && !isSame(tracesOf(before), tracesOf(status)))) this.hasNews = true;
+    if (offline || (before && isWorking(before) && !isWorking(status))) this.isUrgent = true;
     this.misses = 0;
     this.show({ status, offline: false });
-    return isSyncing(status) || status.measuring ? BUSY_S : QUIET_S;
+    return isWorking(status) ? BUSY_S : QUIET_S;
   }
 
   private miss(): number {
@@ -118,6 +137,7 @@ export class StudioWatch {
 }
 
 const isSyncing = ({ sync }: StudioStatus) => sync?.state === 'running';
+const isWorking = (status: StudioStatus) => isSyncing(status) || status.measuring !== null;
 
 /** What cannot stay the same when songs are added or analysed. */
 function tracesOf(status: StudioStatus) {
