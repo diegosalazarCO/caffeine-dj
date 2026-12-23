@@ -44,11 +44,11 @@ describe('blend, bar by bar', () => {
   const K = KILL_DB;
   const plan = blend(8, 4);
   const expected: [side: 'outgoing' | 'incoming', lane: Lane, values: number[]][] = [
-    ['outgoing', 'fader', [1, 0.98, 0.92, 0.83, 0.71, 0.56, 0.38, 0.2, 0]],
+    ['outgoing', 'fader', [1, 0.98, 0.95, 0.93, 0.9, 0.83, 0.64, 0.34, 0]],
     ['outgoing', 'low', [0, 0, 0, 0, K, K, K, K, K]],
     ['outgoing', 'mid', [0, 0, 0, 0, 0, -3, -6, -9, -12]],
     ['outgoing', 'high', [0, 0, 0, 0, 0, -3, -6, -9, -12]],
-    ['incoming', 'fader', [0, 0.2, 0.38, 0.56, 0.71, 0.83, 0.92, 0.98, 1]],
+    ['incoming', 'fader', [0, 0.34, 0.64, 0.83, 0.9, 0.93, 0.95, 0.98, 1]],
     ['incoming', 'low', [K, K, K, K, 0, 0, 0, 0, 0]],
     ['incoming', 'mid', [-12, -9, -6, -3, 0, 0, 0, 0, 0]],
     ['incoming', 'high', [-12, -6, 0, 0, 0, 0, 0, 0, 0]],
@@ -66,16 +66,6 @@ describe('blend, bar by bar', () => {
     expect(laneAt(mix, 'incoming', 'low', middle - 0.25)).toBe(KILL_DB);
     expect(laneAt(mix, 'outgoing', 'low', middle)).toBe(KILL_DB);
     expect(laneAt(mix, 'incoming', 'low', middle)).toBe(0);
-  });
-
-  it('keeps equal power all the way', () => {
-    for (let beat = 0; beat <= 32; beat += 0.5) {
-      const [out, into] = [
-        laneAt(plan, 'outgoing', 'fader', beat),
-        laneAt(plan, 'incoming', 'fader', beat),
-      ];
-      expect(out ** 2 + into ** 2).toBeCloseTo(1, 12);
-    }
   });
 });
 

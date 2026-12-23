@@ -13,7 +13,10 @@ export const ROLL_BEATS: Readonly<Record<Feel, readonly [number, number, number,
 /** Beats between two repeats of an echo. Off the beat, so that they are heard between the strokes of the next song. */
 export const ECHO_BEATS: Readonly<Record<Feel, number>> = { straight: 3 / 4, triplet: 2 / 3 };
 
-/** Long equal-power crossfade. The basslines change places on the middle downbeat. */
+/** What both faders hold in the middle of a blend. With equal power it was 0.71, and the music sank there. */
+const BLEND_MIDDLE = 0.9;
+
+/** Long crossfade. The basslines change places on the middle downbeat. */
 export function blend(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
   const end = bars * beatsPerBar;
   const middle = end / 2;
@@ -29,6 +32,7 @@ export function blend(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
     outgoing: {
       fader: [
         [0, 1, 'step'],
+        [middle, BLEND_MIDDLE, 'linear'],
         [end, 0, 'cosine'],
       ],
       low: [
@@ -42,7 +46,8 @@ export function blend(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
     incoming: {
       fader: [
         [0, 0, 'step'],
-        [end, 1, 'sine'],
+        [middle, BLEND_MIDDLE, 'sine'],
+        [end, 1, 'linear'],
       ],
       low: [
         [0, KILL_DB, 'step'],
