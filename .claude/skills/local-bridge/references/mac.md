@@ -48,6 +48,10 @@ npm run studio
   `sed` and `readlink` differ from Linux, so do that work in Node.
 - The Tailscale command can be in `/usr/local/bin`, `/opt/homebrew/bin` or inside the app bundle. Started from
   the bundle it opens a window unless `TAILSCALE_BE_CLI=1` is set.
+- `open <address>` shows the app in the browser. It is skipped where the command is missing or `STUDIO_NO_OPEN` is
+  set, which the tests rely on.
+- The launcher takes a port for a running studio only when it answers `"mode":"studio"`. Then it opens the browser
+  and ends with 0.
 - `tailscale serve` runs in the foreground as a child of the launcher, so stopping the launcher also removes
   the phone's access. `--bg` would leave it open after a reboot, and it also
   stops the launcher from starting its own: `tailscale serve --https=443 off` clears it.

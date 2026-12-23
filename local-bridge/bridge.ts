@@ -1,18 +1,16 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
-import {
-  parseSyncRequest,
-  type BridgeError,
-  type Crate,
-  type StudioStatus,
-} from '../src/core/bridge-api.ts';
+import { parseSyncRequest, type Crate, type StudioStatus } from '../src/core/bridge-api.ts';
+import type { TrackAnalysis } from '../src/core/track.ts';
 import { AUDIO_TYPES } from './audio-files.ts';
 import { LIMIT_BYTES } from './config.ts';
-import { Library } from './library.ts';
+import { Library, type TrackFiles } from './library.ts';
+import type { Measurer } from './measure.ts';
 import { Problem } from './problem.ts';
 import { UsageMeter } from './quota.ts';
 import { denyReason, isFromThisMac, localHosts } from './request-guard.ts';
 import { sendFile } from './send-file.ts';
+import { refuse, reply, sendJson } from './send-json.ts';
 import type { StudioSync } from './studio-sync.ts';
 
 const MAX_BODY_BYTES = 4096;
@@ -38,11 +36,13 @@ export interface BridgeOptions {
   /** The Mac's name on Tailscale, when it is connected. */
   tailscaleHost?: string;
   sync: StudioSync;
+  measurer: Measurer;
 }
 
 /** The studio: the built site, the owner's library and the download button, on one address. */
-export function createBridge({ library, site, port, tailscaleHost, sync }: BridgeOptions): Server {
-  const tracks = new Library(library);
+export function createBridge(options: BridgeOptions): Server {
+  const { library, site, port, tailscaleHost, sync, measurer } = options;
+  const tracks = new Library(library, measurer.cache);
   const usage = new UsageMeter(library);
   const hosts = new Set([
     ...localHosts(port),
@@ -74,17 +74,33 @@ export function createBridge({ library, site, port, tailscaleHost, sync }: Bridg
     if (method !== 'GET' && method !== 'HEAD') return refuse(res, 405, 'Only GET works here');
     if (pathname === '/api/status.json') {
       const usedBytes = await usage.read();
-      return sendJson<StudioStatus>(res, 200, {
+      return sendJson<StudioStatus>(req, res, {
         ...{ mode: 'studio', usedBytes, limitBytes: LIMIT_BYTES, sync: sync.status },
-        ...{ measuring: null, maySync: isFromThisMac(req.headers, port) },
+        ...{ measuring: measurer.progress, maySync: isFromThisMac(req.headers, port) },
       });
     }
-    if (pathname === '/api/crates') return sendJson<Crate[]>(res, 200, await tracks.crates());
-    const [, id, cover] = /^\/api\/tracks\/([\w-]{16})(\/cover)?$/.exec(pathname) ?? [];
-    const files = id ? await tracks.find(id) : null;
-    if (!files) return refuse(res, 404, 'Not found');
-    if (cover) return sendFile(req, res, files.cover, 'image/jpeg');
-    return sendFile(req, res, files.audio, AUDIO_TYPES[path.extname(files.audio).toLowerCase()]!);
+    if (pathname === '/api/crates') return sendJson<Crate[]>(req, res, await tracks.crates());
+    const [, id, part] = /^\/api\/tracks\/([\w-]{16})(?:\/(cover|analysis))?$/.exec(pathname) ?? [];
+    const track = id ? await tracks.find(id) : null;
+    if (!track) return refuse(res, 404, 'Not found');
+    if (part === 'analysis') return sendAnalysis(req, res, track);
+    if (part === 'cover') return sendFile(req, res, track.cover, 'image/jpeg');
+    return sendFile(req, res, track.audio, AUDIO_TYPES[path.extname(track.audio).toLowerCase()]!);
+  }
+
+  async function sendAnalysis(
+    req: IncomingMessage,
+    res: ServerResponse,
+    { crate, file }: TrackFiles,
+  ): Promise<void> {
+    let analysis: TrackAnalysis;
+    try {
+      analysis = await measurer.analysisOf(crate, file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return refuse(res, 404, 'Not found');
+      return refuse(res, 422, 'The Mac cannot read this song. Its file may be damaged.');
+    }
+    await sendJson<TrackAnalysis>(req, res, analysis);
   }
 
   async function startSync(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -92,9 +108,9 @@ export function createBridge({ library, site, port, tailscaleHost, sync }: Bridg
       return refuse(res, 403, 'Downloads can only be started on the Mac itself.');
     const body = await readJson(req);
     const request = parseSyncRequest(body);
-    if (!request) return refuse(res, 400, 'Send a playlist link and a crate name.');
+    if (!request) return refuse(res, 400, 'Send the link of a playlist.');
     try {
-      if (await sync.start(request)) return sendJson(res, 202, {});
+      if (await sync.start(request)) return reply(res, 202, {});
       return refuse(res, 409, 'Another sync is running. Wait for it to finish.');
     } catch (error) {
       if (error instanceof Problem) return refuse(res, 400, error.message);
@@ -124,15 +140,6 @@ function decodePath(url: string): string | null {
   } catch {
     return null;
   }
-}
-
-function sendJson<T>(res: ServerResponse, status: number, body: T): void {
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
-}
-
-function refuse(res: ServerResponse, status: number, error: string): void {
-  sendJson<BridgeError>(res, status, { error });
 }
 
 /** Reads a small JSON body. Null when it is too big or is not JSON. */

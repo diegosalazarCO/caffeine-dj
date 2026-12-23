@@ -68,6 +68,8 @@ export interface Crate {
   readonly keepOrder: boolean;
   /** Where its songs were downloaded from, so that new ones can be fetched. */
   readonly playlistUrl?: string;
+  /** There are always more where these came from. */
+  readonly isMix?: boolean;
   readonly tracks: readonly Track[];
 }
 

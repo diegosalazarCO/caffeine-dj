@@ -30,7 +30,9 @@ export interface Crate {
   name: string;
   /** Missing for a folder that no download has filled. */
   playlistUrl?: string;
-  /** In the order of the playlist. What is no longer in it comes last. */
+  /** YouTube makes a Mix up as it goes, so its address brings other songs every time. */
+  isMix?: boolean;
+  /** By name. */
   tracks: LibraryTrack[];
 }
 

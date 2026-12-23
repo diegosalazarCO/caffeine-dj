@@ -51,18 +51,36 @@ export function probe(file: string): FileFacts {
   };
 }
 
+const toNowhere = (filter: string) => [...FIRST_AUDIO, '-af', filter, '-f', 'null', '-'];
+/** The mean of the channels. `-ac 1` would add them up at 0.71 each, and make most stereo 3 dB louder. */
+const toMono = (sampleRate: number) => [
+  ...FIRST_AUDIO,
+  ...['-af', `aresample=${sampleRate}:ochl=mono:rematrix_maxval=1`, '-f', 'f32le', '-'],
+];
+
 /** Runs an audio filter for the measurements it logs, and returns the log. */
 export function filterLog(file: string, filter: string, excerpt?: Excerpt): string {
-  return ffmpeg([...audioInput(file, excerpt), ...FIRST_AUDIO, '-af', filter, '-f', 'null', '-'])
-    .log;
+  return ffmpeg([...audioInput(file, excerpt), ...toNowhere(filter)]).log;
 }
 
 export function decodeMono(file: string, sampleRate: number, excerpt?: Excerpt): Float32Array {
-  const format = ['-ac', '1', '-ar', String(sampleRate), '-f', 'f32le', '-'];
-  const { buffer, byteOffset, length } = ffmpeg([
-    ...audioInput(file, excerpt),
-    ...FIRST_AUDIO,
-    ...format,
-  ]).stdout;
+  return readFloats(ffmpeg([...audioInput(file, excerpt), ...toMono(sampleRate)]).stdout);
+}
+
+/** `decodeMono` and `filterLog` at once. Decoding the file is most of the work in either. */
+export function decodeMonoWithLog(
+  file: string,
+  sampleRate: number,
+  filter: string,
+): { mono: Float32Array; log: string } {
+  const { stdout, log } = ffmpeg([
+    ...audioInput(file),
+    ...toNowhere(filter),
+    ...toMono(sampleRate),
+  ]);
+  return { mono: readFloats(stdout), log };
+}
+
+function readFloats({ buffer, byteOffset, length }: Buffer): Float32Array {
   return new Float32Array(buffer.slice(byteOffset, byteOffset + length));
 }

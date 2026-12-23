@@ -1,12 +1,12 @@
 ---
 name: track-analysis
-description: How caffeine-dj finds a track's tempo, beat grid, bars, key, energy shape and loudness, in the browser worker and on the Mac. Use when building or fixing the beat analyser, demo-manifest.json, bpm-cache.json or key matching, when a track mixes out of time, or when choosing an analysis library.
+description: How caffeine-dj finds a track's tempo, beat grid, bars, key, energy shape and loudness, in the browser worker and on the Mac. Use when building or fixing the beat analyser, demo-manifest.json, bpm-cache.jsonl or key matching, when a track mixes out of time, or when choosing an analysis library.
 ---
 
 # Track analysis
 
 `analyseMusic(mono)` in `src/core/analysis.ts` takes mono samples at 22,050 Hz and returns facts. It is plain
-TypeScript without Node or browser parts, so a browser worker, the Mac bridge (`bpm-cache.json`) and the scripts
+TypeScript without Node or browser parts, so a browser worker, the Mac bridge (`bpm-cache.jsonl`) and the scripts
 find the same beat in the same file. Raise `ANALYSER_VERSION` when its results change, or the Mac keeps
 its old ones.
 

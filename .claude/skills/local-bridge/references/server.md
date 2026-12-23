@@ -7,21 +7,30 @@ Ran on Node 22.24 with curl and Chromium 159. Twenty-five downloads aborted midw
 
 ## Routes
 
-| Route                      | Answers                                                                                |
-| -------------------------- | -------------------------------------------------------------------------------------- |
-| `GET api/status.json`      | `{ mode: 'studio', usedBytes, limitBytes, sync }`. On GitHub Pages it is a static file |
-| `GET api/crates`           | Every crate with its tracks and their analysis, without paths                          |
-| `GET api/tracks/:id`       | The audio, with range support                                                          |
-| `GET api/tracks/:id/cover` | The `.jpg`, or 404                                                                     |
-| `POST api/sync`            | `{ url, crate }`. 202 started, 409 already running, 400 with a sentence to show        |
-| anything else, `GET`       | The built site from `dist/`                                                            |
+| Route                         | Answers                                                                                                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET api/status.json`         | `StudioStatus`: space, the last sync, how far the measuring is, and whether this browser may sync. On GitHub Pages it is a static file                                    |
+| `GET api/crates`              | Every crate with its tracks and their profile, without paths. `isMix` marks a crate filled by a YouTube Mix. Read from the disk each time, so a new song is there at once |
+| `GET api/tracks/:id`          | The audio, with range support                                                                                                                                             |
+| `GET api/tracks/:id/cover`    | The `.jpg`, or 404                                                                                                                                                        |
+| `GET api/tracks/:id/analysis` | The complete `TrackAnalysis`, measured on the spot if need be, which takes seconds. 422 with a sentence for a file that cannot be read                                    |
+| `POST api/sync`               | `{ url, crate? }`. 202 started, 409 already running, 400 with a sentence to show                                                                                          |
+| anything else, `GET`          | The built site from `dist/`                                                                                                                                               |
+
+`POST api/sync` answers before the playlist is opened. `sync.crate` in the status is null until its title is known, and
+a playlist that does not open ends there as `failed`, with the sentence.
 
 Answer the API before serving static files. The built site contains its own `api/status.json` that says `demo`,
 so in the wrong order the owner's Mac would open in demo mode. Test that.
 
 A track id is the first 16 characters of the base64url SHA-256 of `crate/file` in NFC. Paths never leave the
 server. Set `X-Content-Type-Options: nosniff` and `Cross-Origin-Resource-Policy: same-origin` on every
-response, and `Cache-Control: no-store` on JSON.
+response.
+
+A phone asks for the list of crates again and again, and with 5,000 songs it is 2.4 MB. `sendJson` therefore gives
+every JSON answer an `ETag` and compresses it: 0.6 MB, or nothing but a 304 when it has not changed. It needs
+`Cache-Control: private, no-cache`, because with `no-store` the browser keeps no copy to ask about. Building the list
+takes about 50 ms. Refusals and answers to a POST stay `no-store`.
 
 Types: `.webm` is `audio/webm`, `.m4a` `audio/mp4`, `.mp3` `audio/mpeg`, `.wasm` `application/wasm`,
 `.webmanifest` `application/manifest+json`.

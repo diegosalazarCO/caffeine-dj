@@ -16,10 +16,10 @@ export interface FakeTrack {
   hideLength?: boolean;
   isLive?: boolean;
   /**
-   * `private` fails when it is opened, `broken` and `dropped` during the download. `huge` is skipped
-   * silently.
+   * `private` and `refused` fail when they are opened, `broken` and `dropped` during the download.
+   * `huge` is skipped silently. `shaky` is broken the first time only.
    */
-  fate?: 'private' | 'unnamed' | 'broken' | 'dropped' | 'huge';
+  fate?: 'private' | 'unnamed' | 'refused' | 'broken' | 'dropped' | 'huge' | 'shaky';
   /** How long its download takes. */
   downloadMs?: number;
 }
@@ -71,9 +71,10 @@ function printProgress(id: string, percent: string): void {
 
 const { title } = scenario;
 /** Asked for tracks by their own addresses, it opens those and no others. */
-const links = args
-  .slice(args.indexOf('--') + 1)
-  .flatMap((url) => new URL(url).searchParams.get('v') ?? []);
+const links = args.slice(args.indexOf('--') + 1).flatMap((url) => {
+  const { searchParams } = new URL(url);
+  return searchParams.has('list') ? [] : (searchParams.get('v') ?? []);
+});
 const tracks = scenario.tracks.filter(({ id }) => !links.length || links.includes(id));
 if (args.includes('-J')) list();
 else process.exitCode = await download();
@@ -119,6 +120,15 @@ async function download(): Promise<number> {
       code = 1;
       continue;
     }
+    if (fate === 'refused') {
+      await pause();
+      fail(
+        `[youtube] ${id}: Video unavailable. This content isn't available, try again later. The current session has been rate-limited by YouTube for up to an hour.`,
+      );
+      await pause();
+      code = 1;
+      continue;
+    }
     const { isLive = false } = track;
     const facts = { id, title: track.title, duration: durationS, is_live: isLive };
     print('pre_process', facts);
@@ -130,7 +140,9 @@ async function download(): Promise<number> {
     writeFileSync(part, 'half a song');
     printProgress(id, '50.0%');
     await sleep(track.downloadMs ?? scenario.downloadMs ?? 0);
-    if (fate === 'broken') {
+    const tried = `${scenarioFile}.${id}`;
+    if (fate === 'broken' || (fate === 'shaky' && !existsSync(tried))) {
+      writeFileSync(tried, '');
       await pause();
       fail('unable to download video data: HTTP Error 403: Forbidden');
       await pause();

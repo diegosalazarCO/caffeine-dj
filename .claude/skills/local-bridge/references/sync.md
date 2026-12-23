@@ -1,10 +1,11 @@
 # Sync
 
-Contents: [arguments](#arguments) · [output](#output) · [running it](#running-it) · [quota and lock](#quota-and-lock)
-· [preview](#preview) · [testing without a music service](#testing-without-a-music-service)
+Contents: [arguments](#arguments) · [output](#output) · [running it](#running-it) · [long playlists](#long-playlists) · [measuring](#measuring) ·
+[quota and lock](#quota-and-lock) · [preview](#preview) · [testing without a music service](#testing-without-a-music-service)
 
-Ran with yt-dlp 2026.12.12 and ffmpeg 6.1 on Linux against synthetic files. Not yet run on a Mac or against
-a real playlist.
+Ran with yt-dlp 2026.12.12 and ffmpeg 6.1 on Linux against synthetic files. The first real run on the owner's Mac was
+on 2026-12-22, with version 1: 440 songs in 114 minutes, 4.3 MB each, nearly all of them WebM. The second try, the
+stop when a site refuses and the long list are from later and have only met the stand-in.
 
 ## Arguments
 
@@ -43,9 +44,9 @@ export const syncArgs = (dir: string, urls: readonly string[]): string[] => [
 - For YouTube, `urls` are the links of the listed tracks that are wanted, never the playlist's own. A Mix
   (`list=RD…`) has no end and changes: on 2026-12-22, two looks at one shared 16 of 50 tracks, so downloading
   by the playlist's link fetched other tracks than the preview showed. `listArgs` takes its first 50.
-- That is also how tracks another crate holds are left out: each crate has its own archive, so yt-dlp cannot
-  know. Other sites still get the playlist's link, and can put one track in two crates.
-
+- That is also how `readOwned` leaves out tracks that another crate has or that the owner threw away: each crate has its
+  own archive, so yt-dlp cannot know. Other sites still get the playlist's link, and can put one track in two crates.
+- 5,000 links are 220 kB. macOS allows 1 MB of arguments and environment together, so they need no batch file.
 - `--embed-thumbnail` fails on WebM. Keep the `.jpg` beside the track.
 - `%(title).150B` cuts at 150 bytes without breaking a character. macOS allows 255 bytes per name.
 - YouTube needs a JavaScript runtime. Homebrew's `yt-dlp` installs one (`deno`); `ffmpeg` is separate.
@@ -86,15 +87,51 @@ Read both outputs by line, splitting only at `\n` (`eachLine` in `local-bridge/p
 also ends a line at a lone `\r`, and yt-dlp writes `ERROR: \r[download] Got error: … Giving up after 10 retries`
 when a connection breaks, so the reason would be lost. Ignore a line whose JSON is cut off.
 
-For each `D|` line: check the quota, analyse the file, add it to the cache, then write
-the cache to `bpm-cache.json.tmp` and rename it over the old one, so a crash cannot leave half a file.
-Analyse while the next track downloads; the pauses between downloads are long enough.
+For each `D|` line: check the quota and hand the file to the `Measurer`. The sync itself is over when the last
+download is. Only the command in the terminal then waits for the measuring, because it ends with the program.
 
-- Catch a failed analysis per track and keep going. One bad file must not end the sync.
-- yt-dlp never visits an archived track again, so a track whose analysis failed would stay without a beat for ever.
-  Each sync and each server start therefore also analyses every file in a crate that the cache does not know.
-- Only one program writes the cache at a time. Read it again and merge before each write.
-- A cache that cannot be written is not the fault of a track: stop measuring, and say why.
+## Long playlists
+
+The owner wants 5,000 songs, which is also the most a YouTube playlist holds. At the measured 15.5 seconds a track that
+is 22 hours and 22 GB. Do not go faster: it is 230 an hour, and yt-dlp's wiki, as remembered and not checked here, puts
+YouTube's limit for a visitor without an account near 300.
+
+- What failed gets one more try at the end of the same sync. In the first real run 5 of 575 failed, and all 5 worked in
+  a second run. Seven others were no longer on YouTube.
+- When a site refuses, every further request makes it worse. After three refusals with no track in between, the sync
+  stops as `blocked` and says to wait. YouTube's refusal can start with `Video unavailable`, which must not be read as
+  a deleted video. Its wording in the tests is from memory: correct it after the first real one.
+- Counting the space of 10,000 files takes most of a second. It happens after each track and every ten seconds, never
+  twice at once. The reserve in `hasRoom` covers what arrives in between.
+- Tried with the stand-in: 5,000 tracks listed, stopped after 2,278, and the other 2,722 fetched by the next run, in
+  135 MB of memory.
+
+## Measuring
+
+`Measurer` in `local-bridge/measure.ts` is the only way to an analysis, for the sync, the pass at studio start and
+the listener who opens a song.
+
+- `backgroundAnalyser` keeps a thread for the next song, so what a module reads or works out at its top serves many
+  songs. A damaged file is an ordinary answer. A thread that dies takes only its own song with it, and one with
+  nothing to do for ten seconds ends, because it holds some 40 to 80 MB.
+- Up to four files at a time, and two cores left free. A song somebody wants to hear goes first
+  and may use one of the free cores. Otherwise it first waits for another song to be through, about as long again.
+- A file is in line only once. Whoever asks for it again gets the same promise.
+- One bad file must not end the pass. yt-dlp never visits an archived track again, so each sync and each studio start
+  also measures every file the cache does not know, or knows from an older `ANALYSER_VERSION`.
+- The cache grows by one line for each result, which takes under a millisecond. With 5,000 beat maps it has some 50 to
+  80 MB, and writing all of that each time held up the server for half a second.
+- A sync and the studio can run side by side. Each reads only what is new at the end of the file. Adding a line and
+  tidying up happen under a lock, because a line added to a file that is just being replaced would be lost.
+- An empty line comes before each result, so that one cut off by a kill spoils no other. 28 kills of two programs that
+  wrote at the same time lost nothing that had been stored.
+- `tidy` runs before each pass, and writes the file anew once more than half of its lines are out of date, as after a
+  new `ANALYSER_VERSION`.
+- A cache that cannot be written is not the fault of a track. Say why, and keep the results in memory.
+- `decodeMonoWithLog` measures the loudness and decodes for the analyser in one run of ffmpeg. The samples and numbers
+  are the same as from two runs, for 1.9 instead of 2.9 seconds of processor time per four minutes of Opus. The loudness
+  is that of the untouched channels, and the samples are their mean: `-ac 1` to floats makes most stereo 3 dB louder.
+- Ctrl-C ends the workers, at the latest when the ffmpeg in progress is through, about a second.
 
 ## Quota and lock
 
@@ -125,7 +162,7 @@ two writers on different ports lost half the cache.
 ## Preview
 
 `yt-dlp --ignore-config --flat-playlist -J -- "$URL"` lists `.title` and `.entries[]` with `id`, `title` and
-`duration` in one request, without downloading. Show the count and an estimate (about 1.2 MB a minute)
+`duration` in one request, without downloading. Show the count and an estimate (1 MB a minute, measured)
 against the space left before starting.
 
 ## Testing without a music service

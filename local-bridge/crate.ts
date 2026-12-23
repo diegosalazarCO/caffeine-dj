@@ -1,6 +1,10 @@
 import { lstat, mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { listCrates } from './audio-files.ts';
+import { isMix, isSamePlaylist } from './playlist-url.ts';
 import { Problem } from './problem.ts';
+import { readArchive, readPlaylistUrl } from './saved-playlist.ts';
+import type { Playlist } from './yt-dlp.ts';
 
 const CRATE = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _\-&'().,+]{0,63}$/u;
 const NOT_ALLOWED = /[^\p{L}\p{M}\p{N} _\-&'().,+]+/gu;
@@ -29,6 +33,10 @@ export interface CrateFolder {
   dir: string;
 }
 
+/** A Mac takes "friday night" and "Friday Night" for the same folder. The cache would not. */
+const isSameName = (a: string, b: string): boolean =>
+  a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
+
 /** Where a crate is, or would be. `library` must be a real path. */
 export async function findCrate(library: string, rawName: string): Promise<CrateFolder> {
   const wanted = normalizeCrateName(rawName);
@@ -36,9 +44,7 @@ export async function findCrate(library: string, rawName: string): Promise<Crate
     throw new Problem(
       'That crate name does not work. Use up to 64 letters, numbers, spaces and simple punctuation, starting with a letter or number.',
     );
-  // A Mac takes "friday night" and "Friday Night" for the same folder. The cache would not.
-  const fold = (name: string) => name.normalize('NFC').toLowerCase();
-  const name = (await readdir(library)).find((entry) => fold(entry) === fold(wanted)) ?? wanted;
+  const name = (await readdir(library)).find((entry) => isSameName(entry, wanted)) ?? wanted;
   const dir = path.join(library, name);
   if (path.dirname(dir) !== library) throw new Problem('That crate name does not work.');
   return { name, dir };
@@ -53,4 +59,45 @@ export async function openCrate(library: string, rawName: string): Promise<Crate
   if (!(await lstat(crate.dir)).isDirectory())
     throw new Problem(`"${crate.name}" in ${library} is not a folder. Choose another crate name.`);
   return crate;
+}
+
+/**
+ * The crate for a playlist nobody has named one for: the one it fills already, or else a crate with its
+ * title. Two playlists can share a title, so the second one gets a number.
+ */
+export async function chooseCrate(
+  library: string,
+  url: string,
+  playlist: Playlist,
+): Promise<CrateFolder> {
+  const title = suggestCrateName(playlist.title);
+  const own: CrateFolder[] = [];
+  for (const name of await listCrates(library)) {
+    const crate = { name, dir: path.join(library, name) };
+    if (await isFilledBy(crate.dir, url, playlist)) own.push(crate);
+  }
+  const already = own.find(({ name }) => isSameName(name, title)) ?? own[0];
+  if (already) return already;
+
+  for (let number = 1; ; number++) {
+    const crate = await findCrate(library, number === 1 ? title : `${title} ${number}`);
+    const found = await lstat(crate.dir).catch(() => null);
+    if (!found || (found.isDirectory() && !(await readPlaylistUrl(crate.dir)))) return crate;
+  }
+}
+
+/** Crates from before addresses were saved are recognised by what was downloaded into them. */
+async function isFilledBy(dir: string, url: string, { entries }: Playlist): Promise<boolean> {
+  const saved = await readPlaylistUrl(dir);
+  if (saved) return isSamePlaylist(saved, url);
+  const archived = await readArchive(dir);
+  // The address of a Mix ends with the song it was made from, which is also the first it shows. The
+  // others change each time, and two Mixes can have many in common.
+  if (isMix(url)) {
+    const [first] = archived;
+    return first !== undefined && new URL(url).searchParams.get('list')!.endsWith(first);
+  }
+  // An ordinary playlist has most of its tracks in common with its crate.
+  const shared = entries.filter(({ id }) => archived.has(id)).length;
+  return shared > Math.max(entries.length, archived.size) / 2;
 }

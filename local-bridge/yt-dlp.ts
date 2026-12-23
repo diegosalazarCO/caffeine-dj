@@ -45,7 +45,7 @@ export const listArgs = (url: string): string[] => [
   ...['--', url],
 ];
 
-export const youTubeLink = ({ id }: Entry): string => `https://www.youtube.com/watch?v=${id}`;
+export const youTubeLink = (id: string): string => `https://www.youtube.com/watch?v=${id}`;
 
 /** Ids already fetched, so that a second run downloads nothing. */
 export const archivePath = (dir: string): string => path.join(dir, '.download-archive.txt');
@@ -63,6 +63,8 @@ export interface Entry {
 export interface Playlist {
   title: string;
   entries: Entry[];
+  /** Whether it shows other tracks each time it is opened. */
+  isMix?: boolean;
 }
 
 export type SyncLine =
@@ -124,11 +126,14 @@ function readEntry({ id, title, duration, is_live }: RawItem): Entry | null {
   };
 }
 
+/** Every further request makes it worse, so the sync ends when this comes several times in a row. */
+export const WANTS_PAUSE = 'the site wants a pause. Wait an hour, then try again';
 const UPDATE = 'yt-dlp is probably out of date. Paste: brew upgrade yt-dlp';
 const REASONS: readonly [RegExp, string][] = [
   [/private/i, 'it is private'],
   [/confirm your age|age.restricted/i, 'the site only plays it to signed-in adults'],
-  [/not a bot|\b429\b/i, 'the site wants a pause. Wait an hour, then try again'],
+  // YouTube calls a video unavailable when it means that somebody asks too often.
+  [/not a bot|\b429\b|rate.limit|try again later/i, WANTS_PAUSE],
   [/in your country|blocked it/i, 'it is blocked in your country'],
   [
     /\b404\b|unavailable|no longer available|removed|terminated|does not exist/i,
@@ -162,7 +167,7 @@ export async function listPlaylist(url: string, signal: AbortSignal): Promise<Pl
   }
   const json = parseItem(stdout);
   if (!json) throw new Problem('yt-dlp gave no answer. Paste: brew upgrade yt-dlp');
-  return readPlaylist(json);
+  return { ...readPlaylist(json), isMix: isMix(url) };
 }
 
 export function readPlaylist(json: RawItem): Playlist {

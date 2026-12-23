@@ -12,9 +12,11 @@ It needs an up-to-date browser, and on an iPhone iOS 18.4 or later.
 
 ## Your own music
 
-The demo plays five free songs. On a Mac, one command downloads a playlist to a folder of yours:
-[local-bridge/README.md](local-bridge/README.md) takes you through it. Only download what you have the right
-to. Playing that folder in the app is the next thing to be built.
+The demo plays five free songs. On a Mac, one command downloads a playlist to a folder of yours and another
+opens the app with it, also on your phone. The Mac listens to every song and sorts it into moods, such as Heavy,
+Training or Melancholic. Pick one or more, press Start, and it mixes from all your playlists at once.
+
+[local-bridge/README.md](local-bridge/README.md) takes you through it. Only download what you have the right to.
 
 ## Run it
 

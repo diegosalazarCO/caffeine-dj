@@ -1,6 +1,6 @@
 ---
 name: bridge-engineer
-description: Builds caffeine-dj's Mac-only side in local-bridge - the library server, audio streaming, playlist sync with yt-dlp and ffmpeg, the storage quota and the Tailscale launcher. Use for playlist downloads, DJ-Crates, bpm-cache.json, range requests and running the studio on the Mac.
+description: Builds caffeine-dj's Mac-only side in local-bridge - the library server, audio streaming, playlist sync with yt-dlp and ffmpeg, the storage quota and the Tailscale launcher. Use for playlist downloads, DJ-Crates, bpm-cache.jsonl, range requests and running the studio on the Mac.
 skills:
   - architecture
   - local-bridge

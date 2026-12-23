@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
-import { writeFileSync } from 'node:fs';
+import { renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { normalizeCrateName, openCrate, suggestCrateName } from './crate.ts';
+import { chooseCrate, normalizeCrateName, openCrate, suggestCrateName } from './crate.ts';
+import { savePlaylistUrl } from './saved-playlist.ts';
 
 const HOSTILE = [
   ...['../../etc', '/etc/passwd', '.ssh', '$(touch x)', '`id`', '-rf', 'a/b', 'a\\b', 'a\nb'],
@@ -32,11 +33,11 @@ describe('suggestCrateName', () => {
   });
 });
 
-describe('openCrate', () => {
-  let library: string;
-  beforeEach(() => (library = realpathSync(mkdtempSync(path.join(tmpdir(), 'crate-')))));
-  afterEach(() => rmSync(library, { recursive: true, force: true }));
+let library: string;
+beforeEach(() => (library = realpathSync(mkdtempSync(path.join(tmpdir(), 'crate-')))));
+afterEach(() => rmSync(library, { recursive: true, force: true }));
 
+describe('openCrate', () => {
   it('creates a folder, and finds it again whatever the capitals or the accents', async () => {
     const first = await openCrate(library, 'Años 80');
     expect(existsSync(first.dir)).toBe(true);
@@ -50,5 +51,82 @@ describe('openCrate', () => {
     await expect(openCrate(library, 'Linked')).rejects.toThrow(/not a folder/);
     await expect(openCrate(library, 'File')).rejects.toThrow(/not a folder/);
     await expect(openCrate(library, '../x')).rejects.toThrow(/does not work/);
+  });
+});
+
+describe('chooseCrate', () => {
+  const URL = 'https://music.youtube.com/playlist?list=';
+  const playlist = { title: 'Fiesta 🔥', entries: ['a', 'b', 'c'].map((id) => ({ id })) };
+  const choose = async (list: string) =>
+    (await chooseCrate(library, `${URL}${list}`, playlist)).name;
+  const crate = async (name: string, list?: string) => {
+    const { dir } = await openCrate(library, name);
+    if (list) await savePlaylistUrl(dir, `${URL}${list}`);
+    return dir;
+  };
+
+  it('names a crate after the playlist, and counts when the name is taken by another', async () => {
+    expect(await choose('PL1')).toBe('Fiesta');
+    await crate('fiesta', 'PL1');
+    expect(await choose('PL2')).toBe('Fiesta 2');
+    await crate('Fiesta 2', 'PL2');
+    writeFileSync(path.join(library, 'Fiesta 3'), 'not a folder');
+    expect(await choose('PL3')).toBe('Fiesta 4');
+    expect(await choose('PL1&si=somebody')).toBe('fiesta');
+    expect(await choose('PL2')).toBe('Fiesta 2');
+  });
+
+  it('takes a crate of that name from before addresses were saved', async () => {
+    await crate('Fiesta');
+    expect(await choose('PL1')).toBe('Fiesta');
+  });
+
+  it('knows the crate of a Mix by its link, although its songs change each time', async () => {
+    const ids = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => `song-${from + i}`);
+    const archive = (dir: string, songs: string[]) =>
+      writeFileSync(
+        path.join(dir, '.download-archive.txt'),
+        songs.map((id) => `youtube ${id}\n`).join(''),
+      );
+    const mix = (title: string, list: string, songs: string[]) => {
+      const entries = songs.map((id) => ({ id }));
+      return chooseCrate(library, `https://youtube.com/playlist?list=${list}`, { title, entries });
+    };
+    const seed = 'abcdefghijk';
+    archive(await crate('Mix - The Band - The Song'), [seed, ...ids(1, 49)]);
+    archive(await crate('Mix - Another Band'), ['another-one', seed, ...ids(1, 48)]);
+    // A second look, with 16 songs of the first one, more of them in the other crate.
+    const second = [seed, ...ids(35, 49)];
+    const title = 'Mix - The Band - The Song';
+    expect((await mix(title, `RD${seed}`, second)).name).toBe(title);
+    // The owner gave the crate a name of their own.
+    renameSync(path.join(library, title), path.join(library, 'Mine'));
+    expect((await mix(title, `RD${seed}`, second)).name).toBe('Mine');
+    // Once the link is saved, nothing else counts.
+    await savePlaylistUrl(
+      path.join(library, 'Mine'),
+      `https://youtube.com/playlist?list=RD${seed}`,
+    );
+    expect((await mix('x', `RD${seed}&playnext=1`, ids(900, 50))).name).toBe('Mine');
+    // Another Mix of nearly the same songs is a new crate.
+    expect((await mix('New', 'RDzyxwvutsrqp', [seed, ...ids(1, 49)])).name).toBe('New');
+  });
+
+  it('finds the crate the owner gave another name, so that nothing is downloaded twice', async () => {
+    await crate('Fiesta', 'PL9');
+    await crate('Saturday', 'PL1');
+    expect(await choose('PL1')).toBe('Saturday');
+    // From before addresses were saved: one with much more in it, and the right one.
+    const archive = (dir: string, ids: string) =>
+      writeFileSync(
+        path.join(dir, '.download-archive.txt'),
+        [...ids].map((id) => `youtube ${id}\n`).join(''),
+      );
+    archive(await crate('Everything'), 'abcdefghij');
+    expect(await choose('PL2')).toBe('Fiesta 2');
+    const old = await crate('Sunday');
+    archive(old, 'acz');
+    expect(await choose('PL2')).toBe('Sunday');
   });
 });

@@ -5,11 +5,15 @@ import { once } from 'node:events';
 import { request, type IncomingHttpHeaders, type Server } from 'node:http';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ANALYSER_VERSION } from '../src/core/analysis.ts';
 import type { Crate, StudioStatus } from '../src/core/bridge-api.ts';
+import { profileOf, type TrackAnalysis } from '../src/core/track.ts';
 import { createBridge } from './bridge.ts';
 import { acquireLock } from './lock.ts';
-import { measureUnknown } from './measure.ts';
+import { Measurer } from './measure.ts';
+import { savePlaylistUrl } from './saved-playlist.ts';
 import { StudioSync } from './studio-sync.ts';
 import { FakeMac, renderTone, track } from './testing/fake-mac.ts';
 
@@ -17,6 +21,8 @@ const LINK = 'https://music.youtube.com/playlist?list=PL1';
 let mac: FakeMac;
 let server: Server;
 let sync: StudioSync;
+let measurer: Measurer;
+let stopping: AbortController;
 vi.setConfig({ testTimeout: 30_000 });
 
 beforeEach(async () => {
@@ -35,14 +41,19 @@ beforeEach(async () => {
   symlinkSync(path.join(mac.root, 'secret.txt'), path.join(crate, 'link.mp3'));
   symlinkSync('/etc', path.join(mac.library, 'etc'));
 
-  sync = new StudioSync(mac.library, mac.port - 1);
+  stopping = new AbortController();
+  measurer = new Measurer(mac.library, stopping.signal);
+  sync = new StudioSync(mac.library, measurer, mac.port - 1);
   const { port, library } = mac;
-  server = createBridge({ library, site, port, tailscaleHost: 'Studio.tail1.ts.net', sync });
+  const tailscaleHost = 'Studio.tail1.ts.net';
+  server = createBridge({ library, site, port, tailscaleHost, sync, measurer });
   server.listen(port, '127.0.0.1');
   await once(server, 'listening');
 });
 afterEach(async () => {
+  stopping.abort();
   await sync.stop();
+  await measurer.measureUnknown([]);
   server.close();
   server.closeAllConnections();
   vi.unstubAllEnvs();
@@ -55,6 +66,9 @@ interface Answer {
   body: Buffer;
   json: any;
 }
+
+const unpack = (body: Buffer, headers: IncomingHttpHeaders) =>
+  String(headers['content-encoding'] === 'gzip' ? gunzipSync(body) : body);
 
 /** `fetch` refuses to set `Host`, and tidies up paths like `/../x`. */
 function ask(target: string, headers: Record<string, string> = {}, post?: string, method?: string) {
@@ -69,7 +83,7 @@ function ask(target: string, headers: Record<string, string> = {}, post?: string
       const isJson = res.headers['content-type'] === 'application/json';
       resolve({
         ...{ status: res.statusCode!, headers: res.headers, body },
-        json: isJson && body.length ? JSON.parse(body.toString()) : null,
+        json: isJson && body.length ? JSON.parse(unpack(body, res.headers)) : null,
       });
     });
     req.end(post);
@@ -83,23 +97,95 @@ describe('reading', () => {
   it('says studio, although the built site has a status file that says demo', async () => {
     const { json, headers } = await ask('/api/status.json');
     const status: StudioStatus = json;
-    expect(status).toMatchObject({ mode: 'studio', limitBytes: 20_000_000_000, sync: null });
+    expect(status).toMatchObject({ mode: 'studio', limitBytes: 40_000_000_000, sync: null });
     expect(status.usedBytes).toBeGreaterThan(10_000);
-    expect(headers['cache-control']).toBe('no-store');
+    expect(headers['cache-control']).toBe('private, no-cache');
   });
 
   it('lists crates without a path, before and after the files are measured', async () => {
     const before = await crates();
     expect(before.map(({ name }) => name)).toEqual(['Años 80']);
     expect(before[0]!.tracks).toEqual([
-      { id: expect.any(String), title: 'Song', hasCover: true, profile: null },
+      { id: expect.any(String), songId: '1', title: 'Song', hasCover: true, profile: null },
     ]);
-    await measureUnknown(mac.library, new AbortController().signal);
+    await measurer.measureUnknown();
     const [after] = (await crates())[0]!.tracks;
     expect(after).toMatchObject({ id: before[0]!.tracks[0]!.id, title: 'A / Song' });
     expect(after).toMatchObject({ artist: 'Someone', profile: { grid: { confidence: 0 } } });
     expect(after!.profile!.integratedLufs).toBeCloseTo(-18.8, 0);
     expect(JSON.stringify(await crates())).not.toContain(mac.root);
+  });
+
+  it('gives songs a clean name, and tells a Mix from a playlist', async () => {
+    const save = (crate: string, url: string) => {
+      mkdirSync(path.join(mac.library, crate));
+      return savePlaylistUrl(path.join(mac.library, crate), url);
+    };
+    await save('Mix', 'https://www.youtube.com/watch?v=abcdefghijk&list=RDabcdefghijk');
+    await save('Own', LINK);
+    writeFileSync(
+      path.join(mac.library, 'Own', 'The Band - The Song (Official Video) [2].webm'),
+      '',
+    );
+    const [, mix, own] = await crates();
+    expect(mix).toMatchObject({ name: 'Mix', isMix: true });
+    expect(own).not.toHaveProperty('isMix');
+    expect(own!.tracks[0]).toMatchObject({ title: 'The Song', artist: 'The Band' });
+  });
+
+  it('measures a song on the spot when somebody wants to hear it, and only once', async () => {
+    const { id } = await firstTrack();
+    const url = `/api/tracks/${id}/analysis`;
+    const [first, second] = await Promise.all([ask(url), ask(url)]);
+    expect(first.status).toBe(200);
+    const analysis: TrackAnalysis = first.json;
+    expect(analysis).toMatchObject({ version: ANALYSER_VERSION, grid: { beatsPerBar: 4 } });
+    expect(analysis.integratedLufs).toBeCloseTo(-18.8, 0);
+    expect(analysis.samplePeakDb).toBeCloseTo(-18, 0);
+    expect(second.json).toEqual(analysis);
+    expect((await firstTrack()).profile).toEqual(profileOf(analysis));
+
+    // Known by now, so nothing starts any more.
+    mac.install('ffprobe', 'exit 1');
+    expect((await ask(url)).json).toEqual(analysis);
+  });
+
+  it('sends the list again only when it has changed, and compressed', async () => {
+    const crate = path.join(mac.library, 'Años 80');
+    for (let i = 2; i < 30; i++) writeFileSync(path.join(crate, `Song [${i}].mp3`), 'not measured');
+    const plain = await ask('/api/crates');
+    const zipped = await ask('/api/crates', { 'accept-encoding': 'gzip, deflate, br' });
+    expect(plain.headers['content-encoding']).toBeUndefined();
+    expect(zipped.headers).toMatchObject({ 'content-encoding': 'gzip', vary: 'Accept-Encoding' });
+    expect(zipped.json).toEqual(plain.json);
+    expect(zipped.body.length).toBeLessThan(plain.body.length / 2);
+
+    const known = { 'if-none-match': plain.headers.etag! };
+    expect(await ask('/api/crates', known)).toMatchObject({ status: 304, body: Buffer.alloc(0) });
+    writeFileSync(path.join(crate, 'By hand.mp3'), 'not measured');
+    const changed = await ask('/api/crates', known);
+    expect(changed.status).toBe(200);
+    expect(changed.json[0].tracks[0]).toMatchObject({ title: 'By hand' });
+    expect(changed.json[0].tracks[0].songId).toBeUndefined();
+  });
+
+  it('says so when a song cannot be read, or is not there', async () => {
+    writeFileSync(path.join(mac.library, 'Años 80', 'Broken.mp3'), 'not audio');
+    const { id } = (await crates())[0]!.tracks[0]!;
+    const { status, json } = await ask(`/api/tracks/${id}/analysis`);
+    expect(status).toBe(422);
+    expect(json.error).toBe('The Mac cannot read this song. Its file may be damaged.');
+    rmSync(path.join(mac.library, 'Años 80', 'Broken.mp3'));
+    expect((await ask(`/api/tracks/${id}/analysis`)).status).toBe(404);
+  });
+
+  it('tells how far the measuring is', async () => {
+    const measuring = async () => ((await ask('/api/status.json')).json as StudioStatus).measuring;
+    expect(await measuring()).toBeNull();
+    const pass = measurer.measureUnknown();
+    await vi.waitFor(async () => expect(await measuring()).toEqual({ done: 0, total: 1 }));
+    await pass;
+    expect(await measuring()).toBeNull();
   });
 
   it('gives a track the id the skill describes, whatever form its accents have', async () => {
@@ -174,6 +260,7 @@ describe('the site', () => {
     ...['/../secret.txt', '/%2e%2e/secret.txt', '/..%2fsecret.txt', '/api/../../secret.txt'],
     ...['/api/tracks/../../secret.txt', '/%00', '/%zz', '/api/tracks/..%2f..%2fsecret'],
     ...['//etc/passwd', '/nothing', '/api/nothing', '/api/tracks/AAAAAAAAAAAAAAAA'],
+    ...['/api/tracks/AAAAAAAAAAAAAAAA/analysis', '/api/tracks/..%2f..%2fsecret/analysis'],
     `/${'a'.repeat(400)}`,
   ])('gives nothing away for %s', async (target) => {
     const { status, body } = await ask(target);
@@ -182,10 +269,24 @@ describe('the site', () => {
   });
 
   it('answers the phone, and nobody who comes under another name', async () => {
-    expect((await ask('/api/crates', { host: 'studio.tail1.ts.net' })).status).toBe(200);
-    expect((await ask('/api/crates', { host: `evil.test:${mac.port}` })).status).toBe(421);
+    const analysis = `/api/tracks/${(await firstTrack()).id}/analysis`;
+    for (const target of ['/api/crates', analysis]) {
+      expect((await ask(target, { host: 'studio.tail1.ts.net' })).status).toBe(200);
+      expect((await ask(target, { host: `evil.test:${mac.port}` })).status).toBe(421);
+      expect((await ask(target, { 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    }
     expect((await ask('/', { 'tailscale-funnel-request': '?1' })).status).toBe(403);
   });
+});
+
+it('lets only the Mac itself start a download, and tells the others', async () => {
+  const maySync = async (headers: Record<string, string>) =>
+    ((await ask('/api/status.json', headers)).json as StudioStatus).maySync;
+  expect(await maySync({})).toBe(true);
+  expect(await maySync({ host: `127.0.0.1:${mac.port}` })).toBe(true);
+  expect(await maySync({ host: 'studio.tail1.ts.net' })).toBe(false);
+  // A phone that claims to be the Mac. Tailscale adds who it forwards for.
+  expect(await maySync({ 'x-forwarded-for': '100.64.0.2' })).toBe(false);
 });
 
 describe('POST api/sync', () => {
@@ -208,6 +309,60 @@ describe('POST api/sync', () => {
     expect((await crates()).map(({ name }) => name)).toEqual(['Años 80', 'New']);
   });
 
+  const finished = () =>
+    vi.waitFor(async () => expect((await status())!.state).not.toBe('running'), 10_000);
+
+  it('answers before it knows the playlist, and names the crate after it', async () => {
+    mac.playlist({ title: 'Fiesta 🔥', tracks: [track('2')] });
+    expect((await start({ url: LINK })).status).toBe(202);
+    expect(await status()).toMatchObject({ crate: null, state: 'running', total: 0 });
+    await finished();
+    expect(await status()).toMatchObject({ crate: 'Fiesta', state: 'finished', total: 1 });
+
+    // Another playlist with the same title, and then the first one again.
+    mac.playlist({ title: 'Fiesta 🔥', tracks: [track('3')] });
+    await start({ url: `${LINK}0` });
+    await finished();
+    mac.playlist({ title: 'Fiesta 🔥', tracks: [track('2'), track('4')] });
+    await start({ url: `${LINK}&si=shared` });
+    await finished();
+    expect(await status()).toMatchObject({ crate: 'Fiesta', done: 2, total: 2 });
+    const filled = (await crates()).slice(1);
+    expect(filled.map(({ name, playlistUrl }) => [name, playlistUrl])).toEqual([
+      ['Fiesta', `${LINK}&si=shared`],
+      ['Fiesta 2', `${LINK}0`],
+    ]);
+    expect(filled.map(({ tracks }) => tracks.length)).toEqual([2, 1]);
+  });
+
+  it('says why a playlist did not open', async () => {
+    const listError = '[youtube:tab] PL1: YouTube said: The playlist does not exist.';
+    mac.playlist({ title: 'x', tracks: [], listError });
+    expect((await start({ url: LINK })).status).toBe(202);
+    await finished();
+    expect(await status()).toMatchObject({ crate: null, state: 'failed' });
+    expect((await status())!.message).toMatch(/^Could not open that playlist: the site no longer/);
+  });
+
+  it('shows each song as soon as it is there, and measures it while the next one comes', async () => {
+    mac.playlist({ title: 'New', tracks: [track('2'), track('3', { downloadMs: 60_000 })] });
+    await start({ url: LINK });
+    const songs = async () => (await crates()).find(({ name }) => name === 'New')?.tracks ?? [];
+    await vi.waitFor(async () => expect(await songs()).toHaveLength(1), 5000);
+    await vi.waitFor(async () => expect((await songs())[0]!.profile).not.toBeNull(), 5000);
+    expect(await songs()).toHaveLength(1);
+    expect((await status())!.state).toBe('running');
+  });
+
+  it('is finished when the songs are there, although they are still being measured', async () => {
+    mac.install('ffprobe', 'exec node -e "setTimeout(() => {}, 3000)"');
+    mac.playlist({ title: 'New', tracks: [track('2')] });
+    await start({ url: LINK });
+    await finished();
+    const answer: StudioStatus = (await ask('/api/status.json')).json;
+    expect(answer).toMatchObject({ sync: { state: 'finished' }, measuring: { total: 1 } });
+  });
+
   it('says what to do when yt-dlp itself breaks', async () => {
     mac.playlist({ title: 'x', tracks: [track('2')], crash: 2 });
     await start({ url: LINK, crate: 'New' });
@@ -224,9 +379,10 @@ describe('POST api/sync', () => {
   it.each([
     [{ url: 'https://open.spotify.com/playlist/1', crate: 'A' }, /Spotify/],
     [{ url: LINK, crate: '../../x' }, /crate name/],
-    [{ url: LINK }, /link and a crate/],
-    ['not json', /link and a crate/],
-    [`{"url":"${'x'.repeat(5000)}","crate":"A"}`, /link and a crate/],
+    [{ url: LINK, crate: '' }, /crate name/],
+    [{ crate: 'A' }, /link of a playlist/],
+    ['not json', /link of a playlist/],
+    [`{"url":"${'x'.repeat(5000)}","crate":"A"}`, /link of a playlist/],
   ])('refuses %j with a sentence', async (body, message) => {
     const { status, json } = await start(body);
     expect(status).toBe(400);

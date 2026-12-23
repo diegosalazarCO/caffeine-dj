@@ -5,6 +5,7 @@ import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ffmpeg } from '../../shared/ffmpeg.ts';
+import type { CachedTrack } from '../cache.ts';
 import type { FakeTrack, Scenario } from './yt-dlp-stand-in.ts';
 
 const BRIDGE = path.join(import.meta.dirname, '..');
@@ -58,6 +59,8 @@ export class FakeMac {
   /** Adds a program, as the body of a shell script. */
   install(name: string, body: string): void {
     const file = path.join(this.bin, name);
+    // Writing through a link from `link` would overwrite the developer's own program.
+    rmSync(file, { force: true });
     writeFileSync(file, `#!/bin/sh\n${body}\n`);
     chmodSync(file, 0o755);
   }
@@ -144,6 +147,14 @@ export class FakeMac {
   destroy(): void {
     rmSync(this.root, { recursive: true, force: true });
   }
+}
+
+/** What bpm-cache.jsonl holds, by its key. */
+export function storedTracks(library: string): Map<string, CachedTrack> {
+  const file = path.join(library, 'bpm-cache.jsonl');
+  const lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
+  const whole = lines.filter((line) => line.endsWith('}')).map((line) => JSON.parse(line));
+  return new Map(whole.map(({ key, ...track }) => [key, track]));
 }
 
 export function isRunning(pid: number): boolean {

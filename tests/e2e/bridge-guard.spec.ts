@@ -86,7 +86,7 @@ test('its own page is the studio, with the songs on the Mac and none of the demo
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
   await page.goto(studio);
-  await expect(page.locator('body')).toContainText('Song from the Mac');
+  await expect(page.locator('body')).toContainText(/Start Set\s*1 song/);
   expect(asked).toContain('/api/crates');
   expect(asked.filter((path) => path.startsWith('/demo-tracks'))).toEqual([]);
 });

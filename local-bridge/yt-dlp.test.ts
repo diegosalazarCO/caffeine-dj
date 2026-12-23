@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { listArgs, plainReason, readPlaylist, readSyncLine, syncArgs } from './yt-dlp.ts';
+import {
+  listArgs,
+  plainReason,
+  readPlaylist,
+  readSyncLine,
+  syncArgs,
+  WANTS_PAUSE,
+  youTubeLink,
+} from './yt-dlp.ts';
 
 const URL = 'https://music.youtube.com/playlist?list=PL1';
 
@@ -20,6 +28,11 @@ describe('arguments', () => {
     expect(Number(args[args.indexOf('--sleep-interval') + 1])).toBeGreaterThanOrEqual(5);
     expect(Number(args[args.indexOf('--sleep-requests') + 1])).toBeGreaterThan(0);
   });
+});
+
+it('stays far below the million bytes a Mac allows, for the longest playlist of YouTube', () => {
+  const links = Array.from({ length: 5000 }, () => youTubeLink('abcdefghijk'));
+  expect(Buffer.byteLength(syncArgs('/crate', links).join(' '))).toBeLessThan(250_000);
 });
 
 it('takes only the start of a Mix, which has no end', () => {
@@ -56,6 +69,10 @@ describe('readSyncLine', () => {
     [
       'ERROR: \r[download] Got error: 9 bytes read, 5 more expected. Giving up after 10 retries',
       { reason: 'the internet connection failed' },
+    ],
+    [
+      "ERROR: [youtube] abc: Video unavailable. This content isn't available, try again later. The current session has been rate-limited by YouTube for up to an hour.",
+      { id: 'abc', reason: WANTS_PAUSE },
     ],
     ['ERROR: Postprocessing: Conversion failed!', { reason: 'Postprocessing: Conversion failed!' }],
   ])('reads %s', (line, expected) => {

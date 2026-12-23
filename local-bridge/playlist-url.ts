@@ -44,3 +44,17 @@ export function checkPlaylistUrl(raw: string): string {
     throw new Problem('The address must start with https:// and hold no password or port number.');
   return url.href;
 }
+
+/**
+ * Whether two checked addresses lead to the same playlist. Sites have several host names, and add to a
+ * shared link who shared it.
+ */
+export const isSamePlaylist = (a: string, b: string): boolean => playlistKey(a) === playlistKey(b);
+
+function playlistKey(address: string): string {
+  const { hostname, pathname, searchParams } = new URL(address);
+  // On YouTube a video can be opened inside its playlist, and then the whole playlist is downloaded.
+  if (/(^|\.)youtu(be\.com|\.be)$/.test(hostname))
+    return searchParams.get('list') ?? searchParams.get('v') ?? pathname;
+  return hostname.replace(/^(www|m)\.(?=soundcloud)/, '') + pathname.replace(/\/$/, '');
+}

@@ -48,13 +48,14 @@
           onclick={() => toggle(crate.id)}
         >
           {#if status?.maySync && crate.playlistUrl}
+            {const wish = $derived(crate.isMix ? 'Get more songs' : 'Get new songs')}
             <button
               class="link"
-              aria-label="Get new songs for {crate.name}"
+              aria-label="{wish} for {crate.name}"
               aria-disabled={busy}
               onclick={() => !busy && downloads.ask({ url: crate.playlistUrl!, crate: crate.name })}
             >
-              Get new songs
+              {wish}
             </button>
           {/if}
         </Row>

@@ -2,7 +2,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FakeMac, isRunning } from './testing/fake-mac.ts';
+import type { StudioStatus } from '../src/core/bridge-api.ts';
+import { FakeMac, isRunning, renderTone } from './testing/fake-mac.ts';
 
 const REPO = path.join(import.meta.dirname, '..');
 let mac: FakeMac;
@@ -22,6 +23,7 @@ beforeEach(() => {
   for (const program of ['curl', 'dirname', 'grep', 'sleep']) mac.link(program);
   const log = (name: string) => `echo "${name} $*" >> "${mac.root}/log"`;
   mac.install('npm', log('npm'));
+  mac.install('open', log('open'));
   mac.install(
     'caffeinate',
     `${log('caffeinate')}\nwhile kill -0 "$3" 2>/dev/null; do sleep 0.1; done`,
@@ -38,7 +40,9 @@ esac`,
 });
 afterEach(() => mac.destroy());
 
-const launch = () => mac.exec(path.join(app, 'local-bridge/start-studio.sh'));
+const opened = () => log().match(/^open .*$/gm) ?? [];
+const launcher = () => path.join(app, 'local-bridge/start-studio.sh');
+const launch = () => mac.exec(launcher());
 const log = () => readFileSync(path.join(mac.root, 'log'), 'utf8');
 it('serves the studio, tells the phone where, and leaves nothing running after Ctrl-C', async () => {
   const studio = launch();
@@ -49,9 +53,12 @@ it('serves the studio, tells the phone where, and leaves nothing running after C
   });
   expect(await (await fetch(address)).text()).toBe('the app');
 
+  const page = `open http://localhost:${mac.port}/`;
+  expect(opened()).toEqual([page]);
   const second = await launch().finished;
-  expect(second.code).toBe(1);
-  expect(second.text).toContain('already running');
+  expect(second.code).toBe(0);
+  expect(second.text).toContain(`already running: http://localhost:${mac.port}/`);
+  expect(opened()).toEqual([page, page]);
 
   studio.ctrlC();
   const { text } = await studio.finished;
@@ -63,6 +70,35 @@ it('serves the studio, tells the phone where, and leaves nothing running after C
   expect(isRunning(awake)).toBe(false);
   expect(log()).toContain('npm run --silent build');
   expect(log()).not.toContain('npm ci');
+});
+
+it('stops in the middle of listening to the library, and blames no song for it', async () => {
+  const crate = path.join(mac.library, 'House');
+  mkdirSync(crate);
+  renderTone(path.join(crate, '1.webm'), 300);
+  for (let copy = 2; copy <= 16; copy++)
+    cpSync(path.join(crate, '1.webm'), path.join(crate, `${copy}.webm`));
+  const studio = launch();
+  await studio.sees(/Leave this window open/);
+  const answer = await fetch(`http://127.0.0.1:${mac.port}/api/status.json`);
+  expect(((await answer.json()) as StudioStatus).measuring).toMatchObject({ total: 16 });
+  studio.ctrlC();
+  expect((await studio.finished).text).not.toContain('Could not');
+});
+
+it('leaves the browser alone when it is told to, and on a system that cannot open one', async () => {
+  mac.link('env');
+  const quiet = mac.exec('env', 'STUDIO_NO_OPEN=1', launcher());
+  await quiet.sees(/Leave this window open/);
+  quiet.ctrlC();
+  await quiet.finished;
+  expect(opened()).toEqual([]);
+
+  mac.uninstall('open');
+  const studio = launch();
+  await studio.sees(/Leave this window open/);
+  studio.ctrlC();
+  expect((await studio.finished).text).not.toMatch(/not found/);
 });
 
 it('refuses to start while Funnel would publish the library', async () => {

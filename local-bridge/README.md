@@ -28,6 +28,12 @@ nowhere else.
 
    It asks for the link and a name, shows how much there is to download, and starts when you press Enter.
 
+5. Play it:
+
+   ```bash
+   npm run studio
+   ```
+
 If your playlist is private, first set it to **Unlisted** on its site. New playlists often start private.
 
 ## After that
@@ -38,13 +44,62 @@ Open Terminal and go to the folder with `cd caffeine-dj`. Then:
 | ------------------ | --------------------------------------------------------------------------- |
 | `npm run sync`     | Download what is new in a playlist. It never downloads a track twice        |
 | `npm run playlist` | See what a playlist holds and whether it fits, without downloading anything |
-| `npm run studio`   | Not finished: opens the app from your Mac, but only with the demo songs     |
+| `npm run studio`   | Play your playlists, on this Mac and on your iPhone. See "Play it"          |
 | `npm run doctor`   | Check that your Mac has what it needs                                       |
 
-- It downloads slowly on purpose, so that the site does not block you: a few tracks a minute.
 - Press Ctrl and C to stop. Nothing is lost: the same command carries on where it was.
-- A laptop goes to sleep when you close it. The download waits, and may need starting again.
+- For a playlist you already have, paste its link again and keep the name it suggests.
 - To skip the questions: `npm run sync -- "the link" "Friday Night"`. The link needs its quotes.
+
+### How long a download takes
+
+It is slow on purpose, so that the site does not block you. The first real download took 26 minutes for each
+100 songs. That is two hours for 500 songs, and 22 hours for 5,000.
+
+- Your Mac has to stay awake all that time. It does not fall asleep by itself while it downloads, but it
+  does when you close the lid. Leave it open and plugged in.
+- You do not have to do it in one go. Stop whenever you like, and carry on tomorrow.
+- If the site asks for a pause, the download stops by itself and says so. Start it again an hour or two
+  later.
+- A YouTube playlist holds 5,000 songs at most. For more, use several playlists.
+
+## Play it
+
+`npm run studio` opens the app in your browser with all your playlists in it. Leave the Terminal window
+open while you listen. Ctrl and C stops the studio.
+
+The first time, your Mac listens through every song to find its beat, roughly 2 to 5 minutes for each 100
+songs. For 5,000 songs that is an evening. You can start playing meanwhile, and stop whenever you like: it
+does this once for each song, and carries on the next time.
+
+**On your iPhone** you need [Tailscale](https://tailscale.com), a free app that connects your own devices to
+each other:
+
+1. On the Mac, paste `brew install --cask tailscale-app`. Open Tailscale and sign in. In its settings,
+   under **CLI integration**, choose **Install Now**.
+2. Give the Mac a short name in Tailscale, such as `studio`. Do this before the next step, because that
+   name then becomes public for ever. Your music does not.
+3. On the Tailscale website, under **DNS**, turn on **MagicDNS** and then **HTTPS Certificates**.
+4. Install Tailscale on the iPhone, and sign in with the same account.
+5. Start `npm run studio` again. It now also shows an address after "iPhone". Open that one in Safari, then
+   choose Share and **Add to Home Screen**.
+
+These steps come from Tailscale's own guide and have not been tried on a real iPhone yet.
+
+- The music comes from your Mac, so the Mac has to stay on, with its lid open and the studio running.
+- Only devices signed in to your Tailscale account can open the address.
+- New downloads are started on the Mac, not on the phone.
+
+## Get the newest version
+
+Stop the studio with Ctrl and C, paste this in the same folder, and start it again:
+
+```bash
+git pull
+```
+
+Your music stays where it is, and nothing has to be downloaded again. When the app has learned to listen
+better, the studio goes through your songs once more by itself.
 
 ## What works
 
@@ -55,22 +110,29 @@ Tracks of 10 minutes or more are left out, because the app keeps a whole track i
 
 A YouTube track that is already in another crate is left out too, so nothing is downloaded twice.
 
-A YouTube **Mix** (its link has `list=RD`) never ends, and changes each time it is opened. Sync takes the
-first 50 tracks it shows. Run it again and you get up to 50 more.
+A YouTube **Mix** (its link has `list=RD`) never ends, and shows other songs each time it is opened. Sync
+takes the first 50. Run the same link again and you get up to 50 new ones in the same crate, which is an
+easy way to a big library.
+
+What fails gets a second try at the end. If it fails again, the reason is in the list at the end.
+
+The app shows clean names: "The Band - The Song (Official Video)" becomes "The Song" by "The Band". The
+files keep their own.
 
 ## Your library
 
-Your music is in the `DJ-Crates` folder of your home folder, one folder per playlist. It stops at 20 GB,
-which is about 4,000 tracks.
+Your music is in the `DJ-Crates` folder of your home folder, one folder per playlist. It stops at 40 GB,
+which is about 9,000 songs, or earlier when your Mac's own disk is full. `npm run doctor` says how
+much still fits, and `npm run playlist` says whether a playlist does.
 
-Nothing here ever deletes your music. You can delete any track yourself, and it will not come back. To
-get everything in a crate again, delete its whole folder and sync once more.
+Nothing here ever deletes your music. You can delete any track yourself, and it will not come back, not even
+when another playlist has it too. To get everything in a crate again, delete its whole folder and sync once
+more.
 
 ## When something goes wrong
 
-At the end, every track that failed is listed with the reason. A few private or deleted ones are normal
-in any playlist. If many fail, or a playlist will not open although it plays in your browser, yt-dlp is
-out of date, because the sites change often:
+A few private or deleted songs are normal in any playlist. If many fail, or a playlist will not open although
+it plays in your browser, yt-dlp is out of date, because the sites change often:
 
 ```bash
 brew upgrade yt-dlp
@@ -80,4 +142,4 @@ brew upgrade yt-dlp
 
 The rules are in the `local-bridge` skill. `npm test` needs ffmpeg but not yt-dlp:
 `testing/yt-dlp-stand-in.ts` plays its part, and `testing/fake-mac.ts` gives each test its own programs,
-library and ports. Beat analysis goes in `beat.ts`, once the core has an analyser.
+library and ports. The beat comes from the analyser in `src/core`, the same one the browser uses.

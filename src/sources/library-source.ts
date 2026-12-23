@@ -24,11 +24,12 @@ export class LibrarySource implements TrackSource, Studio {
   async crates(): Promise<readonly Crate[]> {
     // The browser asks whether its copy is still good, which saves the download but never shows old songs.
     const crates = await downloadJson<BridgeCrate[]>(`${this.apiUrl}crates`, { cache: 'no-cache' });
-    return crates.map(({ name, playlistUrl, tracks }) => ({
+    return crates.map(({ name, playlistUrl, isMix, tracks }) => ({
       id: name,
       name,
       keepOrder: false,
       ...(playlistUrl && { playlistUrl }),
+      ...(isMix && { isMix }),
       tracks: tracks.map((track) => this.toTrack(track)),
     }));
   }

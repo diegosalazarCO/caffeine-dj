@@ -9,7 +9,8 @@ playwright-report/
 # `npm run guard` enforces the same rules on tracked files, so `git add -f` does not get past them.
 local-crates/
 DJ-Crates/
-bpm-cache.json
+bpm-cache.json*
+.playlist.json
 .download-archive.txt
 *.mp3
 *.ogg
