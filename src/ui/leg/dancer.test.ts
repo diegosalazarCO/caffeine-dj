@@ -65,6 +65,18 @@ describe('a song with a clear beat', () => {
     }
   });
 
+  it('waits for slow headphones', () => {
+    const [near, far] = [awake(), awake()];
+    for (let ms = 2000; ms < 2500; ms += 20) {
+      if (ms % 100 === 0) for (const dancer of [near, far]) dancer.look(alone(ms), ms);
+      far.movementAt(ms, 200);
+    }
+    // At 2.36 s the foot is in the air, and whoever hears that 0.2 s later sees it then.
+    const { lift } = near.movementAt(2360);
+    expect(lift).toBeGreaterThan(0.4);
+    expect(far.movementAt(2560, 200).lift).toBeCloseTo(lift);
+  });
+
   it('moves on between two looks without a jump', () => {
     const frames = dance(awake(), alone, 2000, 6000).map(({ movement }) => movement);
     expect(largestStep(frames.map(pushOf))).toBeLessThan(0.45);
@@ -206,6 +218,8 @@ describe('a mix', () => {
   it('goes evenly from the one song to the other', () => {
     const frames = dance(awake(), mixing, 2000, 10_000);
     expect(frames[0]!.movement.mixed).toBeCloseTo(0);
+    expect(new Set(frames.map(({ movement }) => movement.mix)).size).toBe(1);
+    expect(frames[0]!.movement.mix).not.toBeNull();
     expect(frames.find(({ ms }) => ms === 6000)!.movement.mixed).toBeCloseTo(0.5, 1);
     expect(frames.at(-1)!.movement.mixed).toBeGreaterThan(0.98);
     expect(largestStep(frames.map(({ movement }) => movement.mixed))).toBeLessThan(0.01);
@@ -256,7 +270,7 @@ describe('a mix', () => {
     const dancer = awake();
     const last = dance(dancer, mixing, 2000, 10_000).at(-1)!.movement;
     const first = dance(dancer, after, 10_000, 10_020)[0]!.movement;
-    expect(first).toMatchObject({ next: null, mixed: 0 });
+    expect(first).toMatchObject({ next: null, mixed: 0, mix: null });
     const [[out, around], [lastOut, lastAround]] = [topOf(first.live), topOf(last.next)];
     expect(Math.hypot(out - lastOut, around - lastAround)).toBeLessThan(0.2);
     expect(Math.abs(first.lift - last.lift)).toBeLessThan(0.1);

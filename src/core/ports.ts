@@ -27,6 +27,14 @@ export interface Mixer {
   movePad(x: number, y: number): void;
   /** Starts the way back to neutral now and arrives at `neutralAtS`, a quarter-beat line. */
   releasePad(neutralAtS: number): void;
+  /**
+   * What is heard of a deck now, after its fader and the listener's effects: the power in each of the bands
+   * of `src/core/dsp/bands.ts`, 1 for a full-scale tone. The next call may use the same array. Null
+   * before there is any sound.
+   */
+  hear(deck: DeckId): Float32Array | null;
+  /** How long after `nowS` it leaves the speakers or the headphones, in seconds, as far as we know. */
+  lagS(): number;
 }
 
 /** Where tracks come from: the demo set, dropped files or the owner's Mac. Implemented by `src/sources`. */

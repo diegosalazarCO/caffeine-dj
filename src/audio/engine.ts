@@ -1,5 +1,6 @@
 import type { DeckId } from '../core/deck.ts';
 import { SourceUnreachable } from '../core/ports.ts';
+import { Ears } from './ears.ts';
 import { MasterRack } from './master-rack.ts';
 import { SoundDeck } from './sound-deck.ts';
 import stretchUrl from './vendor/signalsmith-stretch.mjs?worker&url';
@@ -12,6 +13,7 @@ import rollUrl from './worklets/roll.worklet.ts?worker&url';
 export interface Engine {
   readonly decks: Readonly<Record<DeckId, SoundDeck>>;
   readonly rack: MasterRack;
+  readonly ears: Ears;
 }
 
 /** How often each file did not arrive. */
@@ -47,5 +49,6 @@ export async function createEngine(ctx: BaseAudioContext): Promise<Engine> {
   rack.output.connect(ctx.destination);
   const [A, B] = await Promise.all([SoundDeck.create(ctx), SoundDeck.create(ctx)]);
   for (const { strip } of [A, B]) strip.output.connect(rack.input);
-  return { decks: { A, B }, rack };
+  const ears = new Ears(ctx, { A: A.strip.output, B: B.strip.output }, rack.output);
+  return { decks: { A, B }, rack, ears };
 }

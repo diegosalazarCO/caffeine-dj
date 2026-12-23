@@ -45,12 +45,6 @@ export function liftAt(place: BarBeat): number {
   return height * up * down;
 }
 
-/** Share of one cable that follows the next song, when `mixed` of the whole mix is over. */
-export function crossingAt(mixed: number, order: number): number {
-  const WIDTH = 0.25;
-  return smoothStep(order, order + WIDTH, mixed * (1 + WIDTH));
-}
-
 /** A push out of the leg and around it. Both go from -1 to 1. */
 export type Push = readonly [out: number, around: number];
 
@@ -74,9 +68,17 @@ export interface Movement {
   /** The wave of the song that plays, and of the one that comes in. */
   readonly live: Ripple | null;
   readonly next: Ripple | null;
-  /** How much of the mix is over, from 0 to 1. */
+  /** How much of the mix is over, from 0 to 1, and the id of the song that comes in, as each mix has its own. */
   readonly mixed: number;
+  readonly mix: string | null;
+  /** From 0, at rest, to 1 while music plays. */
+  readonly energy: number;
 }
+
+/** Nothing plays, or somebody asked for less movement. */
+export const STILL: Movement = {
+  ...{ turn: 0, lift: 0, live: null, next: null, mixed: 0, mix: null, energy: 0 },
+};
 
 /**
  * Crests that have run down the leg `phase` times. A cable goes round a small circle, as water does under

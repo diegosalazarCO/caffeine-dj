@@ -26,6 +26,9 @@ export class FakeMixer implements Mixer {
   readonly loaded = new Set<DeckId>();
   peakLoaded = 0;
   readonly brokenFiles = new Set<ArrayBuffer>();
+  /** What `hear` says of each deck. A test sets it. */
+  readonly sound: Record<DeckId, Float32Array | null> = { A: null, B: null };
+  speakerLagS = 0;
   neutralAtS: number | null = null;
   private readonly decks = new Map<DeckId, FakeDeck>();
   private mix: Mix | null = null;
@@ -61,6 +64,14 @@ export class FakeMixer implements Mixer {
 
   releasePad(neutralAtS: number) {
     this.neutralAtS = neutralAtS;
+  }
+
+  hear(deck: DeckId): Float32Array | null {
+    return this.sound[deck];
+  }
+
+  lagS() {
+    return this.speakerLagS;
   }
 
   run(command: SoundCommand) {

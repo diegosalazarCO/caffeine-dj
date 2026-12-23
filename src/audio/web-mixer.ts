@@ -106,6 +106,15 @@ export class WebMixer implements Mixer {
     this.engine?.rack.pad.release(this.nowS(), neutralAtS);
   }
 
+  hear(deck: DeckId): Float32Array | null {
+    return this.engine?.ears.hear(deck) ?? null;
+  }
+
+  lagS(): number {
+    // Not every browser knows, and an offline context has none.
+    return ('outputLatency' in this.ctx && (this.ctx as AudioContext).outputLatency) || 0;
+  }
+
   private async build(started?: Promise<void>): Promise<Engine> {
     try {
       await started;

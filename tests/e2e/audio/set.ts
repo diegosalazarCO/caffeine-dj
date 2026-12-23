@@ -86,6 +86,8 @@ class Watched implements Mixer {
   fadeOut = (deck: DeckId) => this.mixer.fadeOut(deck);
   movePad = (x: number, y: number) => this.mixer.movePad(x, y);
   releasePad = (neutralAtS: number) => this.mixer.releasePad(neutralAtS);
+  hear = (deck: DeckId) => this.mixer.hear(deck);
+  lagS = () => this.mixer.lagS();
 
   load(deck: DeckId, file: ArrayBuffer, wantsMono: boolean): Promise<MonoAudio | null> {
     this.onDeck.set(deck, file);

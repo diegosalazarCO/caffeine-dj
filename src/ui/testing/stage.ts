@@ -103,6 +103,8 @@ const stage = {
     }
     await stage.advance(seconds);
   },
+  /** What each deck plays, in bands. Nothing, until a test says something else. */
+  sound: mixer.sound,
   interrupt: () => interrupted.set(true),
   deliver: (id: string) => {
     held.delete(id);

@@ -13,6 +13,9 @@ Deck strip (one per deck, driven only by the conductor's plan)
 
 Master rack (one, driven only by the listener)
   both strips → Build (roll → high-pass) → pad (filter → flanger → echo) → limiter → volume → out
+
+Ears (change nothing, for what moves with the sound)
+  one AnalyserNode after each strip, and one after the volume
 ```
 
 | File in `src/audio`                               | Does                                                                              |
@@ -22,6 +25,7 @@ Master rack (one, driven only by the listener)
 | `sound-deck.ts`, `stretch-deck.ts`                | A deck that survives a broken player, and the player itself                       |
 | `deck-strip.ts`                                   | The lanes of a plan on one deck                                                   |
 | `master-rack.ts`, `build.ts`, `pad.ts`, `echo.ts` | What the listener plays with                                                      |
+| `ears.ts`                                         | How strong each deck is in 32 bands, as the listener hears it with their effects  |
 | `params.ts`                                       | The only code that draws curves on an `AudioParam`                                |
 | `effects.ts`, `worklets/`                         | One constructor and one thin shell per kernel in `src/core/dsp/`                  |
 
@@ -68,6 +72,10 @@ Read `references/stretch.md` before writing any deck code. In short:
   without a request. A new try needs a new address, as in `engine.ts`. Playwright's `route` never sees these
   downloads, so a test puts a server in between, as in `smoke.spec.ts`.
 - `AudioWorklet` exists only on HTTPS or `localhost`. A phone pointed at `http://192.168…` has no decks.
+- An `AnalyserNode` uses a Blackman window and divides by its size: the bins of a full-scale tone add up to a power of
+  0.0762. It mixes stereo down to mono by the mean, and a mono source leaves the right channel of a worklet
+  silent, so a mono test tone reads 6 dB too low after the rack. The decks are always stereo.
+- What an `AnalyserNode` says is ahead of the listener by `outputLatency`, and Bluetooth makes that much longer.
 
 `references/nodes.md` has measured code for the worklets, limiter, filter, flanger, isolator and the
 offline test harness. Read it when you build one of those.

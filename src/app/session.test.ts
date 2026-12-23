@@ -553,6 +553,26 @@ it('sends the pad home on a quarter beat, and back at once when nothing plays', 
   expect(mixer.neutralAtS).toBeCloseTo(10.2, 9);
 });
 
+it('hears the song that plays apart from the one that is mixed in', async () => {
+  const { session, mixer, wait, start } = await studio([song('a', at120), song('b', at120)]);
+  const [A, B] = [new Float32Array([1]), new Float32Array([2])];
+  Object.assign(mixer.sound, { A, B });
+  mixer.speakerLagS = 0.2;
+  expect(session.hear()).toEqual({ live: null, next: null, lagS: 0.2 });
+  await start();
+  await wait(2);
+  // The other deck holds a song already, but nobody hears it yet.
+  expect(session.hear()).toEqual({ live: { id: 'A a', powers: A }, next: null, lagS: 0.2 });
+  session.mixNext();
+  for (let s = 0; session.view().phase !== 'TRANSITIONING' && s < 120; s++) await wait(1);
+  expect(session.hear()).toMatchObject({
+    live: { id: 'A a', powers: A },
+    next: { id: 'B b', powers: B },
+  });
+  for (let s = 0; session.view().phase === 'TRANSITIONING' && s < 120; s++) await wait(1);
+  expect(session.hear()).toMatchObject({ live: { id: 'B b', powers: B }, next: null });
+});
+
 it('takes Build from the first press to the release', async () => {
   const { session, mixer, wait, start } = await studio([song('a', at120)]);
   await start();

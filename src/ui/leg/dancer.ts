@@ -28,7 +28,7 @@ interface Partner {
 const CALM_MS = 5200;
 const CALM = 0.5;
 /** The leg has turned to both sides and is back after so many beats or milliseconds. */
-const TURN_BEATS = 32;
+export const TURN_BEATS = 32;
 const CALM_TURN_MS = 32_000;
 /** How long it takes to start, and to come to rest. */
 const [WAKE_MS, REST_MS] = [500, 350];
@@ -84,8 +84,8 @@ export class Dancer {
     this.next &&= { ...this.next, clock: null };
   }
 
-  /** What the leg does now. Ask once for each frame. */
-  movementAt(nowMs: number): Movement {
+  /** What the leg does now. Ask once for each frame. The sound that belongs to it is heard `lagMs` later than it is made. */
+  movementAt(nowMs: number, lagMs = 0): Movement {
     const passedMs = Math.min(LONGEST_FRAME_MS, Math.max(0, nowMs - this.lastMs));
     this.lastMs = nowMs;
     const change = this.awake ? passedMs / WAKE_MS : -passedMs / REST_MS;
@@ -95,12 +95,14 @@ export class Dancer {
     const turns = clock ? (passedMs * clock.speed) / TURN_BEATS : passedMs / CALM_TURN_MS;
     this.turned = (this.turned + turns * this.energy) % 1;
 
-    const mixed = this.mix ? asShare(beatNow(this.mix, nowMs)) : 0;
-    const [live, next] = [this.stepsOf(this.live, nowMs), this.stepsOf(this.next, nowMs)];
+    const heardMs = nowMs - lagMs;
+    const mixed = this.mix ? asShare(beatNow(this.mix, heardMs)) : 0;
+    const [live, next] = [this.stepsOf(this.live, heardMs), this.stepsOf(this.next, heardMs)];
     return {
       turn: TURN * Math.sin(FULL_TURN * this.turned),
       lift: this.energy * partWay(live.lift, next.lift, mixed),
-      ...{ live: live.ripple, next: next.ripple, mixed },
+      ...{ live: live.ripple, next: next.ripple, energy: this.energy },
+      ...{ mixed, mix: this.next?.id ?? null },
     };
   }
 
