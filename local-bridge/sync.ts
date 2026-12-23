@@ -5,18 +5,22 @@ import { AUDIO_TYPES, listCrateFiles, readName } from './audio-files.ts';
 import { openCrate } from './crate.ts';
 import type { Measurer } from './measure.ts';
 import { eachLine, startProgram } from './programs.ts';
-import { measureRoom, type Room } from './quota.ts';
-import { readArchive, savePlaylist } from './saved-playlist.ts';
+import { oneAtATime } from './one-at-a-time.ts';
+import { hasRoom, measureRoom, type Room } from './quota.ts';
+import { readArchive, savePlaylistUrl } from './saved-playlist.ts';
 import {
   incomingPath,
-  LARGEST_DOWNLOAD_MB,
   readSyncLine,
   syncArgs,
   type Playlist,
   type SyncLine,
+  WANTS_PAUSE,
 } from './yt-dlp.ts';
 
-const ROOM_CHECK_MS = 3_000;
+/** What arrives between two checks fits in the room that `hasRoom` keeps free. */
+const ROOM_CHECK_MS = 10_000;
+/** Refusals in a row, after which a site is left alone. */
+const MOST_REFUSALS = 3;
 
 export interface SyncJob {
   /** Real path of the library. */
@@ -45,34 +49,32 @@ export interface SyncReport {
   crate: string;
   tracks: TrackOutcome[];
   /** Why it ended early, if it did. */
-  stopped: 'interrupted' | 'full' | 'yt-dlp' | null;
+  stopped: 'interrupted' | 'full' | 'blocked' | 'yt-dlp' | null;
   room: Room;
 }
-
-export const hasRoom = (room: Room): boolean => room.leftBytes > LARGEST_DOWNLOAD_MB * 1024 * 1024;
 
 /** Downloads what is new in a playlist. The caller holds SYNC_LOCK. */
 export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
   const { library, url, playlist, measurer, signal } = job;
   const crate = await openCrate(library, job.crate);
   const titles = new Map(playlist.entries.map((entry) => [entry.id, entry.title]));
-  // Before the first track, so that a sync that ends early leaves the right order behind. A disk that
-  // is full or gone is the download's to report.
-  await savePlaylist(crate.dir, { url, ids: [...titles.keys()] }).catch(() => {});
+  // A disk that is full or gone is the download's to report.
+  await savePlaylistUrl(crate.dir, url).catch(() => {});
   const archived = await readArchive(crate.dir);
   const wanted = playlist.entries.some((entry) => !archived.has(entry.id) && !isTooLong(entry));
 
   let stopped = (signal.aborted ? 'interrupted' : null) as SyncReport['stopped'];
   const stopping = new AbortController();
-  const stop = (reason: 'interrupted' | 'full') => {
+  const stop = (reason: 'interrupted' | 'full' | 'blocked') => {
     stopped ??= reason;
     stopping.abort();
   };
   signal.addEventListener('abort', () => stop('interrupted'), { once: true });
 
-  const checkRoom = async () => {
+  // Counting thousands of files can take longer than the time between two checks.
+  const checkRoom = oneAtATime(async () => {
     if (!hasRoom(await measureRoom(library, job.limitBytes))) stop('full');
-  };
+  });
   // During the download a disk that went away is yt-dlp's to report.
   const watchRoom = () => void checkRoom().catch(() => {});
 
@@ -84,6 +86,7 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
   job.onProgress?.({ done, total, title: playlist.title, percent: 0 });
 
   let crashed = false;
+  let refusals = 0;
   const onLine = (text: string) => {
     const line = readSyncLine(text);
     if (!line) return;
@@ -91,6 +94,8 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
     if (line.kind === 'progress') return report(line.id, line.percent);
     if (line.kind === 'error' && stopped) return; // the noise of being stopped
     if (line.kind !== 'saved') lines.push(line);
+    if (line.kind === 'error' && line.reason === WANTS_PAUSE && ++refusals === MOST_REFUSALS)
+      stop('blocked');
     if (line.kind === 'opened') {
       if (line.entry.title) titles.set(line.entry.id, line.entry.title);
       report(line.entry.id, 0);
@@ -100,6 +105,7 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
 
   const onSaved = (line: SyncLine & { kind: 'saved' }) => {
     const { id } = line.entry;
+    refusals = 0;
     done++;
     report(id, 100);
     watchRoom();

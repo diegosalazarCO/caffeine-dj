@@ -5,7 +5,14 @@ import type { StudioStatus } from '../src/core/bridge-api.ts';
 import type { TrackAnalysis } from '../src/core/track.ts';
 import { analyseInBackground } from './analysis.ts';
 import { listCrateFiles, listCrates } from './audio-files.ts';
-import { cacheKey, fingerprint, MeasurementCache, type CachedTrack } from './cache.ts';
+import {
+  cacheKey,
+  fingerprint,
+  isCurrent,
+  MeasurementCache,
+  type CachedTrack,
+  type Fingerprint,
+} from './cache.ts';
 import { printable } from './problem.ts';
 
 const MOST_WORKERS = 4;
@@ -56,7 +63,8 @@ export class Measurer {
 
   /** The analysis of a song somebody is about to hear. Rejects when the file cannot be read. */
   async analysisOf(crate: string, file: string): Promise<TrackAnalysis> {
-    const known = await this.#find(crate, file);
+    await this.cache.refresh();
+    const known = this.#known(crate, file, await fingerprint(this.#path(crate, file)));
     return (known ?? (await this.#measure(crate, file, true))).analysis;
   }
 
@@ -72,13 +80,15 @@ export class Measurer {
    * throws when the cache cannot be read or written, which is not the fault of any file.
    */
   async measureUnknown(crates?: readonly string[]): Promise<string[]> {
-    await this.cache.refresh();
+    // What cannot be tidied can still be read. That it cannot be written comes out in the end.
+    await this.cache.tidy().catch(() => this.cache.refresh());
     const unreadable: string[] = [];
     const jobs: Promise<unknown>[] = [];
     for (const crate of crates ?? (await listCrates(this.#library)))
       for (const file of (await listCrateFiles(this.#library, crate)).tracks) {
         if (this.#signal.aborted) break;
-        if (await this.#find(crate, file).catch(() => null)) continue;
+        const now = await fingerprint(this.#path(crate, file)).catch(() => null);
+        if (now && this.#known(crate, file, now)) continue;
         // One bad file must not end the pass.
         jobs.push(this.#measure(crate, file, false).catch(() => unreadable.push(file)));
       }
@@ -87,8 +97,10 @@ export class Measurer {
     return this.#signal.aborted ? [] : unreadable;
   }
 
-  async #find(crate: string, file: string): Promise<CachedTrack | null> {
-    return this.cache.find(cacheKey(crate, file), await fingerprint(this.#path(crate, file)));
+  /** As of the cache's last `refresh`. */
+  #known(crate: string, file: string, now: Fingerprint): CachedTrack | null {
+    const cached = this.cache.get(cacheKey(crate, file));
+    return cached && isCurrent(cached, now) ? cached : null;
   }
 
   #path(crate: string, file: string): string {
@@ -98,7 +110,7 @@ export class Measurer {
   /** Joins the line, or whoever already waits for the same file. */
   #measure(crate: string, file: string, wanted: boolean): Promise<CachedTrack> {
     const key = cacheKey(crate, file);
-    const job = this.#jobs.get(key) ?? this.#enqueue(key, () => this.#run(key, crate, file));
+    const job = this.#jobs.get(key) ?? this.#enqueue(key, () => this.#run(crate, file));
     job.wanted ||= wanted;
     this.#startNext();
     return job.measured;
@@ -130,15 +142,16 @@ export class Measurer {
     }
   }
 
-  async #run(key: string, crate: string, file: string): Promise<CachedTrack> {
+  async #run(crate: string, file: string): Promise<CachedTrack> {
     this.#signal.throwIfAborted();
     // Taken first: a file that changes meanwhile is then measured again.
     const now = await fingerprint(this.#path(crate, file));
     // A sync in the terminal can have measured it while it waited here.
-    const known = await this.cache.find(key, now);
+    await this.cache.refresh();
+    const known = this.#known(crate, file, now);
     if (known) return known;
     const measured = { ...now, ...(await this.#analyse(this.#path(crate, file), this.#signal)) };
-    this.cache.add(key, measured);
+    this.cache.add(cacheKey(crate, file), measured);
     return measured;
   }
 }

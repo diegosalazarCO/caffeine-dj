@@ -47,11 +47,21 @@ Open Terminal and go to the folder with `cd caffeine-dj`. Then:
 | `npm run studio`   | Play your playlists, on this Mac and on your iPhone. See "Play it"          |
 | `npm run doctor`   | Check that your Mac has what it needs                                       |
 
-- It downloads slowly on purpose, so that the site does not block you: a few tracks a minute.
 - Press Ctrl and C to stop. Nothing is lost: the same command carries on where it was.
-- A laptop goes to sleep when you close it. The download waits, and may need starting again.
 - For a playlist you already have, paste its link again and keep the name it suggests.
 - To skip the questions: `npm run sync -- "the link" "Friday Night"`. The link needs its quotes.
+
+### How long a download takes
+
+It is slow on purpose, so that the site does not block you: about 25 minutes for each 100 songs. That is
+two hours for 500 songs, and most of a day for 5,000.
+
+- Your Mac has to stay awake all that time. It does not fall asleep by itself while it downloads, but it
+  does when you close the lid. Leave it open and plugged in.
+- You do not have to do it in one go. Stop whenever you like, and carry on tomorrow.
+- If the site asks for a pause, the download stops by itself and says so. Start it again an hour or two
+  later.
+- A YouTube playlist holds 5,000 songs at most. For more, use several playlists.
 
 ## Play it
 
@@ -59,7 +69,8 @@ Open Terminal and go to the folder with `cd caffeine-dj`. Then:
 open while you listen. Ctrl and C stops the studio.
 
 The first time, your Mac listens through every song to find its beat, roughly 2 to 5 minutes for each 100
-songs. You can start playing meanwhile: the song you want goes first. It does this once for each song.
+songs. For 5,000 songs that is an evening. You can start playing meanwhile, and stop whenever you like: it
+does this once for each song, and carries on the next time.
 
 **On your iPhone** you need [Tailscale](https://tailscale.com), a free app that connects your own devices to
 each other:
@@ -99,8 +110,9 @@ Tracks of 10 minutes or more are left out, because the app keeps a whole track i
 
 ## Your library
 
-Your music is in the `DJ-Crates` folder of your home folder, one folder per playlist. It stops at 20 GB,
-which is about 4,000 tracks.
+Your music is in the `DJ-Crates` folder of your home folder, one folder per playlist. It stops at 40 GB,
+which is about 7,000 to 8,000 songs, or earlier when your Mac's own disk is full. `npm run doctor` says how
+much still fits, and `npm run playlist` says whether a playlist does.
 
 Nothing here ever deletes your music. You can delete any track yourself, and it will not come back. To
 get everything in a crate again, delete its whole folder and sync once more.

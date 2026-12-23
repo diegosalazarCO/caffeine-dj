@@ -25,7 +25,12 @@ so in the wrong order the owner's Mac would open in demo mode. Test that.
 
 A track id is the first 16 characters of the base64url SHA-256 of `crate/file` in NFC. Paths never leave the
 server. Set `X-Content-Type-Options: nosniff` and `Cross-Origin-Resource-Policy: same-origin` on every
-response, and `Cache-Control: no-store` on JSON.
+response.
+
+A phone asks for the list of crates again and again, and with 5,000 songs it is 2.4 MB. `sendJson` therefore gives
+every JSON answer an `ETag` and compresses it: 0.6 MB, or nothing but a 304 when it has not changed. It needs
+`Cache-Control: private, no-cache`, because with `no-store` the browser keeps no copy to ask about. Building the list
+takes about 50 ms. Refusals and answers to a POST stay `no-store`.
 
 Types: `.webm` is `audio/webm`, `.m4a` `audio/mp4`, `.mp3` `audio/mpeg`, `.wasm` `application/wasm`,
 `.webmanifest` `application/manifest+json`.

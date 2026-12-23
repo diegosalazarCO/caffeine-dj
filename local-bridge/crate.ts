@@ -3,7 +3,7 @@ import path from 'node:path';
 import { listCrates } from './audio-files.ts';
 import { isSamePlaylist } from './playlist-url.ts';
 import { Problem } from './problem.ts';
-import { readArchive, readSavedPlaylist } from './saved-playlist.ts';
+import { readArchive, readPlaylistUrl } from './saved-playlist.ts';
 import type { Playlist } from './yt-dlp.ts';
 
 const CRATE = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _\-&'().,+]{0,63}$/u;
@@ -82,14 +82,14 @@ export async function chooseCrate(
   for (let number = 1; ; number++) {
     const crate = await findCrate(library, number === 1 ? title : `${title} ${number}`);
     const found = await lstat(crate.dir).catch(() => null);
-    if (!found || (found.isDirectory() && !(await readSavedPlaylist(crate.dir)))) return crate;
+    if (!found || (found.isDirectory() && !(await readPlaylistUrl(crate.dir)))) return crate;
   }
 }
 
 /** Crates from before addresses were saved are recognised by having most of their tracks in common. */
 async function isFilledBy(dir: string, url: string, { entries }: Playlist): Promise<boolean> {
-  const saved = await readSavedPlaylist(dir);
-  if (saved) return isSamePlaylist(saved.url, url);
+  const saved = await readPlaylistUrl(dir);
+  if (saved) return isSamePlaylist(saved, url);
   const archived = await readArchive(dir);
   const shared = entries.filter(({ id }) => archived.has(id)).length;
   return shared > Math.max(entries.length, archived.size) / 2;

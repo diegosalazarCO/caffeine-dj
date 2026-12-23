@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { request, type IncomingHttpHeaders, type Server } from 'node:http';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANALYSER_VERSION } from '../src/core/analysis.ts';
 import type { Crate, StudioStatus } from '../src/core/bridge-api.ts';
@@ -65,6 +66,9 @@ interface Answer {
   json: any;
 }
 
+const unpack = (body: Buffer, headers: IncomingHttpHeaders) =>
+  String(headers['content-encoding'] === 'gzip' ? gunzipSync(body) : body);
+
 /** `fetch` refuses to set `Host`, and tidies up paths like `/../x`. */
 function ask(target: string, headers: Record<string, string> = {}, post?: string, method?: string) {
   return new Promise<Answer>((resolve, reject) => {
@@ -78,7 +82,7 @@ function ask(target: string, headers: Record<string, string> = {}, post?: string
       const isJson = res.headers['content-type'] === 'application/json';
       resolve({
         ...{ status: res.statusCode!, headers: res.headers, body },
-        json: isJson && body.length ? JSON.parse(body.toString()) : null,
+        json: isJson && body.length ? JSON.parse(unpack(body, res.headers)) : null,
       });
     });
     req.end(post);
@@ -92,16 +96,16 @@ describe('reading', () => {
   it('says studio, although the built site has a status file that says demo', async () => {
     const { json, headers } = await ask('/api/status.json');
     const status: StudioStatus = json;
-    expect(status).toMatchObject({ mode: 'studio', limitBytes: 20_000_000_000, sync: null });
+    expect(status).toMatchObject({ mode: 'studio', limitBytes: 40_000_000_000, sync: null });
     expect(status.usedBytes).toBeGreaterThan(10_000);
-    expect(headers['cache-control']).toBe('no-store');
+    expect(headers['cache-control']).toBe('private, no-cache');
   });
 
   it('lists crates without a path, before and after the files are measured', async () => {
     const before = await crates();
     expect(before.map(({ name }) => name)).toEqual(['Años 80']);
     expect(before[0]!.tracks).toEqual([
-      { id: expect.any(String), title: 'Song', hasCover: true, profile: null },
+      { id: expect.any(String), songId: '1', title: 'Song', hasCover: true, profile: null },
     ]);
     await measurer.measureUnknown();
     const [after] = (await crates())[0]!.tracks;
@@ -115,7 +119,7 @@ describe('reading', () => {
     const { id } = await firstTrack();
     const url = `/api/tracks/${id}/analysis`;
     const [first, second] = await Promise.all([ask(url), ask(url)]);
-    expect(first).toMatchObject({ status: 200, headers: { 'cache-control': 'no-store' } });
+    expect(first.status).toBe(200);
     const analysis: TrackAnalysis = first.json;
     expect(analysis).toMatchObject({ version: ANALYSER_VERSION, grid: { beatsPerBar: 4 } });
     expect(analysis.integratedLufs).toBeCloseTo(-18.8, 0);
@@ -126,6 +130,25 @@ describe('reading', () => {
     // Known by now, so nothing starts any more.
     mac.install('ffprobe', 'exit 1');
     expect((await ask(url)).json).toEqual(analysis);
+  });
+
+  it('sends the list again only when it has changed, and compressed', async () => {
+    const crate = path.join(mac.library, 'Años 80');
+    for (let i = 2; i < 30; i++) writeFileSync(path.join(crate, `Song [${i}].mp3`), 'not measured');
+    const plain = await ask('/api/crates');
+    const zipped = await ask('/api/crates', { 'accept-encoding': 'gzip, deflate, br' });
+    expect(plain.headers['content-encoding']).toBeUndefined();
+    expect(zipped.headers).toMatchObject({ 'content-encoding': 'gzip', vary: 'Accept-Encoding' });
+    expect(zipped.json).toEqual(plain.json);
+    expect(zipped.body.length).toBeLessThan(plain.body.length / 2);
+
+    const known = { 'if-none-match': plain.headers.etag! };
+    expect(await ask('/api/crates', known)).toMatchObject({ status: 304, body: Buffer.alloc(0) });
+    writeFileSync(path.join(crate, 'By hand.mp3'), 'not measured');
+    const changed = await ask('/api/crates', known);
+    expect(changed.status).toBe(200);
+    expect(changed.json[0].tracks[0]).toMatchObject({ title: 'By hand' });
+    expect(changed.json[0].tracks[0].songId).toBeUndefined();
   });
 
   it('says so when a song cannot be read, or is not there', async () => {

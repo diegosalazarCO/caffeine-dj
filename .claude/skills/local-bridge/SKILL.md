@@ -1,6 +1,6 @@
 ---
 name: local-bridge
-description: The Mac-only side of caffeine-dj - downloading a playlist with yt-dlp and ffmpeg, the DJ-Crates library, the 20 GB quota, the server that streams it to the phone, start-studio.sh and Tailscale. Use for any work in local-bridge/, for "download my playlist", sync errors, a track missing from the crate, range requests, studio mode, or getting the iPhone to reach the Mac.
+description: The Mac-only side of caffeine-dj - downloading a playlist with yt-dlp and ffmpeg, the DJ-Crates library, the 40 GB quota, the server that streams it to the phone, start-studio.sh and Tailscale. Use for any work in local-bridge/, for "download my playlist", sync errors, a track missing from the crate, range requests, studio mode, or getting the iPhone to reach the Mac.
 ---
 
 # Local bridge
@@ -14,7 +14,7 @@ ffmpeg, served from `127.0.0.1`, and a stand-in for `yt-dlp`. The project's clou
 
 | Read                                         | For                                                                    |
 | -------------------------------------------- | ---------------------------------------------------------------------- |
-| [references/sync.md](references/sync.md)     | yt-dlp arguments, reading its output, measuring, crate names and order |
+| [references/sync.md](references/sync.md)     | yt-dlp arguments, reading its output, long playlists, measuring, quota |
 | [references/server.md](references/server.md) | Routes, range requests, request guard, name checks                     |
 | `local-bridge/start-studio.sh`               | The launcher. Its traps are in mac.md                                  |
 | [references/mac.md](references/mac.md)       | What the owner installs and does once, and Tailscale                   |
@@ -44,7 +44,8 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 - **Same origin.** The bridge serves the built site and the library together, so there are no CORS headers
   to get wrong. It listens on `127.0.0.1` only; Tailscale is the way in from the phone.
 - **One sync at a time**, held by a port rather than a lock file. See `references/sync.md`.
-- **Quota.** 20,000,000,000 bytes counting everything under the library. Amber at 18 GB. Check before each
+- **Quota.** 40,000,000,000 bytes counting everything under the library, room for the owner's goal of 5,000 songs and
+  more. It counts as nearly full from 90 %. The Mac's own free disk counts too. Check before each
   sync, after each track and on a timer, then stop yt-dlp with `SIGINT` so it cleans up. Never delete the
   owner's files.
 - **Who may sync.** The Mac only, until the owner says the phone may too. `StudioStatus.maySync` tells the site.
@@ -56,9 +57,9 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 
 ```text
 ~/DJ-Crates/                      DJ_CRATES overrides it
-├── bpm-cache.json                analysis per file
+├── bpm-cache.jsonl               analysis per file, one line each
 └── Friday Night/                 one crate per playlist
-    ├── .playlist.json            the playlist's address, and the ids of its tracks in order
+    ├── .playlist.json            the playlist's address
     ├── .download-archive.txt     ids already fetched, so a second run downloads nothing
     ├── .incoming/                unfinished downloads
     ├── Title [id].webm
@@ -67,10 +68,13 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 
 - Key the cache by crate and file name in Unicode NFC, and re-analyse when size, modification time or the
   analyser's `version` changes. macOS stores accented names in a different form from the one people type.
-- Our own two JSON files go through `replaceFile`: a temporary file, then a rename.
-- A crate lists its tracks in the order of the playlist, and what is not in it after that by name. Every sync writes
-  `.playlist.json` before the first download, so a sync that ends early leaves the right order. Crates from before
-  that file exist: they are listed by name until their next sync, and `chooseCrate` knows them by their archive.
+- Every sync writes `.playlist.json` before the first download. Crates from before that file exist, and `chooseCrate`
+  knows them by their archive.
+- The order of a playlist is not kept: the owner picks moods and not playlists. A crate lists its tracks by name.
+- The `[id]` in a file name is what the site calls the song, and goes out as `songId`, so that the app knows a song
+  that is in two playlists. YouTube's ids have 11 characters and those of SoundCloud and Bandcamp are plain numbers,
+  so nothing is added to keep the sites apart.
+- Write a whole file with `replaceFile`: a temporary file, then a rename.
 - Ignore names starting with a dot (`.DS_Store`, `._Title.webm`) and symbolic links.
 - The analysis is the core's, run on `decodeMono` from `shared/ffmpeg.ts`, with loudness from ffmpeg's
   `ebur128=peak=true:dualmono=true` (without `dualmono`, mono files read 3 LU too quiet). Digital silence measures

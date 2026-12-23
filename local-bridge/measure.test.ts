@@ -1,12 +1,20 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { steadyTrack } from '../src/core/fake-tracks.ts';
 import type { AnalysedFile } from './analysis.ts';
-import { readCache } from './cache.ts';
 import { Measurer, workersFor } from './measure.ts';
+import { storedTracks } from './testing/fake-mac.ts';
 
 let library: string;
 let stopping: AbortController;
@@ -43,7 +51,9 @@ function analyse(file: string, signal: AbortSignal): Promise<AnalysedFile> {
 const songs = (...names: string[]) =>
   names.forEach((name) => writeFileSync(path.join(library, 'House', `${name}.webm`), name));
 const measurerWith = (workers: number) => new Measurer(library, stopping.signal, analyse, workers);
-const sees = (...names: string[]) => vi.waitFor(() => expect(started).toEqual(names));
+/** Waits until these have begun, and no other. Two that begin together do so in any order. */
+const sees = (...names: string[]) =>
+  vi.waitFor(() => expect(started.toSorted()).toEqual(names.toSorted()));
 
 it('leaves two cores free, and never takes more than four', () => {
   expect([1, 2, 3, 4, 6, 8, 24].map(workersFor)).toEqual([1, 1, 1, 2, 4, 4, 4]);
@@ -66,7 +76,7 @@ it('measures a few songs at the same time, and says how far it is', async () => 
   running.get('4')!.fail();
   expect(await pass).toEqual(['4.webm']);
   expect(measurer.progress).toBeNull();
-  expect((await readCache(library)).size).toBe(3);
+  expect(storedTracks(library).size).toBe(3);
 });
 
 it('starts a song somebody wants to hear at once, and measures it only once', async () => {
@@ -107,19 +117,20 @@ it('tells the listener when a file is damaged, and tries again the next time', a
   expect(await second).toEqual(steadyTrack(120));
 });
 
-it('measures a library from before beats were found again, and touches no song', async () => {
+it('measures again what another version of the analyser measured, and touches no song', async () => {
   songs('1', '2');
   const file = path.join(library, 'House', '1.webm');
   const { size, mtimeMs } = statSync(file);
   const old = { version: 1, size, mtimeMs, durationS: 200, integratedLufs: -9, beat: null };
-  const cache = path.join(library, 'bpm-cache.json');
-  writeFileSync(cache, JSON.stringify({ 'House/1.webm': old, 'House/2.webm': old }));
+  writeFileSync(path.join(library, 'bpm-cache.json'), JSON.stringify({ 'House/1.webm': old }));
+  const line = JSON.stringify({ key: 'House/2.webm', ...old });
+  writeFileSync(path.join(library, 'bpm-cache.jsonl'), `\n${line}\n`);
   const measurer = measurerWith(4);
   const pass = measurer.measureUnknown();
   await sees('1', '2');
   for (const { finish } of [...running.values()]) finish();
   await pass;
-  expect((await readCache(library)).get('House/1.webm')).toMatchObject({ title: 'Real 1' });
+  expect(storedTracks(library).get('House/1.webm')).toMatchObject({ title: 'Real 1' });
   expect(statSync(file)).toMatchObject({ size, mtimeMs });
   expect(readFileSync(file, 'utf8')).toBe('1');
 });
@@ -139,6 +150,22 @@ it('skips a song that another program measured while it waited', async () => {
   expect(started).toEqual(['1', '2']);
 });
 
+it('goes on when nothing can be stored, says so in the end, and stores it the next time', async () => {
+  songs('1', '2');
+  const file = path.join(library, 'bpm-cache.jsonl');
+  symlinkSync('/no/such/disk', file);
+  const measurer = measurerWith(2);
+  const pass = measurer.measureUnknown();
+  await sees('1', '2');
+  for (const { finish } of [...running.values()]) finish();
+  await expect(pass).rejects.toThrow(/ENOENT/);
+  expect(await measurer.analysisOf('House', '1.webm')).toEqual(steadyTrack(120));
+  rmSync(file);
+  expect(await measurer.measureUnknown()).toEqual([]);
+  expect(storedTracks(library).size).toBe(2);
+  expect(started).toHaveLength(2);
+});
+
 it('stops at once, blames no file, and keeps what was finished', async () => {
   songs('1', '2', '3');
   const measurer = measurerWith(1);
@@ -149,6 +176,6 @@ it('stops at once, blames no file, and keeps what was finished', async () => {
   stopping.abort();
   expect(await pass).toEqual([]);
   expect(started).toEqual(['1', '2']);
-  expect([...(await readCache(library)).keys()]).toEqual(['House/1.webm']);
+  expect([...storedTracks(library).keys()]).toEqual(['House/1.webm']);
   expect(measurer.progress).toBeNull();
 });

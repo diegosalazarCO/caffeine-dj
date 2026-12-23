@@ -1,13 +1,12 @@
 // The whole sync in this process, against the stand-in for yt-dlp.
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { summarise } from './account.ts';
-import { readCache } from './cache.ts';
-import { listCrateFiles } from './audio-files.ts';
 import { Measurer } from './measure.ts';
-import { hasRoom, syncPlaylist, type SyncJob } from './sync.ts';
-import { FakeMac, renderTone, track } from './testing/fake-mac.ts';
+import { hasRoom } from './quota.ts';
+import { syncPlaylist, type SyncJob } from './sync.ts';
+import { FakeMac, renderTone, storedTracks, track } from './testing/fake-mac.ts';
 import { listPlaylist } from './yt-dlp.ts';
 
 const LINK = 'https://music.youtube.com/playlist?list=PL1';
@@ -70,7 +69,7 @@ describe('syncPlaylist', () => {
     renderTone(tagged, 4, { title: 'Real / Title', artist: 'Someone' });
     mac.playlist({ title: 'House', tracks: [track('1', { audio: tagged })] });
     await sync();
-    const [key, facts] = [...(await readCache(mac.library))][0]!;
+    const [key, facts] = [...storedTracks(mac.library)][0]!;
     expect(key).toBe('House/Song 1 [1].webm');
     expect(facts).toMatchObject({ title: 'Real / Title', artist: 'Someone' });
     const { analysis } = facts;
@@ -78,18 +77,18 @@ describe('syncPlaylist', () => {
     // A 440 Hz sine that peaks at -18 dBFS is -18.8 LUFS in both ears, and 3 less in one.
     expect(analysis.samplePeakDb).toBeCloseTo(-18, 0);
     expect(analysis.integratedLufs).toBeCloseTo(-18.8, 0);
-    expect(readdirSync(mac.library)).not.toContain('bpm-cache.json.tmp');
+    expect(readdirSync(mac.library)).not.toContain('bpm-cache.jsonl.tmp');
   });
 
   it('adds nothing the second time, and does not even start a download', async () => {
     mac.playlist({ title: 'House', tracks: [track('1'), track('2'), track('3')] });
     await sync();
-    const before = readFileSync(path.join(mac.library, 'bpm-cache.json'), 'utf8');
+    const before = readFileSync(path.join(mac.library, 'bpm-cache.jsonl'), 'utf8');
     const again = await sync({ crate: 'house' });
     expect(summarise(again.tracks)).toBe('0 added, 3 already there');
     expect(again.crate).toBe('House');
     expect(mac.downloads()).toBe(1);
-    expect(readFileSync(path.join(mac.library, 'bpm-cache.json'), 'utf8')).toBe(before);
+    expect(readFileSync(path.join(mac.library, 'bpm-cache.jsonl'), 'utf8')).toBe(before);
   });
 
   it('does not fetch a track again that the owner deleted, and says so', async () => {
@@ -131,6 +130,41 @@ describe('syncPlaylist', () => {
     expect(report.stopped).toBeNull();
   });
 
+  it('leaves a site alone that refuses one track after the other', async () => {
+    const refused = (id: string) => track(id, { fate: 'refused' });
+    const songs = [refused('1'), refused('2'), track('3'), refused('4'), refused('5')];
+    mac.playlist({
+      title: 'House',
+      tracks: [...songs, refused('6'), track('7', { downloadMs: 60_000 })],
+    });
+    const report = await sync();
+    expect(report.stopped).toBe('blocked');
+    expect(summarise(report.tracks)).toBe('1 added, 5 failed, 1 not reached');
+    expect(mac.ytDlpLog().filter(([event]) => event === 'interrupted')).toHaveLength(1);
+  });
+
+  it('carries on in a playlist of thousands where it was stopped', async () => {
+    const tracks = Array.from({ length: 5000 }, (_, i) => track(`id${i}`));
+    const slow = { ...tracks[4993]!, downloadMs: 60_000 };
+    mac.playlist({ title: 'House', tracks: tracks.with(4993, slow) });
+    const dir = path.join(mac.library, 'House');
+    mkdirSync(dir);
+    const archived = tracks.slice(0, 4990).map(({ id }) => `youtube ${id}\n`);
+    writeFileSync(path.join(dir, '.download-archive.txt'), archived.join(''));
+    const stopping = new AbortController();
+    const first = await sync({
+      signal: stopping.signal,
+      onProgress: ({ done }) => done === 4993 && stopping.abort(),
+    });
+    expect(first.stopped).toBe('interrupted');
+    expect(summarise(first.tracks)).toBe('3 added, 4990 removed by you, 7 not reached');
+    mac.playlist({ title: 'House', tracks });
+    const rest = await sync();
+    expect(rest.stopped).toBeNull();
+    expect(summarise(rest.tracks)).toBe('7 added, 3 already there, 4990 removed by you');
+    expect(storedTracks(mac.library).size).toBe(10);
+  });
+
   it('says so when yt-dlp itself breaks', async () => {
     mac.playlist({ title: 'House', tracks: [track('1')], crash: 2 });
     const report = await sync();
@@ -161,54 +195,6 @@ describe('syncPlaylist', () => {
   });
 });
 
-describe('the order of a crate', () => {
-  const titles = async () => {
-    const { tracks } = await listCrateFiles(mac.library, 'House');
-    return tracks.map((name) => name.replace(/( \[\w+\])?\.webm$/, ''));
-  };
-  const list = (...names: string[]) =>
-    mac.playlist({ title: 'House', tracks: names.map((title) => track(title, { title })) });
-
-  it('is the order of the playlist, also after it changed there', async () => {
-    list('Zebra', 'Apple', 'Mango');
-    await sync();
-    expect(await titles()).toEqual(['Zebra', 'Apple', 'Mango']);
-    list('Mango', 'Kiwi', 'Zebra');
-    renderTone(path.join(mac.library, 'House', 'By hand.webm'), 1);
-    await sync();
-    expect(await titles()).toEqual(['Mango', 'Kiwi', 'Zebra', 'Apple', 'By hand']);
-  });
-
-  it('comes back with a sync that finds nothing new, for a crate from before', async () => {
-    list('Zebra', 'Apple');
-    await sync();
-    rmSync(path.join(mac.library, 'House', '.playlist.json'));
-    expect(await titles()).toEqual(['Apple', 'Zebra']);
-    await sync();
-    expect(await titles()).toEqual(['Zebra', 'Apple']);
-    expect(mac.downloads()).toBe(1);
-  });
-
-  it('is right after a sync that was stopped in the middle', async () => {
-    const stopping = new AbortController();
-    const tracks = ['Zebra', 'Apple', 'Mango'].map((title) => track(title, { title }));
-    mac.playlist({ title: 'House', tracks: [...tracks, track('4', { downloadMs: 60_000 })] });
-    const report = await sync({
-      signal: stopping.signal,
-      onProgress: ({ done }) => done === 3 && stopping.abort(),
-    });
-    expect(report.stopped).toBe('interrupted');
-    expect(await titles()).toEqual(['Zebra', 'Apple', 'Mango']);
-  });
-
-  it('does without a file that was damaged by hand', async () => {
-    list('Zebra', 'Apple');
-    await sync();
-    writeFileSync(path.join(mac.library, 'House', '.playlist.json'), '{"url":"https://evil.test"');
-    expect(await titles()).toEqual(['Apple', 'Zebra']);
-  });
-});
-
 describe('the repair pass', () => {
   it('measures what is unknown or changed, and only that', async () => {
     mac.playlist({ title: 'House', tracks: [track('1'), track('2')] });
@@ -220,7 +206,7 @@ describe('the repair pass', () => {
     writeFileSync(file('broken.mp3'), 'not audio');
 
     expect(await measureUnknown()).toEqual(['broken.mp3']);
-    const cache = await readCache(mac.library);
+    const cache = storedTracks(mac.library);
     expect(Math.round(cache.get('House/Song 1 [1].webm')!.analysis.musicEndS)).toBe(5);
     expect(Math.round(cache.get('House/A\u00f1o.webm')!.analysis.musicEndS)).toBe(2);
     expect(cache.size).toBe(3);
@@ -229,9 +215,9 @@ describe('the repair pass', () => {
   it('starts again from a damaged cache', async () => {
     mac.playlist({ title: 'House', tracks: [track('1')] });
     await sync();
-    writeFileSync(path.join(mac.library, 'bpm-cache.json'), '{"House/Song 1 [1].we');
+    writeFileSync(path.join(mac.library, 'bpm-cache.jsonl'), '{"key":"House/Song 1 [1].we');
     await sync();
-    expect((await readCache(mac.library)).size).toBe(1);
+    expect(storedTracks(mac.library).size).toBe(1);
   });
 
   it('measures a silent file without writing null', async () => {
@@ -239,7 +225,7 @@ describe('the repair pass', () => {
     mac.playlist({ title: 'House', tracks: [track('1', { audio: silent })] });
     renderTone(silent, 2, {}, 0);
     await sync();
-    expect([...(await readCache(mac.library)).values()][0]).toMatchObject({
+    expect([...storedTracks(mac.library).values()][0]).toMatchObject({
       analysis: { integratedLufs: -70, samplePeakDb: -120 },
     });
   });

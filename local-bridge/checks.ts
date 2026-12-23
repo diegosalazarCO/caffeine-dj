@@ -3,8 +3,8 @@ import { existsSync } from 'node:fs';
 import { access, constants } from 'node:fs/promises';
 import { libraryPath, openLibrary } from './config.ts';
 import { findProgram, runProgram } from './programs.ts';
-import { measureRoom } from './quota.ts';
-import { size } from './words.ts';
+import { hasRoom, measureRoom, usableBytes } from './quota.ts';
+import { describeRoom, describeSpace } from './words.ts';
 
 export interface Check {
   name: string;
@@ -72,8 +72,14 @@ async function checkLibrary(): Promise<Check> {
     const library = await openLibrary();
     await access(library, constants.W_OK);
     const room = await measureRoom(library);
-    const state = room.leftBytes < 1e9 ? 'later' : 'ready';
-    return { name, state, says: `${library}, with room for ${size(room.leftBytes)} more` };
+    const says = hasRoom(room)
+      ? `There is room for ${describeSpace(usableBytes(room))}.`
+      : 'There is no room for more songs.';
+    return {
+      name,
+      state: hasRoom(room) ? 'ready' : 'later',
+      says: `${library}. ${describeRoom(room)} ${says}`,
+    };
   } catch {
     return { name, state: 'missing', says: `cannot write to ${wanted}. Is the disk connected?` };
   }

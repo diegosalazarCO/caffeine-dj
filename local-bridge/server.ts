@@ -38,6 +38,5 @@ await runCommand(async (signal) => {
   server.close();
   server.closeAllConnections();
   await sync.stop();
-  await measureAndReport(measurer, []); // measures nothing more, and stores the last results
   return 0;
 });

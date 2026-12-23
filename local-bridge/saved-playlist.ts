@@ -7,21 +7,14 @@ import { archivePath } from './yt-dlp.ts';
 
 const playlistPath = (dir: string) => path.join(dir, '.playlist.json');
 
-export interface SavedPlaylist {
-  url: string;
-  /** Of every track in the playlist, in its order, whether or not it is in the crate. */
-  ids: string[];
-}
-
-export async function savePlaylist(dir: string, { url, ids }: SavedPlaylist): Promise<void> {
-  await replaceFile(playlistPath(dir), JSON.stringify({ url, ids }));
+export async function savePlaylistUrl(dir: string, url: string): Promise<void> {
+  await replaceFile(playlistPath(dir), JSON.stringify({ url }));
 }
 
 /** Null for a crate no sync has visited since this file exists, and for a file damaged by hand. */
-export async function readSavedPlaylist(dir: string): Promise<SavedPlaylist | null> {
+export async function readPlaylistUrl(dir: string): Promise<string | null> {
   try {
-    const { url, ids } = JSON.parse(await readFile(playlistPath(dir), 'utf8'));
-    return Array.isArray(ids) ? { url: checkPlaylistUrl(url), ids: ids.map(String) } : null;
+    return checkPlaylistUrl(JSON.parse(await readFile(playlistPath(dir), 'utf8')).url);
   } catch {
     return null;
   }

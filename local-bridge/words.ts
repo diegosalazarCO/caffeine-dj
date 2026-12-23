@@ -1,7 +1,7 @@
 // The sentences the owner reads in the terminal.
 import { isTooLong, summarise, type Outcome, type TrackOutcome } from './account.ts';
 import { printable } from './problem.ts';
-import type { Room } from './quota.ts';
+import { usableBytes, type Room } from './quota.ts';
 import type { SyncReport } from './sync.ts';
 import type { Playlist } from './yt-dlp.ts';
 
@@ -9,9 +9,11 @@ const MB_PER_MINUTE = 1.2;
 const TYPICAL_MINUTES = 4;
 const SECONDS_PER_TRACK = 15; // most of it is the pause that keeps the site from blocking us
 const LISTED = 10;
-const WARN_BYTES = 18_000_000_000;
+/** The library is nearly full from here on. */
+const WARN_SHARE = 0.9;
 
-export const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+const count = (n: number) => n.toLocaleString('en');
+export const plural = (n: number, noun: string) => `${count(n)} ${noun}${n === 1 ? '' : 's'}`;
 
 export function size(bytes: number): string {
   return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
@@ -31,7 +33,18 @@ export function describeRoom({ usedBytes, limitBytes, leftBytes }: Room): string
   const used = `Your library holds ${size(usedBytes)} of ${size(limitBytes)}.`;
   if (leftBytes < limitBytes - usedBytes)
     return `${used} The Mac's own disk has only ${size(leftBytes)} free.`;
-  return usedBytes > WARN_BYTES ? `${used} It is nearly full.` : used;
+  return usedBytes > WARN_SHARE * limitBytes ? `${used} It is nearly full.` : used;
+}
+
+/** "35.2 GB more, about 7,300 songs". */
+export function describeSpace(bytes: number): string {
+  return `${size(bytes)} more, about ${roughly(bytes / (TYPICAL_MINUTES * MB_PER_MINUTE * 1e6))} songs`;
+}
+
+/** An estimate, rounded down so that it does not look like more. */
+function roughly(n: number): string {
+  const step = n > 200 ? 100 : n > 20 ? 10 : 1;
+  return count(Math.floor(n / step) * step);
 }
 
 export interface Plan {
@@ -53,17 +66,23 @@ export function describePlan(playlist: Playlist, room: Room, have: ReadonlySet<s
   const already = entries.filter((entry) => have.has(entry.id)).length;
   const lines = [
     `${playlist.title}: ${plural(entries.length, 'track')}`,
-    ...(already ? [`${already} already there`] : []),
+    ...(already ? [`${count(already)} already there`] : []),
     fresh.length
-      ? `${fresh.length} to download: about ${size(bytes)} and ${duration((fresh.length * SECONDS_PER_TRACK) / 60)}`
+      ? `${count(fresh.length)} to download: about ${size(bytes)} and ${duration((fresh.length * SECONDS_PER_TRACK) / 60)}`
       : 'Nothing new to download.',
     ...(tooLong.length
       ? [`${tooLong.length} left out, 10 minutes or longer:`, ...list(tooLong.map(nameOf))]
       : []),
     describeRoom(room),
   ];
-  if (bytes > room.leftBytes)
-    lines.push(`Only about ${size(room.leftBytes)} more fits, so this will stop part way.`);
+  const usable = usableBytes(room);
+  if (fresh.length && bytes <= usable) lines.push('This playlist fits.');
+  if (bytes > usable)
+    lines.push(
+      usable
+        ? `It does not all fit. It will stop after about ${roughly((fresh.length * usable) / bytes)} of these songs.`
+        : 'It does not fit. There is no room for more.',
+    );
   return { text: lines.join('\n'), newTracks: fresh.length };
 }
 
@@ -79,6 +98,8 @@ export const STOPPED = {
   interrupted:
     'Stopped. Everything finished so far is safe; the same command carries on from here.',
   full: 'Stopped, because there is no room for more. Delete music you no longer want from the library folder, then run it again.',
+  blocked:
+    'Stopped, because the site wants a pause. Everything finished so far is safe. Start it again in an hour or two, and it carries on from here.',
   'yt-dlp':
     'yt-dlp stopped unexpectedly. Paste this, then run it again:\n\n  brew upgrade yt-dlp\n',
 } as const;

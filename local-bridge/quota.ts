@@ -1,8 +1,11 @@
 import { lstat, readdir, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import { LIMIT_BYTES } from './config.ts';
+import { LARGEST_DOWNLOAD_MB } from './yt-dlp.ts';
 
 const FRESH_MS = 10_000;
+/** Kept free, because nobody knows how large the next track is before it is there. */
+const RESERVE_BYTES = LARGEST_DOWNLOAD_MB * 1024 * 1024;
 
 export interface Room {
   usedBytes: number;
@@ -10,6 +13,10 @@ export interface Room {
   /** What can still be added before either the library's limit or the Mac's disk is full. */
   leftBytes: number;
 }
+
+/** How much a download may add before it has to stop. */
+export const usableBytes = (room: Room): number => Math.max(0, room.leftBytes - RESERVE_BYTES);
+export const hasRoom = (room: Room): boolean => usableBytes(room) > 0;
 
 /** Disk space taken by everything in a folder: allocated blocks, a hard-linked file once. */
 export async function measureUsage(root: string): Promise<number> {

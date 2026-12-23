@@ -16,10 +16,10 @@ export interface FakeTrack {
   hideLength?: boolean;
   isLive?: boolean;
   /**
-   * `private` fails when it is opened, `broken` and `dropped` during the download. `huge` is skipped
-   * silently.
+   * `private` and `refused` fail when they are opened, `broken` and `dropped` during the download.
+   * `huge` is skipped silently.
    */
-  fate?: 'private' | 'unnamed' | 'broken' | 'dropped' | 'huge';
+  fate?: 'private' | 'unnamed' | 'refused' | 'broken' | 'dropped' | 'huge';
   /** How long its download takes. */
   downloadMs?: number;
 }
@@ -110,6 +110,15 @@ async function download(): Promise<number> {
       const name = fate === 'private' ? id : 'someone/some-song';
       await pause();
       fail(`[youtube] ${name}: Private video. Sign in if you've been granted access`);
+      await pause();
+      code = 1;
+      continue;
+    }
+    if (fate === 'refused') {
+      await pause();
+      fail(
+        `[youtube] ${id}: Video unavailable. This content isn't available, try again later. The current session has been rate-limited by YouTube for up to an hour.`,
+      );
       await pause();
       code = 1;
       continue;

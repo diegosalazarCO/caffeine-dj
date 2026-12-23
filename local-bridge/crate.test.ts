@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chooseCrate, normalizeCrateName, openCrate, suggestCrateName } from './crate.ts';
-import { savePlaylist } from './saved-playlist.ts';
+import { savePlaylistUrl } from './saved-playlist.ts';
 
 const HOSTILE = [
   ...['../../etc', '/etc/passwd', '.ssh', '$(touch x)', '`id`', '-rf', 'a/b', 'a\\b', 'a\nb'],
@@ -61,7 +61,7 @@ describe('chooseCrate', () => {
     (await chooseCrate(library, `${URL}${list}`, playlist)).name;
   const crate = async (name: string, list?: string) => {
     const { dir } = await openCrate(library, name);
-    if (list) await savePlaylist(dir, { url: `${URL}${list}`, ids: [] });
+    if (list) await savePlaylistUrl(dir, `${URL}${list}`);
     return dir;
   };
 
