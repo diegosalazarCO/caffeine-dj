@@ -2,28 +2,43 @@ import type { Track } from '../core/ports.ts';
 import { plain } from './names.ts';
 
 const MOST = 50;
+/** Letters with a plain form that Unicode does not know. */
+const PLAIN: Record<string, string> = { ø: 'o', ß: 'ss', æ: 'ae', ł: 'l' };
 
-type Name = readonly [title: string, artist: string];
+/** A title or an artist. */
+interface Name {
+  readonly words: string;
+  /** In one piece, because AC/DC and T.N.T. are typed without the signs. */
+  readonly joined: string;
+}
+type Names = readonly [title: Name, artist: Name];
 /** Making the names plain takes far longer than looking through them, and each letter typed is a search. */
-const names = new WeakMap<Track, Name>();
+const names = new WeakMap<Track, Names>();
 
-function nameOf(track: Track): Name {
+const typed = (text: string) => plain(text).replace(/[øßæł]/g, (letter) => PLAIN[letter]!);
+
+function nameOf(text = ''): Name {
+  const words = typed(text);
+  return { words, joined: words.replaceAll(' ', '') };
+}
+
+function namesOf(track: Track): Names {
   const known = names.get(track);
   if (known) return known;
-  const name: Name = [plain(track.title), plain(track.artist ?? '')];
-  names.set(track, name);
-  return name;
+  const both: Names = [nameOf(track.title), nameOf(track.artist)];
+  names.set(track, both);
+  return both;
 }
 
 /** Finds songs by title and artist. The words can be in any order, and need not be complete. */
 export function searchSongs(songs: readonly Track[], text: string): readonly Track[] {
-  const words = plain(text).split(' ').filter(Boolean);
+  const words = typed(text).split(' ').filter(Boolean);
   if (!words.length) return [];
   const found: { track: Track; score: number; length: number }[] = [];
   for (const track of songs) {
-    const [title, artist] = nameOf(track);
+    const [title, artist] = namesOf(track);
     const score = scoreOf(title, artist, words);
-    if (score) found.push({ track, score, length: title.length + artist.length });
+    if (score) found.push({ track, score, length: title.words.length + artist.words.length });
   }
   // In a short name the words are more of it.
   found.sort((a, b) => b.score - a.score || a.length - b.length);
@@ -31,7 +46,7 @@ export function searchSongs(songs: readonly Track[], text: string): readonly Tra
 }
 
 /** Zero when a word is missing. */
-function scoreOf(title: string, artist: string, words: readonly string[]): number {
+function scoreOf(title: Name, artist: Name, words: readonly string[]): number {
   let score = 0;
   for (const word of words) {
     const [inTitle, inArtist] = [matchOf(title, word), matchOf(artist, word)];
@@ -42,8 +57,8 @@ function scoreOf(title: string, artist: string, words: readonly string[]): numbe
 }
 
 /** A whole word is better than the beginning of one, and that is better than the middle. */
-function matchOf(text: string, word: string): number {
-  if (text.includes(` ${word} `)) return 3;
-  if (text.includes(` ${word}`)) return 2;
-  return text.includes(word) ? 1 : 0;
+function matchOf({ words, joined }: Name, word: string): number {
+  if (!joined.includes(word)) return 0;
+  if (joined === word || words.includes(` ${word} `)) return 3;
+  return joined.startsWith(word) || words.includes(` ${word}`) ? 2 : 1;
 }

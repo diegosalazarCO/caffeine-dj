@@ -8,6 +8,9 @@ const songs = [
   { id: '4', title: 'Lovely Day', artist: 'Bill Withers' },
   { id: '5', title: "Don't Stop", artist: 'Love' },
   { id: '6', title: 'Ночь' },
+  { id: '7', title: 'T.N.T.', artist: 'AC/DC' },
+  { id: '8', title: 'Weißes Fleisch', artist: 'Blink-182' },
+  { id: '9', title: 'Ænema', artist: 'Røyksopp' },
 ];
 const find = (text: string) => searchSongs(songs, text).map(({ id }) => id);
 
@@ -18,6 +21,12 @@ describe('the search', () => {
     ['needs every word', 'beyonce nothing', []],
     ['ignores apostrophes', 'dont', ['5']],
     ['knows other alphabets', 'ночь', ['6']],
+    ['does without the signs inside a name', 'acdc tnt', ['7']],
+    ['also finds it with them', 'ac/dc t.n.t.', ['7']],
+    ['does without a hyphen', 'blink182', ['8']],
+    ['takes plain letters for special ones', 'weisses', ['8']],
+    ['takes them for Nordic ones', 'royksopp aenema', ['9']],
+    ['and special ones as they are', 'Røyksopp Ænema', ['9']],
     ['does nothing without a word', ' - ', []],
   ])('%s', (_, text, expected) => {
     expect(find(text)).toEqual(expected);
