@@ -1,0 +1,164 @@
+import { readFile, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+import { accountFor, isTooLong, type TrackOutcome } from './account.ts';
+import { AUDIO_TYPES, listCrateFiles } from './audio-files.ts';
+import { openCrate } from './crate.ts';
+import { measureTrack, measureUnknown } from './measure.ts';
+import { requireDownloadTools, startProgram } from './programs.ts';
+import { measureRoom, type Room } from './quota.ts';
+import {
+  archivePath,
+  incomingPath,
+  LARGEST_DOWNLOAD_MB,
+  listPlaylist,
+  readSyncLine,
+  syncArgs,
+  type Playlist,
+  type SyncLine,
+} from './yt-dlp.ts';
+
+const ROOM_CHECK_MS = 3_000;
+
+export interface SyncJob {
+  /** Real path of the library. */
+  library: string;
+  /** Checked by `checkPlaylistUrl`. */
+  url: string;
+  crate: string;
+  /** Stops the sync. What is already finished stays, and the next run carries on. */
+  signal: AbortSignal;
+  /** The playlist, when the caller has just listed it. */
+  playlist?: Playlist;
+  limitBytes?: number;
+  onProgress?(progress: SyncProgress): void;
+}
+
+export interface SyncProgress {
+  done: number;
+  total: number;
+  title: string;
+  percent: number;
+}
+
+export interface SyncReport {
+  crate: string;
+  tracks: TrackOutcome[];
+  /** Files in the crate that could not be measured. The next sync tries them again. */
+  unmeasured: string[];
+  /** Why it ended early, if it did. */
+  stopped: 'interrupted' | 'full' | 'yt-dlp' | null;
+  room: Room;
+}
+
+export const hasRoom = (room: Room): boolean => room.leftBytes > LARGEST_DOWNLOAD_MB * 1024 * 1024;
+
+/**
+ * Ids of the tracks yt-dlp has finished in a crate. It will not fetch them again, even if the
+ * owner has deleted the file since.
+ */
+export async function readArchive(dir: string): Promise<Set<string>> {
+  const text = await readFile(archivePath(dir), 'utf8').catch(() => '');
+  return new Set(text.split('\n').flatMap((line) => line.split(' ')[1] ?? []));
+}
+
+/** Downloads what is new in a playlist and measures it. The caller holds SYNC_LOCK. */
+export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
+  const { library, url, signal } = job;
+  await requireDownloadTools();
+  const playlist = job.playlist ?? (await listPlaylist(url, signal));
+  const crate = await openCrate(library, job.crate);
+  const archived = await readArchive(crate.dir);
+  const wanted = playlist.entries.some((entry) => !archived.has(entry.id) && !isTooLong(entry));
+
+  let stopped: SyncReport['stopped'] = signal.aborted ? 'interrupted' : null;
+  const stopping = new AbortController();
+  const stop = (reason: 'interrupted' | 'full') => {
+    stopped ??= reason;
+    stopping.abort();
+  };
+  signal.addEventListener('abort', () => stop('interrupted'), { once: true });
+
+  const checkRoom = async () => {
+    if (!hasRoom(await measureRoom(library, job.limitBytes))) stop('full');
+  };
+  // During the download a disk that went away is yt-dlp's to report.
+  const watchRoom = () => void checkRoom().catch(() => {});
+
+  const lines: SyncLine[] = [];
+  let measuring: Promise<unknown> = Promise.resolve();
+  const titles = new Map(playlist.entries.map((entry) => [entry.id, entry.title]));
+  const total = titles.size;
+  let done = [...titles.keys()].filter((id) => archived.has(id)).length;
+  const report = (id: string, percent: number) =>
+    job.onProgress?.({ done, total, title: titles.get(id) || id, percent });
+
+  const onLine = (text: string) => {
+    const line = readSyncLine(text);
+    if (!line) return;
+    if (line.kind === 'progress') return report(line.id, line.percent);
+    if (line.kind === 'error' && stopped) return; // the noise of being stopped
+    if (line.kind !== 'saved') lines.push(line);
+    if (line.kind === 'opened') {
+      if (line.entry.title) titles.set(line.entry.id, line.entry.title);
+      report(line.entry.id, 0);
+    }
+    if (line.kind === 'saved') onSaved(line);
+  };
+
+  const onSaved = (line: SyncLine & { kind: 'saved' }) => {
+    const { id } = line.entry;
+    done++;
+    report(id, 100);
+    watchRoom();
+    const type = path.extname(line.file);
+    if (!AUDIO_TYPES[type]) {
+      const reason = `it came as a ${type} file, which the app cannot play`;
+      lines.push({ kind: 'error', id, reason });
+      return;
+    }
+    lines.push(line);
+    // One at a time, while the next track downloads.
+    measuring = measuring.then(async () => {
+      if (signal.aborted) return;
+      // A failure is left to the repair pass below.
+      await measureTrack(library, crate.name, path.basename(line.file)).catch(() => {});
+    });
+  };
+
+  if (wanted) await checkRoom();
+  if (wanted && !stopped) {
+    const watch = setInterval(watchRoom, ROOM_CHECK_MS);
+    try {
+      const { child, exited } = startProgram('yt-dlp', syncArgs(crate.dir, url), stopping.signal);
+      for (const stream of [child.stdout, child.stderr])
+        createInterface({ input: stream }).on('line', onLine);
+      const code = await exited;
+      // 1 only says that at least one track failed.
+      if (code !== 0 && code !== 1) stopped ??= 'yt-dlp';
+    } finally {
+      clearInterval(watch);
+    }
+  }
+  await measuring;
+  // Pieces of the tracks that failed. After an early stop they are what the next run resumes.
+  if (!stopped) await rm(incomingPath(crate.dir), { recursive: true, force: true });
+  const unmeasured = await measureUnknown(library, signal, [crate.name]);
+
+  const files = (await listCrateFiles(library, crate.name)).tracks;
+  return {
+    crate: crate.name,
+    tracks: accountFor({
+      listed: playlist.entries,
+      archived,
+      onDisk: new Set(
+        [...archived].filter((id) => files.some((file) => file.includes(`[${id}].`))),
+      ),
+      lines,
+      complete: !stopped,
+    }),
+    unmeasured,
+    stopped,
+    room: await measureRoom(library, job.limitBytes),
+  };
+}

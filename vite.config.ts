@@ -6,5 +6,9 @@ export default defineConfig({
   // and from / by the Mac bridge.
   base: './',
   plugins: [svelte()],
-  test: { include: ['{src,shared,scripts,local-bridge}/**/*.test.ts'] },
+  test: {
+    // Many tests render or measure real audio with ffmpeg, which is slow on a busy machine.
+    testTimeout: 30_000,
+    include: ['{src,shared,scripts,local-bridge}/**/*.test.ts'],
+  },
 });

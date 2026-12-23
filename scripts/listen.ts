@@ -5,6 +5,7 @@
 // Prints JSON. Needs ffmpeg on the PATH.
 import { parseArgs } from 'node:util';
 import { audioInput, decodeMono, ffmpeg, filterLog, type Excerpt } from '../shared/ffmpeg.ts';
+import { loudnessFilter, readLoudness } from '../shared/loudness.ts';
 import { quantile, roundTo } from '../src/core/lib/stats.ts';
 
 const RATE = 22_050;
@@ -74,10 +75,9 @@ function checkBeats(file: string, options: ListenOptions & { bpm: number }): Rep
 
 export function listen(file: string, options: ListenOptions = {}): Report {
   const start = options.from ?? 0;
-  const filter = 'silencedetect=noise=-60dB:d=0.05,ebur128=peak=true:dualmono=true:framelog=info';
+  const filter = `silencedetect=noise=-60dB:d=0.05,${loudnessFilter('true', 'info')}`;
   const log = filterLog(file, filter, options);
-  const summary = log.slice(log.lastIndexOf('Summary:'));
-  const number = (text: string, pattern: RegExp) => Number(text.match(pattern)?.[1] ?? NaN);
+  const loudness = readLoudness(log);
 
   const frames = [...log.matchAll(/t:\s*([\d.]+)\s.*?S:\s*(-?[\d.]+)/g)].map((m) => ({
     atS: Number(m[1]),
@@ -101,8 +101,8 @@ export function listen(file: string, options: ListenOptions = {}): Report {
 
   return {
     durationS: roundTo(durationS, 1),
-    integratedLufs: number(summary, /I:\s*(-?[\d.]+) LUFS/),
-    truePeakDbtp: number(summary, /Peak:\s*(-?[\d.]+) dBFS/),
+    integratedLufs: loudness.integratedLufs,
+    truePeakDbtp: loudness.peakDb,
     loudnessDip: extreme(-1),
     loudnessBump: extreme(1),
     silences: starts.map((s, i) => ({

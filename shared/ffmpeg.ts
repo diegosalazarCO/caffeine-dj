@@ -1,5 +1,6 @@
-// The one place that runs ffmpeg. Used by scripts/ and local-bridge/.
+// The one place that runs ffmpeg and ffprobe. Used by scripts/ and local-bridge/.
 import { spawnSync } from 'node:child_process';
+import { programEnv } from './programs.ts';
 
 export interface Excerpt {
   /** Seconds from the start of the file. */
@@ -18,14 +19,36 @@ export function audioInput(file: string, { from, to }: Excerpt = {}): string[] {
 
 const FIRST_AUDIO = ['-map', '0:a:0'];
 
-export function ffmpeg(args: string[]): { stdout: Buffer; log: string } {
-  const run = spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-nostats', ...args], {
+function run(program: 'ffmpeg' | 'ffprobe', args: string[]): { stdout: Buffer; log: string } {
+  const { error, status, stdout, stderr } = spawnSync(program, ['-hide_banner', ...args], {
     maxBuffer: 2 ** 30,
+    env: programEnv(),
   });
-  if (run.error) throw new Error(`Could not start ffmpeg: ${run.error.message}`);
-  const log = run.stderr.toString();
-  if (run.status !== 0) throw new Error(`ffmpeg failed:\n${log}`);
-  return { stdout: run.stdout, log };
+  if (error) throw new Error(`Could not start ${program}: ${error.message}`);
+  const log = stderr.toString();
+  if (status !== 0) throw new Error(`${program} failed:\n${log}`);
+  return { stdout, log };
+}
+
+export function ffmpeg(args: string[]): { stdout: Buffer; log: string } {
+  return run('ffmpeg', ['-nostdin', '-nostats', ...args]);
+}
+
+export interface FileFacts {
+  durationS: number;
+  /** Tags by lower-case name: WebM files write `ARTIST` where others write `artist`. */
+  tags: Partial<Record<string, string>>;
+}
+
+/** Reads a file's length and tags without decoding it. */
+export function probe(file: string): FileFacts {
+  const show = ['-v', 'error', '-show_entries', 'format=duration:format_tags', '-of', 'json'];
+  const { format } = JSON.parse(run('ffprobe', [...show, file]).stdout.toString());
+  const tags = Object.entries<string>(format.tags ?? {});
+  return {
+    durationS: Number(format.duration),
+    tags: Object.fromEntries(tags.map(([name, value]) => [name.toLowerCase(), value])),
+  };
 }
 
 /** Runs an audio filter for the measurements it logs, and returns the log. */

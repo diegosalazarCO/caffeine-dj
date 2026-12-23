@@ -1,0 +1,30 @@
+import { expect, it } from 'vitest';
+import { checkPlaylistUrl } from './playlist-url.ts';
+
+it.each([
+  'https://music.youtube.com/playlist?list=PL1&si=x',
+  'https://www.youtube.com/watch?v=a&list=b',
+  'https://youtu.be/a?list=b',
+  'https://soundcloud.com/someone/sets/night',
+  'https://some-band.bandcamp.com/album/x',
+])('accepts %s', (url) => expect(checkPlaylistUrl(` ${url}\n`)).toBe(url));
+
+it.each([
+  ['https://open.spotify.com/playlist/1', /^Spotify playlists cannot be downloaded/],
+  ['https://music.apple.com/es/playlist/1', /^Apple Music/],
+  ['https://listen.tidal.com/playlist/1', /^Tidal/],
+  ['https://www.deezer.com/playlist/1', /^Deezer/],
+  ['https://on.soundcloud.com/x', /Short links/],
+  ['https://vimeo.com/1', /vimeo\.com are not supported/],
+  ['https://192.168.1.1/admin', /not supported/],
+  ['https://youtube.com.evil.test/', /not supported/],
+  ['https://a.b.bandcamp.com/', /not supported/],
+  ['http://www.youtube.com/playlist?list=x', /https/],
+  ['https://user:secret@www.youtube.com/', /password/],
+  ['https://www.youtube.com:8443/', /port/],
+  ['file:///etc/passwd', /not supported/],
+  ['--exec=touch x', /not a web address/],
+  ['', /not a web address/],
+])('refuses %s in plain words', (url, message) =>
+  expect(() => checkPlaylistUrl(url)).toThrow(message),
+);
