@@ -1,5 +1,5 @@
 import { genreOf } from './genre.ts';
-import { usableCue } from './grid.ts';
+import { landingBar } from './grid.ts';
 import { keysClash } from './key.ts';
 import { drawnInTurn, seededRandom } from './lib/random.ts';
 import type { CutStyle, FadeStyle, MixStyle, OverlapStyle, PlanStyle } from './plan.ts';
@@ -78,7 +78,7 @@ export function tasteFor(
   if (preset !== 'auto') return { mixes: [preset], cut: 'brakeCut', fade: 'safeFade' };
   const pair: Pair = {
     clash: keysClash(live.key, next.key),
-    drops: usableCue(next, 'dropBar') !== undefined,
+    drops: landingBar(next) !== undefined,
     calm: isCalm(live) || isCalm(next),
     changes: isOtherGenre(live, next),
   };

@@ -1,7 +1,6 @@
 import { aloneBeatsS, barsWith, bridge, BRIDGE_BEATS_PER_BAR } from './bridge.ts';
 import {
   beatAt,
-  timeOfBar,
   timeOfBeat,
   type BarLine,
   type Deck,
@@ -10,7 +9,16 @@ import {
   type Segment,
 } from './deck.ts';
 import { genreOf, type Genre } from './genre.ts';
-import { averageBpm, PHRASE_BARS, sourceAtBeat, usableCue, wholeBars } from './grid.ts';
+import {
+  averageBpm,
+  clearBars,
+  landingBar,
+  LINE_BARS,
+  PHRASE_BARS,
+  sourceAtBeat,
+  usableCue,
+  wholeBars,
+} from './grid.ts';
 import { keysClash, rootOf } from './key.ts';
 import { trimDb } from './loudness.ts';
 import type { CutStyle, DeckStart, FadeStyle, Mix, MixStyle, OverlapStyle, Plan } from './plan.ts';
@@ -113,21 +121,14 @@ export function handover(live: Deck, next: LoadedTrack, { fade }: Taste): Handov
 
 /** In a bridge our own band joins in over the last bars of the live track. */
 export function bridgeHandover(live: Deck): Handover {
-  const overBars = barsWith(live.analysis.grid.bpm);
-  const end = wholeBars(live.analysis);
-  return { handoverS: timeOfBar(live, end) - timeOfBar(live, end - overBars), overBars };
+  return { handoverS: 0, overBars: barsWith(live.analysis.grid.bpm) };
 }
-
-/** The band leads to the drop of a song, but not if most of the song would be skipped for it. */
-const LATEST_DROP_BAR = 32;
 
 /** Bar of the next track where it comes in under the band, or null when the two cannot have a bridge. */
 function bridgeEntry(live: Deck, next: LoadedTrack): number | null {
   if (!bothInFour(live, next) || !(genreOf(live.analysis) ?? genreOf(next.analysis))) return null;
   const under = barsWith(next.analysis.grid.bpm);
-  const drop = barBeforeDrop(next.analysis, under);
-  const isSoon = drop !== undefined && drop <= LATEST_DROP_BAR;
-  const entryBar = isSoon ? drop : (usableCue(next.analysis, 'mixInBar') ?? 0);
+  const entryBar = Math.max(0, barBefore(next.analysis, under));
   return wholeBars(next.analysis) - entryBar < under + 2 * PHRASE_BARS ? null : entryBar;
 }
 
@@ -152,7 +153,7 @@ function planOverlap(
 
   const liveBeat = line.bar * beatsPerBar;
   for (const bars of [16, 8] as const) {
-    if (bars > maxBars || line.bar + bars > wholeBars(live.analysis)) continue;
+    if (bars > maxBars || line.bar + bars > clearBars(live.analysis)) continue;
     const beats = bars * beatsPerBar;
     const match = matchTempo(heardBpm(live, liveBeat, beats), bpmAtEntry(next.analysis, style));
     if (!match) continue;
@@ -164,8 +165,13 @@ function planOverlap(
     const barsNeeded = barsTogether + PHRASE_BARS + bars;
     if (wholeBars(next.analysis) - entryBar < barsNeeded) continue;
 
-    const nextBeat = entryBar * beatsPerBar;
-    const segments = warpOnto(live, next.analysis.grid, { liveBeat, nextBeat, beats, beatRatio });
+    const lateBeats = (Math.max(0, -entryBar) * beatsPerBar) / beatRatio;
+    const segments = warpOnto(live, next.analysis.grid, {
+      liveBeat: liveBeat + lateBeats,
+      nextBeat: Math.max(0, entryBar) * beatsPerBar,
+      beats: beats - lateBeats,
+      beatRatio,
+    });
     if (!segments) continue;
     const plan = OVERLAPS[style](bars, grid);
     return assemble(live, next, plan, liveBeatTimes(live, line, plan), {
@@ -176,7 +182,7 @@ function planOverlap(
   return null;
 }
 
-/** Our own band between the two, or null when there is no room for it. The drop of the next track lands on T1. */
+/** Our own band between the two, or null when there is no room for it. The next track lands on T1. */
 function planBridge(
   live: Deck,
   next: LoadedTrack,
@@ -184,7 +190,7 @@ function planBridge(
 ): PlannedMix | null {
   const [over, under] = [barsWith(live.analysis.grid.bpm), barsWith(next.analysis.grid.bpm)];
   const entryBar = bridgeEntry(live, next);
-  if (entryBar === null || line.bar + over > wholeBars(live.analysis)) return null;
+  if (entryBar === null || line.bar + over > clearBars(live.analysis)) return null;
 
   const { grid } = next.analysis;
   const [liveBeat, nextBeat] = [line.bar, entryBar].map((bar) => bar * BRIDGE_BEATS_PER_BAR) as [
@@ -229,7 +235,7 @@ function planBridge(
 function planCut(live: Deck, next: LoadedTrack, line: BarLine, plan: Plan): PlannedMix {
   const { analysis } = next;
   const beatTimesS = liveBeatTimes(live, line, plan);
-  const entryBar = usableCue(analysis, 'dropBar') ?? usableCue(analysis, 'mixInBar') ?? 0;
+  const entryBar = barBefore(analysis, 0);
   const segment = {
     atS: beatTimesS.at(-1)!,
     sourceS: sourceAtBeat(analysis.grid, entryBar * analysis.grid.beatsPerBar),
@@ -241,7 +247,7 @@ function planCut(live: Deck, next: LoadedTrack, line: BarLine, plan: Plan): Plan
 
 function planFade(live: Deck, next: LoadedTrack, line: BarLine, plan: Plan): PlannedMix {
   const { analysis } = next;
-  const entryBar = usableCue(analysis, 'mixInBar') ?? 0;
+  const entryBar = mixInBar(analysis);
   const segment = {
     atS: line.timeS + FADE_ENTRY_S,
     sourceS: sourceAtBeat(analysis.grid, entryBar * analysis.grid.beatsPerBar),
@@ -293,15 +299,25 @@ function liveBeatTimes(live: Deck, line: BarLine, { beats }: Plan): number[] {
   return Array.from({ length: beats + 1 }, (_, beat) => timeOfBeat(live, first + beat));
 }
 
-/** Where the next track comes in. A style that builds up to something places its drop on T1. */
+/**
+ * Bar of the next track on T0. A style that builds up to something lands on T1, and a long one no later than in its
+ * middle, where the two change places. It is negative when the track has to start late for that.
+ */
 function entryBarFor(next: TrackAnalysis, style: OverlapStyle, barsTogether: number): number {
-  const early = isLong(style) ? undefined : barBeforeDrop(next, barsTogether);
-  return early ?? usableCue(next, 'mixInBar') ?? 0;
+  const entryBar = isLong(style)
+    ? Math.min(mixInBar(next), barBefore(next, barsTogether / 2))
+    : barBefore(next, barsTogether);
+  return Math.max(entryBar, LINE_BARS - barsTogether);
 }
 
-function barBeforeDrop(next: TrackAnalysis, bars: number): number | undefined {
-  const drop = usableCue(next, 'dropBar');
-  return drop === undefined ? undefined : Math.max(0, drop - bars);
+/** So many bars before the moment that a mix should lead to, or where the track is ready to come in if it has none. */
+function barBefore(next: TrackAnalysis, bars: number): number {
+  const landing = landingBar(next);
+  return landing === undefined ? mixInBar(next) : landing - bars;
+}
+
+function mixInBar(next: TrackAnalysis): number {
+  return usableCue(next, 'mixInBar') ?? 0;
 }
 
 function heardBpm(live: Deck, fromBeat: number, beats: number): number {
@@ -310,7 +326,7 @@ function heardBpm(live: Deck, fromBeat: number, beats: number): number {
 
 /** Tempo of the phrase in which the next track comes in, which a human band may play faster or slower. */
 function bpmAtEntry(next: TrackAnalysis, style: OverlapStyle): number {
-  const first = entryBarFor(next, style, PHRASE_BARS) * next.grid.beatsPerBar;
+  const first = Math.max(0, entryBarFor(next, style, PHRASE_BARS)) * next.grid.beatsPerBar;
   return averageBpm(next.grid, first, first + PHRASE_BARS * next.grid.beatsPerBar);
 }
 

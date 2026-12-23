@@ -1,4 +1,12 @@
-import { beatAtSource, PHRASE_BARS, sourceAtBeat, wholeBars } from './grid.ts';
+import {
+  beatAtSource,
+  clearBars,
+  LINE_BARS,
+  lineBefore,
+  PHRASE_BARS,
+  sourceAtBeat,
+  wholeBars,
+} from './grid.ts';
 import type { TrackAnalysis } from './track.ts';
 
 /** The two physical decks. Which one is live swaps with every mix. */
@@ -66,12 +74,12 @@ export function nextLine(deck: Deck, notBeforeS: number, everyBars: number): Bar
 }
 
 /**
- * Bar where the live track should hand over by itself: the last phrase line that leaves room for the
- * mix, or earlier at its mix-out cue or after `maxSoloBars` alone.
+ * Bar where the live track should hand over by itself: the last line that leaves room for the mix, or earlier at its
+ * cue for one of this length or after `maxSoloBars` alone.
  */
 export function automaticBar(deck: Deck, mixBars: 8 | 16, maxSoloBars: number): number {
-  const last = Math.floor((wholeBars(deck.analysis) - mixBars) / PHRASE_BARS) * PHRASE_BARS;
-  const bar = Math.min(last, soloLimit(deck, maxSoloBars), mixOutCue(deck));
+  const last = lineBefore(clearBars(deck.analysis) - mixBars);
+  const bar = Math.min(last, soloLimit(deck, maxSoloBars), mixOutCue(deck, mixBars));
   // The track should stand alone for a phrase. A shorter mix can start later.
   if (bar < deck.entryBar + PHRASE_BARS && mixBars === 16)
     return automaticBar(deck, 8, maxSoloBars);
@@ -79,7 +87,7 @@ export function automaticBar(deck: Deck, mixBars: 8 | 16, maxSoloBars: number): 
 }
 
 /**
- * Bar where the live track should hand over to one that it cannot overlap: the last that leaves room for
+ * Bar where the live track should hand over to one that it does not overlap: the last that leaves room for
  * its handover, or earlier after `maxSoloBars` alone, or where it has cooled down.
  */
 export function finalBar(
@@ -88,9 +96,13 @@ export function finalBar(
 ): number {
   const bars = wholeBars(deck.analysis);
   const latestS = timeOfBar(deck, bars) - handoverS;
-  let last = bars - 1;
+  let last = overBars ? silentLine(deck) - overBars : bars - 1;
   while (last > 0 && timeOfBar(deck, last) > latestS) last--;
-  const cue = leaving === 'cooldown' ? mixOutCue(deck) - overBars : Infinity;
+  // The track should stand alone for a phrase before anything plays over it.
+  const cue =
+    leaving === 'cooldown'
+      ? Math.max(mixOutCue(deck, 16) - overBars, deck.entryBar + PHRASE_BARS)
+      : Infinity;
   return Math.max(0, Math.min(last, soloLimit(deck, maxSoloBars), cue));
 }
 
@@ -107,12 +119,27 @@ export interface FinalBarOptions extends Handover {
   readonly maxSoloBars: number;
 }
 
+/** A song that cannot overlap should play almost to its end, so our band takes this many bars of an outro at most. */
+const MOST_OUTRO_BARS = 8;
+
+/** The line on which the track goes silent under our band: where its outro begins, or its beat becomes a guess. */
+function silentLine({ analysis }: Deck): number {
+  const bars = wholeBars(analysis);
+  const earliest = Math.ceil((bars - MOST_OUTRO_BARS) / LINE_BARS) * LINE_BARS;
+  const outroBar = Math.max(analysis.cues?.outroBar ?? bars, earliest);
+  return lineBefore(Math.min(outroBar, clearBars(analysis)));
+}
+
 function soloLimit({ entryBar }: Deck, maxSoloBars: number): number {
   return Math.ceil((entryBar + maxSoloBars) / PHRASE_BARS) * PHRASE_BARS;
 }
 
-/** A cue the track has passed when it comes in, or almost, would end it as soon as it starts. */
-function mixOutCue({ analysis, entryBar }: Deck): number {
-  const cue = analysis.cues?.mixOutBar ?? Infinity;
+/**
+ * Where a mix of this length should begin. The usual cue has room for a long one, and a short one can have all of the
+ * track until its outro. A cue that the track has passed when it comes in, or almost, would end it as soon as it starts.
+ */
+function mixOutCue({ analysis, entryBar }: Deck, mixBars: 8 | 16): number {
+  const { mixOutBar = Infinity, outroBar } = analysis.cues ?? {};
+  const cue = mixBars === 8 && outroBar !== undefined ? outroBar - mixBars : mixOutBar;
   return cue >= entryBar + PHRASE_BARS ? cue : Infinity;
 }

@@ -453,7 +453,7 @@ describe('the view', () => {
     const { session, read, wait, start } = await studio([song('a', at120), song('b', at120)]);
     holdBack(read, ['b']);
     await start();
-    await wait(60);
+    await wait(63);
     expect(session.view()).toMatchObject({ phase: 'HOLD_LOOP', message: 'Loading next…' });
   });
 

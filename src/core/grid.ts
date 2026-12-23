@@ -46,6 +46,16 @@ export function wholeBars({ grid, musicEndS }: TrackAnalysis): number {
   return Math.max(0, Math.floor(beatAtSource(grid, musicEndS) / grid.beatsPerBar + 1e-9));
 }
 
+/** Complete bars before the beat becomes a guess, which it never does in most songs. */
+export function clearBars(track: TrackAnalysis): number {
+  return Math.min(wholeBars(track), track.cues?.clearUntilBar ?? Infinity);
+}
+
+/** The last line up to a bar. */
+export function lineBefore(bar: number): number {
+  return Math.floor(bar / LINE_BARS) * LINE_BARS;
+}
+
 /** A cue, unless it leaves less than two phrases of music. */
 export function usableCue(track: TrackAnalysis, name: 'mixInBar' | 'dropBar'): number | undefined {
   const bar = track.cues?.[name];
