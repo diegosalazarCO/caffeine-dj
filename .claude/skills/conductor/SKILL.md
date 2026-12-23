@@ -82,11 +82,14 @@ only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, 
 ## The order of a set
 
 `src/app/` owns the queue. "Queue Next" taps play first, in tap order; then the crate, wrapping round.
-When the crate order is free (`keepOrder` is false), `src/core/set-order.ts` sorts by a greedy walk:
+Once the listener has chosen between mix order and the crate's own, that holds for every crate they open. Until then
+the crate decides: when its order is free (`keepOrder` is false), `src/core/set-order.ts` sorts by a greedy walk:
 from the current track choose the unplayed one with the lowest cost, where tempo distance counts most,
 then key, then the jump in loudness, which stands in for energy because the analysis has no such number. A
-dropped file has no analysis until it has been loaded once. Tracks without one keep their order at the end, and
-take their place when the crate starts again. In a random pile only about a third of pairs can be beat-matched, so
+dropped file has no analysis until it has been loaded once, and one in the library none until the Mac has got to it.
+Tracks without one keep their order at the end. What is left is put in order again only when the next track is taken,
+if songs or analyses have arrived, a song was tapped or one failed: a list that somebody reads must not jump, and
+sorting 4,000 tracks takes half a second. In a random pile only about a third of pairs can be beat-matched, so
 ordering does more for the sound than any effect. Never reorder a playlist without showing it, and keep
 its original order one tap away.
 
@@ -97,4 +100,4 @@ its original order one tap away.
 - Pause is not a state. The app fades out, suspends the context and later resumes it. The audio clock
   stops too, so every scheduled moment is still right.
 - Demo mode passes `maxSoloBars = 32`, so a visitor hears the first mix after about a minute instead of
-  four. Studio mode passes `Infinity`.
+  four. The studio passes `Infinity` (`STUDIO_OPTIONS`), and there every song leaves at its end.

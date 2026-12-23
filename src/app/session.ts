@@ -9,6 +9,7 @@ import {
 } from '../core/conductor.ts';
 import type { DeckId, Leaving } from '../core/deck.ts';
 import { PHRASE_BARS, wholeBars } from '../core/grid.ts';
+import { isSame } from '../core/lib/same.ts';
 import {
   SoundNotStarted,
   SourceUnreachable,
@@ -21,13 +22,23 @@ import {
 import type { TrackAnalysis } from '../core/track.ts';
 import type { LoadedTrack, Preset } from '../core/transition.ts';
 import { Queue, type Turn } from './queue.ts';
-import { describeSession, type SessionView } from './view.ts';
+import { describeSession, WRONG_BROWSER, type SessionView } from './view.ts';
 
 export interface SessionPorts {
   readonly mixer: Mixer;
   readonly source: TrackSource;
   readonly analyser: TrackAnalyser;
 }
+
+export interface SessionOptions extends SetOptions {
+  /** Whether the DJ puts every crate in order. Left out, each crate decides. */
+  readonly mixOrder?: boolean | undefined;
+  /** What to say when no song will play. */
+  readonly nothingPlays?: string;
+}
+
+/** What the listener chose, in the form in which the next session takes it. */
+export type Choices = Pick<SessionOptions, 'mixOrder' | 'leaving' | 'preset'>;
 
 const DECKS: readonly DeckId[] = ['A', 'B'];
 /** How often an unreachable library is tried again. */
@@ -39,6 +50,7 @@ const RETRY_S = 5;
  */
 export class Session {
   private readonly ports: SessionPorts;
+  private readonly nothingPlays: string;
   private readonly queue = new Queue();
   private readonly listeners = new Set<(view: SessionView) => void>();
   /** For tracks that came without a profile. */
@@ -48,10 +60,19 @@ export class Session {
   private readonly decks = new Map<DeckId, { readonly track: Track; readonly load: number }>();
   private state: ConductorState;
   private crates: readonly Crate[] = [];
+  /** The crate on the screen. */
   private crateId: string | null = null;
+  /** The crate in the queue. Another one than on the screen while that is still empty. */
+  private queuedId: string | null = null;
+  /** The listener's choice for every crate. */
+  private mixOrder: boolean | undefined;
   private paused = false;
   private offline = false;
   private retryAtS = Infinity;
+  private relistAtS = Infinity;
+  /** The latest listing that has begun, and the one that waits for it. */
+  private listing: Promise<unknown> = Promise.resolve();
+  private nextListing: Promise<void> | null = null;
   /** Counts loads. The result of any but the latest is no longer wanted. */
   private load = 0;
   /** The next track, as long as it can still be replaced. */
@@ -59,9 +80,22 @@ export class Session {
   /** Decks are filled and freed strictly in turn, so there are never three tracks in memory. */
   private deckWork: Promise<unknown> = Promise.resolve();
 
-  constructor(ports: SessionPorts, options: SetOptions = {}) {
+  constructor(
+    ports: SessionPorts,
+    { mixOrder, nothingPlays = WRONG_BROWSER, ...options }: SessionOptions = {},
+  ) {
     this.ports = ports;
+    this.mixOrder = mixOrder;
+    this.nothingPlays = nothingPlays;
     this.state = initialState(options);
+  }
+
+  get choices(): Choices {
+    return {
+      mixOrder: this.mixOrder,
+      leaving: this.state.leaving,
+      preset: this.state.preset,
+    };
   }
 
   /** Calls back at once and after every change, as a Svelte store does. */
@@ -77,11 +111,12 @@ export class Session {
       {
         paused: this.paused,
         offline: this.offline,
+        nothingPlays: this.nothingPlays,
         upcoming: this.upcoming?.track ?? null,
         trackOn: (deck) => this.decks.get(deck)?.track,
         crates: this.crates,
         crateId: this.crateId,
-        tracks: this.queue.tracks,
+        tracks: this.crateId === this.queuedId ? this.queue.tracks : [],
         inMixOrder: this.queue.inMixOrder,
         problems: this.problems,
       },
@@ -89,34 +124,37 @@ export class Session {
     );
   }
 
-  /** Lists the crates. Opens the first one with something in it, or takes over what is new in the open one. */
-  async refresh() {
-    try {
-      this.crates = await this.ports.source.crates();
-      this.offline = false;
-    } catch (error) {
-      if (!(error instanceof SourceUnreachable)) throw error;
-      this.offline = true;
-      return this.notify();
-    }
-    const open = this.crates.find(({ id }) => id === this.crateId);
-    if (open?.tracks.length) return this.updateCrate(open);
-    const first = this.crates.find(({ tracks }) => tracks.length);
-    if (first) return this.openCrate(first.id);
-    this.crateId ??= this.crates[0]?.id ?? null;
-    this.notify();
+  /**
+   * Lists the crates. Opens the first one with something in it, or takes over what is new in the open one.
+   * One listing at a time: on a slow line they would pile up, and an old answer could arrive last.
+   */
+  refresh(): Promise<void> {
+    this.nextListing ??= this.listing.then(() => {
+      this.nextListing = null;
+      const listing = this.list();
+      this.listing = listing.catch(() => {});
+      return listing;
+    });
+    return this.nextListing;
   }
 
+  /** Without anything in it, a crate waits on the screen while the set goes on with the one before. */
   openCrate(id: string) {
     const crate = this.crates.find((other) => other.id === id);
     if (!crate) return;
     this.crateId = id;
-    const { keepOrder } = crate;
+    if (!crate.tracks.length) return this.notify();
+    if (id === this.queuedId) return this.updateCrate(crate);
+    this.queuedId = id;
+    const keepOrder = this.mixOrder === undefined ? crate.keepOrder : !this.mixOrder;
     const tracks = this.analysed(crate);
     this.changeQueue(() => this.queue.open({ tracks, keepOrder }, this.liveTrack()));
   }
 
+  /** Holds for every crate from now on. */
   setMixOrder(on: boolean) {
+    this.mixOrder = on;
+    if (on === this.queue.inMixOrder) return this.notify();
     this.changeQueue(() => this.queue.setMixOrder(on));
   }
 
@@ -142,7 +180,9 @@ export class Session {
   }
 
   tick() {
-    if (this.ports.mixer.nowS() >= this.retryAtS) void this.loadNext();
+    const nowS = this.ports.mixer.nowS();
+    if (nowS >= this.retryAtS) void this.loadNext();
+    if (nowS >= this.relistAtS) void this.refresh();
     this.send({ type: 'tick' });
   }
 
@@ -201,6 +241,32 @@ export class Session {
         this.upcoming = null;
     }
     this.ports.mixer.run(command);
+  }
+
+  private async list() {
+    this.relistAtS = Infinity;
+    let crates: readonly Crate[];
+    try {
+      crates = await this.ports.source.crates();
+    } catch (error) {
+      if (!(error instanceof SourceUnreachable)) throw error;
+      this.offline = true;
+      this.relistAtS = this.ports.mixer.nowS() + RETRY_S;
+      return this.notify();
+    }
+    if (!this.offline && isSame(crates, this.crates)) return;
+    this.offline = false;
+    this.crates = crates;
+    const open = crates.find(({ id }) => id === this.crateId);
+    // The listener has opened an empty crate, so songs are on their way to it.
+    const isAwaited = open && open.id !== this.queuedId;
+    const next =
+      isAwaited || open?.tracks.length ? open : crates.find(({ tracks }) => tracks.length);
+    if (next) return this.openCrate(next.id);
+    this.crateId = null;
+    this.queuedId = null;
+    this.queue.update([]);
+    this.notify();
   }
 
   /** Changes what comes next, and replaces a track that was loaded from the crate for its place. */

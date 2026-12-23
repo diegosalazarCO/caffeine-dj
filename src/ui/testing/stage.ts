@@ -124,4 +124,7 @@ const stage = {
 export type Stage = typeof stage;
 Object.assign(window, { stage });
 
-mount(App, { target: document.getElementById('app')!, props: { session, interrupted } });
+mount(App, {
+  target: document.getElementById('app')!,
+  props: { session, studio: null, interrupted },
+});

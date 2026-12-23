@@ -40,6 +40,18 @@ it('shows the live song, and leaves it alone until another one is live', () => {
   expect(mediaSession).toMatchObject({ playbackState: 'none', metadata: null });
 });
 
+it('shows the picture of the song, or else the icon of the app', () => {
+  const lockScreen = createLockScreen(buttons());
+  lockScreen.show({ ...track('a'), coverUrl: 'https://studio.example.org/cover' }, true);
+  expect(mediaSession.metadata).toMatchObject({
+    artwork: [{ src: 'https://studio.example.org/cover' }],
+  });
+  lockScreen.show(track('b'), true);
+  expect(mediaSession.metadata).toMatchObject({
+    artwork: [{ src: 'https://example.org/caffeine-dj/icons/icon-512.png', sizes: '512x512' }],
+  });
+});
+
 it('passes the buttons on', () => {
   const pressed = buttons();
   createLockScreen(pressed);

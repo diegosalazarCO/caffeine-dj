@@ -25,14 +25,14 @@ export function createLockScreen({ play, pause, next }: LockScreenButtons) {
         new MediaMetadata({
           title: track.title,
           artist: track.artist ?? '',
-          artwork: [
-            {
-              src: new URL('icons/icon-512.png', document.baseURI).href,
-              sizes: '512x512',
-              type: 'image/png',
-            },
-          ],
+          // One picture only: from several, each browser picks its own favourite.
+          artwork: [track.coverUrl ? { src: track.coverUrl } : icon()],
         });
     },
   };
+}
+
+function icon(): MediaImage {
+  const src = new URL('icons/icon-512.png', document.baseURI).href;
+  return { src, sizes: '512x512', type: 'image/png' };
 }

@@ -64,14 +64,19 @@ the release. The core picks the moment.
 
 ## Modes
 
-The same build runs in both places. `api/status.json`, relative to `document.baseURI`, tells them apart.
-Nothing reads it yet, because only the demo exists:
+The same build runs in both places. `api/status.json`, relative to `document.baseURI`, tells them apart. `findMode`
+in `src/sources/mode.ts` reads it once, before the page is shown, and says `demo` when in doubt. `index.html`
+preloads it together with the demo's manifest, so a visitor does not wait for it:
 
 - On GitHub Pages that is a static file, `public/api/status.json`, containing `{"mode":"demo"}`.
 - The Mac bridge serves the site itself and answers the same path with `{"mode":"studio", …}`.
 
 Never let the public site look for the bridge on `localhost` or the tailnet. Safari blocks it, and Chrome
 would ask every portfolio visitor for permission to reach devices on their network.
+
+In the studio `main.ts` puts `LibrarySource` in the place of `DemoSource`, and `App` gets a `studio`: a store with how
+the Mac is doing, and `download`. In the demo that is null. Only the studio remembers the listener's choices
+(`src/platform/settings.ts`), and shows the picture of a song on the lock screen instead of the icon.
 
 Dropped files stay in memory and are never uploaded; say so in the interface.
 

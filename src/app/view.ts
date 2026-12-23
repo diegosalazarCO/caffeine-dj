@@ -42,6 +42,10 @@ export interface SessionView {
 export const WRONG_BROWSER =
   'The songs will not play in this browser. Try an up-to-date Chrome or Safari.';
 
+/** For the owner's own files, which nobody has checked. */
+export const WRONG_SONGS =
+  'These songs will not play. A file may be broken, or this browser too old. Try an up-to-date Chrome or Safari.';
+
 export interface DeckView {
   readonly track: Track;
   readonly ready: boolean;
@@ -59,6 +63,8 @@ export interface SessionFacts extends Pick<
   'paused' | 'crates' | 'crateId' | 'tracks' | 'inMixOrder' | 'problems'
 > {
   readonly offline: boolean;
+  /** What to say when no song will play. */
+  readonly nothingPlays: string;
   /** The next track while it loads or waits. */
   readonly upcoming: Track | null;
   readonly trackOn: (deck: DeckId) => Track | undefined;
@@ -66,7 +72,7 @@ export interface SessionFacts extends Pick<
 
 export function describeSession(
   state: ConductorState,
-  { offline, upcoming, trackOn, ...shown }: SessionFacts,
+  { offline, nothingPlays, upcoming, trackOn, ...shown }: SessionFacts,
   nowS: number,
 ): SessionView {
   const live = 'live' in state ? state.live : null;
@@ -85,7 +91,7 @@ export function describeSession(
     next: arriving ? view(arriving) : upcoming && waiting(upcoming, state),
     bpm: live && heardBpm(live, nowS),
     locked: mix?.plan.beatMatched ?? false,
-    message: describeMoment(state, shown.tracks, offline, nowS),
+    message: describeMoment(state, { tracks: shown.tracks, offline, nothingPlays }, nowS),
     canStart: state.phase === 'IDLE' && shown.tracks.some(({ id }) => !shown.problems.has(id)),
     canMixNext: state.phase === 'CRUISING' || state.phase === 'HOLD_LOOP',
   };
@@ -120,8 +126,7 @@ function heardBpm(deck: Deck, nowS: number): number | null {
 
 function describeMoment(
   state: ConductorState,
-  tracks: readonly Track[],
-  offline: boolean,
+  { tracks, offline, nothingPlays }: Pick<SessionFacts, 'tracks' | 'offline' | 'nothingPlays'>,
   nowS: number,
 ): string | null {
   if (state.phase === 'PHASE_LOCKING') return countdown(state.live, state.mix, nowS);
@@ -133,7 +138,7 @@ function describeMoment(
       return {
         new: null,
         starved: 'The next track never arrived',
-        error: WRONG_BROWSER,
+        error: nothingPlays,
         noSound: 'The sound did not start. Try again, or reload this page.',
       }[state.reason];
     case 'ANALYZING':

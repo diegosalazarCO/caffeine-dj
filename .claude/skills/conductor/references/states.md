@@ -112,14 +112,21 @@ of its beats, and `src/audio` places every lane point with it.
 - No song follows itself, unless somebody taps it or nothing else plays. That can happen when the crate starts
   again, when a crate is opened or sorted during a mix, and when a waiting track is tapped twice. A tap on the track
   that is next anyway counts as a tap: later taps wait for it.
+- A crate can grow while it is open, as during a download. `refresh` takes over what is new and never touches the next
+  track that is loaded or on its way. It does nothing at all when nothing has changed, and one listing waits for the
+  other, so that an old answer cannot arrive last.
+- An empty crate can be opened, as when its download has just begun: it is on the screen, and the set goes on with the
+  crate before until there is a song in it. When the open crate is deleted, the first one with songs takes its place.
+- Going back to a crate goes on where it was: what was played stays played until everything has been.
 - A tapped track replaces the loaded next one in `CRUISING`, and the old one is freed before the new one is
   decoded. From `PHASE_LOCKING` on it waits its turn.
 - A file that fails is marked in the crate with the reason, and the set moves on. So is one under 8 bars.
 - A mixer that does not start is no song's fault: the song goes back into the queue. A worklet that did not arrive
   counts as a lost connection, anything else ends in `IDLE` with `noSound`.
 - If the bridge disappears, what is loaded keeps playing. Retry every 5 seconds of the audio clock, which
-  stands still before Start and while paused: until then `main.ts` has to call `refresh` again itself. Never switch the badge to
-  `DEMO` in the middle of a set.
+  stands still before Start and while paused. A listing that failed is retried the same way. In the studio
+  `StudioWatch` has a clock of its own and calls `refresh` when the Mac is back. The mode is found out once, when the
+  page opens, so a set never turns into the demo.
 
 ## Track data
 

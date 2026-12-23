@@ -93,6 +93,15 @@ describe('the order of a crate', () => {
     expect(queue.take()?.track.id).toBe('b');
   });
 
+  it('goes on where it was when a crate is opened again', () => {
+    const { queue, take } = queueOf([a, b, c]);
+    take(2);
+    queue.open({ tracks: [song('x')], keepOrder: true });
+    take(1);
+    queue.open({ tracks: [a, b, c], keepOrder: true });
+    expect(take(2)).toEqual(['c', 'a']);
+  });
+
   it('puts what the analyser found to use in the next round', () => {
     const unknown = crate.map(({ id }) => ({ id, title: id }));
     const { queue, take } = queueOf(unknown, false);
@@ -100,6 +109,73 @@ describe('the order of a crate', () => {
     for (const { id, profile } of crate) queue.learn(id, profile!);
     // Closest to 156, which was the last to play, and from there on.
     expect(take(4)).toEqual(['150', '100', '104', '156']);
+  });
+});
+
+describe('a crate that grows while it is open', () => {
+  const [at100, at150, at104, at156] = [100, 150, 104, 156].map((bpm) => song(`${bpm}`, bpm));
+  const at102 = song('102', 102);
+  const ids = ({ tracks }: Queue) => tracks.map(({ id }) => id);
+
+  it('keeps the list still until a song is taken, and then finds a place for what is new', () => {
+    const { queue, take } = queueOf([at100!, at150!, at104!, at156!], false);
+    take(1);
+    queue.update([at102, at100!, at150!, at104!, at156!]);
+    expect(ids(queue)).toEqual(['100', '104', '150', '156', '102']);
+    expect(take(1)).toEqual(['102']);
+    expect(ids(queue)).toEqual(['100', '102', '104', '150', '156']);
+  });
+
+  it('puts songs in order once they have been analysed, but not the one that is first on the list', () => {
+    const crate = [at100!, at150!, at104!, at156!];
+    const { queue, take } = queueOf(
+      crate.map(({ id, title }) => ({ id, title })),
+      false,
+    );
+    queue.update(crate.toReversed());
+    expect(ids(queue)).toEqual(['100', '150', '104', '156']);
+    expect(take(4)).toEqual(['100', '104', '156', '150']);
+  });
+
+  it('knows what fits a song that was analysed only while it played', () => {
+    const crate = [at100!, at150!, at104!];
+    const { queue, take } = queueOf(
+      crate.map(({ id, title }) => ({ id, title })),
+      false,
+    );
+    take(1);
+    queue.update(crate);
+    expect(take(1)).toEqual(['104']);
+  });
+
+  it('forgets songs that are gone, and keeps the order somebody chose', () => {
+    const { queue, take } = queueOf([a, b, c]);
+    take(1);
+    queue.update([c, a]);
+    expect(ids(queue)).toEqual(['c', 'a']);
+    expect(take(1)).toEqual(['c']);
+    const mixed = queueOf([at100!, at104!, at150!], false).queue;
+    mixed.update([at150!, at100!]);
+    expect(ids(mixed)).toEqual(['100', '150']);
+  });
+});
+
+describe('the walk through a crate', () => {
+  const crate = [150, 100, 104, 156].map((bpm) => song(`${bpm}`, bpm));
+
+  it('goes on from a tapped track to one that mixes with it', () => {
+    const { queue, take } = queueOf(crate, false);
+    take(1);
+    queue.tap(crate[2]!);
+    expect(take(3)).toEqual(['104', '100', '156']);
+  });
+
+  it('goes on after a broken track as if that had never been there', () => {
+    const { queue, take } = queueOf(crate, false);
+    take(1);
+    queue.tap(song('broken', 102));
+    queue.markFailed(queue.take()!);
+    expect(take(1)).toEqual(['156']);
   });
 });
 

@@ -2,6 +2,7 @@
   import type { Readable } from 'svelte/store';
   import { fly } from 'svelte/transition';
   import type { Session } from '../app/session.ts';
+  import type { StudioWatch } from '../app/studio.ts';
   import type { Track } from '../core/ports.ts';
   import Controls from './Controls.svelte';
   import Crates from './Crates.svelte';
@@ -14,6 +15,8 @@
 
   interface Props {
     session: Session;
+    /** The Mac that holds the music. The demo has none. */
+    studio: Pick<StudioWatch, 'subscribe' | 'download'> | null;
     /** The phone took the sound away, for a call or a pause on the lock screen. */
     interrupted: Readable<boolean>;
   }

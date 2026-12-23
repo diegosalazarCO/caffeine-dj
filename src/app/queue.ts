@@ -17,13 +17,15 @@ export interface Turn {
 export class Queue {
   private readonly tapped: Track[] = [];
   private readonly failed = new Set<string>();
-  /** Ids of this round through the crate. */
+  /** Ids of this round, from every crate that was open in it. */
   private readonly played = new Set<string>();
   private original: readonly Track[] = [];
   private ordered: readonly Track[] = [];
   private mixOrder = false;
   /** Taken last, so whatever is taken next is heard right after it. */
   private latest: Track | null = null;
+  /** The next take puts the crate in order again, now that there is more to go by. */
+  private isStale = false;
 
   /** The crate in playing order. */
   get tracks(): readonly Track[] {
@@ -34,45 +36,45 @@ export class Queue {
     return this.mixOrder;
   }
 
-  /** Changes to another crate. A track that is playing already does not come again at once. */
+  /** Changes to another crate. What was played stays played, so that coming back does not start it again. */
   open({ tracks, keepOrder }: Pick<Crate, 'tracks' | 'keepOrder'>, playing?: Track) {
     this.original = tracks;
-    this.played.clear();
     for (const track of [playing, this.latest]) if (track) this.played.add(track.id);
     this.setMixOrder(!keepOrder);
   }
 
-  /** Takes over new contents of the open crate. What was played in this round stays played. */
+  /**
+   * Takes over new contents of the open crate. What was played in this round stays played. In mix order
+   * new songs wait at the end until the next one is taken: the list must not jump while somebody reads it.
+   */
   update(tracks: readonly Track[]) {
     this.original = tracks;
-    this.setMixOrder(this.mixOrder);
+    this.isStale = true;
+    const now = new Map(tracks.map((track) => [track.id, track]));
+    this.latest &&= now.get(this.latest.id) ?? this.latest;
+    if (!this.mixOrder) {
+      this.ordered = tracks;
+      return;
+    }
+    const kept = this.ordered.flatMap(({ id }) => now.get(id) ?? []);
+    for (const { id } of kept) now.delete(id);
+    this.ordered = [...kept, ...now.values()];
   }
 
-  /** Adds what the analyser found, so that the next round can put the track in order. */
+  /** Adds what the analyser found, so that the track can be put in order. */
   learn(id: string, profile: TrackProfile) {
+    this.isStale = true;
     const teach = (track: Track) => (track.id === id ? { ...track, profile } : track);
     this.original = this.original.map(teach);
     this.ordered = this.ordered.map(teach);
     this.latest &&= teach(this.latest);
   }
 
-  /** Orders what is left of the crate so that neighbours mix well, or goes back to its own order. */
+  /** Orders the crate so that neighbours mix well, or goes back to its own order. */
   setMixOrder(on: boolean) {
     this.mixOrder = on;
-    const isPlayed = ({ id }: Track) => this.played.has(id);
-    // At the start of a round the latest track is left as well, and nothing is closer to it than itself.
-    const isLatest = ({ id }: Track) => id === this.latest?.id;
-    const left = this.original.filter((track) => !isPlayed(track));
-    this.ordered = on
-      ? [
-          ...this.original.filter(isPlayed),
-          ...orderForMixing(
-            left.filter((track) => !isLatest(track)),
-            this.latest?.profile,
-          ),
-          ...left.filter(isLatest),
-        ]
-      : this.original;
+    this.ordered = this.original;
+    this.arrange();
   }
 
   /** A second tap on a track that waits already changes nothing. */
@@ -84,12 +86,15 @@ export class Queue {
 
   /** The next playable track, or null when there is none. */
   take(): Turn | null {
+    // The very first one was on the screen before the set began, so it stays the first.
+    if (this.isStale && this.latest) this.arrange();
     const tapped = this.tapped.shift();
     const track = tapped ?? this.nextInCrate() ?? this.firstOfNextRound();
     if (!track) return null;
     const after = this.latest;
     this.played.add(track.id);
     this.latest = track;
+    if (tapped) this.isStale = true;
     return { track, tapped: tapped !== undefined, after };
   }
 
@@ -104,6 +109,25 @@ export class Queue {
   markFailed({ track, after }: Turn) {
     this.failed.add(track.id);
     this.latest = after;
+    this.isStale = true;
+  }
+
+  /** Puts what is left in the order that mixes best after the latest track. What was played stays put. */
+  private arrange() {
+    this.isStale = false;
+    if (!this.mixOrder) return;
+    const isPlayed = ({ id }: Track) => this.played.has(id);
+    // At the start of a round the latest track is left as well, and nothing is closer to it than itself.
+    const isLatest = ({ id }: Track) => id === this.latest?.id;
+    const left = this.original.filter((track) => !isPlayed(track));
+    this.ordered = [
+      ...this.ordered.filter(isPlayed),
+      ...orderForMixing(
+        left.filter((track) => !isLatest(track)),
+        this.latest?.profile,
+      ),
+      ...left.filter(isLatest),
+    ];
   }
 
   private nextInCrate(): Track | undefined {
@@ -117,8 +141,7 @@ export class Queue {
 
   private firstOfNextRound(): Track | undefined {
     this.played.clear();
-    // By now tracks that came without an analysis have one.
-    if (this.mixOrder) this.setMixOrder(true);
+    this.arrange();
     // A crate of one mixes into itself.
     return this.nextInCrate() ?? this.ordered.find(({ id }) => !this.failed.has(id));
   }

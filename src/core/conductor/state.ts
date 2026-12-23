@@ -133,10 +133,14 @@ export type Command =
 export type Step = readonly [ConductorState, readonly Command[]];
 
 /** What whoever starts the set may decide. */
-export type SetOptions = Partial<Pick<Memory, 'maxSoloBars' | 'leaving'>>;
+export type SetOptions = Partial<Memory>;
 
-export function initialState({ maxSoloBars = Infinity, leaving = 'end' }: SetOptions = {}): Idle {
-  return { phase: 'IDLE', reason: 'new', preset: 'blend', maxSoloBars, leaving };
+export function initialState({
+  preset = 'blend',
+  maxSoloBars = Infinity,
+  leaving = 'end',
+}: SetOptions = {}): Idle {
+  return { phase: 'IDLE', reason: 'new', preset, maxSoloBars, leaving };
 }
 
 export function memory({ preset, maxSoloBars, leaving }: Memory): Memory {
