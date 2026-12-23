@@ -21,7 +21,8 @@
     "e2e": "playwright test --trace off",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run format:check && npm run typecheck && npm run lint:arch && npm test && npm run build && npm run guard"
+    "check": "npm run check:site && vitest run local-bridge",
+    "check:site": "npm run format:check && npm run typecheck && npm run lint:arch && vitest run src shared scripts && npm run build && npm run guard"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
