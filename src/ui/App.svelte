@@ -5,6 +5,7 @@
   import { DEMO_MOODS } from '../app/demo.ts';
   import type { Session } from '../app/session.ts';
   import type { StudioWatch } from '../app/studio.ts';
+  import { LOST } from '../app/view.ts';
   import type { Wish } from '../core/wish.ts';
   import type { Track } from '../core/ports.ts';
   import Controls from './Controls.svelte';
@@ -38,8 +39,6 @@
   /** Room for the moods on the main screen. */
   const roomy = new MediaQuery('(min-width: 1100px) and (min-height: 760px)');
 
-  /** What the session says when it cannot reach the songs. */
-  const LOST = 'Lost the connection';
   /** How soon a listing that failed is tried again. */
   const RETRY_MS = 5000;
 
@@ -58,7 +57,7 @@
   const audible = $derived(playing && view.live !== null);
   const mac = $derived(studio ? $studio : null);
   const offline = $derived(mac?.offline ?? false);
-  const lost = $derived(offline || view.message === LOST);
+  const lost = $derived(offline || view.offline);
 
   async function openLibrary() {
     opening = true;
@@ -69,7 +68,7 @@
   void openLibrary();
 
   // The session asks again by the audio clock, which stands still until somebody presses Start Set.
-  const unlisted = $derived(mac && idle && !opening && !offline && view.message === LOST);
+  const unlisted = $derived(mac && idle && !opening && !offline && view.offline);
   $effect(() => {
     if (!unlisted) return;
     const timer = setTimeout(openLibrary, RETRY_MS);

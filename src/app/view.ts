@@ -21,6 +21,8 @@ import { cratesFor, type Wish } from '../core/wish.ts';
 export interface SessionView {
   readonly phase: ConductorState['phase'];
   readonly paused: boolean;
+  /** The songs cannot be reached right now. */
+  readonly offline: boolean;
   readonly live: DeckView | null;
   readonly next: DeckView | null;
   /** Tempo that is heard now, or null when we do not trust our own guess. */
@@ -72,6 +74,8 @@ export const WRONG_BROWSER =
 export const WRONG_SONGS =
   'These songs will not play. A file may be broken, or this browser too old.';
 
+export const LOST = 'Lost the connection';
+
 /** What the DJ does while two songs meet, for somebody who has never seen a mixer. */
 export const DOING: Readonly<Record<PlanStyle, string>> = {
   blend: 'Blending',
@@ -111,9 +115,8 @@ export interface DeckView {
 /** What the session knows and the conductor does not. */
 export interface SessionFacts extends Pick<
   SessionView,
-  'paused' | 'crates' | 'wish' | 'moods' | 'section' | 'songs' | 'tracks' | 'problems'
+  'paused' | 'offline' | 'crates' | 'wish' | 'moods' | 'section' | 'songs' | 'tracks' | 'problems'
 > {
-  readonly offline: boolean;
   /** One of the songs that fit will play, as far as we know. */
   readonly canPlay: boolean;
   /** What to say when no song will play. */
@@ -133,7 +136,7 @@ export function describeSession(
   facts: SessionFacts,
   nowS: number,
 ): SessionView {
-  const { offline, canPlay, nothingPlays, upcoming, trackOn, ...shown } = facts;
+  const { canPlay, nothingPlays, upcoming, trackOn, ...shown } = facts;
   const live = 'live' in state ? state.live : null;
   const mix = 'mix' in state ? state.mix : null;
   const arriving = 'arriving' in state ? state.arriving : null;
@@ -154,7 +157,7 @@ export function describeSession(
       share: asShare((nowS - mix.startS) / (mix.endS - mix.startS)),
       lengthS: mix.endS - mix.startS,
     },
-    message: describeMoment(state, { ...shown, offline, canPlay, nothingPlays }, nowS),
+    message: describeMoment(state, { ...shown, canPlay, nothingPlays }, nowS),
     canStart: state.phase === 'IDLE' && canPlay,
     canMixNext: state.phase === 'CRUISING' || state.phase === 'HOLD_LOOP',
   };
@@ -222,7 +225,7 @@ function heardBpm(deck: Deck, nowS: number): number | null {
 function describeMoment(state: ConductorState, facts: MomentFacts, nowS: number): string | null {
   if (state.phase === 'PHASE_LOCKING') return countdown(state.live, state.mix, nowS);
   if (state.phase === 'TRANSITIONING') return DOING[state.mix.plan.style];
-  if (facts.offline) return 'Lost the connection';
+  if (facts.offline) return LOST;
   const missing = facts.canPlay ? null : whatIsMissing(facts);
   switch (state.phase) {
     case 'IDLE':
