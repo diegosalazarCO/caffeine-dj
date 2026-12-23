@@ -76,8 +76,12 @@ export interface Cues {
   readonly dropBar?: number;
   /** Every downbeat on which the song gets clearly fuller, as at a chorus. In order. */
   readonly liftBars?: readonly number[];
-  /** Where to leave. */
+  /** Where to leave in a long blend. */
   readonly mixOutBar?: number;
+  /** The last line before the song only fades away. A short mix, or our own band, can have it all until here. */
+  readonly outroBar?: number;
+  /** From here to the end nobody can be sure of the beat. Left out when it is clear to the end. */
+  readonly clearUntilBar?: number;
 }
 
 export function profileOf({

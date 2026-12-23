@@ -2,6 +2,10 @@ import type { BeatGrid, TrackAnalysis } from './track.ts';
 
 /** Phrase positions, loops and plans are all counted in these. A bar has `grid.beatsPerBar` beats. */
 export const PHRASE_BARS = 8;
+/** Music is made in groups of four bars, and bar 0 begins one. */
+export const LINE_BARS = 4;
+/** Beyond this bar, too much of a song would be skipped to begin with its drop. */
+const LATEST_LANDING_BAR = 32;
 
 /** Second in the file where a beat falls. Beat 0 is the first downbeat; fractions lie between beats. */
 export function sourceAtBeat(grid: BeatGrid, beat: number): number {
@@ -46,6 +50,18 @@ export function wholeBars({ grid, musicEndS }: TrackAnalysis): number {
 export function usableCue(track: TrackAnalysis, name: 'mixInBar' | 'dropBar'): number | undefined {
   const bar = track.cues?.[name];
   return bar !== undefined && wholeBars(track) - bar >= 2 * PHRASE_BARS ? bar : undefined;
+}
+
+/**
+ * The moment of a song that a mix should lead to: its drop, or an earlier lift when the drop comes late. A late drop
+ * still counts when nothing before it is full.
+ */
+export function landingBar(track: TrackAnalysis): number | undefined {
+  const drop = usableCue(track, 'dropBar');
+  if (drop !== undefined && drop <= LATEST_LANDING_BAR) return drop;
+  const latest = Math.min(LATEST_LANDING_BAR, wholeBars(track) - 2 * PHRASE_BARS);
+  const lift = track.cues?.liftBars?.findLast((bar) => bar <= latest);
+  return lift ?? (track.cues?.mixInBar === drop ? drop : undefined);
 }
 
 function beatMap({ beatsS }: BeatGrid): readonly number[] | null {

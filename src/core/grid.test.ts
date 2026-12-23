@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
-import { averageBpm, beatAtSource, sourceAtBeat, wholeBars } from './grid.ts';
+import { averageBpm, beatAtSource, landingBar, sourceAtBeat, wholeBars } from './grid.ts';
 
 describe('a steady grid', () => {
   const { grid } = steadyTrack(120, { firstDownbeatS: 1.5 });
@@ -47,4 +47,17 @@ it('counts complete bars of the right metre', () => {
   expect(wholeBars(steadyTrack(120, { bars: 40.9 }))).toBe(40);
   expect(wholeBars(steadyTrack(120, { bars: 40, beatsPerBar: 3 }))).toBe(40);
   expect(wholeBars(playedTrack(97, seededRandom(2), { bars: 33 }))).toBe(33);
+});
+
+it.each([
+  ['its drop', { dropBar: 16, liftBars: [16, 24] }, 16],
+  [
+    'an earlier lift, when the drop comes late',
+    { mixInBar: 8, dropBar: 60, liftBars: [24, 60] },
+    24,
+  ],
+  ['a late drop, when nothing before it is full', { mixInBar: 60, dropBar: 60 }, 60],
+  ['no moment, when only the drop comes late', { mixInBar: 8, dropBar: 60 }, undefined],
+])('lands on %s', (_, cues, bar) => {
+  expect(landingBar(steadyTrack(120, { bars: 120, cues }))).toBe(bar);
 });
