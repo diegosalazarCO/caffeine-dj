@@ -78,8 +78,11 @@ function soundsLike(track: Track, i: number): Track {
   return { ...track, profile: { ...track.profile!, integratedLufs: -20 + 14 * share(37), sound } };
 }
 
-/** A downloaded playlist. Every song in it is another one. The Mac has analysed the first ones. */
-export function playlist(name: string, count: number, analysed = count): Crate {
+/**
+ * A downloaded playlist. The Mac has analysed the first ones of its songs. `from` is the number of the first,
+ * and any two songs with another number have another name.
+ */
+export function playlist(name: string, count: number, { analysed = count, from = 0 } = {}): Crate {
   const id = name.toLowerCase().replaceAll(' ', '-');
   return {
     id,
@@ -87,40 +90,56 @@ export function playlist(name: string, count: number, analysed = count): Crate {
     keepOrder: false,
     playlistUrl: `https://music.youtube.com/playlist?list=${encodeURIComponent(id)}`,
     tracks: Array.from({ length: count }, (_, i) => {
-      const round = Math.floor(i / TITLES.length);
-      const title = TITLES[i % TITLES.length]! + (round ? `, part ${round + 1}` : '');
-      const artist = ARTISTS[(i * 3 + name.charCodeAt(name.length - 1)) % ARTISTS.length]!;
+      const number = from + i;
+      const round = Math.floor(number / TITLES.length);
+      const title = TITLES[number % TITLES.length]! + (round ? `, part ${round + 1}` : '');
+      const artist = ARTISTS[(number * 3) % ARTISTS.length]!;
       if (i >= analysed) return { id: `${id}-${i}`, title, artist };
-      return soundsLike(song(`${id}-${i}`, title, artist, 112 + ((i * 7) % 20)), i);
+      const bpm = 112 + ((number * 7) % 20);
+      return soundsLike(song(`${id}-${i}`, title, artist, bpm), number);
     }),
   };
 }
 
-const SMALL = [playlist('Friday Night', 48), playlist('Sunday Kitchen', 23), playlist('Run', 112)];
-/** The last one is a folder that no download has filled. */
-const MANY: Crate[] = [
-  ...SMALL,
-  playlist('Songs my sister sent me when I moved to another city', 9),
-  playlist('日曜日の朝ごはん', 17),
-  playlist('موسيقى الصباح', 31),
-  playlist('Музыка для долгой дороги домой', 64),
-  playlist('สุขสันต์วันหยุด', 12),
-  playlist('रविवार की सुबह', 1),
-  playlist('Donaudampfschifffahrtsgesellschaftskapitänsliste', 26),
-  playlist('Vallenato, cumbia & salsa', 204),
-  { id: 'old-tapes', name: 'Old Tapes', keepOrder: false, tracks: playlist('Old Tapes', 5).tracks },
+function library(...wanted: [name: string, count: number][]): Crate[] {
+  let from = 0;
+  return wanted.map(([name, count]) => {
+    const crate = playlist(name, count, { from });
+    from += count;
+    return crate;
+  });
+}
+
+const SMALL: [string, number][] = [
+  ['Friday Night', 48],
+  ['Sunday Kitchen', 23],
+  ['Run', 112],
 ];
+const MANY = library(
+  ...SMALL,
+  ['Songs my sister sent me when I moved to another city', 9],
+  ['日曜日の朝ごはん', 17],
+  ['موسيقى الصباح', 31],
+  ['Музыка для долгой дороги домой', 64],
+  ['สุขสันต์วันหยุด', 12],
+  ['रविवार की सुबह', 1],
+  ['Donaudampfschifffahrtsgesellschaftskapitänsliste', 26],
+  ['Vallenato, cumbia & salsa', 204],
+  ['Old Tapes', 5],
+);
+// A folder that no download has filled.
+MANY.push({ ...MANY.pop()!, playlistUrl: undefined });
 
 export const LIBRARIES: Record<string, Crate[]> = {
-  one: SMALL.slice(0, 1),
-  small: SMALL,
+  one: library(['Friday Night', 48]),
+  small: library(...SMALL),
   many: MANY,
   empty: [],
   /** The Mac has heard 5 of its songs, too few for every mood. */
-  fresh: [playlist('Friday Night', 340, 5)],
+  fresh: [playlist('Friday Night', 340, { analysed: 5 })],
   /** 5,012 songs. */
-  huge: [
-    playlist('Everything', 1112),
-    ...Array.from({ length: 39 }, (_, i) => playlist(`Mixtape ${i + 1}`, 100)),
-  ],
+  huge: library(
+    ['Everything', 1112],
+    ...Array.from({ length: 39 }, (_, i): [string, number] => [`Mixtape ${i + 1}`, 100]),
+  ),
 };
