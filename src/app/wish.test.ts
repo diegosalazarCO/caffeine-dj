@@ -404,6 +404,39 @@ describe('a song that does not come', () => {
     expect(tries()).toBe(6);
   });
 
+  it('gets three new tries after it came once', async () => {
+    let isLost = true;
+    const { session, reads, isNext, wait, start } = await troubled((id) => id === second && isLost);
+    const tries = () => reads().filter((id) => id === second).length;
+    await start();
+    await wait(6);
+    isLost = false;
+    await wait(5);
+    expect(tries()).toBe(3);
+    expect(isNext(second!)).toBe(true);
+
+    isLost = true;
+    session.queueNext(songs[2]!); // takes its place
+    session.queueNext(songs[1]!);
+    await wait(1);
+    session.mixNext();
+    for (let s = 0; s < 60 && tries() < 4; s++) await wait(1);
+    expect(tries()).toBe(4);
+    expect(session.view().problems.size).toBe(0);
+  });
+
+  it('is not to blame while the Mac comes and goes', async () => {
+    const { session, list, reads, wait, start } = await troubled((id) => id === second);
+    await start();
+    await wait(2);
+    list.mockRejectedValue(new SourceUnreachable('asleep'));
+    await wait(5);
+    list.mockResolvedValue([crate('x', ...songs)]);
+    await wait(10);
+    expect(reads()).toEqual([first, second, second, second, second]);
+    expect(session.view().problems.size).toBe(0);
+  });
+
   it('keeps its place while the Mac sleeps, and also when it wakes up between two tries', async () => {
     let isAwake = true;
     const { session, list, listed, isNext, wait, start } = await troubled(() => !isAwake);
@@ -424,6 +457,34 @@ describe('a song that does not come', () => {
     expect(isNext(second!)).toBe(true);
     expect(session.view().problems.size).toBe(0);
   });
+});
+
+it('makes do with songs that are not left out, when the mood has only broken ones', async () => {
+  const broken = at(100, inMood(ONE));
+  const fine = [at(102, inMood(TWO)), at(104, inMood(TWO))];
+  const carols = [101, 101.5, 102.5, 103].map((bpm) => at(bpm));
+  const set = await studio([crate('x', broken, ...fine), crate('christmas', ...carols)]);
+  set.read.mockImplementation(async (id) => {
+    if (id === broken.id) throw new Error('This file will not play');
+    return { audio: new ArrayBuffer(4), analysis: analyses.get(id)! };
+  });
+  set.session.setWish({ leftOut: ['christmas'], moods: [TWO!] });
+  await set.start();
+  set.session.setWish({ moods: [ONE!] });
+  await set.wait(600);
+  expect(set.reads().length).toBeGreaterThan(5);
+  expect(set.reads()).not.toEqual(expect.arrayContaining([expect.stringMatching(/10[13]|\.5/)]));
+});
+
+it('gives a song that was skipped another chance when it is tapped after the set has ended', async () => {
+  const song = at(100);
+  const { session, read, wait, start } = await studio([crate('x', song)]);
+  read.mockRejectedValue(new SourceUnreachable('This file cannot be reached'));
+  await start();
+  await wait(12);
+  expect(session.view()).toMatchObject({ phase: 'IDLE', canStart: false });
+  session.queueNext(song);
+  expect(session.view().canStart).toBe(true);
 });
 
 describe('the list', () => {

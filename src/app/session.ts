@@ -171,6 +171,7 @@ export class Session {
   queueNext(track: Track) {
     const { upcoming } = this;
     const file = this.library.find(track) ?? track;
+    this.problems.delete(file.id); // it may work this time
     if (upcoming?.track.id !== track.id) return this.changeQueue(() => this.queue.tap(file));
     // It is on its way already. From now on a later tap has to wait for it.
     this.upcoming = { ...upcoming, tapped: true };
@@ -346,12 +347,19 @@ export class Session {
     if (upcoming || this.state.phase === 'ANALYZING') this.send({ type: 'loadFailed' });
   }
 
-  /** None of the songs that fit will play. In the middle of a set, any song is better than silence. */
+  /**
+   * None of the songs that fit will play. In the middle of a set any other is better than silence, and those that
+   * are left out come last.
+   */
   private makeDo(): Turn | null {
     if (!('live' in this.state)) return null;
     this.isMakingDo = true;
-    this.queue.open(this.library.versions, this.library.isInOrder);
-    return this.queue.take();
+    for (const songs of [this.library.takingPart, this.library.versions]) {
+      this.queue.open(songs, this.library.isInOrder);
+      const turn = this.queue.take();
+      if (turn) return turn;
+    }
+    return null;
   }
 
   private isToBlame({ id }: Track): boolean {

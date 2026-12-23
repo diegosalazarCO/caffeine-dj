@@ -42,6 +42,11 @@ export class Library {
     return this.crates.length > 0 && this.crates.every(({ keepOrder }) => keepOrder);
   }
 
+  /** Every song that is not left out, whatever its mood. */
+  get takingPart(): readonly Track[] {
+    return [...this.present.values()];
+  }
+
   list(crates: readonly Crate[]) {
     this.crates = crates;
     this.files = crates.flatMap(({ id: crateId, tracks }) =>
@@ -98,14 +103,14 @@ export class Library {
     this.versions = [...versions.values()];
     this.present = present;
     // Songs are compared with each other, so this needs all of them, whatever the listener wishes for.
-    this.moods = sortByMood([...present.values()]);
+    this.moods = sortByMood(this.takingPart);
     this.counts = new Map(MOODS.map((mood) => [mood, this.moods.get(mood)?.length ?? 0]));
     this.select();
   }
 
   private select() {
     const { moods } = this.wish;
-    const songs = [...this.present.values()];
+    const songs = this.takingPart;
     const chosen = new Set(moods.flatMap((mood) => this.moods.get(mood) ?? []));
     this.fitting = moods.length ? songs.filter((song) => chosen.has(song)) : songs;
   }
