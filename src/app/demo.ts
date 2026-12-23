@@ -10,7 +10,7 @@ export const DEMO_OPTIONS: SessionOptions = {
   maxSoloBars: 32,
   leaving: 'cooldown',
   turnsAtOnce: true,
-  seed: 12,
+  seed: 255,
 };
 
 /**

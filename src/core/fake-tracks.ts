@@ -1,5 +1,6 @@
 // Made-up tracks for tests in any layer. The app never imports this.
-import { profileOf, type Sound, type TrackAnalysis, type TrackProfile } from './track.ts';
+import { profileOf, type TrackProfile } from './profile.ts';
+import type { Sound, TrackAnalysis } from './track.ts';
 
 export { seededRandom } from './lib/random.ts';
 

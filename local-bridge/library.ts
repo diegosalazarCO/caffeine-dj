@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Crate } from '../src/core/bridge-api.ts';
-import { profileOf } from '../src/core/track.ts';
+import { profileOf } from '../src/core/profile.ts';
 import { coverOf, listCrateFiles, listCrates, readName } from './audio-files.ts';
 import { cacheKey, type CachedTrack, type MeasurementCache } from './cache.ts';
 import { isMix } from './playlist-url.ts';

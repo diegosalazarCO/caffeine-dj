@@ -12,14 +12,6 @@ export interface TrackAnalysis {
   readonly sound?: Sound;
 }
 
-/** What it takes to choose a track, show it and put it in order. Kept small: a phone gets thousands. */
-export interface TrackProfile extends Pick<
-  TrackAnalysis,
-  'musicEndS' | 'key' | 'integratedLufs' | 'sound'
-> {
-  readonly grid: Omit<BeatGrid, 'beatsS'>;
-}
-
 /** What a song is like, from 0 to 1. `mood.ts` makes moods of it. */
 export interface Sound {
   /** Measured: from a lullaby to a wall of sound. */
@@ -84,23 +76,8 @@ export interface Cues {
   readonly clearUntilBar?: number;
 }
 
-export function profileOf({
-  musicEndS,
-  integratedLufs,
-  key,
-  sound,
-  grid,
-}: TrackAnalysis): TrackProfile {
-  const { beatsS: _, ...shortGrid } = grid;
-  return {
-    ...{ musicEndS, integratedLufs, grid: shortGrid },
-    ...(key && { key }),
-    ...(sound && { sound }),
-  };
-}
-
 export const MIN_CONFIDENCE = 0.5;
 
-export function hasClearBeat({ grid }: Pick<TrackProfile, 'grid'>): boolean {
+export function hasClearBeat({ grid }: { readonly grid: Pick<BeatGrid, 'confidence'> }): boolean {
   return grid.confidence >= MIN_CONFIDENCE;
 }

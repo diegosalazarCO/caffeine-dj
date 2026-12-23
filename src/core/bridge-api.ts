@@ -1,6 +1,6 @@
 // What the site and the Mac bridge say to each other. Both import these types, so they cannot
 // drift apart.
-import type { TrackProfile } from './track.ts';
+import type { TrackProfile } from './profile.ts';
 
 /** `GET api/status.json` on the Mac. On GitHub Pages the same path is a file with `mode: 'demo'`. */
 export interface StudioStatus {

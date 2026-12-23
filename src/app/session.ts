@@ -19,7 +19,8 @@ import {
   type TrackAnalyser,
   type TrackSource,
 } from '../core/ports.ts';
-import { profileOf, type TrackAnalysis } from '../core/track.ts';
+import { profileOf } from '../core/profile.ts';
+import type { TrackAnalysis } from '../core/track.ts';
 import type { LoadedTrack, Preset } from '../core/transition.ts';
 import type { Wish } from '../core/wish.ts';
 import { Library } from './library.ts';

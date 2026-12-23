@@ -2,7 +2,8 @@
 import { expect, it } from 'vitest';
 import { steadyTrack } from '../core/fake-tracks.ts';
 import type { Crate } from '../core/ports.ts';
-import { profileOf, type Sound } from '../core/track.ts';
+import { profileOf } from '../core/profile.ts';
+import type { Sound } from '../core/track.ts';
 import { Library } from './library.ts';
 import { SECTION, toggledSection } from '../core/wish.ts';
 

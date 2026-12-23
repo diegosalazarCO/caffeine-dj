@@ -53,8 +53,11 @@ const FIT: Readonly<Record<MixStyle, (pair: Pair) => number>> = {
 const CUTS: readonly CutStyle[] = ['brakeCut', 'echoCut'];
 const FADES: readonly FadeStyle[] = ['safeFade', 'echoFade', 'sinkFade'];
 
-/** How much rather our own band leads from one genre to the next than anything else does. */
-const BAND_FIT = 2;
+/**
+ * How much rather our own band leads from one genre to the next than any other style does. A set changes its genre on
+ * purpose, about every fourth song, and that is the moment of the band unless there is no room for it.
+ */
+const BAND_FIT = 8;
 /** What is left of the chances of a style that was heard two mixes ago. The one before has none. */
 const HEARD_LATELY = 0.4;
 /** A fifth of the owner's library is below. */

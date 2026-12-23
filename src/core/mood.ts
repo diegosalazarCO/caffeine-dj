@@ -1,5 +1,6 @@
 import { quantile } from './lib/stats.ts';
-import type { Sound, TrackProfile } from './track.ts';
+import type { TrackProfile } from './profile.ts';
+import type { Sound } from './track.ts';
 
 /** The tiles, in the order in which the listener sees them. */
 export const MOODS = [

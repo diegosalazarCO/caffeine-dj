@@ -4,7 +4,7 @@ import { FakeMixer } from '../core/fake-mixer.ts';
 import { seededRandom, steadyTrack } from '../core/fake-tracks.ts';
 import { MOODS } from '../core/mood.ts';
 import type { Crate, Track } from '../core/ports.ts';
-import { profileOf } from '../core/track.ts';
+import { profileOf } from '../core/profile.ts';
 import { Session } from './session.ts';
 import { SECTION, toggledSection } from '../core/wish.ts';
 

@@ -201,8 +201,7 @@ export class Queue {
   /** Without the songs that were heard a short while ago, if there are others. */
   private rested(songs: readonly Track[]): readonly Track[] {
     if (this.inOrder || !songs.length || !this.roundOf(songs[0]!)) return songs;
-    const turn = this.turn + this.tapped.length + this.plan.length;
-    const rested = songs.filter((song) => this.isRested(song, turn));
+    const rested = songs.filter((song) => this.isRested(song, this.turnAfterPlan));
     return rested.length ? rested : songs;
   }
 
@@ -212,6 +211,11 @@ export class Queue {
     return !heard || turn - heard.turn >= Math.floor(this.pool.length / 2);
   }
 
+  /** The turn of the last song that is planned. */
+  private get turnAfterPlan(): number {
+    return this.turn + this.tapped.length + this.plan.length;
+  }
+
   private firstRoundOf(songs: readonly Track[]): number {
     return songs.reduce((first, song) => Math.min(first, this.roundOf(song)), Infinity);
   }
@@ -219,12 +223,13 @@ export class Queue {
   private choose(songs: readonly Track[]): Track {
     if (this.inOrder) return songs[0]!;
     const before = [...this.taken, ...this.tapped, ...this.plan].slice(-LONGEST_REST);
-    const last = before.at(-1);
     const next = chooseNext(songs, {
       ...this.artists.after(before),
-      after: last?.profile,
+      before: before.map(({ profile }) => profile),
+      turn: this.turnAfterPlan,
       random: this.random,
     });
+    const last = before.at(-1);
     if (last?.profile && next.profile) this.chosenFor.set(songKey(next), songKey(last));
     return next;
   }

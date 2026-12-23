@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Crate, StudioStatus } from '../core/bridge-api.ts';
 import { steadyTrack } from '../core/fake-tracks.ts';
 import { SourceUnreachable } from '../core/ports.ts';
-import { profileOf } from '../core/track.ts';
+import { profileOf } from '../core/profile.ts';
 import { asleep, bytes, FakeServer, offline, refuses } from './fake-server.ts';
 import { LibrarySource } from './library-source.ts';
 
