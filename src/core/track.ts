@@ -20,14 +20,24 @@ export interface TrackProfile extends Pick<
   readonly grid: Omit<BeatGrid, 'beatsS'>;
 }
 
-/** How the music sounds as a whole, from 0 to 1. `mood.ts` makes moods of it. */
+/** What a song is like, from 0 to 1. `mood.ts` makes moods of it. */
 export interface Sound {
-  /** From a lullaby to a wall of sound. */
+  /** Measured: from a lullaby to a wall of sound. */
   readonly energy: number;
-  /** From dull and dark to bright. */
-  readonly brightness: number;
-  /** How strongly the beat drives it. */
-  readonly drive: number;
+  /** From sad to happy. */
+  readonly glad: number;
+  /** Made by machines rather than on a guitar. */
+  readonly electronic: number;
+  /** From a catchy pop song to a trance. */
+  readonly hypnotic: number;
+  /** Metal, hard rock and punk. */
+  readonly heavy: number;
+  /** Soft and easy to listen to. */
+  readonly mellow: number;
+  /** Soul, R&B and jazz rather than rock. */
+  readonly soulful: number;
+  /** Independent bands and singers. */
+  readonly indie: number;
 }
 
 export interface BeatGrid {

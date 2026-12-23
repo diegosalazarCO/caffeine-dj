@@ -111,3 +111,53 @@ Error of the beat map on the same synthetic drummers, given the right tempo and 
   a swung rhythm, a breakdown with no drums, and noise with no beat at all (confidence must be low).
 - Assert beat position within 5 ms and tempo within 0.02 BPM on synthesised tracks.
 - Keep real-track scores in a script and report "n of m exact". Never commit those tracks.
+
+## Moods
+
+Two steps, both pure:
+
+1. `describeSound(mono, heard)` in `src/core/analysis/sound.ts` makes the eight numbers of `Sound`, on the Mac. `heard` is
+   what `hear()` returns. `energy` is measured in the sound. The other seven say which of two groups of the
+   model's tags wins, such as happy and party against sad and beautiful, where 0.5 is an ordinary song.
+2. `sortByMood(songs)` in `src/core/mood.ts` sorts the library, on the phone. Each mood has a recipe of one to four of those
+   numbers. It plays the 15 % of the library that fit best, but nothing that fits less than 0.65. A song is in one to three moods.
+
+Rules to keep:
+
+- **Feed it the mean of the channels.** `ffmpeg -ac 1` is 3 dB louder with 32-bit floats, and the model hears loudness. Together with a
+  different resampler, that moved 17 % of the places in the tiles, though the tiles were about as good.
+- **Tempo and beat strength are not used.** For Training, ranking by tempo scored 0.59 where 0.5 is chance, and
+  `energy` 0.88. So a song whose beat we cannot find is sorted as well as any other.
+- **Do not raise the share to fill the tiles.** At 25 % instead of 15 %, 48 instead of 33 of 153 songs landed in a mood
+  that contradicts their author's words.
+
+Measured on 220 free songs. What a song ought to be comes from its author's words and genres, by a rule written before
+the scores were compared. The rule for the moods was chosen on 153 songs, then frozen, and the other 67 were opened once.
+_Ranking_ is the chance that a song that ought to be in the tile fits better than one that ought not, with a 90 % range.
+_Right_ counts only picks whose words say yes or no. _Wrong_ is the share of all picks whose words say no.
+
+| Mood        | Songs that ought to be in it | Ranking, all 220   | Right, wrong: 153 songs | Right, wrong: 67 new songs |
+| ----------- | ---------------------------- | ------------------ | ----------------------- | -------------------------- |
+| Hacker      | 27, of them 3 new            | 0.90 (0.86 - 0.94) | 71 %, 21 % of 29        | 17 %, 63 % of 8            |
+| Underground | 25, of them 3 new            | 0.79 (0.72 - 0.86) | 75 %, 13 % of 8         | 33 %, 67 % of 3            |
+| Heavy       | 38, of them 14 new           | 0.92 (0.87 - 0.96) | 68 %, 21 % of 34        | 82 %, 17 % of 12           |
+| Training    | 65, of them 16 new           | 0.89 (0.85 - 0.93) | 95 %, 4 % of 27         | 100 %, 0 % of 9            |
+| Party       | 60, of them 15 new           | 0.87 (0.83 - 0.92) | 100 %, 0 % of 26        | 100 %, 0 % of 10           |
+| Sunny       | 54, of them 20 new           | 0.86 (0.80 - 0.92) | 92 %, 6 % of 18         | 100 %, 0 % of 12           |
+| Indie       | 22, of them 9 new            | 0.88 (0.81 - 0.93) | 37 %, 43 % of 28        | 71 %, 13 % of 16           |
+| Melancholic | 31, of them 9 new            | 0.93 (0.89 - 0.96) | 80 %, 14 % of 21        | 64 %, 31 % of 13           |
+| Late        | 49, of them 19 new           | 0.90 (0.85 - 0.94) | 81 %, 10 % of 30        | 100 %, 0 % of 12           |
+| Chill       | 59, of them 22 new           | 0.91 (0.87 - 0.95) | 93 %, 4 % of 25         | 100 %, 0 % of 12           |
+
+- **Hacker and Underground are not proven.** The new songs held only 3 of each, so the tiles filled up with others.
+- **Indie** is told from metal and electronic music, but hardly from folk, country and blues.
+- **Overlap**, as a share of the smaller tile: Late and Chill 54 %, Party and Sunny 53 %, Party and Training 51 %, Hacker and
+  Underground 45 %, Melancholic and Chill 44 %, Heavy and Underground 36 %, Heavy and Training 31 %. The rest are below 30 %.
+- **Small tiles.** In 1,500 random libraries made of the same songs, Party, Sunny and Training were mostly right even at
+  2 to 4 % of the library. Of the other tiles, those below 10 % were wrong more often than right, and Underground below 4 %.
+- **Words.** `energy` follows calm to aggressive words with a rank correlation of 0.66 (99 songs), and puts 89 % of the clear pairs
+  in the right order. `glad` follows dark to bright with 0.53 (131 songs) and 81 %.
+- **Moments.** Listening to 3 moments of a song instead of 5 costs nothing measurable: ranking 0.89 and 0.89.
+- **New songs.** 50 more in a library of 500 leave 98 % of the songs in exactly the same moods, and 50 of only one kind 89 %.
+- **Not tested:** singing in other languages than English, and most famous recordings. The test songs are free music, much of it for games
+  and videos. Nothing here hears lyrics, or that a song is dear to somebody.
