@@ -154,7 +154,7 @@
     <circle cx={at.x} cy={at.y} r="11" />
   </svg>
   {#each effects as effect (effect.side)}
-    <span class={[effect.side, { on: effect.amount }]}>{nameEffect(effect)}</span>
+    <span class={['clear', effect.side, { on: effect.amount }]}>{nameEffect(effect)}</span>
   {/each}
 </div>
 
@@ -199,14 +199,9 @@
   }
   /* Keeps the figure away from the cables and the handle that stand in front of it. */
   .space {
-    stroke: var(--page);
+    stroke: var(--rim);
     circle {
-      fill: var(--page);
-    }
-  }
-  @media (forced-colors: active) {
-    .space {
-      --page: Canvas;
+      fill: var(--rim);
     }
   }
   .ring {
@@ -223,7 +218,6 @@
   span {
     position: absolute;
     padding: 0 4px;
-    background: var(--page);
     color: var(--quiet);
   }
   .on {
@@ -272,6 +266,7 @@
   p {
     width: fit-content;
     padding: 0 4px;
+    /* A box, and not `clear`: in a low room they lie on the cables and names of the pad. */
     background: var(--page);
     text-wrap: balance;
   }

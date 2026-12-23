@@ -291,9 +291,9 @@ test('a slow song says that it is loading, and the pressed button is not forgott
   await expect(songs(page).getByRole('status')).toHaveText(/^Mixing in/);
 });
 
-test.describe('the leg behind the pad', () => {
+test.describe('the leg behind the page', () => {
   const shape = (page: Page) =>
-    page.evaluate(`[...document.querySelectorAll('.centre > [aria-hidden] path')]
+    page.evaluate(`[...document.querySelectorAll('.figure path')]
       .map((path) => path.getAttribute('d')).join()`) as Promise<string>;
   test.beforeEach(({ page }) =>
     page.addInitScript(`window.drawn = 0;
@@ -348,37 +348,100 @@ test.describe('the leg behind the pad', () => {
     expect(await shape(page)).toBe(still);
   });
 
-  test('gives way to the pad in the lowest rooms, and costs nothing there', async ({ page }) => {
-    await page.setViewportSize({ width: 640, height: 360 });
-    await start(page);
-    expect(await shape(page)).toBe('');
-    const drawn = () => page.evaluate('drawn');
-    const before = await drawn();
-    await page.waitForTimeout(250);
-    expect(await drawn()).toBe(before);
-    await page.setViewportSize({ width: 844, height: 390 });
-    await expect.poll(() => shape(page)).not.toBe('');
-    expect(await moves(page)).toBe(true);
-  });
+  for (const [width, height] of [
+    [390, 844],
+    [320, 568],
+    [844, 390],
+    [568, 320],
+    [1440, 900],
+    [2560, 1300],
+  ] as const)
+    test(`is as high as the page above the buttons, at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await start(page);
+      const buttons = (await page.locator('.controls').first().boundingBox())!;
+      const leg = (await page.locator('.figure g').first().boundingBox())!;
+      expect(leg.height).toBeGreaterThan(0.85 * buttons.y);
+      expect(leg.y).toBeGreaterThan(0);
+      expect(leg.y + leg.height).toBeLessThan(buttons.y);
+      expect(leg.x).toBeGreaterThan(0);
+      expect(leg.x + leg.width).toBeLessThan(width);
+    });
 
   test('is in nobody’s way', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await start(page);
-    // It stands behind the pad.
-    expect(
-      await page.evaluate(`document.querySelector('.centre > [aria-hidden]')
-      .compareDocumentPosition(document.querySelector('[role=slider]'))`),
-    ).toBe(4);
-    const touched = await page.evaluate(`(() => {
-      const { left, top, width, height } = document.querySelector('.centre').getBoundingClientRect();
-      const names = new Set();
-      for (let x = 0.05; x < 1; x += 0.1)
-        for (let y = 0.05; y < 1; y += 0.1) {
-          const node = document.elementFromPoint(left + x * width, top + y * height);
-          if (node.closest('.centre > [aria-hidden]')) names.add(node.tagName);
-        }
-      return [...names];
+    // It is behind whatever is on the page, and takes no click where there is nothing.
+    const inFront = await page.evaluate(`(() => {
+      const figure = document.querySelector('.figure');
+      for (const node of figure.querySelectorAll('*')) node.style.pointerEvents = 'all';
+      figure.style.pointerEvents = 'all';
+      const over = (selector) => [...document.querySelectorAll(selector)].map((node) => {
+        const { left, top, width, height } = node.getBoundingClientRect();
+        const found = document.elementFromPoint(left + width / 2, top + height / 2);
+        return figure.contains(found) ? node.textContent.trim() : null;
+      }).filter((name) => name !== null);
+      const covered = over('h2, header p, .moods button, .controls button, [role=slider], .corner p');
+      // The page's own background is behind it, or nobody would see it.
+      const { left, top, width } = figure.getBoundingClientRect();
+      const below = document.elementsFromPoint(left + width / 2, top + 2);
+      const seen = below.indexOf(figure) < below.indexOf(document.querySelector('main'));
+      for (const node of [figure, ...figure.querySelectorAll('*')]) node.style.pointerEvents = '';
+      return { covered, seen };
     })()`);
-    expect(touched).toEqual([]);
+    expect(inFront).toEqual({ covered: [], seen: true });
+    const touched = await page.evaluate(`(() => {
+      for (let x = 0.025; x < 1; x += 0.05)
+        for (let y = 0.025; y < 1; y += 0.05)
+          if (document.elementFromPoint(x * innerWidth, y * innerHeight).closest('.figure svg')) return true;
+      return false;
+    })()`);
+    expect(touched).toBe(false);
+  });
+
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ] as const)
+    test(`lets every word in front of it be read, at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await start(page);
+      // Words have a fade or a ground of their own, and the wires and plugs a rim.
+      const { bare, seen } = (await page.evaluate(`(() => {
+        const leg = document.querySelector('.figure g').getBoundingClientRect();
+        const main = document.querySelector('main');
+        const words = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+        const bare = [];
+        let seen = 0;
+        while (words.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(words.currentNode);
+          const box = range.getBoundingClientRect();
+          if (!words.currentNode.data.trim() || box.width < 2) continue;
+          // The leg moves, so whatever is near it counts.
+          if (box.right < leg.left - 20 || box.left > leg.right + 20 || box.top > leg.bottom) continue;
+          seen++;
+          let node = words.currentNode.parentElement;
+          const safe = ({ filter, backgroundColor }) =>
+            filter.includes('drop-shadow') || !/^rgba\\(.*, 0\\)$/.test(backgroundColor);
+          while (node !== main && !safe(getComputedStyle(node))) node = node.parentElement;
+          if (node === main) bare.push(words.currentNode.data.trim());
+        }
+        return { bare, seen };
+      })()`)) as { bare: string[]; seen: number };
+      expect(bare).toEqual([]);
+      expect(seen).toBeGreaterThan(3);
+      expect(await page.locator('.wires .space').count()).toBeGreaterThanOrEqual(2);
+      await expect(page.locator('.wires > svg')).toHaveCSS('filter', /drop-shadow/);
+    });
+
+  test('fades in while the start page fades out', async ({ page }) => {
+    await page.goto(address);
+    await button(page, 'Start Set').tap();
+    const figure = page.locator('.figure');
+    await expect(figure).toHaveCSS('opacity', '0');
+    await expect(figure).toHaveCSS('opacity', '1');
   });
 });
 

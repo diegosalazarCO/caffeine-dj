@@ -24,6 +24,8 @@
   /* Thin and thick lines, and solid buttons. The blue sheet turns them into ink. */
   --line: var(--blue);
   --on-line: var(--ink);
+  /* What keeps the figure away from the words and drawings in front of it. */
+  --rim: var(--page);
   --edge: 20px;
   --left: max(var(--edge), env(safe-area-inset-left));
   --right: max(var(--edge), env(safe-area-inset-right));
@@ -32,6 +34,12 @@
 @media (min-width: 700px) and (min-height: 600px) {
   :root {
     --edge: 40px;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --rim: Canvas;
   }
 }
 
@@ -77,6 +85,15 @@ button {
   text-align: inherit;
   touch-action: manipulation;
   cursor: pointer;
+}
+
+/*
+ * Words in front of the figure. The cables fade out around them, so that they can be read. It is a filter and
+ * not a `text-shadow`, which would also fall on the letters beside it.
+ */
+.clear {
+  --fade: drop-shadow(0 0 2px var(--rim));
+  filter: var(--fade) var(--fade) var(--fade) var(--fade) var(--fade);
 }
 
 .link {

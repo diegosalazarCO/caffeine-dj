@@ -1,4 +1,4 @@
-// The figure in the middle of the player: a woman's leg and foot made of audio cables. It is a body with a
+// The figure behind the player: a woman's leg and foot made of audio cables. It is a body with a
 // volume, in centimetres, so that it can bend, tap and turn. The cables run over its skin, and a few of them
 // always lie where the camera sees its edge. What moves it is in dance.ts.
 import { asShare, partWay, smoothStep } from '../../core/lib/share.ts';
@@ -229,8 +229,13 @@ function bundle(members: number): readonly Cable[] {
   );
   return [...strands, ...EDGES];
 }
-/** The larger the leg, the more fine cables have room on it. */
-const BUNDLES = { small: bundle(4), middle: bundle(6), large: bundle(7) };
+/** The larger the leg, the more fine cables have room on it. From which scale on, the finest first. */
+const BUNDLES = [
+  { from: 8, cables: bundle(10) },
+  { from: 6, cables: bundle(8) },
+  { from: 3.6, cables: bundle(6) },
+  { from: 0, cables: bundle(4) },
+] as const;
 
 export interface PlugAt extends Point {
   /** In degrees, with the clock. 0 points right. */
@@ -461,52 +466,74 @@ function curve(points: readonly Flat[]): string {
   return path;
 }
 
-/** Room for the waves, in pixels. In a low room the free ends point to the side, and swing up. */
-const MARGIN = { above: 10, under: 8, beside: 12 };
+/** Between the leg and the edges of its room, in pixels. */
+const MARGIN = { above: 6, under: 8, beside: 14 };
+/** How far a strong wave throws the free ends up, in centimetres. */
+const SWING = 2;
 /**
- * Below the handle, from here to there, the leg ends this far from the middle, on its left. So it leaves room
- * for the words of the pad, and on a small phone the front of the knee can still be seen beside the handle.
+ * The words of the pad stand below its handle, from here to there, and begin 14 pixels right of the middle. The
+ * leg ends `good` pixels from the middle, and `most` where it needs the room.
  */
-const WORDS = { left: -4, from: 8, to: 90 };
+const WORDS = { from: 8, to: 90, good: -4, most: 10 };
+/** In a very narrow and high room it rather stands behind the words than become smaller than this share. */
+const LEAST = 0.85;
 
-/** Upright in a high room, lying back in a low one. It is cropped nowhere, and never squeezed. */
-export function standIn(room: Size): Stand {
-  // 0 in the room on a phone held upright, 1 in that on a phone held sideways.
-  const low = asShare((Math.atan(room.width / room.height) / RAD - 40.3) / 38.7);
-  const pose = { knee: partWay(10, 28, low), ankle: 42, toes: partWay(34, 10, low) };
-  const lean = partWay(19, 61, low);
+/**
+ * How it stands in a room whose pad has its handle at the height `handle`: upright on a phone, and leaning
+ * back further the wider the room is. It is as large as the room allows, and in the middle of it. It is
+ * cropped nowhere, and never squeezed.
+ */
+export function standIn(room: Size, handle: number): Stand {
+  // 0 in a room half as wide as high, 1 in one three times as wide.
+  const wide = asShare((room.width / room.height - 0.5) / 2.5);
+  const pose = {
+    knee: partWay(14, 19, wide),
+    // On a narrow page the foot points down, or there would be no room for the toes beside the words.
+    ankle: partWay(56, 36, wide),
+    toes: partWay(34, 13, wide),
+  };
+  const lean = partWay(8, 45, wide);
   const points: Flat[] = [];
   for (const turn of [-TURN, 0, TURN])
-    drawLeg({ pose, lean, cables: BUNDLES.small }, { ...STILL, turn }, (point) =>
-      points.push(point),
-    );
+    for (const lift of [0, 1])
+      drawLeg({ pose, lean, cables: BUNDLES.at(-1)!.cables }, { ...STILL, turn, lift }, (point) =>
+        points.push(point),
+      );
   const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
   const [left, right, top, bottom] = [
     Math.min(...xs),
     Math.max(...xs),
-    Math.min(...ys),
+    Math.min(...ys) - SWING,
     Math.max(...ys),
   ];
-  const [above, under] = [MARGIN.above + 0.03 * low * room.height, MARGIN.under];
-  const scale = Math.min(
+  /** Where it stands at this scale: not too far left, not too far right for the words, and how low. */
+  const placed = (scale: number) => {
+    // It stands on the lower edge, where the buttons begin.
+    const y = room.height - MARGIN.under - bottom * scale;
+    const besideWords = points.filter(([, at]) => {
+      const below = at * scale + y - handle;
+      return below > WORDS.from && below < WORDS.to;
+    });
+    const free = room.width / 2 - Math.max(...besideWords.map(([at]) => at * scale));
+    return { y, free, leftmost: MARGIN.beside - left * scale };
+  };
+  const largest = Math.min(
     (room.width - 2 * MARGIN.beside) / (right - left),
-    (room.height - above - under) / (bottom - top),
+    (room.height - MARGIN.above - MARGIN.under) / (bottom - top),
   );
-  const y = above - top * scale;
-  const besideWords = points.filter(([, at]) => {
-    const below = at * scale + y - room.height / 2;
-    return below > WORDS.from && below < WORDS.to;
-  });
-  const x = room.width / 2 + WORDS.left - Math.max(...besideWords.map(([at]) => at * scale));
-  const [leftmost, rightmost] = [
-    MARGIN.beside - left * scale,
-    room.width - MARGIN.beside - right * scale,
-  ];
+  let scale = largest;
+  let { y, free, leftmost } = placed(scale);
+  // On a narrow page the foot needs room on the left of the words.
+  while (free + WORDS.most < leftmost && scale > LEAST * largest) {
+    scale *= 0.98;
+    ({ y, free, leftmost } = placed(scale));
+  }
+  const middle = room.width / 2 - ((left + right) / 2) * scale;
   const fine = Math.min(1.25, Math.max(0.85, Math.sqrt(scale / 5)));
   return {
     ...{ scale, pose, lean, y },
-    x: Math.max(leftmost, Math.min(rightmost, x)),
-    cables: scale < 3.6 ? BUNDLES.small : scale < 6 ? BUNDLES.middle : BUNDLES.large,
+    x: Math.max(leftmost, Math.min(middle, free + WORDS.good)),
+    cables: BUNDLES.find(({ from }) => scale >= from)!.cables,
     widths: { thin: Math.max(0.45, 0.5 * fine), middle: 0.95 * fine, thick: 1.5 * fine },
   };
 }

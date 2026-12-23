@@ -24,8 +24,10 @@
   {#if deck}
     <svg {width} height={Y * 2} class={{ faint }}>
       <clipPath {id}><rect width={heardTo} height={Y * 2} /></clipPath>
+      <path d={paths.single + paths.pair} class="space" />
       <path d={paths.single + paths.pair} />
       <g clip-path="url(#{id})">
+        <path d={paths.single} class="heard space" />
         <path d={paths.single} class="heard" />
         <path d={paths.pair} class="heard pair" />
       </g>
@@ -37,6 +39,8 @@
   div {
     flex: 1;
     min-width: 0;
+    /* Over the rim of the plug, so that it reaches it. */
+    z-index: 1;
   }
   svg {
     display: block;
@@ -52,5 +56,14 @@
   }
   .faint {
     stroke-dasharray: 2 6;
+  }
+  /* Keeps the figure away from the cable, as on the pad. */
+  .space {
+    stroke: var(--rim);
+    stroke-dasharray: none;
+    stroke-width: 7.5;
+  }
+  .heard.space {
+    stroke-width: 13;
   }
 </style>

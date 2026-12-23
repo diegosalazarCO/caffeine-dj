@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { motion } from './lib/motion.ts';
+  import { HANDOVER, motion } from './lib/motion.ts';
 
   interface Props {
     /** One thing to do, in large letters. */
@@ -12,8 +12,7 @@
   const { promise, note, children }: Props = $props();
 </script>
 
-<!-- Stays until the plug is in. -->
-<section out:fade={motion({ delay: 260, duration: 180 })}>
+<section out:fade={motion(HANDOVER)}>
   <div class="words">
     <p class="promise">{promise}</p>
     <div class="note">{@render note()}</div>

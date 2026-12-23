@@ -56,8 +56,16 @@ the leg that stands on the ball of its foot, with thinner lines, and suggested t
   each edge.
 - **Each song has a wave of its own**, worked out from its id, and comes in half a crest away from the one that plays.
   In a mix both songs are on the same beat, so with the same wave nobody could see one cable after the other go over.
-- **It is SVG.** With the processor slowed 4 times a frame takes about 2.5 ms on the size of a phone and about
-  3.5 ms on that of a Mac. The same lines on a 2D canvas took 19 to 22 ms in the first design.
+- **It has the whole page.** At first it stood in the area of the pad, small and lying down on a Mac. The owner
+  drew an oval over the page and asked for "max space", behind everything else if need be. Now it stands on the buttons
+  and reaches the top of the page on every phone, tablet and Mac. Only a narrow, high window beside another one leaves
+  room above it. The wider the page, the further it leans back: on a Mac as in that oval, with the thigh between the
+  names of the two songs, and on a phone nearly upright, on its toes.
+- **What is in front of it stays readable.** The cables fade out around words, and keep a small distance from the
+  wires and plugs. A box behind each word, as before, cut holes into the leg. Only the hint in the corner of the pad
+  keeps one.
+- **It is SVG, in a layer of its own.** With the processor slowed 4 times a frame takes about 2 ms on the size of a phone
+  and about 2.5 ms on that of a Mac. The same lines on a 2D canvas took 19 to 22 ms in the first design.
 - **The words of the pad moved** into the corner that the leg leaves free, and "Echo" and "Swirl" to the left of
   their cable.
 - **Not corrected:** the delay of Bluetooth speakers, where the leg moves a little before the beat is heard, and the

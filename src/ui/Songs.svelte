@@ -26,7 +26,7 @@
 </script>
 
 <section aria-label="Now and next">
-  <div class="names">
+  <div class="names clear">
     <SongName track={live?.track} label={mixing ? 'Going out' : playing ? 'Playing' : 'Paused'} />
     <SongName
       incoming
@@ -39,7 +39,7 @@
     <Joint {closeness} ready={next?.ready ?? false} />
     <Wire deck={next} faint={!next?.ready} />
   </div>
-  <div class="facts">
+  <div class="facts clear">
     <p>
       {#if live}{minutes(live.positionS)} <span>/ {minutes(live.lengthS)}</span>{/if}
     </p>
@@ -65,6 +65,7 @@
     height: 148px;
   }
   .wires {
+    isolation: isolate;
     display: flex;
     align-items: center;
     height: 44px;

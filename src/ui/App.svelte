@@ -1,7 +1,7 @@
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
   import type { Readable } from 'svelte/store';
-  import { fly } from 'svelte/transition';
+  import { fade, fly } from 'svelte/transition';
   import { DEMO_MOODS } from '../app/demo.ts';
   import type { Session } from '../app/session.ts';
   import type { StudioWatch } from '../app/studio.ts';
@@ -12,7 +12,7 @@
   import { Downloads } from './lib/downloads.svelte.ts';
   import Leg from './Leg.svelte';
   import { keyCommand } from './lib/keys.ts';
-  import { motion } from './lib/motion.ts';
+  import { HANDOVER, motion } from './lib/motion.ts';
   import { adviceFor } from './lib/mac.ts';
   import MoodPads from './MoodPads.svelte';
   import Pad from './Pad.svelte';
@@ -45,6 +45,7 @@
   let opening = $state(true);
   let building = $state(false);
   let keepsEffect = $state(false);
+  let padHeight = $state(0);
   let showsCrates = $state(false);
   /** Tapped, and still behind another track. */
   let queued = $state<string[]>([]);
@@ -143,7 +144,7 @@
 <svelte:document onvisibilitychange={() => build(false)} />
 
 <main class={{ idle }}>
-  <header>
+  <header class="clear">
     <h1>caffeine-dj</h1>
     {#if view.live}
       <p>
@@ -174,6 +175,10 @@
       onretry={openLibrary}
     />
   {:else}
+    <!-- The start page does not cover the header, where the figure would show too early. -->
+    <div class="figure" in:fade={motion(HANDOVER)}>
+      <Leg {view} {audible} pad={padHeight} />
+    </div>
     <div class="songs">
       <Songs {view} {playing} message={view.message ?? (offline ? LOST : null)} />
       {#if roomy.current}
@@ -189,8 +194,7 @@
         </div>
       {/if}
     </div>
-    <div class="centre" inert={showsCrates || $interrupted}>
-      <Leg {view} {audible} />
+    <div class="centre" bind:clientHeight={padHeight} inert={showsCrates || $interrupted}>
       <Pad
         enabled={audible}
         advice={mac && lost ? adviceFor(mac.status.maySync) : null}
@@ -258,6 +262,8 @@
 <style>
   main {
     position: relative;
+    /* Or the figure would be behind the background of the page as well. */
+    isolation: isolate;
     display: grid;
     grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
     box-sizing: border-box;
@@ -295,6 +301,14 @@
     font-weight: 700;
   }
 
+  /* Behind everything, from the top of the page down to the buttons. */
+  .figure {
+    position: relative;
+    z-index: -1;
+    grid-area: 1 / 1 / 4 / 2;
+    /* A layer of its own: it is new in every frame, and what is in front of it need not be drawn again. */
+    will-change: transform;
+  }
   .songs {
     grid-area: 2 / 1;
   }

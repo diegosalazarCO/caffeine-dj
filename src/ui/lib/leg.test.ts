@@ -1,27 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import { rippleOf, TURN, waveOf, type Movement } from './dance.ts';
 import { drawLeg, standIn, STILL } from './leg.ts';
+import type { Size } from './pad.ts';
 
-/** The middle of the player on a phone, a small phone, a phone on its side, a Mac, and a Mac with moods. */
+/** The page above the buttons, and how high the handle of the pad is in it. */
 const ROOMS = [
-  { width: 390, height: 460 },
-  { width: 320, height: 218 },
-  { width: 844, height: 164 },
-  { width: 1440, height: 432 },
-  { width: 1100, height: 170 },
+  { on: 'a phone', width: 390, height: 724, handle: 494 },
+  { on: 'a phone with the bars of Safari', width: 390, height: 544, handle: 404 },
+  { on: 'a small phone', width: 320, height: 448, handle: 339 },
+  { on: 'a long phone', width: 360, height: 760, handle: 512 },
+  { on: 'a long and large phone', width: 412, height: 840, handle: 552 },
+  { on: 'a phone on its side', width: 844, height: 318, handle: 236 },
+  { on: 'the smallest phone on its side', width: 568, height: 200, handle: 177 },
+  { on: 'a tablet', width: 820, height: 1048, handle: 716 },
+  { on: 'a small Mac', width: 1100, height: 676, handle: 578 },
+  { on: 'a Mac', width: 1440, height: 816, handle: 648 },
+  { on: 'a large screen', width: 2560, height: 1216, handle: 848 },
+  { on: 'a very wide screen', width: 3440, height: 1216, handle: 848 },
 ] as const;
 
 /** Every point of the drawing, in pixels of the room. */
-function pointsIn(room: (typeof ROOMS)[number], movement: Movement = STILL) {
-  const stand = standIn(room);
+function pointsIn(room: Size & { handle: number }, movement: Movement = STILL) {
+  const stand = standIn(room, room.handle);
   const points: { x: number; y: number }[] = [];
   drawLeg(stand, movement, ([x, y]) =>
     points.push({ x: x * stand.scale + stand.x, y: y * stand.scale + stand.y }),
   );
   return points;
 }
+const extent = (values: number[]) => ({ from: Math.min(...values), to: Math.max(...values) });
 
-describe.each(ROOMS)('in a room of $width by $height', (room) => {
+describe.each(ROOMS)('on $on', (room) => {
   it('fits, also while it turns and taps', () => {
     for (const turn of [-TURN, 0, TURN])
       for (const lift of [0, 1])
@@ -33,30 +42,39 @@ describe.each(ROOMS)('in a room of $width by $height', (room) => {
         }
   });
 
-  it('leaves the room by a few pixels at most with the strongest wave, and only at the top', () => {
+  it('leaves the page by a little at most with the strongest wave, and only at the top', () => {
     for (let phase = 0; phase < 1; phase += 0.125)
       for (const id of ['toccata', 'saints', 'swan-lake']) {
         const live = rippleOf(waveOf(id), phase, () => 1);
         for (const { x, y } of pointsIn(room, { ...STILL, live })) {
           expect(x).toBeGreaterThan(0);
           expect(x).toBeLessThan(room.width);
-          expect(y).toBeGreaterThan(-8);
+          expect(y).toBeGreaterThan(-0.02 * room.height);
           expect(y).toBeLessThan(room.height);
         }
       }
   });
 
-  it('is large, and passes behind the handle', () => {
-    const ys = pointsIn(room).map(({ y }) => y);
-    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.75 * room.height);
-    const besideHandle = pointsIn(room).filter(({ y }) => Math.abs(y - room.height / 2) < 20);
-    const xs = besideHandle.map(({ x }) => x - room.width / 2);
-    expect(Math.min(...xs)).toBeLessThan(0);
-    expect(Math.max(...xs)).toBeGreaterThan(-12);
+  it('is as high as the page, and stands in the middle of it', () => {
+    const [across, up] = [
+      extent(pointsIn(room).map(({ x }) => x)),
+      extent(pointsIn(room).map(({ y }) => y)),
+    ];
+    expect(up.to - up.from).toBeGreaterThan(0.87 * room.height);
+    expect(Math.abs((across.from + across.to) / 2 - room.width / 2)).toBeLessThan(
+      0.08 * room.width,
+    );
+  });
+
+  it('leaves the corner below the handle free for words', () => {
+    for (const turn of [-TURN, 0, TURN])
+      for (const { x, y } of pointsIn(room, { ...STILL, turn }))
+        if (y > room.handle + 10 && y < room.handle + 88)
+          expect(x).toBeLessThanOrEqual(room.width / 2 + 10);
   });
 
   it('has fine lines that can still be seen', () => {
-    const { thin, middle, thick } = standIn(room).widths;
+    const { thin, middle, thick } = standIn(room, room.handle).widths;
     expect(thin).toBeGreaterThanOrEqual(0.45);
     expect(thin).toBeLessThan(middle);
     expect(middle).toBeLessThan(thick);
@@ -64,8 +82,42 @@ describe.each(ROOMS)('in a room of $width by $height', (room) => {
   });
 });
 
+it('stays large in a window beside another one, where it has no room beside the words', () => {
+  for (const room of [
+    { width: 320, height: 904, handle: 584 },
+    { width: 320, height: 1060, handle: 662 },
+    { width: 375, height: 1074, handle: 669 },
+  ]) {
+    const up = extent(pointsIn(room).map(({ y }) => y));
+    expect(up.to - up.from).toBeGreaterThan(1.5 * room.width);
+    for (const turn of [-TURN, 0, TURN]) {
+      const across = extent(pointsIn(room, { ...STILL, turn, lift: 1 }).map(({ x }) => x));
+      expect(across.from).toBeGreaterThan(0);
+      expect(across.to).toBeLessThan(room.width);
+    }
+  }
+});
+
+it('has more cables the larger it is', () => {
+  const cables = (width: number, height: number, handle: number) =>
+    standIn({ width, height }, handle).cables.length;
+  expect(cables(568, 200, 177)).toBe(36);
+  expect(cables(320, 448, 339)).toBe(52);
+  expect(cables(390, 724, 494)).toBe(68);
+  expect(cables(1440, 816, 648)).toBe(84);
+});
+
+it('leans back further the wider the page is', () => {
+  const lean = (width: number) => standIn({ width, height: 700 }, 500).lean;
+  expect(lean(350)).toBeLessThan(lean(700));
+  expect(lean(700)).toBeLessThan(lean(1400));
+  expect(lean(1400)).toBeLessThan(lean(2100));
+  // But never flat.
+  expect(lean(7000)).toBe(lean(2100));
+});
+
 describe('the leg', () => {
-  const stand = standIn(ROOMS[0]);
+  const stand = standIn(ROOMS[0], ROOMS[0].handle);
   const commands = (movement: Movement) =>
     Object.values(drawLeg(stand, movement).lines).map((path) => path.replace(/[-\d. ]+/g, ''));
 
@@ -82,10 +134,13 @@ describe('the leg', () => {
   });
 
   it('can be seen to turn, to one side and to the other', () => {
-    const bigToe = (turn: number) => drawLeg(stand, { ...STILL, turn }).plugs[0]!.x;
-    // In pixels.
-    expect((bigToe(0) - bigToe(-TURN)) * stand.scale).toBeGreaterThan(4);
-    expect((bigToe(TURN) - bigToe(0)) * stand.scale).toBeGreaterThan(4);
+    /** How far the big toe is to the right of the little one, in pixels. */
+    const fan = (turn: number) => {
+      const { plugs } = drawLeg(stand, { ...STILL, turn });
+      return (plugs[0]!.x - plugs[4]!.x) * stand.scale;
+    };
+    expect(fan(0) - fan(-TURN)).toBeGreaterThan(12);
+    expect(fan(TURN) - fan(0)).toBeGreaterThan(12);
   });
 
   it('lifts the toes for a tap, and holds them still in a wave', () => {

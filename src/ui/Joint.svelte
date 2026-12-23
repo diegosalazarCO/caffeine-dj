@@ -40,6 +40,10 @@
     --wire: 1.5px;
     height: 20px;
     fill: var(--blue);
+    /* A rim of 3 pixels keeps the figure away. Up and down in two steps, or a thin wire would leave a gap. */
+    filter: drop-shadow(0 1.5px var(--rim)) drop-shadow(0 -1.5px var(--rim))
+      drop-shadow(3px 0 var(--rim)) drop-shadow(-3px 0 var(--rim)) drop-shadow(0 2px var(--rim))
+      drop-shadow(0 -2px var(--rim));
   }
   .wire {
     height: var(--wire);

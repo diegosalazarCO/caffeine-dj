@@ -9,8 +9,10 @@
     view: SessionView;
     /** There is sound to move to. */
     audible: boolean;
+    /** How high the pad is, at the lower end of the room. */
+    pad: number;
   }
-  const { view, audible }: Props = $props();
+  const { view, audible, pad }: Props = $props();
 
   const GRIP = 30;
   const WEIGHTS = ['thin', 'middle', 'thick'] as const;
@@ -19,9 +21,11 @@
   let height = $state(0);
   let hidden = $state(document.hidden);
   let movement = $state.raw(STILL);
-  /** In a lower room the handle would cover the whole knee, and leave two loose pieces of a leg. */
-  const LOWEST = 96;
-  const stand = $derived(height < LOWEST ? null : standIn({ width, height }));
+  /** Until the page has been laid out, it has no size. No screen is smaller than this. */
+  const SMALLEST = 100;
+  const stand = $derived(
+    Math.min(width, height) < SMALLEST ? null : standIn({ width, height }, height - pad / 2),
+  );
   const drawing = $derived(stand && drawLeg(stand, movement));
   const seen = $derived(stand !== null && !hidden);
 

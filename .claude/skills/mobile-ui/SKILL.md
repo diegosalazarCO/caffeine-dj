@@ -13,7 +13,7 @@ nothing should need explaining. Light, calm, one thumb.
 Full height (`100dvh`), no scrolling, safe-area padding.
 
 The look is the owner's ("The look" in `docs/decisions.md`): one flat blue, `#009FD4`, on a warm off-white
-page, `#E9E8E0`, with much empty space. A leg and foot made of audio cables moves in the middle, behind the pad.
+page, `#E9E8E0`, with much empty space. A leg and foot made of audio cables moves behind the whole page.
 It is one component of its own and nothing else depends on it. The blue has a contrast of
 only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.5, controls 3.
 
@@ -46,15 +46,19 @@ only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.
 | `dancer.ts`     | Puts them together for one moment, starts and comes to rest, and says when there is nothing to draw |
 
 - It never listens to the sound. `beat` is null for a song without a clear beat, and then it sways slowly.
-- The loop stops while the music is paused or interrupted, the page is hidden, the room is too low for a leg, or
-  less movement is asked for.
+- The loop stops while the music is paused or interrupted, the page is hidden, or less movement is asked for.
 - Widths are in pixels and lengths in centimetres. A line under 0.45 pixels disappears on a phone.
 - To judge a change, look at stills from the whole turn (-20 to 20 degrees) and the whole tap in every room, not
   only at the leg at rest. Then measure a frame with the processor slowed 4 times: at most 8 ms.
-- In a room under 96 pixels there is no leg, because the handle would cover the whole knee.
+- Its room is the page above the buttons: `.figure` in `App.svelte`, behind everything else and in a layer of its own.
+  `standIn` makes it as large as that room allows, and leans it back further the wider the room is.
 - The leg leaves the corner below and to the right of the handle free for words: `.corner` in `Pad.svelte`, which follows
-  the height of the room (`@container`), not of the screen. The words hang from its lower edge, so that too many of them
-  grow over the pad and not over the buttons. Whatever else stands on the leg needs the colour of the page behind it.
+  the height of the pad (`@container`), not of the screen. The words hang from its lower edge, so that too many of them
+  grow over the pad and not over the buttons.
+- Anything new on the page is in front of the leg. Words need the class `clear` (`page.css`), around which the cables fade
+  out. Only the words in the corner have a box instead, because in a low room they lie on the cables of the pad too.
+  A drawing in the same blue needs a rim in `--rim`: `.space` in `Wire.svelte` and `Pad.svelte`, or the filter in
+  `Joint.svelte`.
 
 ## The pad
 
