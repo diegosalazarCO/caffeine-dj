@@ -1,9 +1,10 @@
 import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { accountFor, isTooLong, type TrackOutcome } from './account.ts';
-import { AUDIO_TYPES, listCrateFiles } from './audio-files.ts';
+import { AUDIO_TYPES, listCrateFiles, listTrackIds } from './audio-files.ts';
 import { openCrate } from './crate.ts';
 import { measureTrack, measureUnknown } from './measure.ts';
+import { isYouTube } from './playlist-url.ts';
 import { eachLine, requireDownloadTools, startProgram } from './programs.ts';
 import { measureRoom, type Room } from './quota.ts';
 import {
@@ -13,6 +14,7 @@ import {
   listPlaylist,
   readSyncLine,
   syncArgs,
+  youTubeLink,
   type Playlist,
   type SyncLine,
 } from './yt-dlp.ts';
@@ -63,6 +65,18 @@ export async function readArchive(dir: string): Promise<Set<string>> {
   return new Set(text.split('\n').flatMap((line) => line.split(' ')[1] ?? []));
 }
 
+/**
+ * Ids of the tracks that other crates hold, so that no track is downloaded twice. Only YouTube:
+ * the other sites are asked for a whole list, not for some of its tracks.
+ */
+export async function readElsewhere(
+  library: string,
+  url: string,
+  crate?: string,
+): Promise<Set<string>> {
+  return isYouTube(url) ? listTrackIds(library, crate) : new Set();
+}
+
 /** Downloads what is new in a playlist and measures it. The caller holds SYNC_LOCK. */
 export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
   const { library, url, signal } = job;
@@ -70,7 +84,12 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
   const playlist = job.playlist ?? (await listPlaylist(url, signal));
   const crate = await openCrate(library, job.crate);
   const archived = await readArchive(crate.dir);
-  const wanted = playlist.entries.some((entry) => !archived.has(entry.id) && !isTooLong(entry));
+  const elsewhere = await readElsewhere(library, url, crate.name);
+  const wanted = playlist.entries.filter(
+    (entry) => !archived.has(entry.id) && !elsewhere.has(entry.id) && !isTooLong(entry),
+  );
+  // The listed tracks themselves, because a Mix has others by the time it is opened again.
+  const urls = isYouTube(url) ? [...new Set(wanted.map(youTubeLink))] : [url];
 
   let stopped = (signal.aborted ? 'interrupted' : null) as SyncReport['stopped'];
   const stopping = new AbortController();
@@ -90,7 +109,7 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
   let measuring: Promise<unknown> = Promise.resolve();
   const titles = new Map(playlist.entries.map((entry) => [entry.id, entry.title]));
   const total = titles.size;
-  let done = [...titles.keys()].filter((id) => archived.has(id)).length;
+  let done = [...titles.keys()].filter((id) => archived.has(id) || elsewhere.has(id)).length;
   const report = (id: string, percent: number) =>
     job.onProgress?.({ done, total, title: titles.get(id) || id, percent });
 
@@ -129,11 +148,11 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
     });
   };
 
-  if (wanted) await checkRoom();
-  if (wanted && !stopped) {
+  if (wanted.length) await checkRoom();
+  if (wanted.length && !stopped) {
     const watch = setInterval(watchRoom, ROOM_CHECK_MS);
     try {
-      const { child, exited } = startProgram('yt-dlp', syncArgs(crate.dir, url), stopping.signal);
+      const { child, exited } = startProgram('yt-dlp', syncArgs(crate.dir, urls), stopping.signal);
       eachLine(child.stdout, onLine);
       eachLine(child.stderr, onLine);
       const code = await exited;
@@ -157,6 +176,7 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
     listed: playlist.entries,
     archived,
     onDisk: new Set([...archived].filter((id) => files.some((file) => file.includes(`[${id}].`)))),
+    elsewhere,
     lines,
     complete: !stopped,
   });

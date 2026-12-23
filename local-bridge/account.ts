@@ -4,7 +4,13 @@ import type { Entry, SyncLine } from './yt-dlp.ts';
 import { LARGEST_DOWNLOAD_MB, LONGEST_TRACK_S } from './yt-dlp.ts';
 
 export type Outcome =
-  'added' | 'already there' | 'removed by you' | 'too long' | 'failed' | 'not reached';
+  | 'added'
+  | 'already there'
+  | 'in another crate'
+  | 'removed by you'
+  | 'too long'
+  | 'failed'
+  | 'not reached';
 
 export interface TrackOutcome {
   title: string;
@@ -19,6 +25,8 @@ export interface Evidence {
   archived: ReadonlySet<string>;
   /** Ids whose file is in the crate now. */
   onDisk: ReadonlySet<string>;
+  /** Ids that were left out because another crate has them. */
+  elsewhere: ReadonlySet<string>;
   lines: readonly SyncLine[];
   /** False when the run was cut short, so silence about a track means nothing. */
   complete: boolean;
@@ -30,7 +38,7 @@ const clock = (seconds: number) =>
 export const isTooLong = ({ durationS = 0 }: Entry): boolean => durationS >= LONGEST_TRACK_S;
 
 export function accountFor(evidence: Evidence): TrackOutcome[] {
-  const { listed, archived, onDisk, lines, complete } = evidence;
+  const { listed, archived, onDisk, elsewhere, lines, complete } = evidence;
   const opened = new Map<string, Entry>();
   const saved = new Map<string, Entry>();
   const failed = new Map<string, string>();
@@ -63,6 +71,7 @@ export function accountFor(evidence: Evidence): TrackOutcome[] {
     seen.add(id);
     if (saved.has(id)) return track(repeated ? 'already there' : 'added');
     if (archived.has(id)) return track(onDisk.has(id) ? 'already there' : 'removed by you');
+    if (elsewhere.has(id)) return track('in another crate');
     if (isTooLong(known)) return track('too long', clock(known.durationS!));
     if (known.isLive) return track('failed', 'it is a live stream');
     if (failed.has(id)) return track('failed', failed.get(id));
@@ -78,7 +87,7 @@ const count = (tracks: readonly TrackOutcome[], outcome: Outcome) =>
   tracks.filter((track) => track.outcome === outcome).length;
 
 const ORDER: readonly Outcome[] = [
-  ...(['added', 'already there', 'removed by you'] as const),
+  ...(['added', 'already there', 'in another crate', 'removed by you'] as const),
   ...(['too long', 'failed', 'not reached'] as const),
 ];
 

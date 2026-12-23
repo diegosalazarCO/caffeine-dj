@@ -89,6 +89,33 @@ describe('syncPlaylist', () => {
     expect(readFileSync(path.join(mac.library, 'bpm-cache.json'), 'utf8')).toBe(before);
   });
 
+  const asked = () => {
+    const { args } = mac.ytDlpLog().findLast(([event]) => event === 'run')![1];
+    return args.slice(args.indexOf('--') + 1);
+  };
+
+  it('downloads no track that another crate has', async () => {
+    mac.playlist({ title: 'House', tracks: [track('1'), track('2')] });
+    await sync();
+    mac.playlist({ title: 'Techno', tracks: [track('2'), track('3')] });
+    const { tracks } = await sync({ crate: 'Techno' });
+    expect(summarise(tracks)).toBe('1 added, 1 in another crate');
+    expect(asked()).toEqual(['https://www.youtube.com/watch?v=3']);
+    const again = await sync({ crate: 'Techno' });
+    expect(summarise(again.tracks)).toBe('0 added, 1 already there, 1 in another crate');
+    expect(mac.downloads()).toBe(2);
+  });
+
+  it('asks YouTube for the tracks it listed, and other sites for the whole list', async () => {
+    const playlist = { title: 'Mix', entries: [{ id: '2' }, { id: '1' }, { id: '2' }] };
+    mac.playlist({ title: 'Mix', tracks: ['1', '2', '3'].map((id) => track(id)) });
+    expect(summarise((await sync({ playlist })).tracks)).toBe('2 added, 1 already there');
+    expect(asked()).toEqual([2, 1].map((id) => `https://www.youtube.com/watch?v=${id}`));
+    const url = 'https://soundcloud.com/someone/sets/night';
+    await sync({ url, crate: 'Night' });
+    expect(asked()).toEqual([url]);
+  });
+
   it('does not fetch a track again that the owner deleted, and says so', async () => {
     mac.playlist({ title: 'House', tracks: [track('1'), track('2')] });
     await sync();
@@ -160,8 +187,9 @@ describe('syncPlaylist', () => {
     await sync();
     const runs = mac.ytDlpLog().filter(([event]) => event === 'run');
     expect(runs).toHaveLength(2);
-    // The shell that starts the stand-in adds PWD.
-    const allowed = ['HOME', 'LANG', 'PATH', 'PWD', 'TMPDIR'];
+    // The shell that starts the stand-in adds PWD, and on a Mac SHLVL. macOS adds the last one.
+    const added = ['PWD', 'SHLVL', '__CF_USER_TEXT_ENCODING'];
+    const allowed = ['HOME', 'LANG', 'PATH', 'TMPDIR', ...added];
     for (const [, { env }] of runs)
       expect(env.filter((name: string) => !allowed.includes(name))).toEqual([]);
   });
