@@ -11,7 +11,7 @@ a real playlist.
 `dir` must be absolute, or `home:` and `temp:` disagree about where it is.
 
 ```ts
-export const syncArgs = (dir: string, url: string): string[] => [
+export const syncArgs = (dir: string, urls: readonly string[]): string[] => [
   // Nothing from the owner's own yt-dlp config, and no fetching of arbitrary web pages.
   ...['--ignore-config', '--use-extractors', 'default,-generic', '--yes-playlist'],
   // Opus as it is, whatever file it comes in, otherwise the best audio there is. Nothing is re-encoded,
@@ -36,9 +36,15 @@ export const syncArgs = (dir: string, url: string): string[] => [
   ...['--progress', '--newline', '--progress-delta', '1'],
   ...['--progress-template', 'download:P|%(info.id)s|%(progress._percent_str)s'],
   ...['--print', 'after_move:D|%(.{id,title,artist,uploader,duration,filepath,webpage_url})j'],
-  ...['--', url],
+  ...['--', ...urls],
 ];
 ```
+
+- For YouTube, `urls` are the links of the listed tracks that are wanted, never the playlist's own. A Mix
+  (`list=RD…`) has no end and changes: on 2026-12-22, two looks at one shared 16 of 50 tracks, so downloading
+  by the playlist's link fetched other tracks than the preview showed. `listArgs` takes its first 50.
+- That is also how tracks another crate holds are left out: each crate has its own archive, so yt-dlp cannot
+  know. Other sites still get the playlist's link, and can put one track in two crates.
 
 - `--embed-thumbnail` fails on WebM. Keep the `.jpg` beside the track.
 - `%(title).150B` cuts at 150 bytes without breaking a character. macOS allows 255 bytes per name.

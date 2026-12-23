@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkPlaylistUrl, isSamePlaylist } from './playlist-url.ts';
+import { checkPlaylistUrl, isMix, isSamePlaylist } from './playlist-url.ts';
 
 it.each([
   'https://music.youtube.com/playlist?list=PL1&si=x',
@@ -8,6 +8,14 @@ it.each([
   'https://soundcloud.com/someone/sets/night',
   'https://some-band.bandcamp.com/album/x',
 ])('accepts %s', (url) => expect(checkPlaylistUrl(` ${url}\n`)).toBe(url));
+
+it.each([
+  ['https://youtube.com/playlist?list=RDabcdefghijk&playnext=1', true],
+  ['https://www.youtube.com/watch?v=abcdefghijk&list=RDabcdefghijk', true],
+  ['https://music.youtube.com/playlist?list=RDCLAK5uy_x', false],
+  ['https://www.youtube.com/playlist?list=PLRD', false],
+  ['https://soundcloud.com/a/sets/b?list=RDx', false],
+])('tells whether %s is a Mix: %s', (url, expected) => expect(isMix(url)).toBe(expected));
 
 it.each([
   ['https://open.spotify.com/playlist/1', /^Spotify playlists cannot be downloaded/],

@@ -280,7 +280,7 @@ describe('POST api/sync', () => {
   const status = async () => ((await ask('/api/status.json')).json as StudioStatus).sync;
 
   it('downloads a playlist while the page watches, and refuses a second one', async () => {
-    mac.playlist({ title: 'x', tracks: [track('1'), track('2')], downloadMs: 300 });
+    mac.playlist({ title: 'x', tracks: [track('2'), track('3')], downloadMs: 300 });
     expect((await start({ url: LINK, crate: 'New' })).status).toBe(202);
     const second = await start({ url: LINK, crate: 'New' });
     expect(second.status).toBe(409);
@@ -295,17 +295,17 @@ describe('POST api/sync', () => {
     vi.waitFor(async () => expect((await status())!.state).not.toBe('running'), 10_000);
 
   it('answers before it knows the playlist, and names the crate after it', async () => {
-    mac.playlist({ title: 'Fiesta 🔥', tracks: [track('1')] });
+    mac.playlist({ title: 'Fiesta 🔥', tracks: [track('2')] });
     expect((await start({ url: LINK })).status).toBe(202);
     expect(await status()).toMatchObject({ crate: null, state: 'running', total: 0 });
     await finished();
     expect(await status()).toMatchObject({ crate: 'Fiesta', state: 'finished', total: 1 });
 
     // Another playlist with the same title, and then the first one again.
-    mac.playlist({ title: 'Fiesta 🔥', tracks: [track('2')] });
+    mac.playlist({ title: 'Fiesta 🔥', tracks: [track('3')] });
     await start({ url: `${LINK}0` });
     await finished();
-    mac.playlist({ title: 'Fiesta 🔥', tracks: [track('1'), track('3')] });
+    mac.playlist({ title: 'Fiesta 🔥', tracks: [track('2'), track('4')] });
     await start({ url: `${LINK}&si=shared` });
     await finished();
     expect(await status()).toMatchObject({ crate: 'Fiesta', done: 2, total: 2 });
@@ -327,7 +327,7 @@ describe('POST api/sync', () => {
   });
 
   it('shows each song as soon as it is there, and measures it while the next one comes', async () => {
-    mac.playlist({ title: 'New', tracks: [track('1'), track('2', { downloadMs: 60_000 })] });
+    mac.playlist({ title: 'New', tracks: [track('2'), track('3', { downloadMs: 60_000 })] });
     await start({ url: LINK });
     const songs = async () => (await crates()).find(({ name }) => name === 'New')?.tracks ?? [];
     await vi.waitFor(async () => expect(await songs()).toHaveLength(1), 5000);
@@ -338,7 +338,7 @@ describe('POST api/sync', () => {
 
   it('is finished when the songs are there, although they are still being measured', async () => {
     mac.install('ffprobe', 'exec node -e "setTimeout(() => {}, 3000)"');
-    mac.playlist({ title: 'New', tracks: [track('1')] });
+    mac.playlist({ title: 'New', tracks: [track('2')] });
     await start({ url: LINK });
     await finished();
     const answer: StudioStatus = (await ask('/api/status.json')).json;
@@ -346,7 +346,7 @@ describe('POST api/sync', () => {
   });
 
   it('says what to do when yt-dlp itself breaks', async () => {
-    mac.playlist({ title: 'x', tracks: [track('1')], crash: 2 });
+    mac.playlist({ title: 'x', tracks: [track('2')], crash: 2 });
     await start({ url: LINK, crate: 'New' });
     await vi.waitFor(async () => expect((await status())!.state).toBe('failed'), 5000);
     expect((await status())!.message).toMatch(/^0 added, 1 not reached\. .*brew upgrade yt-dlp$/s);

@@ -9,7 +9,7 @@ import { Problem } from './problem.ts';
 import { requireDownloadTools } from './programs.ts';
 import { measureRoom } from './quota.ts';
 import { readArchive } from './saved-playlist.ts';
-import { syncPlaylist, type SyncProgress } from './sync.ts';
+import { readElsewhere, syncPlaylist, type SyncProgress } from './sync.ts';
 import { ask, runCommand, stayAwake } from './terminal.ts';
 import {
   describePlan,
@@ -85,7 +85,10 @@ await runCommand(async (signal) => {
       library,
       namedCrate || (await askCrate((await chooseCrate(library, url, playlist)).name, signal)),
     );
-    const plan = describePlan(playlist, await measureRoom(library), await readArchive(crate.dir));
+    const plan = describePlan(playlist, await measureRoom(library), {
+      have: await readArchive(crate.dir),
+      elsewhere: await readElsewhere(library, url, crate.name),
+    });
     console.log(`\n${plan.text}\n`);
     if (!namedCrate && plan.newTracks) {
       const answer = await ask('Start? Enter for yes, n for no', signal);

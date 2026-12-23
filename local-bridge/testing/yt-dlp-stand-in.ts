@@ -69,7 +69,12 @@ function printProgress(id: string, percent: string): void {
   );
 }
 
-const { tracks, title } = scenario;
+const { title } = scenario;
+/** Asked for tracks by their own addresses, it opens those and no others. */
+const links = args
+  .slice(args.indexOf('--') + 1)
+  .flatMap((url) => new URL(url).searchParams.get('v') ?? []);
+const tracks = scenario.tracks.filter(({ id }) => !links.length || links.includes(id));
 if (args.includes('-J')) list();
 else process.exitCode = await download();
 
