@@ -72,7 +72,7 @@ const TAP_SOUND = `
     return most;
   };`;
 
-test("plays the owner's songs, and mixes them on the beat", async ({ page }) => {
+test("plays the owner's songs, and mixes them without a gap", async ({ page }) => {
   test.setTimeout(120_000);
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(error.message));
@@ -100,10 +100,12 @@ test("plays the owner's songs, and mixes them on the beat", async ({ page }) => 
   const [first, second] = [await live!.innerText(), await next!.innerText()];
   expect(first).not.toBe(second);
   await page.getByRole('button', { name: 'Mix Next' }).click();
-  // Two songs of one tempo: the way over lasts bars, and is never silent.
+  // Each look hears the last 0.7 s, so none may be silent on the way over. The beat is tested in audio/.
+  const peaks: number[] = [];
   await expect(async () => {
-    expect(await peak()).toBeGreaterThan(0.05);
+    peaks.push(await peak());
     expect(await live!.innerText()).toBe(second);
   }).toPass({ timeout: 70_000, intervals: [250] });
+  expect(Math.min(...peaks)).toBeGreaterThan(0.05);
   expect(problems).toEqual([]);
 });

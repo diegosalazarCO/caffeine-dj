@@ -1,7 +1,8 @@
 # On the owner's Mac
 
-Steps come from the Homebrew and Tailscale documentation, read in December 2026. None of this has run on a
-real Mac yet, so correct it after the first real run.
+Steps come from the Homebrew and Tailscale documentation, read in December 2026. Homebrew, the doctor and
+the download have run on a real Mac. The studio, the listening and Tailscale have not, so correct this after the first
+real run.
 
 ## Once
 

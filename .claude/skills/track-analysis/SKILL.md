@@ -168,7 +168,8 @@ Two steps, both pure:
    what `hear()` returns. `energy` is measured in the sound. The other seven say which of two groups of the
    model's tags wins, such as happy and party against sad and beautiful, where 0.5 is an ordinary song.
 2. `sortByMood(songs)` in `src/core/mood.ts` sorts the library, on the phone. Each mood has a recipe of one to four of those
-   numbers. It plays the 15 % of the library that fit best, but nothing that fits less than 0.65. A song is in one to three moods.
+   numbers. It plays the 15 % of the library that fit best, but nothing that fits less than 0.65. A song
+   is in one to three moods, and one that is good enough for none goes where it fits best, so a tile can hold more.
 
 Rules to keep:
 

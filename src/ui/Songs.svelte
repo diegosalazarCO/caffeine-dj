@@ -2,7 +2,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import type { SessionView } from '../app/view.ts';
   import Joint from './Joint.svelte';
-  import { minutes } from './lib/time.ts';
+  import { minutes } from '../core/lib/time.ts';
   import SongName from './SongName.svelte';
   import Wire from './Wire.svelte';
 

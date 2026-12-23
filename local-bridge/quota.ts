@@ -18,7 +18,10 @@ export interface Room {
 export const usableBytes = (room: Room): number => Math.max(0, room.leftBytes - RESERVE_BYTES);
 export const hasRoom = (room: Room): boolean => usableBytes(room) > 0;
 
-/** Disk space taken by everything in a folder: allocated blocks, a hard-linked file once. */
+/**
+ * Disk space taken by everything in a folder: a hard-linked file once, and a hole as nothing. Not in whole blocks,
+ * because this is how the page notices what a sync in the terminal adds, even one line in the cache.
+ */
 export async function measureUsage(root: string): Promise<number> {
   const linked = new Set<string>();
   const measure = async (file: string): Promise<number> => {
@@ -30,7 +33,7 @@ export async function measureUsage(root: string): Promise<number> {
       if (linked.has(id)) return 0;
       linked.add(id);
     }
-    let bytes = stat.blocks * 512;
+    let bytes = Math.min(stat.size, stat.blocks * 512);
     if (!stat.isDirectory()) return bytes;
     // One at a time: thousands at once would hold up the song the server is sending.
     for (const name of await readdir(file).catch(() => []))

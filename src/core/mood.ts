@@ -6,7 +6,7 @@ export const MOODS = [
   'hacker', // dark, hypnotic, electronic
   'underground', // deep and gritty
   'heavy', // loud and hard
-  'training', // fast, with a strong steady beat
+  'training', // full and busy, whatever the tempo
   'party', // makes everybody dance
   'sunny', // bright and in a good mood
   'indie', // guitars and voices, off the beaten track
@@ -33,9 +33,9 @@ const RECIPES: Record<Mood, Recipe> = {
 };
 const WISHES = MOODS.map((mood) => Object.entries(RECIPES[mood]) as [keyof Sound, 0 | 1][]);
 
-/** A mood plays the best of the library for it, up to this share, so that metal does not fill a metal library. */
+/** A mood plays the best of the library for it, about this share, so that metal does not fill a metal library. */
 const SHARE = 0.15;
-/** Nothing that fits less well: a library without sunny songs gets a small Sunny rather than a wrong one. */
+/** Nothing that fits less well, unless it fits nowhere better: a small Sunny is better than a wrong one. */
 const GOOD_FIT = 0.65;
 const MOST_MOODS = 3;
 

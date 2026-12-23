@@ -1,4 +1,12 @@
-import { linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync } from 'node:fs';
+import {
+  appendFileSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+} from 'node:fs';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -29,6 +37,13 @@ it('counts a linked file once, a hole as nothing, and does not follow symbolic l
   truncateSync(path.join(dir, 'hole'), 50 * MB);
   symlinkSync('/usr', path.join(dir, 'usr'));
   expect(await measureUsage(dir)).toBeLessThan(1.1 * MB);
+});
+
+it('notices a single line more', async () => {
+  write('song.webm');
+  const before = await measureUsage(dir);
+  appendFileSync(path.join(dir, 'song.webm'), 'one line');
+  expect(await measureUsage(dir)).toBe(before + 8);
 });
 
 it('leaves what the limit allows, but never more than the disk has', async () => {

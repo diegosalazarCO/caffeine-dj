@@ -115,15 +115,19 @@ of its beats, and `src/audio` places every lane point with it.
 - The library can grow at any time, as during a download. `refresh` takes over what is new and never touches the next
   track that is loaded or on its way. It does nothing at all when nothing has changed, and one listing waits for the
   other, so that an old answer cannot arrive last.
-- A new wish replaces the next song in `CRUISING` and lets the live one go on. While nothing fits, the set goes on
-  with the songs from before, and the message says so, until something does.
+- A new wish replaces the next song in `CRUISING` and lets the live one go on. While no song that fits will play, the
+  set goes on with the songs from before, or with any song of the library if none of those is left, and the message says
+  so, until something does.
 - A tapped track replaces the loaded next one in `CRUISING`, and the old one is freed before the new one is
   decoded. From `PHASE_LOCKING` on it waits its turn.
 - A file that fails is skipped until it is tapped, and `problems` has the reason. So is one under 8 bars.
 - A mixer that does not start is no song's fault: the song goes back into the queue. A worklet that did not arrive
   counts as a lost connection, anything else ends in `IDLE` with `noSound`.
 - If the bridge disappears, what is loaded keeps playing. Retry every 5 seconds of the audio clock, which
-  stands still before Start and while paused. A listing that failed is retried the same way. In the studio
+  stands still before Start and while paused. After a miss the session also asks for the list of songs. If that came
+  after two misses in a row, the third is the song's fault, and it is skipped like a broken file. While the Mac is away
+  no list comes, so the song keeps its place. The demo never blames a song, because its list can come out of the
+  browser's cache. A listing that failed is retried the same way. In the studio
   `StudioWatch` has a clock of its own and calls `refresh` when the Mac is back. It also does so while the Mac adds or
   analyses songs, but after a listing that took t seconds it waits 50 t, and 5 s at least, because thousands of songs
   keep a phone busy. Only the end of the work does not wait. The mode is found out once, when the
@@ -147,6 +151,7 @@ interface TrackAnalysis {
   integratedLufs: number;
   samplePeakDb: number;
   cues?: { mixInBar?: number; dropBar?: number; mixOutBar?: number };
+  sound?: Sound; // what the moods are made of, only from the Mac
 }
 ```
 

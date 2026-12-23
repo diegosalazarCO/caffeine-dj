@@ -1,6 +1,7 @@
 // Works out what became of every track in a playlist. yt-dlp says nothing at all about the ones it
 // skips, so this compares what the playlist listed with what yt-dlp did report.
 import path from 'node:path';
+import { minutes } from '../src/core/lib/time.ts';
 import { AUDIO_TYPES } from './audio-files.ts';
 import type { Owned } from './owned.ts';
 import type { Entry, SyncLine } from './yt-dlp.ts';
@@ -30,9 +31,6 @@ export interface Evidence {
   /** False when the run was cut short, so silence about a track means nothing. */
   complete: boolean;
 }
-
-const clock = (seconds: number) =>
-  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 export const isTooLong = ({ durationS = 0 }: Entry): boolean => durationS >= LONGEST_TRACK_S;
 
@@ -86,7 +84,7 @@ export function accountFor({ listed, owned, lines, complete }: Evidence): TrackO
     if (owned.here.has(id)) return track('already there');
     if (owned.elsewhere.has(id)) return track('in another crate');
     if (owned.removed.has(id)) return track('removed by you');
-    if (isTooLong(known)) return track('too long', clock(known.durationS!));
+    if (isTooLong(known)) return track('too long', minutes(known.durationS!));
     if (known.isLive) return track('failed', 'it is a live stream');
     if (failed.has(id)) return track('failed', failed.get(id));
     if (!complete) return track('not reached');

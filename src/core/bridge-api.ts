@@ -15,6 +15,10 @@ export interface StudioStatus {
   maySync: boolean;
 }
 
+/** From 36 GB of 40. */
+export const isNearlyFull = (room: Pick<StudioStatus, 'usedBytes' | 'limitBytes'>): boolean =>
+  room.usedBytes >= 0.9 * room.limitBytes;
+
 export interface SyncStatus {
   /** Null while the playlist is being opened to find out its title. */
   crate: string | null;

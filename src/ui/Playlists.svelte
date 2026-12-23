@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { StudioView } from '../app/studio.ts';
+  import { isNearlyFull } from '../core/bridge-api.ts';
   import type { Crate } from '../core/ports.ts';
   import { describeDownload, type Downloads } from './lib/downloads.svelte.ts';
-  import { hasWork, isNearlyFull } from './lib/mac.ts';
+  import { hasWork } from './lib/mac.ts';
   import { grouped, songs } from './lib/words.ts';
   import MacWork from './MacWork.svelte';
   import Row from './Row.svelte';

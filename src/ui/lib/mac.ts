@@ -1,10 +1,5 @@
 import type { StudioStatus } from '../../core/bridge-api.ts';
 
-/** From 36 GB of 40. */
-export function isNearlyFull({ usedBytes, limitBytes }: StudioStatus): boolean {
-  return usedBytes >= 0.9 * limitBytes;
-}
-
 /** `MacWork` has something to show. A phone sees only what is going on right now. */
 export function hasWork({ maySync, sync, measuring }: StudioStatus): boolean {
   return maySync || sync?.state === 'running' || measuring !== null;

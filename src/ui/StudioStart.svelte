@@ -2,7 +2,8 @@
   import type { StudioView } from '../app/studio.ts';
   import type { SessionView, Wish } from '../app/view.ts';
   import type { Downloads } from './lib/downloads.svelte.ts';
-  import { adviceFor, isNearlyFull } from './lib/mac.ts';
+  import { isNearlyFull } from '../core/bridge-api.ts';
+  import { adviceFor } from './lib/mac.ts';
   import { grouped, songs } from './lib/words.ts';
   import MacWork from './MacWork.svelte';
   import MoodPads from './MoodPads.svelte';

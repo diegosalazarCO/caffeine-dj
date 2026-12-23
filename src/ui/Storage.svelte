@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { StudioStatus } from '../core/bridge-api.ts';
-  import { isNearlyFull } from './lib/mac.ts';
+  import { isNearlyFull } from '../core/bridge-api.ts';
   import { gigabytes } from './lib/words.ts';
   import Meter from './Meter.svelte';
 

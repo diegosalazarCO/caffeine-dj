@@ -1,4 +1,5 @@
 // The sentences the owner reads in the terminal.
+import { isNearlyFull } from '../src/core/bridge-api.ts';
 import { isTooLong, summarise, type Outcome, type TrackOutcome } from './account.ts';
 import type { Unreadable } from './measure.ts';
 import { isOwned, type Owned } from './owned.ts';
@@ -12,8 +13,6 @@ const MB_PER_MINUTE = 1;
 const TYPICAL_MINUTES = 4.4;
 const SECONDS_PER_TRACK = 15.5; // most of it is the pause that keeps the site from blocking us
 const LISTED = 10;
-/** The library is nearly full from here on. */
-const WARN_SHARE = 0.9;
 
 const count = (n: number) => n.toLocaleString('en');
 export const plural = (n: number, noun: string) => `${count(n)} ${noun}${n === 1 ? '' : 's'}`;
@@ -36,7 +35,7 @@ export function describeRoom({ usedBytes, limitBytes, leftBytes }: Room): string
   const used = `Your library holds ${size(usedBytes)} of ${size(limitBytes)}.`;
   if (leftBytes < limitBytes - usedBytes)
     return `${used} The Mac's own disk has only ${size(leftBytes)} free.`;
-  return usedBytes > WARN_SHARE * limitBytes ? `${used} It is nearly full.` : used;
+  return isNearlyFull({ usedBytes, limitBytes }) ? `${used} It is nearly full.` : used;
 }
 
 /** "35.2 GB more, about 7,300 songs". */
