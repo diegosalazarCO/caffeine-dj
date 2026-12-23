@@ -9,11 +9,25 @@ export interface TrackAnalysis {
   readonly integratedLufs: number;
   readonly samplePeakDb: number;
   readonly cues?: Cues;
+  readonly sound?: Sound;
 }
 
-/** What it takes to show a track and put it in order. Everything but the beat map, which is long. */
-export interface TrackProfile extends Pick<TrackAnalysis, 'musicEndS' | 'key' | 'integratedLufs'> {
+/** What it takes to choose a track, show it and put it in order. Kept small: a phone gets thousands. */
+export interface TrackProfile extends Pick<
+  TrackAnalysis,
+  'musicEndS' | 'key' | 'integratedLufs' | 'sound'
+> {
   readonly grid: Omit<BeatGrid, 'beatsS'>;
+}
+
+/** How the music sounds as a whole, from 0 to 1. `mood.ts` makes moods of it. */
+export interface Sound {
+  /** From a lullaby to a wall of sound. */
+  readonly energy: number;
+  /** From dull and dark to bright. */
+  readonly brightness: number;
+  /** How strongly the beat drives it. */
+  readonly drive: number;
 }
 
 export interface BeatGrid {
@@ -54,9 +68,19 @@ export interface Cues {
   readonly mixOutBar?: number;
 }
 
-export function profileOf({ musicEndS, integratedLufs, key, grid }: TrackAnalysis): TrackProfile {
-  const { beatsS: _, ...steadyGrid } = grid;
-  return { musicEndS, integratedLufs, ...(key && { key }), grid: steadyGrid };
+export function profileOf({
+  musicEndS,
+  integratedLufs,
+  key,
+  sound,
+  grid,
+}: TrackAnalysis): TrackProfile {
+  const { beatsS: _, ...shortGrid } = grid;
+  return {
+    ...{ musicEndS, integratedLufs, grid: shortGrid },
+    ...(key && { key }),
+    ...(sound && { sound }),
+  };
 }
 
 export const MIN_CONFIDENCE = 0.5;

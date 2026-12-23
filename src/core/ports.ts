@@ -73,6 +73,8 @@ export interface Crate {
 
 export interface Track {
   readonly id: string;
+  /** The same in every playlist that holds this song. Left out, `id` is unique already. */
+  readonly songId?: string;
   readonly title: string;
   readonly artist?: string;
   /** For the order of the set. Missing until the track has been analysed. */
