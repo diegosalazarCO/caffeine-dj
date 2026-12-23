@@ -47,10 +47,16 @@ If `node_modules` is missing or older than `package-lock.json`, run `npm ci --ig
 
 ## Working with agents
 
-Each agent in `.claude/agents/` owns its folders, so they can run at the same time without colliding:
-`core-engineer` (`src/core`, `src/app`), `audio-engineer` (`src/audio`), `ui-engineer` (`src/ui`,
-`src/sources`, `src/platform`), `bridge-engineer` (`local-bridge`). `reviewer` edits nothing.
+Each agent in `.claude/agents/` edits only its own files, so they can run at the same time:
+
+- `core-engineer`: `src/core` except `src/core/dsp`, and `src/app`
+- `audio-engineer`: `src/audio`, `src/core/dsp` and `tests/e2e/audio`
+- `ui-engineer`: `src/ui`, `src/sources`, `src/platform`, `index.html`, and the web app manifest, icons, fonts
+  and `api/` in `public/`
+- `bridge-engineer`: `local-bridge`
+- main session: everything else, such as `shared/`, `scripts/`, `main.ts`, `package.json`, config files, the
+  demo songs and `docs/`. An agent that needs a change there asks for it in its report.
 
 Settle the contract first: `core-engineer` writes the port types and the transition plan shape, then the
-others build against them in parallel. `shared/`, `main.ts`, `package.json` and config files belong to
-the main session, so that two agents never edit them at once. Run `reviewer` before merging.
+others build against them in parallel. Give each agent its own git worktree. Run `reviewer`, which edits
+nothing, before merging.

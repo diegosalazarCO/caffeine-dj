@@ -89,9 +89,10 @@ prefer.
 - **iPhone:** iOS 18.4 or later, but not 26.0 or 26.1, where installed web apps go silent after the first
   launch.
 - **The Mac sleeps when its lid closes**, whatever `caffeinate` does, unless it has power and a display.
-- **Our tempo detection** was exactly right on 29 of 33 test tracks in a prototype. One was half speed and
-  three were wrong, and all three had low confidence, which is what triggers the plain fade. Key and
-  first-beat detection are not validated yet.
+- **Our tempo detection** was exactly right on 29 of 33 electronic test tracks in a prototype. One came out at
+  half speed, which is harmless, and three were wrong. A wrong tempo can look as sure as a right one, so some
+  bad mixes will get past the plain fade until the confidence score improves. Key and first-beat detection are
+  not validated yet.
 - **Not tested so far:** anything on a real iPhone, on a Mac, with Tailscale or with a real playlist.
 
 ## Waiting for the owner

@@ -38,7 +38,7 @@ Open Terminal and go to the folder with `cd caffeine-dj`. Then:
 | ------------------ | --------------------------------------------------------------------------- |
 | `npm run sync`     | Download what is new in a playlist. It never downloads a track twice        |
 | `npm run playlist` | See what a playlist holds and whether it fits, without downloading anything |
-| `npm run studio`   | Play your library, at the address it prints                                 |
+| `npm run studio`   | Not finished: opens the app from your Mac, but only with the demo songs     |
 | `npm run doctor`   | Check that your Mac has what it needs                                       |
 
 - It downloads slowly on purpose, so that the site does not block you: a few tracks a minute.
