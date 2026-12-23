@@ -111,3 +111,29 @@ Error of the beat map on the same synthetic drummers, given the right tempo and 
   a swung rhythm, a breakdown with no drums, and noise with no beat at all (confidence must be low).
 - Assert beat position within 5 ms and tempo within 0.02 BPM on synthesised tracks.
 - Keep real-track scores in a script and report "n of m exact". Never commit those tracks.
+
+## Ears
+
+Tempo and loudness do not say whether a song is techno or folk. So the Mac also listens to each song with musicnn, a
+small open network that guesses which of 50 tags people would give a song, such as "electronic", "indie" or "sad":
+`hear(mono, weights)` in `src/core/analysis/ears.ts`. The browser never does this, and the weights must stay out of
+the site's build.
+
+| Part                                          | Does                                                          |
+| --------------------------------------------- | ------------------------------------------------------------- |
+| `src/core/analysis/ears.ts`                   | Picks 5 moments of 3 seconds and averages their scores        |
+| `ears/resample.ts`, `ears/picture.ts`         | 16 kHz, then 187 frames by 96 mel bands, as librosa drew them |
+| `ears/layer.ts`, `ears/musicnn.ts`            | The network. It has one kind of layer, `look`                 |
+| `ears/model.ts`, `scripts/convert-musicnn.py` | Read and write `local-bridge/ears/musicnn.bin`, 0.86 MB       |
+
+- **Compare songs with each other.** The scores are not shares and have no fixed threshold: silence gets "rock" 0.20.
+- **The input has to be like the training's**, or the scores move. Mono is the mean of left and right. Sound that is
+  3 dB louder changes a song's most affected tag by 0.03 to 0.07, and a filter that keeps more above 7 kHz by 0.02 to
+  0.07. `ffmpeg -ac 1` to 32-bit floats is 3 dB louder than the mean.
+- **497 of the 561 filters in the first layer are dead.** Their weights are zero, so they always answer the same. The
+  converter leaves them out, which makes a moment six to seven times faster and changes nothing.
+- **No package.** onnxruntime takes 150 to 300 MB of disk. Our own code takes about 1 second of processor time per song
+  on a cloud machine.
+- To check a change, run musicnn's own `models.py` under `tensorflow-cpu` with `tf_keras` and
+  `TF_USE_LEGACY_KERAS=1`. Give it librosa's picture of the same samples: scores agree within 0.00001. Today's
+  librosa and resampy have other filters than in 2019, and new versions of NumPy overflow in musicnn's `extractor.py`.

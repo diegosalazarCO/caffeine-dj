@@ -51,3 +51,12 @@ mixes them with each other, which also changes their speed for a while.
 - Composer: traditional
 - Source: https://creatorchords.com/music/drunken-sailor/
 - Changes: cut to 1:55, a held chord of three seconds left out, level lowered, fades added, re-encoded
+
+## The ears of the studio
+
+Not in the demo: on the owner's Mac, musicnn listens to each song to tell what kind of music it is. musicnn is by
+Jordi Pons, copyright Music Technology Group, Universitat Pompeu Fabra 2019, released under the
+[ISC licence](local-bridge/ears/LICENSE).
+
+- Source: https://github.com/jordipons/musicnn
+- Changes: weights converted to a smaller file, see [NOTICE](local-bridge/ears/NOTICE)
