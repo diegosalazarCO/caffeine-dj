@@ -130,6 +130,28 @@ describe('the wish', () => {
     expect(listed().toSorted()).toEqual(['103', 'new']);
   });
 
+  it('has a song once when there are several videos of it, and the search has them all', async () => {
+    const named = (title: string, artist: string) => ({ title, artist });
+    const album = at(100, { id: 'album', songId: 'v1', ...named('The Song', 'A Band') });
+    const video = at(100, { id: 'video', songId: 'v2', ...named('The song!', 'A BAND') });
+    const again = at(100, { id: 'again', songId: 'v2', ...named('The song!', 'A BAND') });
+    const live = at(100, { id: 'live', songId: 'v3', ...named('The Song (Live)', 'A Band') });
+    const { session, listed, reads, start } = await studio([
+      crate('x', unknown(album), video),
+      crate('y', again, live),
+    ]);
+    expect(session.view().songs).toBe(2);
+    expect(listed().toSorted()).toEqual(['live', 'video']);
+    const found = session.search('the song').map(({ id }) => id);
+    expect(found.toSorted()).toEqual(['album', 'live', 'video']);
+    await start();
+    // The version that was tapped is the one that plays.
+    session.queueNext(session.search('song a band').find(({ id }) => id === 'album')!);
+    await settle();
+    expect(listed()).toEqual(['video', 'album', 'live']);
+    expect(reads().at(-1)).toBe('album');
+  });
+
   it('cannot start with a tapped song alone', async () => {
     const { session } = await studio([crate('x', ...songs)], {
       wish: { moods: [THREE], leftOut: [] },

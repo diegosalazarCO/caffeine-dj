@@ -15,13 +15,14 @@ const song = (title: string, profile?: TrackProfile): Song => ({
 const key = (camelot: string) => ({ camelot, confidence: 1 });
 const live = steadyTrack(120, { key: key('8A') });
 
+const NO_ARTISTS = { restOf: () => 1, chanceOf: () => 1 };
+
 /** How often each song is chosen, from 0 to 1. */
 function shares(songs: readonly Song[], choice: Partial<Choice<Song>> = {}) {
   const random = seededRandom(1);
   const count = Object.fromEntries(songs.map(({ title }) => [title, 0]));
   for (let i = 0; i < 2000; i++)
-    count[chooseNext(songs, { after: live, isTooSoon: () => false, random, ...choice }).title]! +=
-      1 / 2000;
+    count[chooseNext(songs, { after: live, ...NO_ARTISTS, random, ...choice }).title]! += 1 / 2000;
   return count;
 }
 
@@ -47,17 +48,21 @@ describe('a song that overlaps well', () => {
     ['has no clear beat', steadyTrack(120, { confidence: 0.2 })],
     ['nobody has analysed', undefined],
   ])('comes before one that %s', (_, profile) => {
-    // Even when it is by an artist who was heard a moment ago.
-    const isTooSoon = ({ title }: Song) => title === 'good';
     const songs = [song('bad', profile), song('good', steadyTrack(124))];
-    expect(shares(songs, { isTooSoon })).toMatchObject({ good: expect.closeTo(1), bad: 0 });
+    expect(shares(songs)).toMatchObject({ good: expect.closeTo(1), bad: 0 });
     expect(mixesWell(live, profile)).toBe(false);
   });
 
-  it('waits when the artist has just been heard and another one is as good', () => {
+  it('waits when the artist was heard a short while ago and another one is as good', () => {
     const songs = [song('again', steadyTrack(120)), song('other', steadyTrack(126))];
-    const isTooSoon = ({ title }: Song) => title === 'again';
-    expect(shares(songs, { isTooSoon })).toMatchObject({ again: 0 });
+    const restOf = ({ title }: Song) => (title === 'again' ? 0.9 : 1);
+    expect(shares(songs, { restOf })).toMatchObject({ again: 0 });
+  });
+
+  it('comes more often when its artist has to', () => {
+    const songs = [song('often', steadyTrack(120)), song('other', steadyTrack(120))];
+    const chanceOf = ({ title }: Song) => (title === 'often' ? 3 : 1);
+    expect(shares(songs, { chanceOf })).toMatchObject({ often: expect.closeTo(0.75, 1) });
   });
 });
 
@@ -93,20 +98,20 @@ describe('without a good neighbour', () => {
     expect(Math.max(...share)).toBeLessThan(0.1);
   });
 
-  it('still lets an artist rest', () => {
-    const isTooSoon = ({ title }: Song) => title.startsWith('again');
-    const sour = { key: key('2A') };
-    const overlapping = [
-      song('again', steadyTrack(121, sour)),
-      song('other', steadyTrack(125, sour)),
-    ];
-    expect(shares(overlapping, { isTooSoon })).toMatchObject({ again: 0 });
-    const cuts = [
-      song('again 1', steadyTrack(95)),
-      song('again 2', steadyTrack(96)),
-      song('other', steadyTrack(80)),
-    ];
-    expect(shares(cuts, { isTooSoon })).toMatchObject({ other: expect.closeTo(1) });
+  it('takes a clashing key rather than the same artist twice in a row, but no cut', () => {
+    const restOf = ({ title }: Song) => (title === 'again' ? 0 : 1);
+    const again = song('again', steadyTrack(120));
+    const sour = song('sour', steadyTrack(121, { key: key('2A') }));
+    const cut = song('cut', steadyTrack(95));
+    expect(shares([again, sour, cut], { restOf })).toMatchObject({ sour: expect.closeTo(1) });
+    expect(shares([again, cut], { restOf })).toMatchObject({ again: expect.closeTo(1) });
+  });
+
+  it('lets an artist rest when nothing overlaps, too', () => {
+    const songs = [song('again', steadyTrack(95)), song('other', steadyTrack(80))];
+    const restOf = ({ title }: Song) => (title === 'again' ? 0 : 1);
+    expect(shares(songs, { restOf })).toMatchObject({ again: 0 });
+    expect(shares(songs, { restOf, after: undefined })).toMatchObject({ again: 0 });
   });
 });
 
@@ -141,7 +146,7 @@ describe('a whole night', () => {
     const played: Song[] = [];
     while (played.length < length) {
       const after = played.at(-1)?.profile;
-      const next = chooseNext(left, { after, isTooSoon: () => false, random });
+      const next = chooseNext(left, { after, ...NO_ARTISTS, random });
       left.splice(left.indexOf(next), 1);
       played.push(next);
     }
@@ -175,7 +180,7 @@ describe('a whole night', () => {
   it('travels through tempos and keys in a big library, and still overlaps', () => {
     const played = nights(5000, 50);
     expect(mean(played.map(overlapping))).toBeGreaterThan(0.98);
-    // The closest neighbours stayed in one or two of the eight parts of an octave for all 50 songs.
+    // The closest neighbours stayed in about one of the eight parts of an octave for all 50 songs.
     expect(mean(played.map(temposIn))).toBeGreaterThan(3);
     expect(mean(played.map(keysIn))).toBeGreaterThan(5);
   });

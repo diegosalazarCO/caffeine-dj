@@ -15,6 +15,16 @@ const LOCKED: readonly [RegExp, string][] = [
 ];
 const SUPPORTED = 'Use a playlist link from YouTube, YouTube Music, SoundCloud or Bandcamp.';
 
+export const isYouTube = (url: string): boolean =>
+  /(^|\.)youtube\.com$|^youtu\.be$/.test(new URL(url).hostname);
+
+/**
+ * A list YouTube makes up from one song. It has no end, and other tracks each time it is opened.
+ * The RDCLAK ones are ordinary playlists by YouTube Music.
+ */
+export const isMix = (url: string): boolean =>
+  isYouTube(url) && /^RD(?!CLAK)/.test(new URL(url).searchParams.get('list') ?? '');
+
 /** Returns the address to download, or throws a Problem that says what to use instead. */
 export function checkPlaylistUrl(raw: string): string {
   const url = URL.parse(raw.trim());

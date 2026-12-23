@@ -9,8 +9,10 @@ interface Song {
 export interface Choice<T> {
   /** The song before. Left out when there is none, or nobody has analysed it. */
   readonly after?: TrackProfile | undefined;
-  /** Whether a song would remind the listener of one they just heard. */
-  readonly isTooSoon: (song: T) => boolean;
+  /** How long its artist was not heard: from 0 for the song before to 1 for long enough. */
+  readonly restOf: (song: T) => number;
+  /** How much more often than others it has to come: 1 for most. */
+  readonly chanceOf: (song: T) => number;
   /** From 0 to 1, as Math.random. */
   readonly random: () => number;
 }
@@ -22,7 +24,7 @@ const ENERGY_RANGE_LU = 12;
 /** How much of its chances a good neighbour loses at the most comfortable stretch, and by a full jump. */
 const LOSS = { stretch: 0.5, jump: 0.8 };
 /** What is wrong with a song that can overlap, but not well. */
-const COST = { fullStretch: 3, keyClash: 1, fullJump: 0.5, tooSoon: 1 };
+const COST = { fullStretch: 3, keyClash: 1, fullJump: 0.5, sameArtist: 2 };
 /** Among so many there is always a good one, and a phone does not stutter. */
 const MOST_COMPARED = 1000;
 /** So many songs are compared, each with so many others, to find one from which the set can go on. */
@@ -48,23 +50,25 @@ export function mixesWell(first: TrackProfile | undefined, second: TrackProfile 
 }
 
 /** At random, and one that has been analysed if there is any, since the next one can follow that. */
-function anySong<T extends Song>(songs: readonly T[], { isTooSoon, random }: Choice<T>): T {
-  const isFresh = (song: T) => (isTooSoon(song) ? 0 : 1);
-  return (
-    draw(songs, (song) => (song.profile ? isFresh(song) : 0), random) ??
-    draw(songs, isFresh, random) ??
-    songs[0]!
-  );
+function anySong<T extends Song>(songs: readonly T[], { restOf, chanceOf, random }: Choice<T>): T {
+  const rested = mostRested(songs, restOf);
+  const known = rested.filter(({ profile }) => profile);
+  return draw(known.length ? known : rested, chanceOf, random)!;
 }
 
 function goodNeighbour<T extends Song>(
   songs: readonly T[],
   live: TrackProfile,
-  { isTooSoon, random }: Choice<T>,
+  { restOf, chanceOf, random }: Choice<T>,
 ): T | null {
-  const good = songs.filter(({ profile }) => mixesWell(live, profile));
-  const fresh = good.filter((song) => !isTooSoon(song));
-  return draw(fresh.length ? fresh : good, ({ profile }) => welcome(live, profile), random);
+  const chance = (song: T) => welcome(live, song.profile) * chanceOf(song);
+  return draw(mostRested(songs, restOf), chance, random);
+}
+
+function mostRested<T>(songs: readonly T[], restOf: (song: T) => number): readonly T[] {
+  const rests = songs.map(restOf);
+  const most = rests.reduce((a, b) => Math.max(a, b));
+  return songs.filter((_, i) => rests[i] === most);
 }
 
 /** From 0 for a song that does not mix well to 1 for a perfect fit. */
@@ -80,7 +84,7 @@ function welcome(live: TrackProfile | undefined, next: TrackProfile | undefined)
 function leastBad<T extends Song>(
   songs: readonly T[],
   live: TrackProfile,
-  { isTooSoon }: Choice<T>,
+  { restOf }: Choice<T>,
 ): T | null {
   let best: T | null = null;
   let lowest = Infinity;
@@ -90,20 +94,20 @@ function leastBad<T extends Song>(
     let cost = (COST.fullStretch * stretch) / MAX_STRETCH;
     cost += COST.fullJump * jumpBetween(live, song.profile!);
     if (keysClash(live.key, song.profile!.key)) cost += COST.keyClash;
-    if (isTooSoon(song)) cost += COST.tooSoon;
+    cost += COST.sameArtist * (1 - restOf(song));
     if (cost < lowest) [best, lowest] = [song, cost];
   }
   return best;
 }
 
 /** The beat stops here whatever comes next, so this is the time to go where many others can follow. */
-function newStart<T extends Song>(songs: readonly T[], { isTooSoon, random }: Choice<T>): T {
+function newStart<T extends Song>(songs: readonly T[], { restOf, random }: Choice<T>): T {
   const others = sample(songs, START.others, random);
   let best = songs[0]!;
   let most = -1;
   for (const song of sample(songs, START.songs, random)) {
     const followers = others.filter(({ profile }) => mixesWell(song.profile, profile)).length;
-    const score = isTooSoon(song) ? 0 : 1 + followers;
+    const score = (1 + followers) * restOf(song);
     if (score > most) [best, most] = [song, score];
   }
   return best;

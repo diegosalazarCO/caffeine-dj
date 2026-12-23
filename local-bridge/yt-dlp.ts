@@ -1,17 +1,20 @@
 // The only file that knows how yt-dlp is called and what it prints.
 import path from 'node:path';
+import { isMix } from './playlist-url.ts';
 import { Problem, printable } from './problem.ts';
 import { runProgram } from './programs.ts';
 
 /** The browser holds a whole track in memory, so longer ones are left out. */
 export const LONGEST_TRACK_S = 600;
 export const LARGEST_DOWNLOAD_MB = 200;
+/** How much to take of a YouTube Mix, which has no end. */
+export const MIX_TRACKS = 50;
 
 // Nothing from the owner's own yt-dlp settings, and no fetching of arbitrary web pages.
 const SAFE = ['--ignore-config', '--use-extractors', 'default,-generic', '--yes-playlist'];
 
 /** `dir` must be absolute, or `home:` and `temp:` disagree about where it is. */
-export const syncArgs = (dir: string, url: string): string[] => [
+export const syncArgs = (dir: string, urls: readonly string[]): string[] => [
   ...SAFE,
   // Opus as it is, whatever file it comes in, otherwise the best audio there is. Nothing is re-encoded.
   ...['-f', 'bestaudio[acodec=opus]/bestaudio/best', '-x', '--audio-format', 'best'],
@@ -33,10 +36,16 @@ export const syncArgs = (dir: string, url: string): string[] => [
   // Printed before the length filter, so a track that is then left out still says how long it is.
   ...['--print', 'pre_process:S|%(.{id,title,duration,is_live})j'],
   ...['--print', 'after_move:D|%(.{id,title,duration,filepath})j'],
+  ...['--', ...urls],
+];
+
+export const listArgs = (url: string): string[] => [
+  ...[...SAFE, '--flat-playlist', '-J'],
+  ...(isMix(url) ? ['--playlist-items', `1:${MIX_TRACKS}`] : []),
   ...['--', url],
 ];
 
-export const listArgs = (url: string): string[] => [...SAFE, '--flat-playlist', '-J', '--', url];
+export const youTubeLink = ({ id }: Entry): string => `https://www.youtube.com/watch?v=${id}`;
 
 /** Ids already fetched, so that a second run downloads nothing. */
 export const archivePath = (dir: string): string => path.join(dir, '.download-archive.txt');

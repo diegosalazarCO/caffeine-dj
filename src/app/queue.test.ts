@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { seededRandom, steadyTrack } from '../core/fake-tracks.ts';
 import type { Track } from '../core/ports.ts';
 import { mixesWell } from '../core/set-order.ts';
-import { songKey } from './library.ts';
 import { Queue } from './queue.ts';
 
 const song = (id: string, bpm = 120): Track => ({ id, title: id, profile: steadyTrack(bpm) });
 const [a, b, c] = [song('a'), song('b'), song('c')];
 
-const mapOf = (tracks: readonly Track[]) => new Map(tracks.map((track) => [songKey(track), track]));
+const findIn =
+  (tracks: readonly Track[]) =>
+  ({ id }: Track) =>
+    tracks.find((track) => track.id === id);
 
 function queueOf(tracks: Track[], { inOrder = true, random = (): number => 0 } = {}) {
   const queue = new Queue(random);
@@ -132,7 +134,7 @@ describe('the plan', () => {
       .filter(({ id }) => !gone.includes(id))
       .map((track) => (track.id === changed ? { ...track, profile: steadyTrack(200) } : track))
       .concat(library(50, seededRandom(3)).map((track) => ({ ...track, id: `new ${track.id}` })));
-    queue.update(now, mapOf(now));
+    queue.update(now, findIn(now));
     const expected = planned.filter((id) => !gone.includes(id));
     expect(coming().slice(0, expected.length)).toEqual(expected);
     // Whoever takes it gets what is known now.
@@ -198,18 +200,56 @@ describe('the plan', () => {
     const { queue, take } = queueOf(songs, { inOrder: false });
     take(1);
     const now = songs.map((track, i) => (i % 9 ? track : song(track.id)));
-    queue.update(now, mapOf(now));
+    queue.update(now, findIn(now));
     take(1);
     const taken = Array.from({ length: 5 }, () => queue.take()!.track);
     expect(taken.every(({ profile }) => profile)).toBe(true);
   });
 
+  /** How many songs pass between two by the same artist, up to 9. */
+  function gapsIn(artists: readonly (string | undefined)[]) {
+    return artists.map((artist, i) => {
+      const before = artists.slice(0, i).lastIndexOf(artist);
+      return before < 0 ? 9 : Math.min(9, i - before - 1);
+    });
+  }
+
   it('lets an artist rest for eight songs', () => {
     const songs = Array.from({ length: 200 }, (_, i) => ({ ...song(`${i}`), artist: `${i % 20}` }));
     const { queue } = queueOf(songs, { inOrder: false, random: seededRandom(4) });
     const artists = Array.from({ length: 60 }, () => queue.take()!.track.artist);
-    for (const [i, artist] of artists.entries())
-      expect(artists.slice(Math.max(0, i - 8), i)).not.toContain(artist);
+    expect(Math.min(...gapsIn(artists))).toBeGreaterThanOrEqual(8);
+  });
+
+  it('spreads three artists with 40 % of the songs over the whole night', () => {
+    const together: number[] = [];
+    const inTheEnd: number[] = [];
+    for (let seed = 0; seed < 5; seed++) {
+      const random = seededRandom(seed);
+      const songs = library(300, random).map((track, i) => ({
+        ...track,
+        // Now and then with a guest, in one of the ways in which these fields are written.
+        artist:
+          i % 10 < 4
+            ? `The Big ${i % 3}${['', ` & Guest ${i}`, `, Guest ${i}`][i % 7] ?? ''}`
+            : `Small ${i % 90}`,
+      }));
+      const { queue } = queueOf(songs, { inOrder: false, random });
+      const played = songs.map(() => queue.take()!.track.artist!.split(/ &|,/)[0]!);
+      const isTogether = gapsIn(played).map((gap) => (gap === 0 ? 1 : 0));
+      together.push(...isTogether);
+      inTheEnd.push(...isTogether.slice(200));
+    }
+    const mean = (values: number[]) => values.reduce((a, b) => a + b) / values.length;
+    // By chance it would be 0.05, and with a rest alone the last third would be nothing but these three.
+    expect(mean(together)).toBeLessThan(0.025);
+    expect(mean(inTheEnd)).toBeLessThan(0.06);
+  });
+
+  it('is no harder on a library of a single artist', () => {
+    const songs = library(100, seededRandom(1)).map((track) => ({ ...track, artist: 'The Band' }));
+    const { take } = queueOf(songs, { inOrder: false, random: seededRandom(2) });
+    expect(new Set(take(100)).size).toBe(100);
   });
 });
 

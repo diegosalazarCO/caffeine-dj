@@ -19,6 +19,7 @@ function outcomes(evidence: Partial<Evidence>): Record<string, string> {
     listed: [],
     archived: new Set(''),
     onDisk: new Set(''),
+    elsewhere: new Set(''),
     lines: [],
     complete: true,
   };
@@ -49,6 +50,16 @@ it('accounts for every track, also the ones yt-dlp says nothing about', () => {
     'hidden mix': 'too long: 10:00',
     live: 'failed: it is a live stream',
     huge: 'failed: it is larger than 200 MB',
+  });
+});
+
+it('says when another crate has a track, also when this one had it first', () => {
+  const listed = [entry('there'), entry('both')];
+  const both = new Set(['both']);
+  const elsewhere = new Set(['there', 'both']);
+  expect(outcomes({ listed, archived: both, onDisk: both, elsewhere })).toEqual({
+    there: 'in another crate',
+    both: 'already there',
   });
 });
 
@@ -88,7 +99,7 @@ it('counts a track listed twice once, and one the list did not have', () => {
   const lines = [opened('a'), saved('a'), opened('b'), saved('b')];
   const tracks = accountFor({
     ...{ listed: [entry('a'), entry('a')], lines, complete: true },
-    ...{ archived: new Set<string>(), onDisk: new Set<string>() },
+    ...{ archived: new Set<string>(), onDisk: new Set<string>(), elsewhere: new Set<string>() },
   });
   expect(summarise(tracks)).toBe('2 added, 1 already there');
 });

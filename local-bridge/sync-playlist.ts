@@ -7,7 +7,7 @@ import { checkPlaylistUrl } from './playlist-url.ts';
 import { Problem } from './problem.ts';
 import { requireDownloadTools } from './programs.ts';
 import { measureRoom } from './quota.ts';
-import { readArchive, syncPlaylist, type SyncProgress } from './sync.ts';
+import { readArchive, readElsewhere, syncPlaylist, type SyncProgress } from './sync.ts';
 import { ask, runCommand, stayAwake } from './terminal.ts';
 import { describePlan, describeReport, nothingWorked } from './words.ts';
 import { listPlaylist } from './yt-dlp.ts';
@@ -55,7 +55,10 @@ await runCommand(async (signal) => {
     const playlist = await listPlaylist(url, signal);
     const library = await openLibrary();
     const crate = await findCrate(library, namedCrate || (await askCrate(playlist.title, signal)));
-    const plan = describePlan(playlist, await measureRoom(library), await readArchive(crate.dir));
+    const plan = describePlan(playlist, await measureRoom(library), {
+      have: await readArchive(crate.dir),
+      elsewhere: await readElsewhere(library, url, crate.name),
+    });
     console.log(`\n${plan.text}\n`);
     if (!namedCrate && plan.newTracks) {
       const answer = await ask('Start? Enter for yes, n for no', signal);

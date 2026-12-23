@@ -20,6 +20,14 @@ brew install --cask tailscale-app
 3. In the Tailscale admin console, under DNS: enable MagicDNS, then HTTPS Certificates.
 4. On the iPhone, open the `https://….ts.net` address in Safari, then Share, Add to Home Screen.
 
+Homebrew's installer also installs Apple's Command Line Tools and makes them the active developer folder. On a
+Mac with Xcode, `xcodebuild` then stops working (seen on macOS 27.2, 2026-12-22). To go back, with the path of
+the Xcode in use:
+
+```bash
+sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
+```
+
 If downloads start failing, first run `brew upgrade yt-dlp`. If they still fail, yt-dlp's own wiki describes the next
 step, a PO token plugin. Do not add it before it is needed.
 
