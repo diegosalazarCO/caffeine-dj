@@ -56,6 +56,11 @@ describe('automaticBar', () => {
     expect(automaticBar(at(128, { mixOutBar: 60 }, 64), 16, Infinity)).toBe(112);
   });
 
+  it('settles for a shorter mix rather than cut the time alone below a phrase', () => {
+    expect(automaticBar(at(37, {}, 12), 16, Infinity)).toBe(24);
+    expect(automaticBar(at(40, {}, 12), 16, Infinity)).toBe(24);
+  });
+
   it('settles for a shorter mix rather than none', () => {
     expect(automaticBar(at(30, {}, 10), 16, Infinity)).toBe(16);
   });

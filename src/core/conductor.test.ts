@@ -292,6 +292,19 @@ describe('Build', () => {
     expect(all('endBuild')[0]!.command.atS).toBeCloseTo(22.2, 9);
   });
 
+  it('never lasts longer because it is let go just before its end', () => {
+    // Bars fall on 1.14 + 2n, so the roll ends at 29.14 and the hand lets go 0.04 s before.
+    const { all } = play(steadyTrack(120, { firstDownbeatS: 0.94 }), {
+      untilS: 30,
+      script: [
+        [21, down],
+        [29.1, up],
+      ],
+    });
+    expect(all('startBuild')[0]!.command.build.endS).toBeCloseTo(29.14, 9);
+    expect(all('endBuild')).toEqual([]);
+  });
+
   it('drops into the next track when Mix Next was tapped before letting go', () => {
     const { all, mixes } = play(at120, {
       next: steadyTrack(100),

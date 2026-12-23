@@ -13,7 +13,7 @@ import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
 import type { Mix } from './plan.ts';
 import type { TrackAnalysis } from './track.ts';
 
-/** About 80 mixes each. Raise it to 400 for a while after changing the conductor. */
+/** About 80 mixes each. Raise it to 1000 for a while after changing the conductor. */
 const SETS = 100;
 const SET_S = 3600;
 

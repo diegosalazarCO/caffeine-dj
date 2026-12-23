@@ -88,7 +88,7 @@ export class Session {
     );
   }
 
-  /** Lists the crates and opens the first one with something in it. */
+  /** Lists the crates. Opens the first one with something in it, or takes over what is new in the open one. */
   async refresh() {
     try {
       this.crates = await this.ports.source.crates();
@@ -96,27 +96,35 @@ export class Session {
     } catch (error) {
       if (!(error instanceof SourceUnreachable)) throw error;
       this.offline = true;
+      return this.notify();
     }
-    const first = this.crates.find(({ tracks }) => tracks.length) ?? this.crates[0];
-    if (first && this.crateId === null) this.openCrate(first.id);
-    else this.notify();
+    const open = this.crates.find(({ id }) => id === this.crateId);
+    if (open?.tracks.length) return this.updateCrate(open);
+    const first = this.crates.find(({ tracks }) => tracks.length);
+    if (first) return this.openCrate(first.id);
+    this.crateId ??= this.crates[0]?.id ?? null;
+    this.notify();
   }
 
   openCrate(id: string) {
     const crate = this.crates.find((other) => other.id === id);
     if (!crate) return;
     this.crateId = id;
-    this.changeQueue(() => this.queue.open(crate, this.liveTrack()));
+    const { keepOrder } = crate;
+    const tracks = this.analysed(crate);
+    this.changeQueue(() => this.queue.open({ tracks, keepOrder }, this.liveTrack()));
   }
 
   setMixOrder(on: boolean) {
-    this.changeQueue(() => this.queue.setMixOrder(on, this.liveTrack()));
+    this.changeQueue(() => this.queue.setMixOrder(on));
   }
 
   /** Plays a track after the live one, or after others that were tapped before it. */
   queueNext(track: Track) {
-    if (this.upcoming?.track.id === track.id) return;
-    this.changeQueue(() => this.queue.tap(track));
+    const { upcoming } = this;
+    if (upcoming?.track.id !== track.id) return this.changeQueue(() => this.queue.tap(track));
+    // It is on its way already. From now on a later tap has to wait for it.
+    this.upcoming = { ...upcoming, tapped: true };
   }
 
   /** Has to be called inside the listener's tap, which is what unlocks the sound. */
@@ -202,6 +210,22 @@ export class Session {
     else this.notify();
   }
 
+  private updateCrate(crate: Crate) {
+    const update = () => this.queue.update(this.analysed(crate));
+    // What is on its way stays. With nothing on its way, one of the new tracks may be what is missing.
+    if (!this.upcoming) return this.changeQueue(update);
+    update();
+    this.notify();
+  }
+
+  /** The tracks of a crate with what we found out about them ourselves. */
+  private analysed({ tracks }: Crate): Track[] {
+    return tracks.map((track) => {
+      const analysis = track.analysis ?? this.analyses.get(track.id);
+      return analysis ? { ...track, analysis } : track;
+    });
+  }
+
   private evictNext() {
     const dropped = this.load++;
     this.retryAtS = Infinity;
@@ -221,19 +245,21 @@ export class Session {
 
     await this.freeLoad(load);
     if (load !== this.load) return;
+    // Not `turn`: it may have been tapped while it loaded.
+    const { upcoming } = this;
     this.upcoming = null;
-    if (turn && result instanceof SourceUnreachable) {
+    if (upcoming && result instanceof SourceUnreachable) {
       this.offline = true;
-      this.queue.putBack(turn);
+      this.queue.putBack(upcoming);
       this.retryAtS = this.ports.mixer.nowS() + RETRY_S;
       return this.notify();
     }
-    if (turn) {
-      this.problems.set(turn.track.id, result.message);
-      this.queue.markFailed(turn.track);
+    if (upcoming) {
+      this.problems.set(upcoming.track.id, result.message);
+      this.queue.markFailed(upcoming);
     }
     // With nothing left, asking again in the middle of a set would never end.
-    if (turn || this.state.phase === 'ANALYZING') this.send({ type: 'loadFailed' });
+    if (upcoming || this.state.phase === 'ANALYZING') this.send({ type: 'loadFailed' });
   }
 
   /** Download, decode, analyse. Returns the reason when it does not work. */
@@ -246,6 +272,7 @@ export class Session {
       const analysis = known ?? (mono && (await this.ports.analyser.analyse(mono)));
       if (!analysis) throw new Error('This file could not be analysed');
       this.analyses.set(track.id, analysis);
+      if (!known) this.queue.learn(track.id, analysis);
       if (wholeBars(analysis) < PHRASE_BARS) throw new Error('Too short to mix');
       this.problems.delete(track.id);
       return { deck, analysis };

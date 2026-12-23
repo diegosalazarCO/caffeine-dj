@@ -125,6 +125,8 @@ describe('the next track', () => {
     const { mix } = mixInto(steadyTrack(120), steadyTrack(123, { confidence: 0 }));
     expect(mix.beatTimesS.map((beatS) => beatS - mix.startS)).toEqual([0, 1, 2, 3, 4]);
     expect(mix.incoming.segments).toEqual([{ atS: mix.startS + 1, sourceS: 0, rate: 1 }]);
+    const cued = mixInto(steadyTrack(120), steadyTrack(120, { confidence: 0, cues })).mix;
+    expect(cued.incoming.segments[0]!.sourceS).toBe(16);
   });
 
   it('ignores a cue that leaves less than two phrases', () => {
@@ -180,6 +182,11 @@ describe('music played by people', () => {
       mixInto(live, steadyTrack(128), { line: at(bar) }).mix.plan.style;
     expect(styleFrom(8)).toBe('brakeCut');
     expect(styleFrom(108)).toBe('blend');
+    // The same song as the next one starts at 95, whatever its average is.
+    expect(styleOf(steadyTrack(95), live)).toEqual(['blend', 64]);
+    expect(styleOf(steadyTrack(128), live)).toEqual(['brakeCut', 4]);
+    const dropped = mixInto(steadyTrack(95), live, { drop: true }).mix.incoming.segments[0]!;
+    expect(dropped.rate).toBeCloseTo(0.99, 2);
   });
 
   it('never overlaps a waltz with four to the floor', () => {

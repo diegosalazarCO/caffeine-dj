@@ -55,7 +55,7 @@ In the 16-bar version the roll takes the last 4 bars.
 - **`dropCut`**, 0 bars: hard swap on a downbeat, from Build plus Mix Next.
 - **`safeFade`**, 4 seconds, in seconds because there is no beat to trust: the live bass goes in the first
   quarter second, the live track fades out over all 4, the next one fades in from second 1 to 4 with its bass at
-  second 2. Equal power, both at rate 1. In the data one second counts as one beat.
+  second 2. Cosine out and sine in, so the level dips by about 1.3 dB halfway. Both at rate 1. In the data one second counts as one beat.
 
 ## Measured
 

@@ -63,7 +63,7 @@ prefer.
 | Build is held on a song with a triplet feel | Rolls 1, 1/3, 1/6 and 1/6 of a beat                                 | Halves and quarters would fight the song, and 1/12 is a buzz          |
 | A file is shorter than 8 bars               | Skips it and says "Too short to mix"                                | There is no room for even one short mix                               |
 | Tracks are put in order                     | Uses loudness for energy, after tempo and key                       | It is the only measure of energy each analysed track has              |
-| Tracks have not been analysed yet           | Leaves them in their order, after the others                        | Finding their tempo means decoding them, and a phone has room for two |
+| Tracks have not been analysed yet           | Leaves them after the others, and sorts them in the next round      | Finding their tempo means decoding them, and a phone has room for two |
 
 ## Corrections: how it is built
 

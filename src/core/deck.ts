@@ -70,6 +70,7 @@ export function automaticBar(deck: Deck, mixBars: 8 | 16, maxSoloBars: number): 
   const solo = Math.ceil((entryBar + maxSoloBars) / PHRASE_BARS) * PHRASE_BARS;
   // A cue the track has passed when it comes in, or almost, would end it as soon as it starts.
   const bar = Math.min(last, solo, cue >= entryBar + PHRASE_BARS ? cue : last);
-  if (bar <= entryBar && mixBars === 16) return automaticBar(deck, 8, maxSoloBars);
+  // The track should stand alone for a phrase. A shorter mix can start later.
+  if (bar < entryBar + PHRASE_BARS && mixBars === 16) return automaticBar(deck, 8, maxSoloBars);
   return Math.max(0, bar);
 }

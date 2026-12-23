@@ -28,8 +28,8 @@ export function matchTempo(liveBpm: number, nextBpm: number): TempoMatch | null 
 
 /** Whether a playback rate stays within MAX_STRETCH. */
 export function isGentle(rate: number): boolean {
-  // Rounded so that exactly 10% passes despite floating point.
-  return Number(Math.abs(rate - 1).toFixed(9)) <= MAX_STRETCH;
+  // The tolerance lets exactly 10% pass despite floating point.
+  return Math.abs(rate - 1) <= MAX_STRETCH + 1e-9;
 }
 
 /** The rate one bar later on the way home to 1. */

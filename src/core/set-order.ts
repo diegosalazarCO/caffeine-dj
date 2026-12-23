@@ -19,22 +19,33 @@ export function orderForMixing<T extends { readonly analysis?: TrackAnalysis }>(
   const ordered: T[] = [];
   let current = from;
   while (left.length) {
-    const costs = left.map(({ analysis }) => (current ? mixCost(current, analysis!) : 0));
-    const [next] = left.splice(costs.indexOf(Math.min(...costs)), 1);
+    const [next] = left.splice(current ? cheapest(current, left) : 0, 1);
     ordered.push(next!);
     current = next!.analysis;
   }
   return [...ordered, ...tracks.filter(({ analysis }) => !analysis)];
 }
 
-function mixCost(live: TrackAnalysis, next: TrackAnalysis): number {
+/** Index of the track that follows best. A library has thousands, so it compares keys only if it must. */
+function cheapest(live: TrackAnalysis, left: readonly { analysis?: TrackAnalysis }[]): number {
+  let best = 0;
+  let lowest = Infinity;
+  for (let i = 0; i < left.length; i++) {
+    const next = left[i]!.analysis!;
+    let cost = beatAndEnergyCost(live, next);
+    if (cost < lowest && keysClash(live.key, next.key)) cost += COST.keyClash;
+    if (cost < lowest) [best, lowest] = [i, cost];
+  }
+  return best;
+}
+
+function beatAndEnergyCost(live: TrackAnalysis, next: TrackAnalysis): number {
   const sameMetre = live.grid.beatsPerBar === next.grid.beatsPerBar;
   const clear = hasClearBeat(live) && hasClearBeat(next);
   const match = sameMetre && clear ? matchTempo(live.grid.bpm, next.grid.bpm) : null;
   const jump = Math.abs(live.integratedLufs - next.integratedLufs) / ENERGY_RANGE_LU;
   return (
     (match ? (COST.fullStretch * Math.abs(match.rate - 1)) / MAX_STRETCH : COST.noOverlap) +
-    (keysClash(live.key, next.key) ? COST.keyClash : 0) +
     COST.fullEnergyJump * Math.min(1, jump)
   );
 }

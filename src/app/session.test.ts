@@ -20,13 +20,15 @@ const settle = async () => {
 
 async function studio(tracks: Track[], options?: { maxSoloBars: number }) {
   const mixer = new FakeMixer();
+  const [resume, pause] = [vi.spyOn(mixer, 'resume'), vi.spyOn(mixer, 'pause')];
   const files = new Map<string, ArrayBuffer>();
   const read = vi.fn(async (id: string) => {
     if (!files.has(id)) files.set(id, new ArrayBuffer(4));
     return files.get(id)!;
   });
   const analyse = vi.fn(async () => at120);
-  const source = { crates: async () => [crateOf(tracks)], read };
+  const crates = vi.fn(async (): Promise<Crate[]> => [crateOf(tracks)]);
+  const source = { crates, read };
   const session = new Session({ mixer, source, analyser: { analyse } }, options);
   await session.refresh();
   const wait = async (seconds: number) => {
@@ -41,7 +43,7 @@ async function studio(tracks: Track[], options?: { maxSoloBars: number }) {
     session.start();
     await settle();
   };
-  return { session, mixer, read, analyse, files, wait, start };
+  return { session, mixer, resume, pause, crates, read, analyse, files, wait, start };
 }
 
 /** Keeps some downloads waiting until they are delivered by hand. */
@@ -162,6 +164,39 @@ describe('Queue Next', () => {
     expect(mixer.peakLoaded).toBe(2);
   });
 
+  it('keeps a track that was coming anyway in front of later taps', async () => {
+    const [b, x] = [song('b', at120), song('x', at120)];
+    const { session, read, wait, start } = await studio([song('a', at120), b]);
+    await start();
+    session.queueNext(b);
+    session.queueNext(x);
+    await settle();
+    expect(session.view().next?.track.id).toBe('b');
+    await wait(85);
+    expect(readIds(read)).toEqual(['a', 'b', 'x']);
+  });
+
+  it('remembers that tap when the library goes away', async () => {
+    const [b, x] = [song('b', at120), song('x', at120)];
+    const { session, read, wait, start } = await studio([song('a', at120), b]);
+    let fail = () => {};
+    read.mockImplementation((id) =>
+      id === 'b'
+        ? new Promise((_, reject) => (fail = () => reject(new SourceUnreachable('asleep'))))
+        : Promise.resolve(new ArrayBuffer(4)),
+    );
+    await start();
+    session.queueNext(b);
+    fail();
+    await settle();
+    read.mockImplementation(async () => new ArrayBuffer(4));
+    session.queueNext(x);
+    await settle();
+    expect(session.view().next?.track.id).toBe('b');
+    await wait(85);
+    expect(readIds(read).at(-1)).toBe('x');
+  });
+
   it('waits its turn once a mix is on its way', async () => {
     const tracks = [song('a', at120), song('b', at120), song('c', at120)];
     const { session, read, wait, start } = await studio(tracks);
@@ -247,6 +282,138 @@ describe('when something fails', () => {
   });
 });
 
+describe('the crates', () => {
+  const [a, b, c] = [song('a', at120), song('b', at120), song('c', at120)];
+
+  it('replace the loaded track when another one is opened', async () => {
+    const { session, mixer, crates, start } = await studio([a, b]);
+    const other = { ...crateOf([a, c]), id: 'other' };
+    crates.mockResolvedValue([crateOf([a, b]), other]);
+    await session.refresh();
+    await start();
+    session.openCrate('other');
+    await settle();
+    // Track a is playing, so it does not come again at once.
+    expect(session.view()).toMatchObject({ crateId: 'other', next: { track: { id: 'c' } } });
+    expect(mixer.peakLoaded).toBe(2);
+  });
+
+  it('replace the loaded track when a new order puts another one first', async () => {
+    const [slow, fast, close] = [100, 150, 104].map((bpm) =>
+      song(`${bpm}`, steadyTrack(bpm, { bars: 40 })),
+    );
+    const { session, mixer, start } = await studio([slow!, fast!, close!]);
+    await start();
+    expect(session.view().next?.track.id).toBe('150');
+    session.setMixOrder(true);
+    await settle();
+    expect(session.view()).toMatchObject({ inMixOrder: true, next: { track: { id: '104' } } });
+    expect(mixer.peakLoaded).toBe(2);
+  });
+
+  it('do not bring a track twice when one is opened during a mix', async () => {
+    const { session, read, wait, start } = await studio([a, b, c]);
+    await start();
+    session.mixNext();
+    session.openCrate('c');
+    await wait(30);
+    expect(readIds(read)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('take over what is new without touching the next track', async () => {
+    const { session, crates, read, wait, start } = await studio([a, b]);
+    await start();
+    crates.mockResolvedValue([crateOf([a, b, c])]);
+    await session.refresh();
+    expect(session.view().tracks).toHaveLength(3);
+    await wait(85);
+    expect(readIds(read)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('open by themselves once there is something in them', async () => {
+    const { session, crates } = await studio([]);
+    crates.mockResolvedValue([crateOf([a])]);
+    await session.refresh();
+    expect(session.view()).toMatchObject({ canStart: true, message: null });
+  });
+
+  it('say that the library is away, and keep what they had', async () => {
+    const { session, crates } = await studio([a]);
+    crates.mockRejectedValueOnce(new SourceUnreachable('asleep'));
+    await session.refresh();
+    expect(session.view()).toMatchObject({ message: 'Lost the library', canStart: true });
+    await session.refresh();
+    expect(session.view().message).toBeNull();
+  });
+
+  it('can be put in order once their tracks have been analysed', async () => {
+    const { session, mixer, analyse, wait, start } = await studio([
+      song('1'),
+      song('2'),
+      song('3'),
+    ]);
+    for (const bpm of [100, 150, 104])
+      analyse.mockResolvedValueOnce(steadyTrack(bpm, { bars: 40 }));
+    await start();
+    while (analyse.mock.calls.length < 3) await wait(1);
+    session.setMixOrder(true);
+    await settle();
+    // Track 2 is on. Its neighbours count as unknown no longer.
+    expect(session.view().tracks.map(({ analysis }) => analysis?.grid.bpm)).toEqual([
+      100, 150, 104,
+    ]);
+    expect(session.view().inMixOrder).toBe(true);
+    expect(mixer.peakLoaded).toBe(2);
+  });
+});
+
+describe('the sound', () => {
+  it('is unlocked inside the tap that starts the set', async () => {
+    const { session, resume } = await studio([song('a', at120)]);
+    session.start();
+    expect(resume).toHaveBeenCalledTimes(1);
+  });
+
+  it('pauses and goes on', async () => {
+    const { session, resume, pause, start } = await studio([song('a', at120)]);
+    await start();
+    await session.setPaused(true);
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(session.view().paused).toBe(true);
+    await session.setPaused(false);
+    expect(resume).toHaveBeenCalledTimes(2);
+    expect(session.view().paused).toBe(false);
+  });
+
+  it('follows the finger on the pad', async () => {
+    const { session, mixer } = await studio([]);
+    const movePad = vi.spyOn(mixer, 'movePad');
+    session.movePad(-0.5, 1);
+    expect(movePad).toHaveBeenCalledWith(-0.5, 1);
+  });
+
+  it('changes its style for the next mix', async () => {
+    const { session, mixer, start } = await studio([song('a', at120), song('b', at120)]);
+    await start();
+    session.setPreset('glitch');
+    session.mixNext();
+    expect(session.view().preset).toBe('glitch');
+    expect(mixer.commands.at(-1)).toMatchObject({ mix: { plan: { style: 'glitch' } } });
+  });
+
+  it('fades out before a set that starves lets go of its deck', async () => {
+    const { mixer, read, wait, start } = await studio([song('a', at120), song('b', at120)]);
+    holdBack(read, ['b']);
+    const [fadeOut, unload] = [vi.spyOn(mixer, 'fadeOut'), vi.spyOn(mixer, 'unload')];
+    await start();
+    await wait(300);
+    expect(fadeOut).toHaveBeenCalledExactlyOnceWith('A');
+    expect(unload.mock.invocationCallOrder[0]).toBeGreaterThan(
+      fadeOut.mock.invocationCallOrder[0]!,
+    );
+  });
+});
+
 it('forgets a download that arrives after the set has ended', async () => {
   const { session, mixer, read, wait, start } = await studio([song('a', at120), song('b', at120)]);
   const deliver = holdBack(read, ['b']);
@@ -291,6 +458,24 @@ describe('the view', () => {
     await start();
     session.mixNext();
     expect(session.view()).toMatchObject({ message: 'Loading next…', next: { ready: false } });
+  });
+
+  it('says so while a late track makes the last phrase repeat', async () => {
+    const { session, read, wait, start } = await studio([song('a', at120), song('b', at120)]);
+    holdBack(read, ['b']);
+    await start();
+    await wait(60);
+    expect(session.view()).toMatchObject({ phase: 'HOLD_LOOP', message: 'Loading next…' });
+  });
+
+  it('shows the tempo that is heard, not the one in the file', async () => {
+    const next = steadyTrack(126, { bars: 40 });
+    const { session, wait, start } = await studio([song('a', at120), song('b', next)]);
+    await start();
+    session.mixNext();
+    await wait(25);
+    expect(session.view()).toMatchObject({ live: { track: { id: 'b' } } });
+    expect(session.view().bpm).toBeCloseTo(120, 6);
   });
 
   it('shows no tempo it does not trust', async () => {

@@ -7,8 +7,8 @@ Contents: [states](#states) · [events](#events) · [timing formulas](#timing-fo
 
 ## States
 
-Four things live beside the state, not in it: paused (the conductor never hears about it), `buildHeld`,
-`next` (`empty`, `loading` or `ready`) and `mixRequested`.
+Four things live beside the state, not in it: paused (the conductor never hears about it), `build` (the running
+roll or null), `next` (`loading` or `ready`) and `mixRequested`.
 
 | State           | On entry                                  | Leaves when                                                   | Goes to         |
 | --------------- | ----------------------------------------- | ------------------------------------------------------------- | --------------- |
@@ -58,7 +58,7 @@ At 124 BPM a beat is 0.484 s, a bar 1.935 s, 4 bars 7.74 s, 8 bars 15.48 s and 1
   lands on T1. Hard cuts start at `dropBar`, else `mixInBar`, else 0. Ignore a cue that leaves fewer than 16
   bars.
 - Fit: use the largest N of 16 and 8 where `N <= bars left in live` and `N * k + 8 + N <= bars left in next`: the
-  mix, a phrase alone and the mix out.
+  mix, a phrase alone and the mix out. The mix out takes 8 bars when 16 would leave less than a phrase alone.
 - Glide: at each downbeat move the rate towards 1 by at most 0.5 %. From 1.10 that takes 20 bars.
 - A next track that is ready too late for T0 comes in on the next 4-bar line if 8 bars are left after it, else
   on the next downbeat.
@@ -103,10 +103,14 @@ of its beats, and `src/audio` places every lane point with it.
 - Order: queued taps, then the crate, wrapping. A crate of one mixes into itself, so name a loaded track by its
   deck and never by its id. A load that was replaced can still finish: count loads and drop all but the latest. An empty crate disables
   Start and says why.
+- No song follows itself, unless somebody taps it or nothing else plays. That can happen when the crate starts
+  again, when a crate is opened or sorted during a mix, and when a waiting track is tapped twice. A tap on the track
+  that is next anyway counts as a tap: later taps wait for it.
 - A tapped track replaces the loaded next one in `CRUISING`, and the old one is freed before the new one is
   decoded. From `PHASE_LOCKING` on it waits its turn.
 - A file that fails is marked in the crate with the reason, and the set moves on. So is one under 8 bars.
-- If the bridge disappears, what is loaded keeps playing. Retry every 5 seconds. Never switch the badge to
+- If the bridge disappears, what is loaded keeps playing. Retry every 5 seconds of the audio clock, which
+  stands still before Start and while paused: until then `main.ts` has to call `refresh` again itself. Never switch the badge to
   `DEMO` in the middle of a set.
 
 ## Track data

@@ -12,7 +12,7 @@ commands]`, so each promise below is a test with exact numbers and no sound card
 It is built: `src/core/conductor.ts` and its folder decide when, `src/core/transition.ts` chooses the mix
 and `src/core/plans.ts` holds the curves. `conductor.fuzz.test.ts` plays 100 random hours of late loads,
 failures and button mashing, and fails on silence, a third loaded track, a late order or two beats more than
-5 ms apart. Set its `SETS` to 1000 after changing the conductor; that takes under a minute.
+5 ms apart. Set its `SETS` to 1000 after changing the conductor; that takes about a minute.
 
 | Read                                                 | For                                                            |
 | ---------------------------------------------------- | -------------------------------------------------------------- |
@@ -68,14 +68,15 @@ Evaluated when the mix locks; the first match wins:
 well the beats align, and it is the mistake a non-DJ hears first. If both keys have confidence 0.5 or more and
 are not neighbours on the Camelot wheel (same number, one step either side, or the same number with the
 other letter), shorten Blend to 8 bars. Sweep and Glitch only ever tease the next track's highs, so they
-need no change. Nothing else depends on key, because key detection is still unvalidated.
+need no change. The 0.5 only means something if the analyser reports how often it is right: the correlation the
+prototype calls `keyConf` passes 0.5 on six of ten random inputs. Nothing else depends on key, because key detection is still unvalidated.
 
 ## Two sets of controls
 
 The conductor owns the **deck strips** and the listener owns the **master rack**. They never write the
 same parameter, so dragging the pad during a mix needs no special case. Build needs two, because it is timed in
-beats: it ends where the music under it changes course (T1, or the jump back of a hold loop), and the tempo
-does not glide while it lasts. A plan names
+beats: it ends where the music under it changes course (T1, and where a hold loop begins or stops to jump back), and the
+tempo does not glide while it lasts. A plan names
 only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, `roll`, `brake`.
 
 ## The order of a set
@@ -84,7 +85,8 @@ only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, 
 When the crate order is free (`keepOrder` is false), `src/core/set-order.ts` sorts by a greedy walk:
 from the current track choose the unplayed one with the lowest cost, where tempo distance counts most,
 then key, then the jump in loudness, which stands in for energy because the analysis has no such number. A
-dropped file has no analysis until it has been loaded once. Tracks without one keep their order at the end. In a random pile only about a third of pairs can be beat-matched, so
+dropped file has no analysis until it has been loaded once. Tracks without one keep their order at the end, and
+take their place when the crate starts again. In a random pile only about a third of pairs can be beat-matched, so
 ordering does more for the sound than any effect. Never reorder a playlist without showing it, and keep
 its original order one tap away.
 

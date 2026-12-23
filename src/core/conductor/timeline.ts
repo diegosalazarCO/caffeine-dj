@@ -24,7 +24,9 @@ export function nextBeatLine(state: OnAir, notBeforeS: number, every: number | '
 function lineOn(state: OnAir, deck: Deck, notBeforeS: number, every: number | 'bar'): BeatLine {
   const { beatsPerBar, feel } = deck.analysis.grid;
   const everyBeats = every === 'bar' ? beatsPerBar : every;
+  // Past the end of a hold loop a drummer's beats are not the ones that will be heard, so this is a guess.
   let line = Math.ceil(beatAt(deck, notBeforeS) / everyBeats - 1e-6) * everyBeats;
+  while (heardAt(state, deck, line - everyBeats) >= notBeforeS - 1e-6) line -= everyBeats;
   while (heardAt(state, deck, line) < notBeforeS - 1e-6) line += everyBeats;
   const first = line;
   return {
