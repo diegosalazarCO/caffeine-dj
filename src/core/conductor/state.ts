@@ -39,7 +39,7 @@ interface Playing extends Memory {
 
 export interface Idle extends Memory {
   readonly phase: 'IDLE';
-  readonly reason: 'new' | 'starved' | 'error';
+  readonly reason: 'new' | 'starved' | 'error' | 'noSound';
 }
 
 export interface Analyzing extends Memory {
@@ -80,6 +80,7 @@ export type Happening =
   | { readonly type: 'tick' }
   | ({ readonly type: 'loaded' } & LoadedTrack)
   | { readonly type: 'loadFailed' }
+  | { readonly type: 'soundFailed' }
   | { readonly type: 'deckReleased' }
   | { readonly type: 'queueChanged' }
   | { readonly type: 'mixNext' }

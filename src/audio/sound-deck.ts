@@ -46,7 +46,8 @@ export class SoundDeck {
     const copy = new Blob([file]);
     const track = await decode(this.ctx, file);
     const mono = wantsMono ? await monoCopy(track) : null;
-    await this.repaired;
+    // A file that no player survived says nothing about this one.
+    await this.repaired.catch(() => this.startAfresh());
     this.repairs = 0;
     this.file = copy;
     await this.player.load(track);
@@ -79,6 +80,12 @@ export class SoundDeck {
     });
     player.output.connect(this.strip.input);
     return player;
+  }
+
+  private startAfresh(): Promise<void> {
+    this.repairs = 0;
+    this.file = null;
+    return (this.repaired = this.replacePlayer());
   }
 
   private async replacePlayer(): Promise<void> {

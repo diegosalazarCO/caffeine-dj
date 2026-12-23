@@ -30,8 +30,9 @@ only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.
   visible credit. In studio mode also the storage meter and the sync form.
 - **Desktop**: the crates still open on request, so that the page stays empty. Keys: `Space` play or pause, `N` mix next, `1` to `3`
   transition style, `B` hold build. Not `Shift`: Shift+Tab would start a build, and five taps open Sticky
-  Keys on Windows. Ignore `event.repeat`, prevent the default on `Space`, or it also presses whichever
-  button has focus, and ignore typing once there are text fields.
+  Keys on Windows. Ignore `event.repeat`, and ignore typing once there are text fields. `Space` presses the
+  button or choice that has the focus, and plays or pauses everywhere else. A click must therefore not move
+  the focus, or people with a mouse press the same button again when they want to pause.
 
 The figure and anything else that moves with the music come after the launch. Do not add canvas or shaders
 before that.

@@ -24,6 +24,7 @@ Pages, and their personal website has a project and a post about it.
 | `npm run check`                 | Format, types, layers, unit tests, build, guardrails. Must pass before every commit |
 | `npm run e2e`                   | Browser tests against the build, served like GitHub Pages                           |
 | `npm run format`                | Fix formatting                                                                      |
+| `npm run render-set -- <file>`  | Play the real demo set into a WAV and list its mixes                                |
 | `node scripts/listen.ts <file>` | Measure audio and draw its spectrogram                                              |
 
 If `node_modules` is missing or older than `package-lock.json`, run `npm ci --ignore-scripts`.

@@ -64,6 +64,9 @@ Read `references/stretch.md` before writing any deck code. In short:
 - The node already corrects its own latency. Adding more is what puts beats out of time.
 - Load worklets with `?worker&url`. Other forms work in dev and break in the build, so always finish with
   `npm run e2e`.
+- An `AudioContext` never asks again for a worklet address that failed once: `addModule` rejects at once,
+  without a request. A new try needs a new address, as in `engine.ts`. Playwright's `route` never sees these
+  downloads, so a test puts a server in between, as in `smoke.spec.ts`.
 - `AudioWorklet` exists only on HTTPS or `localhost`. A phone pointed at `http://192.168…` has no decks.
 
 `references/nodes.md` has measured code for the worklets, limiter, filter, flanger, isolator and the

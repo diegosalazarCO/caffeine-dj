@@ -251,6 +251,49 @@ test('the keyboard does everything that a thumb does', async ({ page }) => {
   await expect(songs(page).getByRole('status')).toHaveText(/^Mixing in/);
 });
 
+test('Space presses the button that has the focus', async ({ page }) => {
+  await start(page);
+  await button(page, 'Keep effect').press('Space');
+  await expect(button(page, 'Keep effect')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('radio', { name: 'Glitch' }).press('Space');
+  await expect(page.getByRole('radio', { name: 'Glitch' })).toBeChecked();
+
+  await button(page, 'Hold to Build').focus();
+  await page.keyboard.down('Space');
+  await advance(page, 1);
+  expect(await commands(page)).toContain('startBuild');
+  expect(await commands(page)).not.toContain('endBuild');
+  await page.keyboard.up('Space');
+  await advance(page, 0.1);
+  expect(await commands(page)).toContain('endBuild');
+
+  await button(page, 'Songs').press('Space');
+  await button(page, /^Greensleeves/).press('Space');
+  await expect(songs(page).getByRole('heading').last()).toHaveText('Greensleeves');
+  await button(page, 'Close').press('Space');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(await calls(page)).not.toContain('pause');
+});
+
+test('Space pauses after a click, and once however long it is held', async ({ page }) => {
+  await page.goto(address);
+  await expect(button(page, 'Start Set')).toBeEnabled();
+  await page.keyboard.down('Space');
+  await expect(button(page, 'Pause')).toBeFocused();
+  await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  await advance(page, 1);
+  expect(await calls(page)).not.toContain('pause');
+
+  await page.getByText('Sweep').click();
+  await expect(page.getByRole('radio', { name: 'Sweep' })).toBeChecked();
+  await button(page, 'Songs').click();
+  await button(page, 'Close').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.keyboard.press('Space');
+  expect(await calls(page)).toContain('pause');
+});
+
 test('a tapped song plays next, and every song shows its licence and source', async ({ page }) => {
   await start(page, '?broken=saints');
   await button(page, 'Songs').tap();
@@ -261,7 +304,9 @@ test('a tapped song plays next, and every song shows its licence and source', as
 
   await button(page, /^Greensleeves/).tap();
   await expect(songs(page).getByRole('heading').last()).toHaveText('Greensleeves');
-  await button(page, /Mountain King/).tap();
+  await button(page, /Mountain King/).press('Enter');
+  // Or Escape would no longer reach the list.
+  await expect(button(page, /Mountain King/)).toBeFocused();
   await expect(button(page, /Mountain King/)).toContainText('Queued');
 
   await until(page, 'TRANSITIONING');
@@ -278,7 +323,18 @@ test('a song that will not play says so in the list, and the set goes on', async
     'When the Saints Go Marching In',
   );
   await button(page, 'Songs').tap();
-  await expect(button(page, /^Toccata/)).toContainText('This file will not play');
+  const row = button(page, /^Toccata/);
+  await expect(row).toContainText('This file will not play');
+
+  // A tap is another try, so the old problem makes room for the new promise.
+  await button(page, /^Greensleeves/).tap();
+  await row.tap();
+  await expect(row).toContainText('Queued Elena Marsh');
+  await until(page, 'TRANSITIONING');
+  await until(page, 'CRUISING');
+  await advance(page, 1);
+  await expect(row).toContainText('This file will not play');
+  await expect(row).toBeEnabled();
 });
 
 test('an interruption asks for one tap, and the music goes on', async ({ page }) => {

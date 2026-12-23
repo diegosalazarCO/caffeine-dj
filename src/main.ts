@@ -4,6 +4,8 @@ import { mount } from 'svelte';
 import { writable } from 'svelte/store';
 import { DEMO_OPTIONS } from './app/demo.ts';
 import { Session } from './app/session.ts';
+import { WRONG_BROWSER } from './app/view.ts';
+import { canMakeSound } from './audio/engine.ts';
 import { WebMixer } from './audio/web-mixer.ts';
 import { createLockScreen } from './platform/lock-screen.ts';
 import { createPlaybackGuard } from './platform/playback-guard.ts';
@@ -14,6 +16,13 @@ const TICK_MS = 100;
 
 const target = document.getElementById('app');
 if (!target) throw new Error('index.html has no #app element');
+if (!canMakeSound()) {
+  target.className = 'text-only';
+  target.textContent = isSecureContext
+    ? WRONG_BROWSER
+    : 'Sound needs a secure address (https or localhost)';
+  throw new Error('This browser has no Web Audio with worklets');
+}
 
 const interrupted = writable(false);
 const ctx = new AudioContext({ sampleRate: 48_000 });

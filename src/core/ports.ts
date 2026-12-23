@@ -12,7 +12,8 @@ export interface Mixer {
   pause(): Promise<void>;
   /**
    * Decodes a file onto a free deck and resolves once it can start, with a mono copy for the analyser
-   * if asked for one, else null. Rejects with a message the listener can read.
+   * if asked for one, else null. Rejects with a message the listener can read, or with
+   * SourceUnreachable or SoundNotStarted when the file is not to blame.
    */
   load(deck: DeckId, file: ArrayBuffer, wantsMono: boolean): Promise<MonoAudio | null>;
   /** Resolves when the memory is free. Harmless on an empty deck, and never rejects. */
@@ -71,4 +72,9 @@ export interface Credit {
 /** The library cannot be reached right now, as when the Mac sleeps. The file itself may be fine. */
 export class SourceUnreachable extends Error {
   override readonly name = 'SourceUnreachable';
+}
+
+/** The mixer itself does not work, so no file would play. The next start tries again. */
+export class SoundNotStarted extends Error {
+  override readonly name = 'SoundNotStarted';
 }

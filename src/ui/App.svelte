@@ -72,9 +72,21 @@
       queued = queued.filter((id) => !arrived.includes(id));
   });
 
+  const isControl = (target: EventTarget | null) =>
+    target instanceof Element && target.closest('button, input') !== null;
+
+  /** A click leaves the focus where it was, as in Safari, or Space would press that button again. */
+  function onmousedown(event: MouseEvent) {
+    // Without a focus on Start Set, browsers would draw the ring of a keyboard user around Pause.
+    if (!idle && isControl(event.target)) event.preventDefault();
+  }
+
   function onkeydown(event: KeyboardEvent) {
-    // Space would also press the button that has the focus.
-    if (event.key === ' ') event.preventDefault();
+    if (event.key === ' ') {
+      // It presses the button that has the focus, but not one that got it while Space was down.
+      if (isControl(event.target) && !event.repeat) return;
+      event.preventDefault();
+    }
     const command = keyCommand(event);
     if (command === null) return;
     if (command === 'play') togglePlay();
@@ -84,12 +96,11 @@
   }
 
   function onkeyup(event: KeyboardEvent) {
-    if (event.key === ' ') event.preventDefault();
     if (event.key.toLowerCase() === 'b') build(false);
   }
 </script>
 
-<svelte:window {onkeydown} {onkeyup} onblur={() => build(false)} />
+<svelte:window {onmousedown} {onkeydown} {onkeyup} onblur={() => build(false)} />
 <svelte:document onvisibilitychange={() => build(false)} />
 
 <main class={{ idle }}>

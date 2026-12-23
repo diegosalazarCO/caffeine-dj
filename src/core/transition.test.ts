@@ -86,6 +86,8 @@ describe('the next track', () => {
     );
     expect(mix.startS).toBe(START_S + 128);
     expect(mix.endS).toBe(START_S + 128 + 32);
+    // Its own tempo, not the one it is played at.
+    expect(mix.incoming.bpm).toBe(126);
     expect(mix.incoming.segments).toEqual([
       { atS: mix.startS, sourceS: 0.5 + (32 * 60) / 126, rate: expect.closeTo(120 / 126, 9) },
     ]);

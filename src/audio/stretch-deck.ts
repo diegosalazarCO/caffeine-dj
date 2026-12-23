@@ -171,7 +171,7 @@ export class StretchDeck {
 function withTimeout<T>(work: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(
-      () => reject(new Error('The sound did not start. Close this page and open it again.')),
+      () => reject(new Error('The player did not start')),
       CREATE_TIMEOUT_MS,
     );
     work.then(resolve, reject).finally(() => clearTimeout(timer));

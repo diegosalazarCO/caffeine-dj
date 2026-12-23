@@ -12,9 +12,10 @@ roll or null), `next` (`loading` or `ready`) and `mixRequested`.
 
 | State           | On entry                                  | Leaves when                                                   | Goes to         |
 | --------------- | ----------------------------------------- | ------------------------------------------------------------- | --------------- |
-| `IDLE`          | Reason: `new`, `starved`, `error`         | Start                                                         | `ANALYZING`     |
+| `IDLE`          | `new`, `starved`, `error` or `noSound`    | Start                                                         | `ANALYZING`     |
 | `ANALYZING`     | Load the first track                      | Loaded: play it, load the next                                | `CRUISING`      |
 |                 |                                           | Third failed load in a row                                    | `IDLE`          |
+|                 |                                           | The mixer itself did not start                                | `IDLE`          |
 | `CRUISING`      | Hold the tempo 4 bars, then glide home    | Mix Next, Build not held, next ready: lock at next 4-bar line | `PHASE_LOCKING` |
 |                 |                                           | 4 bars before the automatic T0, next ready                    | `PHASE_LOCKING` |
 |                 |                                           | The pair cannot overlap: 4 bars before the live track's end   | `PHASE_LOCKING` |
@@ -114,6 +115,8 @@ of its beats, and `src/audio` places every lane point with it.
 - A tapped track replaces the loaded next one in `CRUISING`, and the old one is freed before the new one is
   decoded. From `PHASE_LOCKING` on it waits its turn.
 - A file that fails is marked in the crate with the reason, and the set moves on. So is one under 8 bars.
+- A mixer that does not start is no song's fault: the song goes back into the queue. A worklet that did not arrive
+  counts as a lost connection, anything else ends in `IDLE` with `noSound`.
 - If the bridge disappears, what is loaded keeps playing. Retry every 5 seconds of the audio clock, which
   stands still before Start and while paused: until then `main.ts` has to call `refresh` again itself. Never switch the badge to
   `DEMO` in the middle of a set.

@@ -10,6 +10,7 @@ import {
 import type { DeckId, Leaving } from '../core/deck.ts';
 import { PHRASE_BARS, wholeBars } from '../core/grid.ts';
 import {
+  SoundNotStarted,
   SourceUnreachable,
   type Crate,
   type Mixer,
@@ -129,7 +130,7 @@ export class Session {
 
   /** Has to be called inside the listener's tap, which is what unlocks the sound. */
   start() {
-    if (this.state.phase !== 'IDLE' || !this.queue.tracks.length) return;
+    if (!this.view().canStart) return;
     void this.ports.mixer.resume();
     this.send({ type: 'start' });
   }
@@ -258,6 +259,10 @@ export class Session {
       this.queue.putBack(upcoming);
       this.retryAtS = this.ports.mixer.nowS() + RETRY_S;
       return this.notify();
+    }
+    if (upcoming && result instanceof SoundNotStarted) {
+      this.queue.putBack(upcoming);
+      return this.send({ type: 'soundFailed' });
     }
     if (upcoming) {
       this.problems.set(upcoming.track.id, result.message);

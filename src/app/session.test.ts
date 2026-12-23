@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeMixer } from '../core/fake-mixer.ts';
 import { seededRandom, steadyTrack } from '../core/fake-tracks.ts';
-import { SourceUnreachable, type Crate, type Track } from '../core/ports.ts';
+import { SoundNotStarted, SourceUnreachable, type Crate, type Track } from '../core/ports.ts';
 import type { TrackAnalysis } from '../core/track.ts';
 import { Session } from './session.ts';
+import { WRONG_BROWSER } from './view.ts';
 
 const song = (id: string, analysis?: TrackAnalysis): Track => ({
   id,
@@ -237,10 +238,29 @@ describe('when something fails', () => {
     await start();
     expect(session.view()).toMatchObject({
       phase: 'IDLE',
-      message: 'These files will not play',
-      canStart: true,
+      message: WRONG_BROWSER,
+      canStart: false,
     });
     expect(mixer.loaded.size).toBe(0);
+  });
+
+  it.each([
+    ['did not start', new SoundNotStarted(), 'IDLE', /^The sound did not start/],
+    ['did not arrive', new SourceUnreachable(), 'ANALYZING', /^Lost the connection$/],
+  ])('blames no song for a mixer that %s', async (_, reason, phase, message) => {
+    const { session, mixer, read, wait, start } = await studio([
+      song('a', at120),
+      song('b', at120),
+    ]);
+    vi.spyOn(mixer, 'load').mockRejectedValueOnce(reason);
+    await start();
+    expect(session.view()).toMatchObject({ phase, message: expect.stringMatching(message) });
+    expect(session.view().problems.size).toBe(0);
+    // One waits for a tap, the other goes on by itself.
+    if (phase === 'IDLE') await start();
+    else await wait(5);
+    expect(session.view()).toMatchObject({ phase: 'CRUISING', live: { track: { id: 'a' } } });
+    expect(readIds(read)).toEqual(['a', 'a', 'b']);
   });
 
   it('keeps playing without the library, and tries the same track again every 5 seconds', async () => {
@@ -473,6 +493,21 @@ describe('the view', () => {
     await start();
     await wait(60);
     expect(session.view()).toMatchObject({ phase: 'HOLD_LOOP', message: 'Loading next…' });
+  });
+
+  it('stops saying so when the track is there and waits for its line', async () => {
+    const { session, read, wait, start } = await studio([song('a', at120), song('b', at120)]);
+    const deliver = holdBack(read, ['b']);
+    await start();
+    await wait(74);
+    expect(session.view()).toMatchObject({ phase: 'HOLD_LOOP', message: 'Loading next…' });
+    deliver('b');
+    await settle();
+    expect(session.view()).toMatchObject({
+      phase: 'HOLD_LOOP',
+      message: null,
+      next: { ready: true },
+    });
   });
 
   it('shows the tempo that is heard, not the one in the file', async () => {

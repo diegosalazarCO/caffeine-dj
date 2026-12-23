@@ -38,6 +38,10 @@ export interface SessionView {
   readonly problems: ReadonlyMap<string, string>;
 }
 
+/** For the start page. The songs of the demo are known to be good, so the browser is the reason. */
+export const WRONG_BROWSER =
+  'The songs will not play in this browser. Try an up-to-date Chrome or Safari.';
+
 export interface DeckView {
   readonly track: Track;
   readonly ready: boolean;
@@ -82,7 +86,7 @@ export function describeSession(
     bpm: live && heardBpm(live, nowS),
     locked: mix?.plan.beatMatched ?? false,
     message: describeMoment(state, shown.tracks, offline, nowS),
-    canStart: state.phase === 'IDLE' && shown.tracks.length > 0,
+    canStart: state.phase === 'IDLE' && shown.tracks.some(({ id }) => !shown.problems.has(id)),
     canMixNext: state.phase === 'CRUISING' || state.phase === 'HOLD_LOOP',
   };
 }
@@ -129,14 +133,16 @@ function describeMoment(
       return {
         new: null,
         starved: 'The next track never arrived',
-        error: 'These files will not play',
+        error: WRONG_BROWSER,
+        noSound: 'The sound did not start. Try again, or reload this page.',
       }[state.reason];
     case 'ANALYZING':
       return 'Loading…';
     case 'CRUISING':
       return state.mixRequested && state.next.status === 'loading' ? 'Loading next…' : null;
     case 'HOLD_LOOP':
-      return 'Loading next…';
+      // Once it is there, the mix may still wait for the next lap.
+      return state.next.status === 'loading' ? 'Loading next…' : null;
     case 'DECK_SWAP':
       return null;
   }

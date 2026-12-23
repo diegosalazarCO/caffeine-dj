@@ -22,8 +22,9 @@ differences:
 - The website still pins old action versions. In December 2026 the current majors were `checkout@v7`,
   `setup-node@v7`, `upload-pages-artifact@v5` and `deploy-pages@v5`; check again with
   `git ls-remote --tags https://github.com/actions/<name>`.
-- It installs with `npm ci --ignore-scripts` and runs `npm run check` before uploading `dist`, so a
-  broken guardrail blocks the deploy.
+- It installs with `npm ci --ignore-scripts` and runs `npm run check:site` before uploading `dist`, so a
+  broken guardrail blocks the deploy. That is `npm run check` without the tests of `local-bridge`, which
+  belong to the owner's Mac.
 - No bridge or downloader step, ever. `npm run guard` fails the build if a workflow mentions one.
 
 Once per repository, the owner sets **Settings > Pages > Source** to **GitHub Actions**. The API for

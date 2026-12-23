@@ -46,11 +46,13 @@
   <ul>
     {#each rows as { track, status } (track.id)}
       <li>
-        <button disabled={status !== null} onclick={() => onqueue(track)}>
+        <!-- Not `disabled`: that would take the focus away, and Escape with it. -->
+        <button aria-disabled={status !== null} onclick={() => status === null && onqueue(track)}>
           <strong>{track.title}</strong>
           <span>
+            <!-- A tap on a song that failed is another try, so what went wrong is over. -->
             {#if status}<b>{status}</b>{/if}
-            {view.problems.get(track.id) ?? track.artist ?? ''}
+            {(!status && view.problems.get(track.id)) || track.artist}
           </span>
         </button>
         {#if track.credit}
@@ -70,7 +72,7 @@
     {/each}
   </ul>
   <p>
-    Every song here is free to share. We re-encoded them, and the app mixes them.
+    Every song here is free to share. We shortened and re-encoded them, and the app mixes them.
     <a href={CREDITS} target="_blank" rel="noopener">All credits</a>
   </p>
   <p>No sound? Turn it up, then close this page and open it again.</p>
@@ -119,7 +121,7 @@
     min-width: 0;
     padding: 10px 0;
   }
-  li button:disabled {
+  li button[aria-disabled='true'] {
     cursor: default;
   }
   /* Never cut off: this is where the artists get their credit. */

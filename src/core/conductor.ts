@@ -67,6 +67,8 @@ function respond(state: ConductorState, event: ConductorEvent): Step {
       return [{ ...memory(state), phase: 'ANALYZING', failedLoads: 0 }, [{ type: 'loadNext' }]];
     case 'ANALYZING':
       if (event.type === 'loaded') return playFirst(state, event);
+      if (event.type === 'soundFailed')
+        return [{ ...memory(state), phase: 'IDLE', reason: 'noSound' }, []];
       if (event.type !== 'loadFailed') return [state, []];
       if (state.failedLoads + 1 >= MAX_FAILED_LOADS)
         return [{ ...memory(state), phase: 'IDLE', reason: 'error' }, []];

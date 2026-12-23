@@ -17,7 +17,7 @@ export function hold(onChange: (held: boolean) => void) {
       onChange(false);
     };
     const key = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' || event.repeat) return;
+      if (!['Enter', ' '].includes(event.key) || event.repeat) return;
       event.preventDefault();
       onChange(event.type === 'keydown');
     };

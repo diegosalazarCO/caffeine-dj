@@ -8,6 +8,8 @@ never touched DJ gear.
 Press Start and the first song begins. About a minute later the next one comes in on the beat and the first
 one leaves. You can also bend the sound with the pad, hold a button to build up to a drop, or press Mix Next.
 
+It needs an up-to-date browser, and on an iPhone iOS 18.4 or later.
+
 ## Your own music
 
 The demo plays five free songs. On a Mac, one command downloads a playlist to a folder of yours:

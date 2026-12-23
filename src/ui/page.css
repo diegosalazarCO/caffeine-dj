@@ -48,6 +48,11 @@ body {
   text-size-adjust: 100%;
 }
 
+/* Instead of the app, in a browser that cannot run it. */
+.text-only {
+  padding: var(--edge);
+}
+
 h1,
 h2,
 p,

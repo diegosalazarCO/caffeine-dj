@@ -1,4 +1,5 @@
 import type { DeckId } from '../core/deck.ts';
+import { SourceUnreachable } from '../core/ports.ts';
 import { MasterRack } from './master-rack.ts';
 import { SoundDeck } from './sound-deck.ts';
 import stretchUrl from './vendor/signalsmith-stretch.mjs?worker&url';
@@ -13,11 +14,30 @@ export interface Engine {
   readonly rack: MasterRack;
 }
 
-/** Safe before the first tap, so that starting needs no more downloads. */
+/** How often each file did not arrive. */
+const misses = new Map<string, number>();
+
+/** Whether this browser has what the engine is made of. */
+export function canMakeSound(): boolean {
+  return 'AudioContext' in globalThis && 'audioWorklet' in AudioContext.prototype;
+}
+
+/** Safe before the first tap, so that starting needs no more downloads. Can be tried again. */
 export async function loadWorklets(ctx: BaseAudioContext): Promise<void> {
-  if (!ctx.audioWorklet) throw new Error('Sound needs a secure address (https or localhost)');
+  if (!ctx.audioWorklet) throw new Error('This browser has no audio worklets');
   const urls = [stretchUrl, rollUrl, brakeUrl, flangerUrl, echoUrl, limiterUrl];
-  await Promise.all(urls.map((url) => ctx.audioWorklet.addModule(url)));
+  await Promise.all(urls.map((url) => loadWorklet(ctx, url)));
+}
+
+async function loadWorklet(ctx: BaseAudioContext, url: string): Promise<void> {
+  const missed = misses.get(url) ?? 0;
+  try {
+    // A context never asks again for an address that failed, so every new try needs a new one.
+    await ctx.audioWorklet.addModule(missed ? `${url}?${missed}` : url);
+  } catch {
+    misses.set(url, missed + 1);
+    throw new SourceUnreachable('A part of the sound did not arrive');
+  }
 }
 
 /** Builds the two decks and the master rack. Call it once, after the context has been resumed. */

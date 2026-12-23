@@ -1,7 +1,7 @@
 import type { SoundCommand } from '../core/conductor/state.ts';
 import type { DeckId, Segment } from '../core/deck.ts';
 import type { DeckStart, Mix } from '../core/plan.ts';
-import type { Mixer, MonoAudio } from '../core/ports.ts';
+import { SoundNotStarted, SourceUnreachable, type Mixer, type MonoAudio } from '../core/ports.ts';
 import { clockReaches, clockRuns } from './clock.ts';
 import { createEngine, loadWorklets, type Engine } from './engine.ts';
 
@@ -58,8 +58,7 @@ export class WebMixer implements Mixer {
   }
 
   async load(deck: DeckId, file: ArrayBuffer, wantsMono: boolean): Promise<MonoAudio | null> {
-    if (!this.building) throw new Error('Press start first');
-    const { decks } = await this.building;
+    const { decks } = await (this.building ??= this.build());
     return decks[deck].load(file, wantsMono);
   }
 
@@ -107,15 +106,17 @@ export class WebMixer implements Mixer {
     this.engine?.rack.pad.release(this.nowS(), neutralAtS);
   }
 
-  private async build(started: Promise<void>): Promise<Engine> {
+  private async build(started?: Promise<void>): Promise<Engine> {
     try {
       await started;
       await clockRuns(this.ctx);
       return (this.engine = await createEngine(this.ctx));
     } catch (error) {
-      // The next tap tries again.
+      // The next song or tap tries again.
       this.building = null;
-      throw error;
+      if (error instanceof SourceUnreachable) throw error;
+      console.error('The sound did not start', error);
+      throw new SoundNotStarted('The sound did not start');
     }
   }
 
