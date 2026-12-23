@@ -10,7 +10,7 @@ import type { SoundCommand } from './conductor/state.ts';
 import type { DeckId } from './deck.ts';
 import { FakeMixer } from './fake-mixer.ts';
 import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
-import type { Mix } from './plan.ts';
+import type { Mix, PlanStyle } from './plan.ts';
 import type { TrackAnalysis } from './track.ts';
 
 /** About 80 mixes each. Raise it to 1000 for a while after changing the conductor. */
@@ -28,8 +28,12 @@ const FOLLOWS: Record<ConductorState['phase'], ConductorState['phase'][]> = {
   HOLD_LOOP: ['PHASE_LOCKING', 'IDLE'],
 };
 
+const FADES: readonly PlanStyle[] = ['safeFade', 'echoFade', 'sinkFade'];
+const PRESETS = ['auto', 'auto', 'blend', 'relay', 'echo', 'sweep', 'glitch'] as const;
+
 interface Report {
   mixes: number;
+  touches: number;
   overlaps: number;
   playedOverlaps: number;
   worstPairMs: number;
@@ -37,7 +41,13 @@ interface Report {
 
 /** An hour of random tracks, late loads, broken files, late timers and button mashing. */
 class RandomSet {
-  readonly report: Report = { mixes: 0, overlaps: 0, playedOverlaps: 0, worstPairMs: 0 };
+  readonly report: Report = {
+    mixes: 0,
+    touches: 0,
+    overlaps: 0,
+    playedOverlaps: 0,
+    worstPairMs: 0,
+  };
   private readonly seed: number;
   private readonly random: () => number;
   private readonly mixer = new FakeMixer();
@@ -45,13 +55,14 @@ class RandomSet {
   /** Moments at which an effect starts or stops, to be compared with what is heard then. */
   private effects: { atS: number; onDownbeat: boolean }[] = [];
   private lastMix: Mix | null = null;
+  private touchedUntilS = 0;
   private arrivals: { atS: number; deck: DeckId; analysis: TrackAnalysis | null }[] = [];
   private state: ConductorState;
 
   constructor(seed: number) {
     this.seed = seed;
     this.random = seededRandom(seed);
-    this.state = initialState({ maxSoloBars: seed % 3 ? Infinity : 32 });
+    this.state = initialState({ seed, maxSoloBars: seed % 3 ? Infinity : 32 });
   }
 
   run() {
@@ -107,8 +118,11 @@ class RandomSet {
   private play(command: SoundCommand) {
     if (command.type === 'mix') {
       this.check(command.mix);
+      if (command.mix.plan.style !== 'dropCut' && command.mix.startS < this.touchedUntilS - 1e-9)
+        throw new Error(`${this.where()}: a mix begins during a touch`);
       this.lastMix = command.mix;
     }
+    if (command.type === 'touch') this.checkTouch(command);
     // The mixer refuses anything that comes too late.
     this.mixer.run(command);
     if (command.type === 'startBuild')
@@ -146,7 +160,7 @@ class RandomSet {
     else if (button < 0.055)
       this.send({
         type: 'setPreset',
-        preset: (['blend', 'sweep', 'glitch'] as const)[Math.floor(this.random() * 3)]!,
+        preset: PRESETS[Math.floor(this.random() * PRESETS.length)]!,
       });
   }
 
@@ -173,7 +187,7 @@ class RandomSet {
     for (const { atS, onDownbeat } of due) {
       const mix = this.lastMix;
       // A plain fade has no beat to keep, not even where it ends.
-      if (mix?.plan.style === 'safeFade' && atS >= mix.startS && atS <= mix.endS) continue;
+      if (mix && FADES.includes(mix.plan.style) && atS >= mix.startS && atS <= mix.endS) continue;
       this.mixer.timeS = atS;
       const heard = this.mixer.heard();
       this.mixer.timeS = timeS;
@@ -190,6 +204,19 @@ class RandomSet {
     }
   }
 
+  /** It leads to a lift of the live song, while that is alone. */
+  private checkTouch({ deck, beatTimesS }: Extract<SoundCommand, { type: 'touch' }>) {
+    const { analysis } = this.tracks.get(deck)!;
+    const endS = beatTimesS.at(-1)!;
+    this.report.touches++;
+    this.touchedUntilS = endS;
+    const bar = this.beatHeardAt(deck, analysis, endS) / analysis.grid.beatsPerBar;
+    if (!analysis.cues!.liftBars!.some((lift) => Math.abs(lift - bar) < 1e-3))
+      throw new Error(`${this.where()}: a touch leads to bar ${bar}`);
+    if (this.lastMix && beatTimesS[0]! < this.lastMix.endS)
+      throw new Error(`${this.where()}: a touch begins during a mix`);
+  }
+
   /** Judges a mix from the made-up tracks themselves. */
   private check(mix: Mix) {
     const { plan, incoming, startS, endS } = mix;
@@ -203,7 +230,7 @@ class RandomSet {
     if (incoming.segments.some(({ rate }) => rate < 0.9 - 1e-9 || rate > 1.1 + 1e-9))
       throw new Error(`${this.where()}: stretched too far`);
     if (!plan.beatMatched) {
-      const startsAt = plan.style === 'safeFade' ? startS + 1 : endS;
+      const startsAt = FADES.includes(plan.style) ? startS + 1 : endS;
       if (Math.abs(incoming.segments[0]!.atS - startsAt) > 1e-9)
         throw new Error(`${this.where()}: ${plan.style} overlaps`);
       return;
@@ -248,7 +275,9 @@ class RandomSet {
       firstDownbeatS: this.between(0, 1.5),
       confidence: this.chance(0.1) ? 0.2 : 0.9,
       feel: this.chance(0.1) ? 'triplet' : 'straight',
-      cues: this.chance(0.3) ? { dropBar: 32, mixOutBar: this.chance(0.5) ? 61 : undefined } : {},
+      cues: this.chance(0.5)
+        ? { dropBar: 32, liftBars: [12, 32, 49, 80], mixOutBar: this.chance(0.5) ? 61 : undefined }
+        : {},
     } as const;
     if (this.chance(0.7)) return steadyTrack(bpm, options as Parameters<typeof steadyTrack>[1]);
     return playedTrack(bpm, this.random, {
@@ -281,15 +310,17 @@ function beatIn({ grid }: TrackAnalysis, sourceS: number): number {
 }
 
 it(`survives ${SETS} random sets of an hour`, { timeout: 120_000 }, () => {
-  const total: Report = { mixes: 0, overlaps: 0, playedOverlaps: 0, worstPairMs: 0 };
+  const total: Report = { mixes: 0, touches: 0, overlaps: 0, playedOverlaps: 0, worstPairMs: 0 };
   for (let seed = 1; seed <= SETS; seed++) {
-    const { mixes, overlaps, playedOverlaps, worstPairMs } = new RandomSet(seed).run();
+    const { mixes, touches, overlaps, playedOverlaps, worstPairMs } = new RandomSet(seed).run();
     total.mixes += mixes;
+    total.touches += touches;
     total.overlaps += overlaps;
     total.playedOverlaps += playedOverlaps;
     total.worstPairMs = Math.max(total.worstPairMs, worstPairMs);
   }
   expect(total.mixes).toBeGreaterThan(50 * SETS);
+  expect(total.touches).toBeGreaterThan(2 * SETS);
   expect(total.playedOverlaps).toBeGreaterThan(5 * SETS);
   expect(total.worstPairMs).toBeLessThan(5);
 });

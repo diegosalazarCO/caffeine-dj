@@ -1,6 +1,8 @@
-import type { Preset } from '../../core/transition.ts';
+import type { Preset } from '../../core/style.ts';
 
+/** On a phone there is room for four. The other styles are left to the DJ. */
 export const PRESETS: readonly { readonly value: Preset; readonly label: string }[] = [
+  { value: 'auto', label: 'Auto' },
   { value: 'blend', label: 'Blend' },
   { value: 'sweep', label: 'Sweep' },
   { value: 'glitch', label: 'Glitch' },

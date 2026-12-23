@@ -422,6 +422,7 @@ describe('the view', () => {
     session.subscribe(({ message }) => {
       if (message !== seen.at(-1)) seen.push(message);
     });
+    session.setPreset('blend');
     session.mixNext();
     expect(session.view()).toMatchObject({
       canMixNext: false,
@@ -435,7 +436,7 @@ describe('the view', () => {
       'Mixing in 3 bars',
       'Mixing in 2 bars',
       'Mixing in 1 bar',
-      'Mixing',
+      'Blending',
       null,
     ]);
   });

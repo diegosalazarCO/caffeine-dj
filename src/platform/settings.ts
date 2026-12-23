@@ -1,6 +1,6 @@
 import type { Leaving } from '../core/deck.ts';
 import { MOODS } from '../core/mood.ts';
-import type { Preset } from '../core/transition.ts';
+import type { Preset } from '../core/style.ts';
 import type { Wish } from '../core/wish.ts';
 
 /** What a listener chose. Anything can be missing. */
@@ -12,7 +12,7 @@ export interface Choices {
 
 const KEY = 'caffeine-dj.choices';
 const LEAVINGS: readonly Leaving[] = ['end', 'cooldown'];
-const PRESETS: readonly Preset[] = ['blend', 'sweep', 'glitch'];
+const PRESETS: readonly Preset[] = ['auto', 'blend', 'sweep', 'glitch'];
 
 /** Remembers the listener's choices in this browser. A browser that refuses just forgets them. */
 export function createSettings() {
@@ -20,7 +20,8 @@ export function createSettings() {
   return {
     /** Leaves out whatever this version of the app does not know, such as a mood that is gone. */
     load(): Choices {
-      const { wish, leaving, preset } = read();
+      // Before there was Auto, `preset` was saved for everybody, also for those who never chose one.
+      const { wish, leaving, style } = read();
       const { on, aside } = fieldsOf(fieldsOf(wish).section);
       return {
         wish: {
@@ -28,12 +29,12 @@ export function createSettings() {
           ...(typeof on === 'boolean' && { section: { on, aside: picksIn(aside) } }),
         },
         ...only('leaving', LEAVINGS, leaving),
-        ...only('preset', PRESETS, preset),
+        ...only('preset', PRESETS, style),
       };
     },
     /** Cheap to call with every change of the session. */
     save({ wish, leaving, preset }: Choices) {
-      const text = JSON.stringify({ wish, leaving, preset });
+      const text = JSON.stringify({ wish, leaving, style: preset });
       if (text === saved) return;
       saved = text;
       try {

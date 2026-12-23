@@ -48,14 +48,46 @@ next fader  0 rising to .42  0        0        0          0         | 1
 
 In the 16-bar version the roll takes the last 4 bars.
 
+## Relay: band by band
+
+```text
+16 bars      1-4                5-8               9-15              16 beat 3     | T1
+live high    0, last beat echo  K                 K                 K             | K
+live mid     0                  0, last beat echo K                 K             | K
+live low     0                  0                 0                 K, only echo  | K
+next high   -12 to 0            0                 0                 0             | 0
+next mid     K                  K, -18 to -6      0                 0             | 0
+next low     K                  K                 K                 K             | 0
+```
+
+No band has two songs in it at full level, so two melodies that clash can pass each other.
+
+## Echo: the live track dissolves, the next one drops
+
+```text
+8 bars       1-6   7                  8 beats 1, 2     8 beats 3, 4   | T1
+live low     0     0, last beat echo  K                K              | K
+live rest    0     0, echo rising     0, echo to .90   K, only echo   | K
+next fader   0 from bar 5 to .70      .70              .70            | 1      highs only until T1
+```
+
+The first version left a whole bar to the repeats and two without a bass. On real pairs of the demo it dipped by 10,
+10.4, 7.9 and 4.1 LU. This one dips by 3, 7.2, 4.3 and 1, and Blend by 2.8, 5.7, 4.4 and 1.1.
+
+An echo repeats every 3/4 beat of the live song, or 2/3 with a triplet feel (`ECHO_BEATS`). Its return goes round the
+fader, so it rings on under the next song.
+
 ## Cuts, for when beats cannot overlap
 
 - **`brakeCut`**, 1 bar: two normal beats, two beats slowing to a stop with the fader closing in the last
   quarter beat, then the next track at full level and its own speed.
+- **`echoCut`**, 1 bar: the live track goes into its echo, two beats of nothing but repeats, then the next one.
 - **`dropCut`**, 0 bars: hard swap on a downbeat, from Build plus Mix Next.
 - **`safeFade`**, 4 seconds, in seconds because there is no beat to trust: the live bass goes in the first
   quarter second, the live track fades out over all 4, the next one fades in from second 1 to 4 with its bass at
   second 2. Cosine out and sine in, so the level dips by about 1.3 dB halfway. Both at rate 1. In the data one second counts as one beat.
+- **`echoFade`**, 4 seconds, and **`sinkFade`**, 6 seconds: the same, but the live track leaves its repeats behind, or
+  sinks away behind a filter.
 
 ## Measured
 
@@ -68,6 +100,7 @@ sweep 8   -0.1 -0.5 -1.7 -3.7 -5.8 -7.7 -10.4 -14.0   peak -1.03
 glitch 8   0    0    0    0    0    0   -0.9  -5.1    peak -0.46
 ```
 
-Real tracks still need rendering and measuring with the `listen` skill, and then the owner's ears.
+On the first five pairs of the demo, in each style, every handover stays within 2.6 LU above the median and has no gap over 0.1 s. Whether it is
+exciting is for the owner's ears.
 
 A `step` in a plan becomes a 5 ms ramp in `src/audio`, or it clicks.

@@ -22,13 +22,14 @@ only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.
   artist and progress that shows the coming mix window. No "Deck A" or "Deck B": they swap after every mix.
 - **Small, at the edge**: play or pause, tempo and lock state (`Beats locked 124.0 BPM`). Neither the
   demo nor the studio has a mode badge: the moods say it.
-- **One status line** for countdowns and problems: `Mixing in 3 bars`, `Loading next…`, `Lost the connection`.
+- **One status line** for countdowns, problems and what the DJ does: `Mixing in 3 bars`, `Echoing out`, `Loading next…`,
+  `Lost the connection`.
 - **Middle**: the XY pad, as large as possible, with a crosshair and plain-language readouts.
 - **Bottom, in thumb reach**: crate drawer on the left, Hold to Build and Mix Next in the centre,
   transition style and Keep effect (the core calls it latch) on the right.
 - **Crate drawer**: tracks, and each one's artist and licence link in the demo, because CC BY requires
   visible credit. The studio has a sheet of its own, see below.
-- **Desktop**: the crates still open on request, so that the page stays empty. Keys: `Space` play or pause, `N` mix next, `1` to `3`
+- **Desktop**: the crates still open on request, so that the page stays empty. Keys: `Space` play or pause, `N` mix next, `1` to `4`
   transition style, `B` hold build. Not `Shift`: Shift+Tab would start a build, and five taps open Sticky
   Keys on Windows. Ignore `event.repeat`, and everything typed into a text field. `Space` presses the
   button or choice that has the focus, and plays or pauses everywhere else. A click must therefore not move

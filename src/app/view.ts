@@ -9,10 +9,10 @@ import {
 } from '../core/deck.ts';
 import { averageBpm } from '../core/grid.ts';
 import type { Mood } from '../core/mood.ts';
-import type { Mix } from '../core/plan.ts';
+import type { Mix, PlanStyle } from '../core/plan.ts';
 import type { Crate, Track } from '../core/ports.ts';
+import type { Preset } from '../core/style.ts';
 import { hasClearBeat, type BeatsPerBar } from '../core/track.ts';
-import type { Preset } from '../core/transition.ts';
 import { cratesFor, type Wish } from '../core/wish.ts';
 
 /** Everything the interface shows. */
@@ -61,6 +61,21 @@ export const WRONG_BROWSER =
 /** For the owner's own files, which nobody has checked. */
 export const WRONG_SONGS =
   'These songs will not play. A file may be broken, or this browser too old.';
+
+/** What the DJ does while two songs meet, for somebody who has never seen a mixer. */
+const DOING: Readonly<Record<PlanStyle, string>> = {
+  blend: 'Blending',
+  relay: 'Handing over',
+  echo: 'Echoing out',
+  sweep: 'Sweeping',
+  glitch: 'Glitching',
+  brakeCut: 'Slowing down',
+  echoCut: 'Echoing out',
+  dropCut: 'Dropping',
+  safeFade: 'Fading',
+  echoFade: 'Echoing out',
+  sinkFade: 'Sinking away',
+};
 
 export interface DeckView {
   readonly track: Track;
@@ -165,7 +180,7 @@ function heardBpm(deck: Deck, nowS: number): number | null {
 
 function describeMoment(state: ConductorState, facts: MomentFacts, nowS: number): string | null {
   if (state.phase === 'PHASE_LOCKING') return countdown(state.live, state.mix, nowS);
-  if (state.phase === 'TRANSITIONING') return 'Mixing';
+  if (state.phase === 'TRANSITIONING') return DOING[state.mix.plan.style];
   if (facts.offline) return 'Lost the connection';
   const missing = facts.canPlay ? null : whatIsMissing(facts);
   switch (state.phase) {

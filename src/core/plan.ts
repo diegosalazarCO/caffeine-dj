@@ -8,16 +8,39 @@ export type Point = readonly [beat: number, value: number, curve: Curve];
  * The controls of one deck strip. `fader` is a gain, `low`, `mid` and `high` are dB, `hpf` is Hz,
  * `flDepth` and `flFb` go from 0 to 1, `roll` is the length of the repeated slice in beats (0 is off)
  * and `brake` goes from 0, full speed, to 1, stopped.
+ *
+ * The last four are the echo. `lowEcho`, `midEcho` and `highEcho` say how much of each band goes into it, from
+ * 0 to 1, taken before the band's own control and the fader. So a band can be closed and go on in its repeats,
+ * and they ring out after the track is gone. `echoFb` is how much of every repeat repeats again.
  */
-export type Lane = 'fader' | 'low' | 'mid' | 'high' | 'hpf' | 'flDepth' | 'flFb' | 'roll' | 'brake';
+export type Lane =
+  | 'fader'
+  | 'low'
+  | 'mid'
+  | 'high'
+  | 'hpf'
+  | 'flDepth'
+  | 'flFb'
+  | 'roll'
+  | 'brake'
+  | 'lowEcho'
+  | 'midEcho'
+  | 'highEcho'
+  | 'echoFb';
 export type Lanes = Partial<Record<Lane, readonly Point[]>>;
 
-export type PlanStyle = 'blend' | 'sweep' | 'glitch' | 'brakeCut' | 'dropCut' | 'safeFade';
+/** Both tracks together, beat on beat. */
+export type OverlapStyle = 'blend' | 'relay' | 'echo' | 'sweep' | 'glitch';
+/** One track after the other, for beats that cannot overlap. */
+export type CutStyle = 'brakeCut' | 'echoCut';
+/** For a track whose beat we do not trust. */
+export type FadeStyle = 'safeFade' | 'echoFade' | 'sinkFade';
+export type PlanStyle = OverlapStyle | CutStyle | FadeStyle | 'dropCut';
 
 /** A transition as pure data. Lanes that are not listed stay neutral. */
 export interface Plan {
   readonly style: PlanStyle;
-  /** Length. A beat is one of the live track's, except in `safeFade`, where it is one second. */
+  /** Length. A beat is one of the live track's, except in a fade, where it is one second. */
   readonly beats: number;
   /** Both tracks are heard together, beat on beat. */
   readonly beatMatched: boolean;
@@ -37,6 +60,8 @@ export interface Mix {
    * between two of them time runs evenly.
    */
   readonly beatTimesS: readonly number[];
+  /** Seconds between two repeats of the echo. */
+  readonly echoS: number;
   readonly outgoing: DeckId;
   readonly incoming: DeckStart;
 }
@@ -66,6 +91,10 @@ export const NEUTRAL: Readonly<Record<Lane, number>> = {
   flFb: 0,
   roll: 0,
   brake: 0,
+  lowEcho: 0,
+  midEcho: 0,
+  highEcho: 0,
+  echoFb: 0,
 };
 
 /** Value of a lane at a beat of the plan. */

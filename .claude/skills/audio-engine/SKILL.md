@@ -9,7 +9,8 @@ The core hands over a transition plan as data. This layer plays it on the audio 
 
 ```text
 Deck strip (one per deck, driven only by the conductor's plan)
-  stretch → trim → roll → brake → isolator → high-pass → flanger → fader
+  stretch → trim → roll → brake → isolator → high-pass → flanger → fader → out
+                                     └ a send per band → echo ────────────┘
 
 Master rack (one, driven only by the listener)
   both strips → Build (roll → high-pass) → pad (filter → flanger → echo) → limiter → volume → out
@@ -33,6 +34,9 @@ Master rack (one, driven only by the listener)
 - **`trim`** is the loudness match from the track's LUFS. It leaves headroom, because stretching can raise
   peaks by about 2 dB.
 - Both strips and the rack use the same flanger and roll code, once, from `src/core/dsp/`.
+- **The echo of a deck goes round the fader**, so it rings on when the track is gone. Its sends sit before the band's own
+  gain, so a band can leave and still be heard in the echo. It costs nothing that can be measured: four minutes of the
+  demo rendered in 10.5 s without it and 10.8 s with it, and a set without echoes is the same within -150 dB.
 - **Plan points sit on beats, and beats may be uneven.** Turn a beat into a time only with `mix.beatTimesS`
   (`laneKnots`, `rollJumps`), never with a tempo.
 - **Segments carry a rate and no tempo.** `DeckStart.bpm` gives the tempo at rate 1, and the echo needs both.
@@ -98,14 +102,14 @@ twice that. So:
 `tests/e2e/audio/` plays the real engine in an `OfflineAudioContext`, from a production build served under
 `/caffeine-dj/`. Its own Vite config keeps the harness out of `dist/`, and the renders stay in `test-results/`.
 
-| File            | Does                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------ |
-| `set.ts`        | Plays a whole set through the real `Session` and `WebMixer`, with gestures, 4x real time   |
-| `live.ts`       | The same in real time after a click, with a pause or a broken deck                         |
-| `tracks.ts`     | Makes the music: every kick is known. `droneHz` makes one endless note, for finding clicks |
-| `measure.ts`    | Kick errors, attacks, clicks                                                               |
-| `*.spec.ts`     | `deck`, `rack`, `set` and `live`. Each test leaves its numbers in the report as `measured` |
-| `render-set.ts` | `npm run render-set -- /tmp/demo.wav --minutes 6`: the real demo as WAV, and its mixes     |
+| File            | Does                                                                                                 |
+| --------------- | ---------------------------------------------------------------------------------------------------- |
+| `set.ts`        | Plays a whole set through the real `Session` and `WebMixer`, with gestures, 4x real time             |
+| `live.ts`       | The same in real time after a click, with a pause or a broken deck                                   |
+| `tracks.ts`     | Makes the music: every kick is known. `droneHz` makes one endless note, for finding clicks           |
+| `measure.ts`    | Kick errors, attacks, clicks                                                                         |
+| `*.spec.ts`     | `deck`, `rack`, `set`, `styles` and `live`. Each test leaves its numbers in the report as `measured` |
+| `render-set.ts` | `npm run render-set -- /tmp/demo.wav --minutes 6`: the real demo as WAV, and its mixes               |
 
 For each change, extend a test there and hold these:
 

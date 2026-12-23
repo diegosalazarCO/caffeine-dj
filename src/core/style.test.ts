@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { steadyTrack } from './fake-tracks.ts';
+import type { PlanStyle } from './plan.ts';
+import { tasteFor, type Habits } from './style.ts';
+import type { Sound } from './track.ts';
+
+const cues = { dropBar: 16 };
+const inKey = (camelot: string) => steadyTrack(120, { cues, key: { camelot, confidence: 1 } });
+const plain = steadyTrack(120, { cues });
+
+/** How often each style is the first choice, in 2,000 draws. */
+function shares(live = plain, next = plain, played: readonly PlanStyle[] = []) {
+  const counts = { blend: 0, relay: 0, echo: 0, sweep: 0, glitch: 0 };
+  for (let seed = 0; seed < 2000; seed++)
+    counts[tasteFor({ preset: 'auto', seed, played }, live, next).overlaps[0]!] += 1 / 2000;
+  return counts;
+}
+
+describe('on auto', () => {
+  it('gives every style about the same chance with two songs that suit them all', () => {
+    for (const share of Object.values(shares())) expect(share).toBeCloseTo(1 / 5, 1);
+  });
+
+  it('never begins with the style of the last mix, and seldom with the one before', () => {
+    const { echo, blend, relay } = shares(plain, plain, ['echo', 'blend']);
+    expect(echo).toBe(0);
+    expect(blend).toBeLessThan(relay / 1.8);
+    expect(blend).toBeGreaterThan(0.05);
+  });
+
+  it('keeps every style in reserve, the last one at the end', () => {
+    const { overlaps } = tasteFor({ preset: 'auto', seed: 1, played: ['relay'] }, plain, plain);
+    expect(overlaps.toSorted()).toEqual(['blend', 'echo', 'glitch', 'relay', 'sweep']);
+    expect(overlaps.at(-1)).toBe('relay');
+  });
+
+  it('avoids long blends of keys that clash', () => {
+    expect(shares(inKey('8A'), inKey('2A')).blend).toBeLessThan(
+      shares(inKey('8A'), inKey('9A')).blend / 2,
+    );
+  });
+
+  it('builds up only to something', () => {
+    const { sweep, glitch, blend } = shares(plain, steadyTrack(120));
+    expect(sweep).toBeLessThan(blend / 2);
+    expect(glitch).toBeLessThan(blend / 2);
+  });
+
+  it('hardly ever breaks a gentle song into pieces', () => {
+    const gentle = steadyTrack(120, { cues, sound: { energy: 0.2 } as Sound });
+    expect(shares(gentle, plain).glitch).toBeLessThan(0.05);
+    expect(shares(plain, gentle).glitch).toBeLessThan(0.05);
+  });
+});
+
+it('does what the listener chose', () => {
+  const taste = (preset: Habits['preset']) =>
+    tasteFor({ preset, seed: 5, played: [preset as PlanStyle] }, plain, plain);
+  expect(taste('sweep')).toEqual({ overlaps: ['sweep'], cut: 'brakeCut', fade: 'safeFade' });
+  expect(taste('echo')).toEqual({ overlaps: ['echo'], cut: 'echoCut', fade: 'echoFade' });
+});

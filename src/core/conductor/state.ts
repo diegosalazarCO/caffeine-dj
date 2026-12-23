@@ -1,6 +1,8 @@
 import type { Deck, DeckId, Leaving, Segment } from '../deck.ts';
 import type { DeckStart, Lanes, Mix } from '../plan.ts';
-import type { LoadedTrack, Preset } from '../transition.ts';
+import type { Habits, Preset } from '../style.ts';
+import type { Touch, TouchStyle } from '../touches.ts';
+import type { LoadedTrack } from '../transition.ts';
 
 /** The half second is lead time for the stretch deck and for a timer that fires late. */
 export const LEAD_S = 0.5;
@@ -23,11 +25,12 @@ export interface RunningBuild {
 }
 
 /** What a set remembers in every phase. */
-export interface Memory {
-  readonly preset: Preset;
+export interface Memory extends Habits {
   /** The demo hands over after this many bars alone; the studio plays tracks in full. */
   readonly maxSoloBars: number;
   readonly leaving: Leaving;
+  /** What was done to a song last, to do something else next time. */
+  readonly lastTouch: TouchStyle | null;
 }
 
 /** What it also remembers while music is playing. */
@@ -35,6 +38,8 @@ interface Playing extends Memory {
   readonly live: Deck;
   readonly build: RunningBuild | null;
   readonly mixRequested: boolean;
+  /** The last touch of the live song: the bar that it led to, and when that is heard. */
+  readonly touched: { readonly bar: number; readonly endS: number } | null;
 }
 
 export interface Idle extends Memory {
@@ -107,6 +112,15 @@ export type SoundCommand =
   | { readonly type: 'play'; readonly start: DeckStart }
   | { readonly type: 'mix'; readonly mix: Mix }
   | { readonly type: 'changeTempo'; readonly deck: DeckId; readonly segment: Segment }
+  | {
+      readonly type: 'touch';
+      readonly deck: DeckId;
+      readonly touch: Touch;
+      /** Audio time of every beat of it, first and last included. */
+      readonly beatTimesS: readonly number[];
+      /** Seconds between two repeats of the echo. */
+      readonly echoS: number;
+    }
   /** From `segment.atS` on, jump back to `fromSourceS` whenever `toSourceS` is reached. */
   | {
       readonly type: 'loop';
@@ -136,18 +150,25 @@ export type Step = readonly [ConductorState, readonly Command[]];
 export type SetOptions = Partial<Memory>;
 
 export function initialState({
-  preset = 'blend',
+  preset = 'auto',
+  seed = 0,
+  played = [],
   maxSoloBars = Infinity,
   leaving = 'end',
+  lastTouch = null,
 }: SetOptions = {}): Idle {
-  return { phase: 'IDLE', reason: 'new', preset, maxSoloBars, leaving };
+  return {
+    ...{ phase: 'IDLE', reason: 'new' },
+    ...{ preset, seed, played, maxSoloBars, leaving, lastTouch },
+  };
 }
 
-export function memory({ preset, maxSoloBars, leaving }: Memory): Memory {
-  return { preset, maxSoloBars, leaving };
+export function memory(state: Memory): Memory {
+  const { preset, seed, played, maxSoloBars, leaving, lastTouch } = state;
+  return { preset, seed, played, maxSoloBars, leaving, lastTouch };
 }
 
 /** What carries over between two phases in which music plays. */
-export function playing({ live, build, mixRequested, ...rest }: OnAir): Playing {
-  return { ...memory(rest), live, build, mixRequested };
+export function playing({ live, build, mixRequested, touched, ...rest }: OnAir): Playing {
+  return { ...memory(rest), live, build, mixRequested, touched };
 }

@@ -15,13 +15,15 @@ import { gainToDb } from '../../../src/core/lib/decibels.ts';
 import type { Preset } from '../../../src/core/transition.ts';
 import { peakOf } from './measure.ts';
 
-const PRESETS: readonly Preset[] = ['blend', 'sweep', 'glitch'];
+const PRESETS: readonly Preset[] = ['auto', 'blend', 'relay', 'echo', 'sweep', 'glitch'];
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     minutes: { type: 'string', default: '6' },
-    preset: { type: 'string', default: 'blend' },
+    preset: { type: 'string', default: 'auto' },
+    /** Another one gives another set on `auto`. */
+    seed: { type: 'string', default: '0' },
     folder: { type: 'string', default: 'public' },
     port: { type: 'string', default: '4180' },
   },
@@ -29,7 +31,9 @@ const { values, positionals } = parseArgs({
 const [out] = positionals;
 const preset = PRESETS.find((name) => name === values.preset);
 if (!out || !preset)
-  throw new Error('Use: npm run render-set -- out.wav [--minutes 6] [--preset blend|sweep|glitch]');
+  throw new Error(
+    `Use: npm run render-set -- out.wav [--minutes 6] [--seed 1] [--preset ${PRESETS.join('|')}]`,
+  );
 
 const address = `http://127.0.0.1:${values.port}/caffeine-dj`;
 const server = spawn(
@@ -44,7 +48,10 @@ try {
   await waitForServer(`${address}/harness.html`);
   await page.goto(`${address}/harness.html`);
   await page.waitForFunction(() => 'harness' in globalThis);
-  const options = { ...DEMO_OPTIONS, preset, minutes: Number(values.minutes) };
+  const options = {
+    ...{ ...DEMO_OPTIONS, preset, seed: Number(values.seed) },
+    minutes: Number(values.minutes),
+  };
   const [arrival, report] = await Promise.all([
     page.waitForEvent('download', { timeout: 0 }),
     page.evaluate((o) => globalThis.harness.manifest('set.wav', 'demo-manifest.json', o), options),

@@ -68,7 +68,8 @@ function openDemo() {
 function openStudio(status: StudioStatus) {
   const source = new LibrarySource(document.baseURI);
   const settings = createSettings();
-  const options = { ...STUDIO_OPTIONS, ...settings.load(), random: Math.random };
+  const seed = Math.floor(Math.random() * 2 ** 32);
+  const options = { ...STUDIO_OPTIONS, ...settings.load(), random: Math.random, seed };
   const session = new Session({ mixer, source, analyser }, options);
   session.subscribe(() => settings.save(session.choices));
   const studio = new StudioWatch(

@@ -37,7 +37,7 @@ roll or null), `next` (`loading` or `ready`) and `mixRequested`.
 | -------------------- | ----------------------- | -------------------------------- | ------------ |
 | Mix Next             | Remember the request    | Ignored; the button is disabled  | Remember     |
 | Queue changed        | Drop next, load the new | Plays after the incoming track   | Reload next  |
-| Preset changed       | Stored                  | Stored for the mix after this    | Stored       |
+| Style changed        | Stored                  | Stored for the mix after this    | Stored       |
 | Leaving changed      | Stored                  | Stored for the mix after this    | Stored       |
 | Build down, Build up | Master roll             | Master roll, plan unchanged      | Master roll  |
 | Load failed          | Try the following track | Try the following track          | Try the next |
@@ -60,7 +60,7 @@ At 124 BPM a beat is 0.484 s, a bar 1.935 s, 4 bars 7.74 s, 8 bars 15.48 s and 1
 - **A pair that cannot overlap** needs no room for a mix, so the live track plays on (`finalBar` in `deck.ts`). It
   leaves on its last bar, or 4 s before its end for a plain fade. With `leaving: 'cooldown'` it leaves at its
   `mixOutBar`, where the song has cooled down. `maxSoloBars` and Mix Next still make it leave earlier.
-- `entryBar`: Blend uses `mixInBar`, else 0. Sweep and Glitch use `max(0, dropBar - N * k)`, so the drop
+- `entryBar`: Blend and Relay use `mixInBar`, else 0. The others use `max(0, dropBar - N * k)`, so the drop
   lands on T1. Hard cuts start at `dropBar`, else `mixInBar`, else 0. Ignore a cue that leaves fewer than 16
   bars.
 - Fit: use the largest N of 16 and 8 where `N <= bars left in live` and `N * k + 8 + N <= bars left in next`: the
@@ -150,7 +150,7 @@ interface TrackAnalysis {
   key?: { camelot: string; confidence: number };
   integratedLufs: number;
   samplePeakDb: number;
-  cues?: { mixInBar?: number; dropBar?: number; mixOutBar?: number };
+  cues?: { mixInBar?: number; dropBar?: number; liftBars?: number[]; mixOutBar?: number };
   sound?: Sound; // what the moods are made of, only from the Mac
 }
 ```

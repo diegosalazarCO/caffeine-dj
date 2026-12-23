@@ -1,4 +1,5 @@
 // Made-up tracks for tests in any layer. The app never imports this.
+export { seededRandom } from './lib/random.ts';
 import { profileOf, type Sound, type TrackAnalysis, type TrackProfile } from './track.ts';
 
 type Options = Partial<Omit<TrackAnalysis, 'grid'>> &
@@ -77,15 +78,4 @@ export function soundTrack(sound: Partial<Sound>): TrackProfile {
     indie: 0.5,
   };
   return profileOf(steadyTrack(120, { sound: { ...ordinary, ...sound } }));
-}
-
-/** Repeatable random numbers from 0 to 1 (mulberry32), so that a failing test can be run again. */
-export function seededRandom(seed: number): () => number {
-  let state = seed | 0;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-  };
 }

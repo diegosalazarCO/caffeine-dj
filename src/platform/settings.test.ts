@@ -59,7 +59,7 @@ it.each(['', 'nonsense', 'null', '7', '"end"', '[]', '{"wish":7}', '{"wish":{"mo
 it('drops what does not exist any more, and keeps the rest', () => {
   const moods = ['a mood of last year', MOOD];
   const wish = { moods, leftOut: ['Party', 7], section: { on: false, aside: 7 } };
-  getItem.mockReturnValue(JSON.stringify({ wish, leaving: 'end', preset: 'scratch', volume: 11 }));
+  getItem.mockReturnValue(JSON.stringify({ wish, leaving: 'end', style: 'scratch', volume: 11 }));
   expect(createSettings().load()).toEqual({
     wish: {
       moods: [MOOD],
@@ -68,6 +68,12 @@ it('drops what does not exist any more, and keeps the rest', () => {
     },
     leaving: 'end',
   });
+});
+
+it('lets the DJ choose for whoever was here before it could', () => {
+  // Saved for everybody at the time, whether it had been chosen or not.
+  getItem.mockReturnValue(JSON.stringify({ leaving: 'cooldown', preset: 'blend' }));
+  expect(createSettings().load()).toEqual({ ...NOTHING, leaving: 'cooldown' });
 });
 
 it('does without a browser that keeps nothing', () => {

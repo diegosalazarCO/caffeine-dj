@@ -10,6 +10,8 @@ export interface Isolator {
   low: AudioParam;
   mid: AudioParam;
   high: AudioParam;
+  /** Each band as it comes in, whatever its gain is. */
+  bands: Readonly<Record<'low' | 'mid' | 'high', AudioNode>>;
 }
 
 /**
@@ -23,17 +25,20 @@ export function createIsolator(ctx: BaseAudioContext): Isolator {
   const [low, mid, high] = [bandGain(), bandGain(), bandGain()];
 
   const above = steep(ctx, input, 'highpass', LOW_MID_HZ);
-  steep(ctx, input, 'lowpass', LOW_MID_HZ)
-    // Matches the phase that the upper crossover gives the other two bands.
-    .connect(
+  const bands = {
+    // The all-pass matches the phase that the upper crossover gives the other two bands.
+    low: steep(ctx, input, 'lowpass', LOW_MID_HZ).connect(
       new BiquadFilterNode(ctx, { type: 'allpass', frequency: MID_HIGH_HZ, Q: Math.SQRT1_2 }),
-    )
-    .connect(low);
-  steep(ctx, above, 'lowpass', MID_HIGH_HZ).connect(mid);
-  steep(ctx, above, 'highpass', MID_HIGH_HZ).connect(high);
+    ),
+    mid: steep(ctx, above, 'lowpass', MID_HIGH_HZ),
+    high: steep(ctx, above, 'highpass', MID_HIGH_HZ),
+  };
+  bands.low.connect(low);
+  bands.mid.connect(mid);
+  bands.high.connect(high);
   for (const band of [low, mid, high]) band.connect(output);
 
-  return { input, output, low: low.gain, mid: mid.gain, high: high.gain };
+  return { input, output, low: low.gain, mid: mid.gain, high: high.gain, bands };
 }
 
 function steep(

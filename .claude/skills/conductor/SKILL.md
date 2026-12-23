@@ -61,13 +61,38 @@ Evaluated when the mix locks; the first match wins:
 1. Build released with Mix Next pending: `dropCut`
 2. Either grid confidence below 0.5: `safeFade`
 3. No tempo match, different metres, or not enough bars left on either side: `brakeCut`
-4. Otherwise the chosen preset. Automatic mixes last 16 bars for Blend and 8 for Sweep and Glitch.
-   Mix Next always takes 8, at the next 4-bar line at least half a second away.
+4. Otherwise the chosen style, or on `auto` the first of `tasteFor` for which there is room. Automatic mixes last 16
+   bars for Blend and Relay and 8 for the others. Mix Next always takes 8, at the next 4-bar line at least half a
+   second away.
+
+On `auto`, the default, `tasteFor` in `src/core/style.ts` draws the order of the five overlaps, a cut (`brakeCut` or
+`echoCut`) and a fade (`safeFade`, `echoFade` or `sinkFade`) for each pair:
+
+- What suits the pair weighs 1. Blend has 0.3 when keys clash, because it is the only style in which both melodies
+  sound together for long. Styles that build up to a drop have 0.3 to 0.5 when the next song has none. Glitch has 0.1
+  when either song is calm (`sound.energy` under 0.5).
+- The style of the last mix is always the last resort, and the one before has 0.4 of its chances.
+- The seed is part of the state and goes up by one with each mix, so the same set can be played again. The studio
+  starts with a random one, the demo always with the same.
+
+In 18 simulated hours on the owner's 1,244 songs, blends went from 91 % to 22 %, and the longest run of one style from 57
+to 1.
+
+## Touches
+
+`src/core/conductor/touch.ts` leads into the lifts of the live song (`cues.liftBars`, else `dropBar`) with one of the
+four in `src/core/touches.ts`: `throw`, `bassOut`, `riser`, `stutter`. Only on `auto`, with a beat to trust, without Build
+and without a waiting Mix Next. The rules that keep it safe:
+
+- It ends exactly on the lift, not in the first 8 bars of a song, 16 bars after the last one at the earliest, and 8 bars
+  before the earliest automatic mix at the latest.
+- It is sent up to a bar ahead. If a late timer misses that, the song simply goes on.
+- While one runs the tempo does not glide, and no mix begins before `touched.endS`: both move the same lanes.
 
 **Key** (our addition; the PRD never mentions it). A long blend of two clashing keys sounds sour however
 well the beats align, and it is the mistake a non-DJ hears first. If both keys have confidence 0.5 or more and
 are not neighbours on the Camelot wheel (same number, one step either side, or the same number with the
-other letter), shorten Blend to 8 bars. Sweep and Glitch only ever tease the next track's highs, so they
+other letter), shorten Blend and Relay to 8 bars. The others only ever tease the next track's highs, so they
 need no change. At 0.5 the analyser is as often right as wrong about a clash. Otherwise only the order of the tracks depends on key.
 
 ## Two sets of controls
@@ -76,7 +101,8 @@ The conductor owns the **deck strips** and the listener owns the **master rack**
 same parameter, so dragging the pad during a mix needs no special case. Build needs two, because it is timed in
 beats: it ends where the music under it changes course (T1, and where a hold loop begins or stops to jump back), and the
 tempo does not glide while it lasts. A plan names
-only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, `roll`, `brake`.
+only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, `roll`, `brake`, and for the echo of the
+deck `lowEcho`, `midEcho`, `highEcho` (how much of a band goes in, whatever its own gain) and `echoFb`.
 
 ## The order of a set
 

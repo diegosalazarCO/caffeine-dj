@@ -226,7 +226,7 @@ describe('everything else', () => {
   const facts = analyse('house', beatsS, { sections, chords: [0, 3, 4, 0], silenceAfterS: 5 });
 
   it('marks where the beat comes in, the drop, and where to leave before the end thins out', () => {
-    expect(facts.cues).toEqual({ mixInBar: 8, dropBar: 8, mixOutBar: 24 });
+    expect(facts.cues).toEqual({ mixInBar: 8, dropBar: 8, liftBars: [8], mixOutBar: 24 });
   });
 
   it('ends the music before the silence', () => {

@@ -74,6 +74,8 @@ export interface Cues {
   readonly mixInBar?: number;
   /** The most exciting downbeat. */
   readonly dropBar?: number;
+  /** Every downbeat on which the song gets clearly fuller, as at a chorus. In order. */
+  readonly liftBars?: readonly number[];
   /** Where to leave. */
   readonly mixOutBar?: number;
 }

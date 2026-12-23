@@ -309,7 +309,7 @@ test('typing plays, mixes and builds nothing', async ({ page }) => {
   await advance(page, 1);
   expect(await calls(page)).not.toContain('pause');
   expect(await page.evaluate('stage.view().phase')).toBe('CRUISING');
-  expect(await page.evaluate('stage.view().preset')).toBe('blend');
+  expect(await page.evaluate('stage.view().preset')).toBe('auto');
   expect(await page.evaluate('stage.commands()')).not.toContain('startBuild');
 });
 

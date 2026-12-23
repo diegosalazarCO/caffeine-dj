@@ -123,7 +123,7 @@ describe('the demo set', () => {
     }
   });
 
-  it.each(['blend', 'sweep', 'glitch'] as const)(
+  it.each(['auto', 'blend', 'relay', 'echo', 'sweep', 'glitch'] as const)(
     'cuts only around the two fast metal songs in %s, and beat-matches the rest',
     async (preset) => {
       const { mixes } = await play(length, { preset });
@@ -132,12 +132,14 @@ describe('the demo set', () => {
         'clay-heart > politicold',
         'used > fearful',
       ]);
-      expect(cuts.map(({ plan }) => plan.style)).toEqual(['brakeCut', 'brakeCut']);
+      const styles = cuts.map(({ plan }) => plan.style);
+      if (preset === 'auto') expect(new Set(styles)).toEqual(new Set(['brakeCut', 'echoCut']));
+      else expect(new Set(styles)).toEqual(new Set([preset === 'echo' ? 'echoCut' : 'brakeCut']));
     },
   );
 });
 
-it.each(['blend', 'sweep', 'glitch'] as const)(
+it.each(['blend', 'relay', 'echo', 'sweep', 'glitch'] as const)(
   'answers an early Mix Next with a real mix in %s',
   async (preset) => {
     const { mixes } = await play(1, { preset, tapsS: [5] });
@@ -146,6 +148,12 @@ it.each(['blend', 'sweep', 'glitch'] as const)(
     expect(mixes[0]!.startS).toBeLessThan(5 + 0.5 + 4 * 2);
   },
 );
+
+it('shows a visitor six different handovers in six minutes', async () => {
+  const { mixes } = await play(6, { preset: 'auto' });
+  const styles = mixes.slice(0, 6).map(({ plan }) => plan.style);
+  expect(styles).toEqual(['sweep', 'blend', 'echo', 'brakeCut', 'relay', 'echoCut']);
+});
 
 it('survives a visitor who cannot stop tapping Mix Next', async () => {
   const tapsS = Array.from({ length: 300 }, (_, tap) => 2 + tap);

@@ -38,6 +38,7 @@ export type Gesture = { readonly atS: number } & (
 export interface SetOptions extends DjOptions {
   readonly tracks: readonly SetTrack[];
   readonly durationS: number;
+  /** Blend, unless a test is about something else. */
   readonly preset?: Preset;
   readonly gestures?: readonly Gesture[];
   /** Adds what each deck plays before its strip, as channels 3 and 4. */
@@ -143,7 +144,7 @@ export async function read({ music, url }: SetTrack): Promise<ArrayBuffer> {
 export async function openSession(
   ctx: BaseAudioContext,
   playback: { start(): Promise<void>; pause(): Promise<void> },
-  { tracks, maxSoloBars, leaving, preset }: Omit<SetOptions, 'durationS'>,
+  { tracks, maxSoloBars, leaving, seed, preset = 'blend' }: Omit<SetOptions, 'durationS'>,
 ) {
   const mixer = new Watched(new WebMixer(ctx, playback));
   const analysed: { sampleRate: number; seconds: number; peak: number }[] = [];
@@ -173,9 +174,8 @@ export async function openSession(
         },
       },
     },
-    { maxSoloBars, ...(leaving && { leaving }) },
+    { maxSoloBars, preset, seed, ...(leaving && { leaving }) },
   );
-  if (preset) session.setPreset(preset);
   await session.refresh();
   /** Hands over the files that arrive by now. */
   const deliver = () => {

@@ -9,11 +9,13 @@ import {
   type Deck,
 } from '../deck.ts';
 import { PHRASE_BARS, wholeBars } from '../grid.ts';
+import { tasteFor } from '../style.ts';
 import { glideHome } from '../tempo.ts';
 import { automaticMixBars, canOverlap, handoverS } from '../transition.ts';
 import { startHold } from './hold.ts';
 import { lockMix } from './lock.ts';
 import { COMMIT_BARS, LEAD_S, MIN_LEAD_S, type Cruising, type Step } from './state.ts';
+import { touchUp } from './touch.ts';
 
 /** With this long to go before the mix and no next track, the last phrase starts to repeat. */
 const HOLD_BEFORE_S = 2;
@@ -27,6 +29,7 @@ export function cruise(state: Cruising, nowS: number): Step {
     mixOnRequest(state, nowS) ??
     mixOnSchedule(state, nowS) ??
     holdWhenLate(state, nowS) ??
+    touchUp(state, nowS) ??
     glide(state, nowS) ?? [state, []]
   );
 }
@@ -47,32 +50,37 @@ function waitForDrop(state: Cruising, nowS: number): Step | null {
 function mixOnRequest(state: Cruising, nowS: number): Step | null {
   const { live, next } = state;
   if (!state.mixRequested || next.status !== 'ready') return null;
-  const line = nextLine(live, earliestLineS(live, nowS), COMMIT_BARS);
+  const line = nextLine(live, earliestLineS(state, nowS), COMMIT_BARS);
   return line.bar < wholeBars(live.analysis) ? lockMix(state, next, { line, maxBars: 8 }) : null;
 }
 
 function mixOnSchedule(state: Cruising, nowS: number): Step | null {
-  const { live, next, preset, maxSoloBars, leaving } = state;
+  const { live, next, maxSoloBars, leaving } = state;
   if (next.status !== 'ready') return null;
-  const maxBars = automaticMixBars(preset, live.analysis, next.analysis);
-  const line = dueLine(live, automaticBar(live, maxBars, maxSoloBars), nowS);
-  if (!line) return null;
-  if (canOverlap(live, next, { line, preset, maxBars }))
-    return lockMix(state, next, { line, maxBars });
+  const taste = tasteFor(state, live.analysis, next.analysis);
+  for (const style of taste.overlaps) {
+    const maxBars = automaticMixBars(style, live.analysis, next.analysis);
+    const line = dueLine(state, automaticBar(live, maxBars, maxSoloBars), nowS);
+    // Its time will come, even if that of a longer one is over.
+    if (!line) return null;
+    if (canOverlap(live, next, { line, maxBars }, style))
+      return lockMix(state, next, { line, maxBars, taste: { ...taste, overlaps: [style] } });
+  }
 
   // Nothing has to fit under the next track, so this one may play on.
-  const options = { leaving, maxSoloBars, handoverS: handoverS(live, next) };
-  const lastLine = dueLine(live, finalBar(live, options), nowS);
+  const options = { leaving, maxSoloBars, handoverS: handoverS(live, next, taste) };
+  const lastLine = dueLine(state, finalBar(live, options), nowS);
   if (!lastLine) return null;
   // The music is over, because the page was frozen. Anything is better than silence.
   const drop = lastLine.bar >= wholeBars(live.analysis);
-  return lockMix(state, next, { line: lastLine, maxBars, drop });
+  return lockMix(state, next, { line: lastLine, maxBars: 8, taste, drop });
 }
 
 /** A planned bar once it is close enough to send its mix, or the first good line after a missed one. */
-function dueLine(live: Deck, bar: number, nowS: number): BarLine | null {
+function dueLine(state: Cruising, bar: number, nowS: number): BarLine | null {
+  const { live } = state;
   if (nowS < timeOfBar(live, bar - COMMIT_BARS)) return null;
-  const earliestS = earliestLineS(live, nowS);
+  const earliestS = earliestLineS(state, nowS);
   const timeS = timeOfBar(live, bar);
   return timeS >= earliestS ? { bar, timeS } : lateLine(live, earliestS);
 }
@@ -96,10 +104,10 @@ function holdWhenLate(state: Cruising, nowS: number): Step | null {
 
 /** One small step towards the track's own tempo, queued for the next downbeat. */
 function glide(state: Cruising, nowS: number): Step | null {
-  const { live, preset, maxSoloBars, build } = state;
+  const { live, preset, maxSoloBars, build, touched } = state;
   const { rate, atS } = lastSegment(live);
-  // A build's roll keeps the tempo it started with, so the music under it may not move.
-  if (rate === 1 || atS > nowS || build) return null;
+  // An effect keeps the tempo it started with, so the music under it may not move.
+  if (rate === 1 || atS > nowS || build || (touched && nowS < touched.endS)) return null;
   const mixBar = automaticBar(live, automaticMixBars(preset, live.analysis), maxSoloBars);
   if (nowS >= timeOfBar(live, mixBar - COMMIT_BARS)) return null;
   const heldUntilS = timeOfBar(live, live.entryBar + GLIDE_AFTER_BARS);
@@ -117,6 +125,7 @@ function glide(state: Cruising, nowS: number): Step | null {
   ];
 }
 
-function earliestLineS(live: Deck, nowS: number): number {
-  return Math.max(nowS + LEAD_S, lastSegment(live).atS);
+/** A touch is let go before a mix begins, because both move the same controls. */
+function earliestLineS({ live, touched }: Cruising, nowS: number): number {
+  return Math.max(nowS + LEAD_S, lastSegment(live).atS, touched?.endS ?? 0);
 }

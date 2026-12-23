@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { Deck, DeckId } from './deck.ts';
 import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
 import { laneAt } from './plan.ts';
+import { tasteFor, type Preset } from './style.ts';
 import type { TrackAnalysis } from './track.ts';
 import { automaticMixBars, planMix, type MixRequest } from './transition.ts';
 
 const START_S = 10;
+
+const tasteOf = (preset: Preset, live: TrackAnalysis, next: TrackAnalysis) =>
+  tasteFor({ preset, seed: 0, played: [] }, live, next);
 
 const onDeck = (analysis: TrackAnalysis, rate = 1): Deck => ({
   id: 'A',
@@ -14,15 +18,23 @@ const onDeck = (analysis: TrackAnalysis, rate = 1): Deck => ({
   entryBar: 0,
 });
 
+interface Request extends Partial<Omit<MixRequest, 'taste'>> {
+  readonly preset?: Preset;
+}
+
 /** Plans a mix from bar 64 of the live track. */
-function mixInto(live: TrackAnalysis, next: TrackAnalysis, request: Partial<MixRequest> = {}) {
+function mixInto(
+  live: TrackAnalysis,
+  next: TrackAnalysis,
+  { preset = 'blend', ...request }: Request = {},
+) {
   const { bpm, beatsPerBar } = live.grid;
   const line = { bar: 64, timeS: START_S + (64 * beatsPerBar * 60) / bpm };
   const deck: DeckId = 'B';
   return planMix(
     onDeck(live),
     { deck, analysis: next },
-    { line, preset: 'blend', maxBars: 16, ...request },
+    { line, taste: tasteOf(preset, live, next), maxBars: 16, ...request },
   );
 }
 
@@ -159,15 +171,8 @@ describe('key', () => {
 describe('music played by people', () => {
   it('sends the time of every beat, because they are not even', () => {
     const live = playedTrack(118, seededRandom(7));
-    const { mix } = planMix(
-      onDeck(live),
-      { deck: 'B', analysis: steadyTrack(120) },
-      {
-        line: { bar: 64, timeS: START_S + live.grid.beatsS![256]! },
-        preset: 'blend',
-        maxBars: 8,
-      },
-    );
+    const line = { bar: 64, timeS: START_S + live.grid.beatsS![256]! };
+    const { mix } = mixInto(live, steadyTrack(120), { line, maxBars: 8 });
     expect(mix.beatTimesS).toHaveLength(33);
     for (const [beat, beatS] of mix.beatTimesS.entries())
       expect(beatS).toBeCloseTo(START_S + live.grid.beatsS![256 + beat]!, 9);

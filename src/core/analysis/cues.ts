@@ -16,6 +16,8 @@ const THIN = 0.6;
 const AUDIBLE = 0.1;
 /** A drop that adds less is no event. */
 const LEAST_JUMP = 0.15;
+/** Lifts closer together are one: a fill, and then the chorus. */
+const LIFT_APART_BARS = 8;
 /** Come in or drop later than this, and too much of the song is missed. */
 const LATEST_ENTRY = 1 / 3;
 const LATEST_DROP = 0.6;
@@ -33,13 +35,21 @@ export function findCues(barsS: readonly number[], senses: Senses): Cues {
   for (let bar = firstLine(sound, begins); bar < bars; bar += LINE_BARS) lines.push(bar);
 
   const jump = (bar: number) => average(bar, bar + 2 * LINE_BARS) - average(bar - LINE_BARS, bar);
-  const dropBar = lines
-    .filter((bar) => bar >= begins + LINE_BARS && bar <= LATEST_DROP * bars)
-    .filter((bar) => average(bar, bar + 2 * LINE_BARS) >= FULL && jump(bar) >= LEAST_JUMP)
-    .reduce<number | undefined>(
+  const lifts = lines.filter(
+    (bar) =>
+      bar >= begins + LINE_BARS &&
+      average(bar, bar + 2 * LINE_BARS) >= FULL &&
+      jump(bar) >= LEAST_JUMP,
+  );
+  const highest = (of: readonly number[]) =>
+    of.reduce<number | undefined>(
       (best, bar) => (best === undefined || jump(bar) > jump(best) ? bar : best),
       undefined,
     );
+  const dropBar = highest(lifts.filter((bar) => bar <= LATEST_DROP * bars));
+  const liftBars = lifts.filter(
+    (bar) => highest(lifts.filter((other) => Math.abs(other - bar) < LIFT_APART_BARS)) === bar,
+  );
   const mixInBar = lines.find(
     (bar) =>
       bar === dropBar || (bar <= LATEST_ENTRY * bars && average(bar, bar + LINE_BARS) >= FULL),
@@ -50,6 +60,7 @@ export function findCues(barsS: readonly number[], senses: Senses): Cues {
   return {
     ...(mixInBar !== undefined && { mixInBar }),
     ...(dropBar !== undefined && { dropBar }),
+    ...(liftBars.length && { liftBars }),
     ...(mixOutBar !== undefined && { mixOutBar }),
   };
 }

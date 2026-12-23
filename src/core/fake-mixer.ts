@@ -76,6 +76,8 @@ export class FakeMixer implements Mixer {
       case 'changeTempo':
         this.schedule(command.deck, command.segment);
         return;
+      case 'touch':
+        return this.expectLead(command.beatTimesS[0]!, 0);
       case 'loop': {
         const { fromSourceS, toSourceS } = command;
         const deck = this.schedule(command.deck, command.segment);

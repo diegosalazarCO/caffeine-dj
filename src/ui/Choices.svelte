@@ -29,6 +29,7 @@
   fieldset {
     display: flex;
     flex-wrap: var(--choice-wrap, nowrap);
+    justify-content: var(--choice-spread, start);
     gap: 0 var(--choice-gap, 14px);
     min-width: 0;
     margin: 0;
@@ -50,8 +51,8 @@
       gap: 0 var(--choice-gap, 8px);
     }
     input {
-      inset: 0 -4px;
-      width: calc(100% + 8px);
+      inset: 0 -6px;
+      width: calc(100% + 12px);
     }
   }
 </style>

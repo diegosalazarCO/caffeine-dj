@@ -3,12 +3,14 @@ import type { SessionOptions } from './session.ts';
 
 /**
  * The public demo: a visitor hears a mix after about a minute, and every song leaves at its cue. Somebody who only
- * looks in does not wait for a song to end, so a new mood is heard within seconds.
+ * looks in does not wait for a song to end, so a new mood is heard within seconds. With this seed the first six handovers
+ * are six different ones, and the first is a gentle one.
  */
 export const DEMO_OPTIONS: SessionOptions = {
   maxSoloBars: 32,
   leaving: 'cooldown',
   turnsAtOnce: true,
+  seed: 1,
 };
 
 /**

@@ -27,15 +27,16 @@ Do not add `essentia.js`: it is AGPL, which would bind the whole site. `web-audi
 
 The type is `TrackAnalysis` in `src/core/track.ts`, which says what each field means.
 
-| Fact                  | Meaning worth knowing                                                                        |
-| --------------------- | -------------------------------------------------------------------------------------------- |
-| `grid.bpm`            | Exact. A whole number if that fits as well. Can be half or double of what people call it     |
-| `grid.beatsS`         | Only when the tempo wanders. Smoothed, because a mix may stretch each beat by 10 % at most   |
-| `grid.firstDownbeatS` | The first bar line in the file, carried back through a quiet intro                           |
-| `grid.confidence`     | Below 0.5 the conductor fades plainly instead of matching beats                              |
-| `key`                 | At a confidence of 0.5 it is as likely to clash as not. Left out when hardly a note is heard |
-| `cues`                | Bars on the song's own groups of four, which need not start at bar 0                         |
-| `musicEndS`           | From here on it stays 40 dB below the loud parts                                             |
+| Fact                  | Meaning worth knowing                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `grid.bpm`            | Exact. A whole number if that fits as well. Can be half or double of what people call it                                                         |
+| `grid.beatsS`         | Only when the tempo wanders. Smoothed, because a mix may stretch each beat by 10 % at most                                                       |
+| `grid.firstDownbeatS` | The first bar line in the file, carried back through a quiet intro                                                                               |
+| `grid.confidence`     | Below 0.5 the conductor fades plainly instead of matching beats                                                                                  |
+| `key`                 | At a confidence of 0.5 it is as likely to clash as not. Left out when hardly a note is heard                                                     |
+| `cues`                | Bars on the song's own groups of four, which need not start at bar 0                                                                             |
+| `cues.liftBars`       | Where the song gets clearly fuller, as at a chorus, 8 bars apart at least. 87 % of the owner's songs with a sure beat have one, 61 % two or more |
+| `musicEndS`           | From here on it stays 40 dB below the loud parts                                                                                                 |
 
 A wrong grid that claims to be right ruins a mix. An honest "not sure" becomes a short fade.
 

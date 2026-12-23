@@ -1,7 +1,7 @@
 import { rollJumps, ROLL_FADE_S } from '../core/dsp/roll.ts';
 import { dbToGain } from '../core/lib/decibels.ts';
 import { KILL_DB, NEUTRAL, type Lane, type Lanes } from '../core/plan.ts';
-import { createBrake, createFlanger, createRoll } from './effects.ts';
+import { createBrake, createFlanger, createRepeats, createRoll } from './effects.ts';
 import { createHighPass, highPassHz } from './filters.ts';
 import { createIsolator } from './isolator.ts';
 import { follow, laneKnots, settle } from './params.ts';
@@ -20,6 +20,7 @@ export class DeckStrip {
   readonly output: AudioNode;
   private readonly trim: AudioParam;
   private readonly rollBackS: AudioParam;
+  private readonly echoEveryS: AudioParam;
   private readonly lanes: ReadonlyMap<SmoothLane, [AudioParam, (value: number) => number]>;
   /** Where each lane is once everything scheduled so far has been played. */
   private settled = { ...WAITING };
@@ -36,10 +37,22 @@ export class DeckStrip {
     trim.connect(roll.node).connect(brake.node).connect(isolator.input);
     isolator.output.connect(highPass).connect(flanger.node).connect(fader);
 
+    // The repeats go round the fader, so that they ring on when the track is gone.
+    const output = new GainNode(ctx);
+    const repeats = createRepeats(ctx);
+    const sendOf = (band: AudioNode): AudioParam => {
+      const send = new GainNode(ctx, { gain: WAITING.lowEcho });
+      band.connect(send).connect(repeats.node);
+      return send.gain;
+    };
+    fader.connect(output);
+    repeats.node.connect(output);
+
     this.input = trim;
-    this.output = fader;
+    this.output = output;
     this.trim = trim.gain;
     this.rollBackS = roll.backS;
+    this.echoEveryS = repeats.everyS;
     this.lanes = new Map([
       ['fader', [fader.gain, same]],
       ['low', [isolator.low, bandGain]],
@@ -49,11 +62,20 @@ export class DeckStrip {
       ['flDepth', [flanger.wet, same]],
       ['flFb', [flanger.feedback, same]],
       ['brake', [brake.amount, same]],
+      ['lowEcho', [sendOf(isolator.bands.low), same]],
+      ['midEcho', [sendOf(isolator.bands.mid), same]],
+      ['highEcho', [sendOf(isolator.bands.high), same]],
+      ['echoFb', [repeats.feedback, same]],
     ]);
   }
 
-  /** Schedules this deck's side of a transition. Call it before the transition starts. */
-  follow(lanes: Lanes, beatTimesS: readonly number[]): void {
+  /**
+   * Schedules this deck's side of a transition, or a touch. Call it before that starts. The echo repeats every
+   * `echoS` seconds.
+   */
+  follow(lanes: Lanes, beatTimesS: readonly number[], echoS?: number): void {
+    // Whatever was in the echo before has died away long ago, so nobody hears the change.
+    if (echoS && lanes.echoFb) this.echoEveryS.setValueAtTime(echoS, beatTimesS[0]!);
     for (const [lane, [param, toParam]] of this.lanes) {
       const points = lanes[lane] ?? [];
       const knots = laneKnots(points, beatTimesS, this.settled[lane]);

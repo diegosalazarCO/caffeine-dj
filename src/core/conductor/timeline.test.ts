@@ -23,6 +23,7 @@ it('finds the first line in a hold loop, however the drummer drifts', () => {
       live,
       build: null,
       mixRequested: false,
+      touched: null,
       next: { status: 'loading' },
       loop: { startBar, endBar, jumps: 0 },
     };

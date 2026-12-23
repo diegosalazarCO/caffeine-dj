@@ -85,6 +85,12 @@ export class WebMixer implements Mixer {
       case 'changeTempo':
         decks[command.deck].play(command.segment);
         return this.followTempo(command.deck, command.segment);
+      case 'touch':
+        return decks[command.deck].strip.follow(
+          command.touch.lanes,
+          command.beatTimesS,
+          command.echoS,
+        );
       case 'loop': {
         const { deck, segment, fromSourceS: fromS, toSourceS: toS } = command;
         return decks[deck].play(segment, { fromS, toS });
@@ -120,10 +126,10 @@ export class WebMixer implements Mixer {
     }
   }
 
-  private mix({ plan, beatTimesS, endS, outgoing, incoming }: Mix): void {
+  private mix({ plan, beatTimesS, echoS, endS, outgoing, incoming }: Mix): void {
     const { decks } = this.engine!;
     this.start(incoming);
-    decks[outgoing].strip.follow(plan.outgoing, beatTimesS);
+    decks[outgoing].strip.follow(plan.outgoing, beatTimesS, echoS);
     decks[incoming.deck].strip.follow(plan.incoming, beatTimesS);
     this.followTempo(incoming.deck, { ...incoming.segments.at(-1)!, atS: endS });
   }

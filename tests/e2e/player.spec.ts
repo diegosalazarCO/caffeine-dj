@@ -35,7 +35,7 @@ test('one tap plays a song, and a minute later it mixes itself into the next', a
   await expect(songs(page).getByRole('status')).toHaveText('Mixing in 4 bars');
   await expect(page.locator('header').first()).toContainText('Beats locked');
   await until(page, 'TRANSITIONING');
-  await expect(songs(page).getByRole('status')).toHaveText('Mixing');
+  await expect(songs(page).getByRole('status')).not.toHaveText(/^Mixing|^$/);
   await until(page, 'CRUISING');
   await expect(playing).toHaveText('Toccata and Fugue in D minor');
   await expect(next).toHaveText('When the Saints Go Marching In');
@@ -146,7 +146,7 @@ test('the keyboard does everything that a thumb does', async ({ page }) => {
   await page.keyboard.press('Space');
   expect((await calls(page)).filter((name) => name === 'pause')).toHaveLength(1);
 
-  await page.keyboard.press('3');
+  await page.keyboard.press('4');
   await expect(page.getByRole('radio', { name: 'Glitch' })).toBeChecked();
 
   const pad = page.getByRole('slider');

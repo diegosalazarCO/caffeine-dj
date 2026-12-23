@@ -1,16 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { HPF_OFF_HZ, KILL_DB, laneAt, NEUTRAL, type Lane, type Plan } from './plan.ts';
-import { blend, brakeCut, dropCut, glitch, safeFade, sweep } from './plans.ts';
+import {
+  blend,
+  brakeCut,
+  dropCut,
+  echo,
+  echoCut,
+  echoFade,
+  glitch,
+  relay,
+  safeFade,
+  sinkFade,
+  sweep,
+} from './plans.ts';
 
 const lengths = [8, 16] as const;
 const metres = [3, 4] as const;
 const all: Plan[] = [
   dropCut,
-  safeFade,
-  ...metres.map((beatsPerBar) => brakeCut(beatsPerBar)),
+  ...[safeFade, echoFade, sinkFade],
+  ...metres.flatMap((beatsPerBar) => [brakeCut(beatsPerBar), echoCut(beatsPerBar)]),
   ...lengths.flatMap((bars) =>
     metres.flatMap((beatsPerBar) => [
       blend(bars, beatsPerBar),
+      relay(bars, beatsPerBar),
+      echo(bars, beatsPerBar),
       sweep(bars, beatsPerBar),
       glitch(bars, beatsPerBar, 'straight'),
       glitch(bars, beatsPerBar, 'triplet'),
@@ -123,6 +137,54 @@ describe('glitch', () => {
   });
 });
 
+describe('relay', () => {
+  const plan = relay(16, 4);
+  const bands = ['high', 'mid', 'low'] as const;
+  const isOpen = (side: 'outgoing' | 'incoming', band: Lane, beat: number) =>
+    laneAt(plan, side, band, beat) === 0;
+
+  it('hands over the treble, then the middle, and the bass on T1', () => {
+    expect(bands.map((band) => isOpen('outgoing', band, 0))).toEqual([true, true, true]);
+    expect(bands.map((band) => isOpen('incoming', band, 16))).toEqual([true, false, false]);
+    expect(bands.map((band) => isOpen('incoming', band, 32))).toEqual([true, true, false]);
+    expect(bands.map((band) => isOpen('incoming', band, 64))).toEqual([true, true, true]);
+    expect(bands.map((band) => isOpen('outgoing', band, 16))).toEqual([false, true, true]);
+    expect(bands.map((band) => isOpen('outgoing', band, 32))).toEqual([false, false, true]);
+  });
+
+  it('sends the last beat of each band into the echo, and leaves two for that of the bass', () => {
+    const gone = { highEcho: 16, midEcho: 32, lowEcho: 62 } as const;
+    for (const [lane, beat] of Object.entries(gone) as [Lane, number][]) {
+      expect(laneAt(plan, 'outgoing', lane, beat - 1.1)).toBe(0);
+      expect(laneAt(plan, 'outgoing', lane, beat - 0.5)).toBeGreaterThan(0.5);
+      expect(laneAt(plan, 'outgoing', lane, beat)).toBe(0);
+    }
+    expect(isOpen('outgoing', 'low', 62)).toBe(false);
+    expect(isOpen('incoming', 'low', 63.9)).toBe(false);
+  });
+
+  it('never has two songs at full level in one band for more than a beat', () => {
+    for (const band of ['mid', 'low'] as const)
+      for (let beat = 1; beat < 64; beat += 0.25)
+        expect(isOpen('outgoing', band, beat) && isOpen('incoming', band, beat)).toBe(false);
+  });
+});
+
+describe.each([
+  ['echo', echo(8, 4), 30],
+  ['echoCut', echoCut(4), 2],
+] as const)('%s', (_, plan, gone) => {
+  it('fills the echo, then leaves nothing but its repeats', () => {
+    for (const band of ['midEcho', 'highEcho'] as const) {
+      expect(laneAt(plan, 'outgoing', band, gone - 0.01)).toBeGreaterThan(0.8);
+      expect(laneAt(plan, 'outgoing', band, gone)).toBe(0);
+    }
+    for (const band of ['low', 'mid', 'high'] as const)
+      expect(laneAt(plan, 'outgoing', band, gone)).toBe(KILL_DB);
+    expect(laneAt(plan, 'outgoing', 'echoFb', plan.beats)).toBeGreaterThan(0.4);
+  });
+});
+
 it('fades plainly in seconds when no beat can be trusted', () => {
   expect(laneAt(safeFade, 'outgoing', 'low', 0.25)).toBe(KILL_DB);
   expect(laneAt(safeFade, 'incoming', 'fader', 1)).toBe(0);
@@ -139,6 +201,14 @@ describe.each(all.map((plan) => [`${plan.style} over ${plan.beats} beats`, plan]
       for (const lane of lanes)
         expect(laneAt(plan, 'incoming', lane, plan.beats)).toBeCloseTo(NEUTRAL[lane], 12);
       expect(laneAt(plan, 'outgoing', 'fader', plan.beats)).toBeCloseTo(0, 12);
+    });
+
+    it('ends the echo by itself', () => {
+      for (const band of ['lowEcho', 'midEcho', 'highEcho'] as const)
+        expect(laneAt(plan, 'outgoing', band, plan.beats)).toBe(0);
+      // At 0.7 a repeat takes about 20 beats to become inaudible, and the next song has its own.
+      for (let beat = 0; beat <= plan.beats; beat += 0.5)
+        expect(laneAt(plan, 'outgoing', 'echoFb', beat)).toBeLessThanOrEqual(0.7);
     });
 
     it('has its points in order', () => {
@@ -166,7 +236,7 @@ describe.each(all.map((plan) => [`${plan.style} over ${plan.beats} beats`, plan]
 );
 
 it('never lets two tracks sound together in a cut', () => {
-  for (const plan of [dropCut, brakeCut(3), brakeCut(4)])
+  for (const plan of [dropCut, brakeCut(3), brakeCut(4), echoCut(3), echoCut(4)])
     for (let beat = 0; beat <= plan.beats; beat += 1 / 64) {
       const faders = (['outgoing', 'incoming'] as const).map((side) =>
         laneAt(plan, side, 'fader', beat),

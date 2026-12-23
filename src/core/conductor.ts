@@ -53,7 +53,7 @@ function passTime(state: ConductorState, nowS: number): Step {
   if (nowS < mix.startS) return [{ ...state, build }, []];
   if (nowS < mix.endS) return [{ ...state, build, phase: 'TRANSITIONING' }, []];
   return [
-    { ...playing(state), build, phase: 'DECK_SWAP', live: arriving },
+    { ...playing(state), build, phase: 'DECK_SWAP', live: arriving, touched: null },
     [{ type: 'release', deck: live.id }],
   ];
 }
@@ -126,6 +126,7 @@ function playFirst(
       next: { status: 'loading' },
       build: null,
       mixRequested: false,
+      touched: null,
     },
     [{ type: 'play', start: deckStart({ deck, analysis }, [segment]) }, { type: 'loadNext' }],
   ];

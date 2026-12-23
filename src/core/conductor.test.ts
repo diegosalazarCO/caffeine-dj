@@ -10,6 +10,7 @@ import {
 import type { Leaving } from './deck.ts';
 import { FakeMixer } from './fake-mixer.ts';
 import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
+import type { Preset } from './style.ts';
 import type { TrackAnalysis } from './track.ts';
 
 type Script = [atS: number, event: Happening][];
@@ -22,12 +23,15 @@ interface Options {
   untilS: number;
   maxSoloBars?: number;
   leaving?: Leaving;
+  /** Blend, unless a test is about the choice. */
+  preset?: Preset;
+  seed?: number;
 }
 
 /** Plays a set in tenths of a second. The first track starts at 0.2 s, so 120 BPM bars fall on 0.2 + 2n. */
 function play(first: TrackAnalysis, { next = null, script = [], untilS, ...options }: Options) {
   const mixer = new FakeMixer();
-  let state = initialState(options) as ConductorState;
+  let state = initialState({ preset: 'blend', ...options }) as ConductorState;
   const log: { atS: number; command: Command }[] = [];
   const phases: string[] = [];
   const send = (event: Happening) => {
@@ -510,5 +514,131 @@ describe('letting go of the pad', () => {
 
   it('does not wait for a beat when nothing plays', () => {
     expect(padHomeS(initialState(), 3)).toBe(3.1);
+  });
+});
+
+describe('the DJ on its own', () => {
+  const alike = { bars: 64, cues: { dropBar: 16 } };
+  const set = (seed: number, tracks: readonly TrackAnalysis[]) => {
+    const [first, ...later] = tracks;
+    const mixer = new FakeMixer();
+    let state = initialState({ seed, maxSoloBars: 16 }) as ConductorState;
+    const styles: string[] = [];
+    const send = (event: Happening) => {
+      const [after, commands] = step(state, { ...event, now: mixer.timeS });
+      state = after;
+      for (const command of commands)
+        if (command.type === 'mix') styles.push(command.mix.plan.style);
+      for (const command of commands)
+        if (command.type === 'loadNext' && 'live' in state && later.length)
+          send({
+            type: 'loaded',
+            deck: state.live.id === 'A' ? 'B' : 'A',
+            analysis: later.shift()!,
+          });
+    };
+    send({ type: 'start' });
+    send({ type: 'loaded', deck: 'A', analysis: first! });
+    for (; mixer.timeS < 60 * tracks.length; mixer.timeS += 0.1) {
+      send({ type: 'tick' });
+      if (state.phase === 'DECK_SWAP') send({ type: 'deckReleased' });
+    }
+    return styles;
+  };
+  const many = (track: TrackAnalysis) => Array.from({ length: 13 }, () => track);
+
+  it('plays every style in a night, and none twice in a row', () => {
+    const heard = new Set<string>();
+    for (let seed = 0; seed < 12; seed++) {
+      const styles = set(seed, many(steadyTrack(120, alike)));
+      expect(styles.length).toBeGreaterThan(8);
+      for (const [i, style] of styles.entries()) expect(style).not.toBe(styles[i - 1]);
+      for (const style of styles) heard.add(style);
+    }
+    expect([...heard].toSorted()).toEqual(['blend', 'echo', 'glitch', 'relay', 'sweep']);
+  });
+
+  it('changes its way out of songs that do not fit, too', () => {
+    const cuts = set(
+      1,
+      [120, 100, 120, 100, 120].map((bpm) => steadyTrack(bpm, alike)),
+    );
+    expect(cuts).toHaveLength(4);
+    expect(new Set(cuts)).toEqual(new Set(['brakeCut', 'echoCut']));
+    for (const [i, style] of cuts.entries()) expect(style).not.toBe(cuts[i - 1]);
+
+    const fades = set(1, many(steadyTrack(120, { ...alike, confidence: 0 })));
+    expect(new Set(fades)).toEqual(new Set(['safeFade', 'echoFade', 'sinkFade']));
+    for (const [i, style] of fades.entries()) expect(style).not.toBe(fades[i - 1]);
+  });
+
+  it('plays the same set again from the same seed, and another one from another', () => {
+    const tracks = many(steadyTrack(120, alike));
+    expect(set(3, tracks)).toEqual(set(3, tracks));
+    expect(set(3, tracks)).not.toEqual(set(4, tracks));
+  });
+});
+
+describe('touches', () => {
+  const song = (liftBars: number[], options = {}) =>
+    steadyTrack(120, { cues: { liftBars }, ...options });
+  const touchesIn = (first: TrackAnalysis, options: Partial<Options> = {}) =>
+    play(first, { preset: 'auto', untilS: 250, ...options })
+      .all('touch')
+      .map(({ atS, command }) => ({ atS, ...command, endS: command.beatTimesS.at(-1)! }));
+
+  it('lets go exactly on the lift, and is sent ahead', () => {
+    const touches = touchesIn(song([24, 60]));
+    expect(touches.map(({ endS }) => endS)).toEqual([48.2, 120.2].map((s) => expect.closeTo(s, 9)));
+    for (const { atS, touch, beatTimesS } of touches) {
+      expect(beatTimesS).toHaveLength(touch.beats + 1);
+      expect(beatTimesS[0]! - atS).toBeGreaterThan(0.05);
+      expect(beatTimesS[0]! - atS).toBeLessThanOrEqual(2.1);
+    }
+    expect(touches[0]!.touch.style).not.toBe(touches[1]!.touch.style);
+    // Three quarters of a beat.
+    expect(touches[0]!.echoS).toBeCloseTo(0.375, 9);
+  });
+
+  it('leaves a song alone when it comes in, when it goes out, and for 16 bars after a touch', () => {
+    // 128 bars. A long mix starts on bar 112.
+    const ends = touchesIn(song([4, 8, 16, 23, 24, 104, 108])).map(({ endS }) => endS);
+    expect(ends).toEqual([8, 24, 104].map((bar) => expect.closeTo(0.2 + 2 * bar, 9)));
+  });
+
+  it.each([
+    ['another style was chosen', song([24]), { preset: 'blend' as const }],
+    ['no beat can be trusted', song([24], { confidence: 0.4 }), {}],
+    ['nobody knows where the song lifts', steadyTrack(120), {}],
+    ['Build is held', song([24]), { script: [[42, { type: 'buildDown' }]] as Script }],
+  ])('does nothing when %s', (_, first, options) => {
+    expect(touchesIn(first, options)).toEqual([]);
+  });
+
+  it('is over before a mix begins that was asked for in the middle of it', () => {
+    for (let seed = 0; seed < 8; seed++)
+      for (let tapS = 44; tapS < 48.4; tapS += 0.3) {
+        const { all, mixes } = play(song([25]), {
+          ...{ preset: 'auto', seed, next: steadyTrack(120), untilS: 70 },
+          script: [[tapS, mixNext]],
+        });
+        const [touch] = all('touch');
+        if (touch)
+          expect(mixes[0]!.startS).toBeGreaterThanOrEqual(touch.command.beatTimesS.at(-1)! - 1e-9);
+        expect(mixes[0]!.startS).toBeLessThan(tapS + 0.5 + 16);
+      }
+  });
+
+  it('holds the tempo still, and lets it go home afterwards', () => {
+    const { all } = play(steadyTrack(120), {
+      ...{ preset: 'auto', next: song([40], { bars: 128 }), untilS: 200 },
+      script: [[20, mixNext]],
+    });
+    const [touch] = all('touch');
+    expect(touch).toBeDefined();
+    const changes = all('changeTempo').map(({ command }) => command.segment.atS);
+    const { beatTimesS } = touch!.command;
+    for (const atS of changes)
+      expect(atS <= beatTimesS[0]! + 1e-9 || atS >= beatTimesS.at(-1)! - 1e-9).toBe(true);
   });
 });

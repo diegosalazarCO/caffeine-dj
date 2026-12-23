@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Preset } from '../core/transition.ts';
+  import type { Preset } from '../core/style.ts';
   import Choices from './Choices.svelte';
   import { hold } from './lib/hold.ts';
   import { PRESETS } from './lib/keys.ts';
@@ -89,8 +89,13 @@
     <div class="presets">
       <Choices label="How to mix" options={PRESETS} chosen={preset} onchoose={onpreset} />
     </div>
-    <button class="choice" aria-pressed={keepsEffect} onclick={() => (keepsEffect = !keepsEffect)}>
-      Keep effect
+    <button
+      class="choice keep"
+      aria-label="Keep effect"
+      aria-pressed={keepsEffect}
+      onclick={() => (keepsEffect = !keepsEffect)}
+    >
+      <span>Keep <span class="what">effect</span></span>
     </button>
   </div>
 </div>
@@ -172,7 +177,12 @@
     cursor: default;
   }
 
+  /* The words share the room between the other two. */
   .presets {
+    --choice-gap: 6px;
+    --choice-spread: space-between;
+    flex: 1;
+    max-width: 200px;
     margin: 0 auto;
   }
   .crates {
@@ -189,12 +199,24 @@
   .lights i {
     flex: 1;
   }
+  @media (max-width: 374px) {
+    .controls {
+      column-gap: 8px;
+    }
+  }
   @media (max-width: 359px) {
     .controls {
       column-gap: 6px;
     }
     .mix svg {
       height: 26px;
+    }
+    /* Or it would take a line of its own away from the pad. */
+    .keep {
+      min-width: 44px;
+    }
+    .what {
+      display: none;
     }
   }
 
@@ -216,6 +238,8 @@
     }
     .presets {
       --choice-gap: 16px;
+      flex: none;
+      max-width: none;
       margin: 0;
     }
     .play,

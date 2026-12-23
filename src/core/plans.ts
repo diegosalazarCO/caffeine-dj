@@ -10,6 +10,9 @@ export const ROLL_BEATS: Readonly<Record<Feel, readonly [number, number, number,
   triplet: [1, 1 / 3, 1 / 6, 1 / 6],
 };
 
+/** Beats between two repeats of an echo. Off the beat, so that they are heard between the strokes of the next song. */
+export const ECHO_BEATS: Readonly<Record<Feel, number>> = { straight: 3 / 4, triplet: 2 / 3 };
+
 /** Long equal-power crossfade. The basslines change places on the middle downbeat. */
 export function blend(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
   const end = bars * beatsPerBar;
@@ -54,6 +57,110 @@ export function blend(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
         [0, -12, 'step'],
         [middle / 2, 0, 'linear'],
       ],
+    },
+  };
+}
+
+/** How long the repeats are heard alone, before the next song drops. */
+const ECHO_ALONE_BEATS = 2;
+
+/**
+ * The songs change places band by band: the treble first, then voices and guitars, and the bass on T1. Each
+ * band of the live one leaves with an echo. No band ever has two songs in it for long, so even two
+ * melodies that would clash can pass each other.
+ */
+export function relay(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
+  const end = bars * beatsPerBar;
+  const highs = end / 4;
+  const mids = end / 2;
+  // Two beats with nothing but the echo of the old bass, so that the new one lands on T1.
+  const lows = end - ECHO_ALONE_BEATS;
+  return {
+    style: 'relay',
+    beats: end,
+    beatMatched: true,
+    outgoing: {
+      fader: [
+        [0, 1, 'step'],
+        [end, 0, 'step'],
+      ],
+      high: openUntil(highs),
+      mid: openUntil(mids),
+      low: openUntil(lows),
+      highEcho: lastBeatBefore(highs, 0.7),
+      midEcho: lastBeatBefore(mids, 0.7),
+      lowEcho: lastBeatBefore(lows, 0.7),
+      echoFb: [
+        [0, 0, 'step'],
+        [highs - 1, 0.5, 'step'],
+      ],
+    },
+    incoming: {
+      fader: [
+        [0, 0, 'step'],
+        [highs, 1, 'sine'],
+      ],
+      high: [
+        [0, -12, 'step'],
+        [highs, 0, 'linear'],
+      ],
+      mid: [
+        [0, KILL_DB, 'step'],
+        [mids - beatsPerBar, -18, 'step'],
+        [mids, -6, 'linear'],
+        [mids, 0, 'step'],
+      ],
+      low: [
+        [0, KILL_DB, 'step'],
+        [end, 0, 'step'],
+      ],
+    },
+  };
+}
+
+/**
+ * The live track dissolves into its own repeats. For two beats there is little else, then the next one drops. With a
+ * whole bar of that, and two without a bass, real songs fell into a hole of 10 LU.
+ */
+export function echo(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
+  const end = bars * beatsPerBar;
+  const gone = end - ECHO_ALONE_BEATS;
+  const thrown = end - 2 * beatsPerBar;
+  const bassless = end - beatsPerBar;
+  const intoEcho: Point[] = [
+    [0, 0, 'step'],
+    [thrown, 0, 'step'],
+    [gone, 0.9, 'linear'],
+    [gone, 0, 'step'],
+  ];
+  return {
+    style: 'echo',
+    beats: end,
+    beatMatched: true,
+    outgoing: {
+      fader: [
+        [0, 1, 'step'],
+        [end, 0, 'step'],
+      ],
+      low: openUntil(bassless),
+      mid: openUntil(gone),
+      high: openUntil(gone),
+      lowEcho: lastBeatBefore(bassless, 0.6),
+      midEcho: intoEcho,
+      highEcho: intoEcho,
+      echoFb: [
+        [0, 0, 'step'],
+        [thrown, 0.7, 'step'],
+      ],
+    },
+    incoming: {
+      fader: [
+        [0, 0, 'step'],
+        [end / 2, 0, 'step'],
+        [bassless, 0.7, 'linear'],
+        [end, 1, 'step'],
+      ],
+      ...highsOnlyUntil(end),
     },
   };
 }
@@ -167,6 +274,46 @@ export function brakeCut(beatsPerBar: BeatsPerBar): Plan {
   };
 }
 
+/**
+ * Two beats of the live track go into its echo, which rings on alone and under the first bar of the next one.
+ * Repeats have no beat that could fight, so the tempos do not have to match.
+ */
+export function echoCut(beatsPerBar: BeatsPerBar): Plan {
+  const end = beatsPerBar;
+  const gone = end - 2;
+  const intoEcho: Point[] = [
+    [0, 0, 'step'],
+    [gone, 0.9, 'linear'],
+    [gone, 0, 'step'],
+  ];
+  return {
+    style: 'echoCut',
+    beats: end,
+    beatMatched: false,
+    outgoing: {
+      fader: [
+        [0, 1, 'step'],
+        [end, 0, 'step'],
+      ],
+      low: openUntil(gone),
+      mid: openUntil(gone),
+      high: openUntil(gone),
+      midEcho: intoEcho,
+      highEcho: intoEcho,
+      echoFb: [
+        [0, 0, 'step'],
+        [1 / 4, 0.6, 'step'],
+      ],
+    },
+    incoming: {
+      fader: [
+        [0, 0, 'step'],
+        [end, 1, 'step'],
+      ],
+    },
+  };
+}
+
 /** Hard swap on a downbeat. */
 export const dropCut: Plan = {
   style: 'dropCut',
@@ -176,10 +323,12 @@ export const dropCut: Plan = {
   incoming: { fader: [[0, 1, 'step']] },
 };
 
-/** Second of `safeFade` at which the next track starts. */
-export const SAFE_FADE_ENTRY_S = 1;
+// Fades are for a track whose beat we do not trust, so they are counted in seconds.
 
-/** Plain crossfade for a track whose beat we do not trust, so it is counted in seconds. */
+/** Second of a fade at which the next track starts. */
+export const FADE_ENTRY_S = 1;
+
+/** Plain crossfade. */
 export const safeFade: Plan = {
   style: 'safeFade',
   beats: 4,
@@ -197,7 +346,7 @@ export const safeFade: Plan = {
   incoming: {
     fader: [
       [0, 0, 'step'],
-      [SAFE_FADE_ENTRY_S, 0, 'step'],
+      [FADE_ENTRY_S, 0, 'step'],
       [4, 1, 'sine'],
     ],
     low: [
@@ -207,6 +356,92 @@ export const safeFade: Plan = {
     ],
   },
 };
+
+/** As `safeFade`, but the live track goes sooner and leaves its repeats behind. */
+export const echoFade: Plan = {
+  style: 'echoFade',
+  beats: 4,
+  beatMatched: false,
+  outgoing: {
+    fader: [
+      [0, 1, 'step'],
+      [2.5, 0, 'cosine'],
+      [4, 0, 'step'],
+    ],
+    low: safeFade.outgoing.low!,
+    midEcho: [
+      [0, 0, 'step'],
+      [1, 0.8, 'linear'],
+      [2.5, 0, 'linear'],
+    ],
+    highEcho: [
+      [0, 0, 'step'],
+      [1, 0.8, 'linear'],
+      [2.5, 0, 'linear'],
+    ],
+    echoFb: [
+      [0, 0, 'step'],
+      [1 / 4, 0.6, 'step'],
+    ],
+  },
+  incoming: safeFade.incoming,
+};
+
+/** The live track goes under water: first its treble, then the voices, and its bass when the next one's comes. */
+export const sinkFade: Plan = {
+  style: 'sinkFade',
+  beats: 6,
+  beatMatched: false,
+  outgoing: {
+    fader: [
+      [0, 1, 'step'],
+      [5, 1, 'step'],
+      [6, 0, 'linear'],
+    ],
+    high: [
+      [0, 0, 'step'],
+      [2, -24, 'linear'],
+      [3, KILL_DB, 'linear'],
+    ],
+    mid: [
+      [0, 0, 'step'],
+      [1, 0, 'step'],
+      [4, -24, 'linear'],
+      [5, KILL_DB, 'linear'],
+    ],
+    low: openUntil(5),
+  },
+  incoming: {
+    fader: [
+      [0, 0, 'step'],
+      [FADE_ENTRY_S, 0, 'step'],
+      [5, 1, 'sine'],
+    ],
+    low: [
+      [0, KILL_DB, 'step'],
+      [5 - SWAP_BEATS, KILL_DB, 'step'],
+      [5, 0, 'linear'],
+    ],
+  },
+};
+
+/** For a band of the live track, or all of it, that is gone from this beat on. */
+function openUntil(beat: number): Point[] {
+  return [
+    [0, 0, 'step'],
+    [beat - SWAP_BEATS, 0, 'step'],
+    [beat, KILL_DB, 'linear'],
+  ];
+}
+
+/** Sends the last beat of a band into the echo, so that it rings on when the band is closed. */
+function lastBeatBefore(beat: number, amount: number): Point[] {
+  return [
+    [0, 0, 'step'],
+    [beat - 1, amount, 'step'],
+    [beat, 0, 'step'],
+  ];
+}
 
 function highsOnlyUntil(beat: number) {
   const silent: Point[] = [
