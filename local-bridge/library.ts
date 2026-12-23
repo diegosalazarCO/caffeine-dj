@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Crate, LibraryTrack } from '../src/core/bridge-api.ts';
+import { profileOf } from '../src/core/track.ts';
 import { coverOf, listCrateFiles, listCrates } from './audio-files.ts';
 import { cacheKey, readCache, type CachedTrack } from './cache.ts';
 
@@ -63,13 +64,6 @@ function describeTrack(
     title: cached?.title ?? named,
     ...(cached?.artist && { artist: cached.artist }),
     hasCover,
-    analysis: cached
-      ? {
-          durationS: cached.durationS,
-          integratedLufs: cached.integratedLufs,
-          samplePeakDb: cached.samplePeakDb,
-          beat: cached.beat,
-        }
-      : null,
+    profile: cached ? profileOf(cached.analysis) : null,
   };
 }

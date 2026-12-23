@@ -107,7 +107,7 @@ function deckView(track: Track, deck: Deck, mix: Mix | null, nowS: number): Deck
 
 function waiting(track: Track, state: ConductorState): DeckView {
   const ready = 'next' in state && state.next.status === 'ready' ? state.next : null;
-  const lengthS = ready?.analysis.musicEndS ?? track.analysis?.musicEndS ?? 0;
+  const lengthS = ready?.analysis.musicEndS ?? track.profile?.musicEndS ?? 0;
   return { track, ready: ready !== null, positionS: 0, lengthS, mixWindow: null };
 }
 

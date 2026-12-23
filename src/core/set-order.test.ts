@@ -2,9 +2,9 @@ import { expect, it } from 'vitest';
 import { seededRandom, steadyTrack } from './fake-tracks.ts';
 import { orderForMixing } from './set-order.ts';
 import { matchTempo } from './tempo.ts';
-import type { TrackAnalysis } from './track.ts';
+import type { TrackProfile } from './track.ts';
 
-const song = (title: string, analysis?: TrackAnalysis) => ({ title, analysis });
+const song = (title: string, profile?: TrackProfile) => ({ title, profile });
 const titles = (tracks: { title: string }[]) => tracks.map(({ title }) => title);
 const key = (camelot: string) => ({ camelot, confidence: 1 });
 
@@ -33,14 +33,14 @@ it('leaves tracks without analysis in their order at the end', () => {
 
 it('at least doubles the share of neighbours that can overlap in random piles', () => {
   const random = seededRandom(1);
-  const share = (tracks: { analysis: TrackAnalysis }[]) =>
+  const share = (tracks: { profile: TrackProfile }[]) =>
     tracks
       .slice(1)
-      .filter(({ analysis }, i) => matchTempo(tracks[i]!.analysis.grid.bpm, analysis.grid.bpm))
+      .filter(({ profile }, i) => matchTempo(tracks[i]!.profile.grid.bpm, profile.grid.bpm))
       .length /
     (tracks.length - 1);
   const piles = Array.from({ length: 50 }, () =>
-    Array.from({ length: 20 }, () => ({ analysis: steadyTrack(60 + random() * 120) })),
+    Array.from({ length: 20 }, () => ({ profile: steadyTrack(60 + random() * 120) })),
   );
   const mean = (shares: number[]) => shares.reduce((a, b) => a + b) / shares.length;
   const [before, after] = [

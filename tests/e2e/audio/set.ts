@@ -162,7 +162,7 @@ export async function openSession(
             await new Promise<void>((arrive) => late.push({ atS: arrivesAtS, arrive }));
           const file = await mixer.watch(read(track));
           mixer.titles.set(file, track.title);
-          return file;
+          return { audio: file, ...(track.analysis && { analysis: track.analysis }) };
         },
       },
       analyser: {

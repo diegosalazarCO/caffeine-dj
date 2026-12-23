@@ -1,6 +1,7 @@
+import type { StudioStatus, SyncRequest } from './bridge-api.ts';
 import type { SoundCommand } from './conductor/state.ts';
 import type { DeckId } from './deck.ts';
-import type { TrackAnalysis } from './track.ts';
+import type { TrackAnalysis, TrackProfile } from './track.ts';
 
 /** Two decks and the listener's effects. Implemented by `src/audio`. */
 export interface Mixer {
@@ -31,11 +32,26 @@ export interface Mixer {
 /** Where tracks come from: the demo set, dropped files or the owner's Mac. Implemented by `src/sources`. */
 export interface TrackSource {
   crates(): Promise<readonly Crate[]>;
-  /** The encoded file. Rejects with SourceUnreachable when it is worth trying again later. */
-  read(trackId: string): Promise<ArrayBuffer>;
+  /** Rejects with SourceUnreachable when it is worth trying again later. */
+  read(trackId: string): Promise<TrackFile>;
 }
 
-/** Finds the beat, key and loudness of a track nobody has analysed yet. Runs `src/core/analysis`. */
+export interface TrackFile {
+  /** Encoded. Decoding empties it, so every call hands out another one. */
+  readonly audio: ArrayBuffer;
+  /** Missing for a file nobody has analysed. */
+  readonly analysis?: TrackAnalysis;
+}
+
+/** The Mac that holds the owner's music. The demo has none. Implemented by `src/sources`. */
+export interface Studio {
+  /** Rejects with SourceUnreachable while the Mac does not answer. */
+  status(): Promise<StudioStatus>;
+  /** Starts a download on the Mac. Rejects with a sentence to show when the Mac refuses. */
+  startSync(request: SyncRequest): Promise<void>;
+}
+
+/** Finds the beat, key and loudness of a track nobody has analysed yet. Runs `src/core/analysis.ts`. */
 export interface TrackAnalyser {
   analyse(audio: MonoAudio): Promise<TrackAnalysis>;
 }
@@ -50,6 +66,8 @@ export interface Crate {
   readonly name: string;
   /** Somebody chose this order, as for the demo set. Otherwise the DJ may put neighbours that mix well. */
   readonly keepOrder: boolean;
+  /** Where its songs were downloaded from, so that new ones can be fetched. */
+  readonly playlistUrl?: string;
   readonly tracks: readonly Track[];
 }
 
@@ -57,8 +75,10 @@ export interface Track {
   readonly id: string;
   readonly title: string;
   readonly artist?: string;
-  /** Missing for a dropped file until it has been loaded once. */
-  readonly analysis?: TrackAnalysis;
+  /** For the order of the set. Missing until the track has been analysed. */
+  readonly profile?: TrackProfile;
+  /** A picture for the lock screen. */
+  readonly coverUrl?: string;
   /** Shown beside the track: CC BY asks for credit where people can see it. */
   readonly credit?: Credit;
 }

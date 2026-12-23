@@ -76,6 +76,7 @@ export function createBridge({ library, site, port, tailscaleHost, sync }: Bridg
       const usedBytes = await usage.read();
       return sendJson<StudioStatus>(res, 200, {
         ...{ mode: 'studio', usedBytes, limitBytes: LIMIT_BYTES, sync: sync.status },
+        ...{ measuring: null, maySync: isFromThisMac(req.headers, port) },
       });
     }
     if (pathname === '/api/crates') return sendJson<Crate[]>(res, 200, await tracks.crates());

@@ -102,6 +102,7 @@ YouTube can be claimed.
 | 20 GB "soft cap"                                      | 20,000,000,000 bytes, amber at 18, stops before passing it                  | "Warn", "soft" and "max" were three different behaviours                                                                                |
 | Files of any length                                   | Up to 10 minutes in the browser                                             | Ten minutes of audio is already 230 MB in memory                                                                                        |
 | `Shift` holds the build                               | `B`                                                                         | Shift+Tab would start a build, and pressing Shift five times opens a Windows accessibility dialog                                       |
+| The phone analyses every track                        | The Mac does it, and sends the result with the file                         | A phone would need seconds and a second copy of the song in memory for each track, and the Mac has the time while it downloads          |
 | Newest TypeScript                                     | TypeScript 6                                                                | Svelte's checker supports 7 only experimentally                                                                                         |
 
 ## Known limits

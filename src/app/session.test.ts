@@ -1,16 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeMixer } from '../core/fake-mixer.ts';
 import { seededRandom, steadyTrack } from '../core/fake-tracks.ts';
-import { SoundNotStarted, SourceUnreachable, type Crate, type Track } from '../core/ports.ts';
+import {
+  SoundNotStarted,
+  SourceUnreachable,
+  type Crate,
+  type Track,
+  type TrackFile,
+} from '../core/ports.ts';
 import type { TrackAnalysis } from '../core/track.ts';
 import { Session } from './session.ts';
 import { WRONG_BROWSER } from './view.ts';
 
-const song = (id: string, analysis?: TrackAnalysis): Track => ({
-  id,
-  title: `Song ${id}`,
-  ...(analysis && { analysis }),
-});
+/** What the source knows about each song, by id. */
+const known = new Map<string, TrackAnalysis | undefined>();
+const song = (id: string, analysis?: TrackAnalysis): Track => {
+  known.set(id, analysis);
+  return { id, title: `Song ${id}`, ...(analysis && { profile: analysis }) };
+};
 const at120 = steadyTrack(120, { bars: 40 });
 const crateOf = (tracks: Track[]): Crate => ({ id: 'c', name: 'Crate', keepOrder: true, tracks });
 
@@ -29,7 +36,13 @@ async function studio(tracks: Track[], options?: { maxSoloBars: number }) {
   });
   const analyse = vi.fn(async () => at120);
   const crates = vi.fn(async (): Promise<Crate[]> => [crateOf(tracks)]);
-  const source = { crates, read };
+  const source = {
+    crates,
+    async read(id: string): Promise<TrackFile> {
+      const [audio, analysis] = [await read(id), known.get(id)];
+      return { audio, ...(analysis && { analysis }) };
+    },
+  };
   const session = new Session({ mixer, source, analyser: { analyse } }, options);
   await session.refresh();
   const wait = async (seconds: number) => {
@@ -379,9 +392,7 @@ describe('the crates', () => {
     session.setMixOrder(true);
     await settle();
     // Track 2 is on. Its neighbours count as unknown no longer.
-    expect(session.view().tracks.map(({ analysis }) => analysis?.grid.bpm)).toEqual([
-      100, 150, 104,
-    ]);
+    expect(session.view().tracks.map(({ profile }) => profile?.grid.bpm)).toEqual([100, 150, 104]);
     expect(session.view().inMixOrder).toBe(true);
     expect(mixer.peakLoaded).toBe(2);
   });

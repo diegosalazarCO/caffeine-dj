@@ -4,11 +4,14 @@ import { FakeMixer } from '../core/fake-mixer.ts';
 import { beatAtSource } from '../core/grid.ts';
 import type { Mix } from '../core/plan.ts';
 import type { Track } from '../core/ports.ts';
+import type { TrackAnalysis } from '../core/track.ts';
 import type { Preset } from '../core/transition.ts';
 import { DEMO_OPTIONS } from './demo.ts';
 import { Session } from './session.ts';
 
-const tracks = manifest.tracks as readonly Track[];
+const songs = manifest.tracks as readonly (Track & { readonly analysis: TrackAnalysis })[];
+const tracks = songs.map((song): Track => ({ ...song, profile: song.analysis }));
+const analysisOf = (id: string) => songs.find((song) => song.id === id)!.analysis;
 
 /** Bars that hold the tune everybody knows. They have to be heard with nothing else on top. */
 const FAMOUS: Record<string, readonly [fromBar: number, toBar: number]> = {
@@ -33,7 +36,10 @@ async function play(
 ): Promise<Played> {
   const mixer = new FakeMixer();
   const crate = { id: 'demo', name: 'Songs', keepOrder: true, tracks };
-  const source = { crates: async () => [crate], read: async () => new ArrayBuffer(4) };
+  const source = {
+    crates: async () => [crate],
+    read: async (id: string) => ({ audio: new ArrayBuffer(4), analysis: analysisOf(id) }),
+  };
   const analyser = { analyse: () => Promise.reject(new Error('the manifest has it all')) };
   const session = new Session({ mixer, source, analyser }, DEMO_OPTIONS);
   const settle = async () => {
@@ -63,7 +69,7 @@ async function play(
     // The first song starts a moment after the tap, and nothing may be silent after that.
     if (mixer.timeS > 0.5) expect(heard.length, `at ${mixer.timeS} s`).toBeGreaterThan(0);
     if (heard.length !== 1 || !live) continue;
-    const bar = beatAtSource(live.track.analysis!.grid, heard[0]!.sourceS) / 4;
+    const bar = beatAtSource(analysisOf(live.track.id).grid, heard[0]!.sourceS) / 4;
     const last = played.alone.at(-1);
     if (last?.id === live.track.id) last.toBar = bar;
     else played.alone.push({ id: live.track.id, fromBar: bar, toBar: bar });

@@ -92,13 +92,13 @@ describe('reading', () => {
     const before = await crates();
     expect(before.map(({ name }) => name)).toEqual(['Años 80']);
     expect(before[0]!.tracks).toEqual([
-      { id: expect.any(String), title: 'Song', hasCover: true, analysis: null },
+      { id: expect.any(String), title: 'Song', hasCover: true, profile: null },
     ]);
     await measureUnknown(mac.library, new AbortController().signal);
     const [after] = (await crates())[0]!.tracks;
     expect(after).toMatchObject({ id: before[0]!.tracks[0]!.id, title: 'A / Song' });
-    expect(after).toMatchObject({ artist: 'Someone', analysis: { beat: null } });
-    expect(after!.analysis!.integratedLufs).toBeCloseTo(-18.8, 0);
+    expect(after).toMatchObject({ artist: 'Someone', profile: { grid: { confidence: 0 } } });
+    expect(after!.profile!.integratedLufs).toBeCloseTo(-18.8, 0);
     expect(JSON.stringify(await crates())).not.toContain(mac.root);
   });
 

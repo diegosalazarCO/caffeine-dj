@@ -65,16 +65,12 @@ describe('syncPlaylist', () => {
     await sync();
     const [key, facts] = [...(await readCache(mac.library))][0]!;
     expect(key).toBe('House/Song 1 [1].webm');
-    expect(facts).toMatchObject({
-      version: 1,
-      title: 'Real / Title',
-      artist: 'Someone',
-      beat: null,
-    });
-    expect(facts.durationS).toBeCloseTo(4, 1);
+    expect(facts).toMatchObject({ title: 'Real / Title', artist: 'Someone' });
+    const { analysis } = facts;
+    expect(analysis.musicEndS).toBeCloseTo(4, 1);
     // A 440 Hz sine that peaks at -18 dBFS is -18.8 LUFS in both ears, and 3 less in one.
-    expect(facts.samplePeakDb).toBeCloseTo(-18, 0);
-    expect(facts.integratedLufs).toBeCloseTo(-18.8, 0);
+    expect(analysis.samplePeakDb).toBeCloseTo(-18, 0);
+    expect(analysis.integratedLufs).toBeCloseTo(-18.8, 0);
     expect(readdirSync(mac.library)).not.toContain('bpm-cache.json.tmp');
   });
 
@@ -179,8 +175,8 @@ describe('the repair pass', () => {
 
     expect(await measureUnknown(mac.library, never)).toEqual(['broken.mp3']);
     const cache = await readCache(mac.library);
-    expect(Math.round(cache.get('House/Song 1 [1].webm')!.durationS)).toBe(5);
-    expect(Math.round(cache.get('House/A\u00f1o.webm')!.durationS)).toBe(2);
+    expect(Math.round(cache.get('House/Song 1 [1].webm')!.analysis.musicEndS)).toBe(5);
+    expect(Math.round(cache.get('House/A\u00f1o.webm')!.analysis.musicEndS)).toBe(2);
     expect(cache.size).toBe(3);
   });
 
@@ -198,8 +194,7 @@ describe('the repair pass', () => {
     renderTone(silent, 2, {}, 0);
     await sync();
     expect([...(await readCache(mac.library)).values()][0]).toMatchObject({
-      integratedLufs: -70,
-      samplePeakDb: -120,
+      analysis: { integratedLufs: -70, samplePeakDb: -120 },
     });
   });
 });

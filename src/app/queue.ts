@@ -1,6 +1,6 @@
 import type { Crate, Track } from '../core/ports.ts';
 import { orderForMixing } from '../core/set-order.ts';
-import type { TrackAnalysis } from '../core/track.ts';
+import type { TrackProfile } from '../core/track.ts';
 
 /** A track taken from the queue, with what is needed to put it back. */
 export interface Turn {
@@ -49,8 +49,8 @@ export class Queue {
   }
 
   /** Adds what the analyser found, so that the next round can put the track in order. */
-  learn(id: string, analysis: TrackAnalysis) {
-    const teach = (track: Track) => (track.id === id ? { ...track, analysis } : track);
+  learn(id: string, profile: TrackProfile) {
+    const teach = (track: Track) => (track.id === id ? { ...track, profile } : track);
     this.original = this.original.map(teach);
     this.ordered = this.ordered.map(teach);
     this.latest &&= teach(this.latest);
@@ -68,7 +68,7 @@ export class Queue {
           ...this.original.filter(isPlayed),
           ...orderForMixing(
             left.filter((track) => !isLatest(track)),
-            this.latest?.analysis,
+            this.latest?.profile,
           ),
           ...left.filter(isLatest),
         ]

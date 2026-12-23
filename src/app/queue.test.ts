@@ -3,7 +3,7 @@ import { steadyTrack } from '../core/fake-tracks.ts';
 import type { Track } from '../core/ports.ts';
 import { Queue } from './queue.ts';
 
-const song = (id: string, bpm = 120): Track => ({ id, title: id, analysis: steadyTrack(bpm) });
+const song = (id: string, bpm = 120): Track => ({ id, title: id, profile: steadyTrack(bpm) });
 const [a, b, c] = [song('a'), song('b'), song('c')];
 
 function queueOf(tracks: Track[], keepOrder = true) {
@@ -97,7 +97,7 @@ describe('the order of a crate', () => {
     const unknown = crate.map(({ id }) => ({ id, title: id }));
     const { queue, take } = queueOf(unknown, false);
     expect(take(4)).toEqual(['100', '150', '104', '156']);
-    for (const { id, analysis } of crate) queue.learn(id, analysis!);
+    for (const { id, profile } of crate) queue.learn(id, profile!);
     // Closest to 156, which was the last to play, and from there on.
     expect(take(4)).toEqual(['150', '100', '104', '156']);
   });

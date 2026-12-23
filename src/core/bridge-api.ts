@@ -1,5 +1,6 @@
 // What the site and the Mac bridge say to each other. Both import these types, so they cannot
 // drift apart.
+import type { TrackProfile } from './track.ts';
 
 /** `GET api/status.json` on the Mac. On GitHub Pages the same path is a file with `mode: 'demo'`. */
 export interface StudioStatus {
@@ -8,10 +9,15 @@ export interface StudioStatus {
   limitBytes: number;
   /** The last download started through the bridge, or null when there was none. */
   sync: SyncStatus | null;
+  /** How far the search for every track's beat has come, or null when none is left. */
+  measuring: { done: number; total: number } | null;
+  /** Whether this browser runs on the Mac itself, the only place where a download can be started. */
+  maySync: boolean;
 }
 
 export interface SyncStatus {
-  crate: string;
+  /** Null while the playlist is being opened to find out its title. */
+  crate: string | null;
   state: 'running' | 'finished' | 'failed';
   done: number;
   total: number;
@@ -22,31 +28,30 @@ export interface SyncStatus {
 /** `GET api/crates`. */
 export interface Crate {
   name: string;
+  /** Missing for a folder that no download has filled. */
+  playlistUrl?: string;
+  /** In the order of the playlist. What is no longer in it comes last. */
   tracks: LibraryTrack[];
 }
 
 export interface LibraryTrack {
-  /** Opaque. `api/tracks/<id>` is the audio and `api/tracks/<id>/cover` the picture. */
+  /**
+   * Opaque. `api/tracks/<id>` is the audio, `api/tracks/<id>/cover` the picture and
+   * `api/tracks/<id>/analysis` the complete TrackAnalysis, worked out on the spot if need be.
+   */
   id: string;
   title: string;
   artist?: string;
   hasCover: boolean;
-  /** Null until the Mac has measured the file. */
-  analysis: MeasuredTrack | null;
-}
-
-export interface MeasuredTrack {
-  durationS: number;
-  integratedLufs: number;
-  samplePeakDb: number;
-  /** Tempo, bars and key. Null until the core has a beat analyser. */
-  beat: null;
+  /** Null until the Mac has analysed the file. */
+  profile: TrackProfile | null;
 }
 
 /** Body of `POST api/sync`. */
 export interface SyncRequest {
   url: string;
-  crate: string;
+  /** Left out for a new playlist, which then gets a crate named after its title. */
+  crate?: string;
 }
 
 /** Any refusal by the bridge. */
@@ -58,5 +63,6 @@ export interface BridgeError {
 export function parseSyncRequest(body: unknown): SyncRequest | null {
   if (typeof body !== 'object' || body === null) return null;
   const { url, crate } = body as Record<string, unknown>;
-  return typeof url === 'string' && typeof crate === 'string' ? { url, crate } : null;
+  if (typeof url !== 'string' || !['string', 'undefined'].includes(typeof crate)) return null;
+  return { url, ...(typeof crate === 'string' && { crate }) };
 }

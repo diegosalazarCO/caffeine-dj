@@ -11,6 +11,11 @@ export interface TrackAnalysis {
   readonly cues?: Cues;
 }
 
+/** What it takes to show a track and put it in order. Everything but the beat map, which is long. */
+export interface TrackProfile extends Pick<TrackAnalysis, 'musicEndS' | 'key' | 'integratedLufs'> {
+  readonly grid: Omit<BeatGrid, 'beatsS'>;
+}
+
 export interface BeatGrid {
   /** Never rounded. For a track with a beat map, the average. */
   readonly bpm: number;
@@ -49,8 +54,13 @@ export interface Cues {
   readonly mixOutBar?: number;
 }
 
+export function profileOf({ musicEndS, integratedLufs, key, grid }: TrackAnalysis): TrackProfile {
+  const { beatsS: _, ...steadyGrid } = grid;
+  return { musicEndS, integratedLufs, ...(key && { key }), grid: steadyGrid };
+}
+
 export const MIN_CONFIDENCE = 0.5;
 
-export function hasClearBeat({ grid }: TrackAnalysis): boolean {
+export function hasClearBeat({ grid }: Pick<TrackProfile, 'grid'>): boolean {
   return grid.confidence >= MIN_CONFIDENCE;
 }

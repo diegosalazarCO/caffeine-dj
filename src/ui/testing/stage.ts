@@ -8,11 +8,12 @@ import { steadyTrack } from '../../core/fake-tracks.ts';
 import { SourceUnreachable, type Crate, type Mixer, type Track } from '../../core/ports.ts';
 import App from '../App.svelte';
 
+const analysisOf = (bpm: number) => steadyTrack(bpm, { bars: 96 });
 const song = (id: string, title: string, artist: string, bpm: number): Track => ({
   id,
   title,
   artist,
-  analysis: steadyTrack(bpm, { bars: 96 }),
+  profile: analysisOf(bpm),
   credit: {
     license: id === 'toccata' ? 'CC0-1.0' : 'CC-BY-4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
@@ -64,9 +65,10 @@ const source = {
   },
   async read(id: string) {
     if (held.has(id)) await new Promise<void>((arrive) => waiting.set(id, arrive));
-    const file = new ArrayBuffer(4);
-    if (broken.has(id)) mixer.brokenFiles.add(file);
-    return file;
+    const audio = new ArrayBuffer(4);
+    if (broken.has(id)) mixer.brokenFiles.add(audio);
+    const { profile } = tracks.find((track) => track.id === id)!;
+    return { audio, analysis: analysisOf(profile!.grid.bpm) };
   },
 };
 const analyser = { analyse: () => Promise.reject(new Error('Every song here is analysed')) };

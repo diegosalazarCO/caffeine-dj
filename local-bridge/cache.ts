@@ -1,7 +1,8 @@
 // bpm-cache.json: what was measured in each file, so that no file is measured twice.
 import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { ANALYSIS_VERSION, type AnalysedFile } from './analysis.ts';
+import { ANALYSER_VERSION } from '../src/core/analysis.ts';
+import type { AnalysedFile } from './analysis.ts';
 import { CACHE_LOCK, withLock } from './lock.ts';
 
 const cachePath = (library: string) => path.join(library, 'bpm-cache.json');
@@ -27,7 +28,8 @@ export async function readCache(library: string): Promise<Map<string, CachedTrac
   });
   try {
     const entries = Object.entries<CachedTrack>(JSON.parse(text));
-    return new Map(entries.filter(([, track]) => Number.isFinite(track?.durationS)));
+    // What another version wrote has another shape, and is out of date anyway.
+    return new Map(entries.filter(([, track]) => track?.version === ANALYSER_VERSION));
   } catch {
     return new Map(); // damaged by hand. Everything in it can be measured again
   }
@@ -35,7 +37,7 @@ export async function readCache(library: string): Promise<Map<string, CachedTrac
 
 export async function fingerprint(file: string): Promise<Fingerprint> {
   const { size, mtimeMs } = await stat(file);
-  return { version: ANALYSIS_VERSION, size, mtimeMs };
+  return { version: ANALYSER_VERSION, size, mtimeMs };
 }
 
 export const isCurrent = (cached: CachedTrack | undefined, now: Fingerprint): boolean =>

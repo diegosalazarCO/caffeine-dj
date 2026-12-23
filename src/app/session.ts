@@ -41,7 +41,7 @@ export class Session {
   private readonly ports: SessionPorts;
   private readonly queue = new Queue();
   private readonly listeners = new Set<(view: SessionView) => void>();
-  /** Results for tracks that came without one. */
+  /** For tracks that came without a profile. */
   private readonly analyses = new Map<string, TrackAnalysis>();
   private readonly problems = new Map<string, string>();
   /** What each deck holds, and which load put it there. */
@@ -227,8 +227,8 @@ export class Session {
   /** The tracks of a crate with what we found out about them ourselves. */
   private analysed({ tracks }: Crate): Track[] {
     return tracks.map((track) => {
-      const analysis = track.analysis ?? this.analyses.get(track.id);
-      return analysis ? { ...track, analysis } : track;
+      const profile = track.profile ?? this.analyses.get(track.id);
+      return profile ? { ...track, profile } : track;
     });
   }
 
@@ -277,12 +277,14 @@ export class Session {
     try {
       const file = await this.ports.source.read(track.id);
       this.offline = false;
-      const known = track.analysis ?? this.analyses.get(track.id);
-      const { deck, mono } = await this.fillDeck(track, load, file, !known);
+      const known = file.analysis ?? this.analyses.get(track.id);
+      const { deck, mono } = await this.fillDeck(track, load, file.audio, !known);
       const analysis = known ?? (mono && (await this.ports.analyser.analyse(mono)));
       if (!analysis) throw new Error('This file could not be analysed');
-      this.analyses.set(track.id, analysis);
-      if (!known) this.queue.learn(track.id, analysis);
+      if (!track.profile) {
+        this.analyses.set(track.id, analysis);
+        this.queue.learn(track.id, analysis);
+      }
       if (wholeBars(analysis) < PHRASE_BARS) throw new Error('Too short to mix');
       this.problems.delete(track.id);
       return { deck, analysis };

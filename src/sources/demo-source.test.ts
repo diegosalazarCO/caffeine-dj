@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../tests/fixtures/demo/demo-manifest.json';
-import { SourceUnreachable } from '../core/ports.ts';
+import { SourceUnreachable, type TrackFile } from '../core/ports.ts';
 import { DemoSource } from './demo-source.ts';
 
 const SITE = 'https://example.org/caffeine-dj/';
@@ -23,7 +23,7 @@ beforeEach(() => {
 });
 
 const source = () => new DemoSource(`${SITE}demo-manifest.json`);
-const bytes = async (file: Promise<ArrayBuffer>) => [...new Uint8Array(await file)];
+const bytes = async (file: Promise<TrackFile>) => [...new Uint8Array((await file).audio)];
 const offline = () => Promise.reject(new TypeError('Failed to fetch'));
 
 describe('the demo set', () => {
@@ -35,7 +35,7 @@ describe('the demo set', () => {
     expect(crate!.tracks[0]).toMatchObject({
       title: 'First Song',
       artist: 'First Band',
-      analysis: { musicEndS: 200, grid: { bpm: 120 } },
+      profile: { musicEndS: 200, grid: { bpm: 120 } },
       credit: {
         license: 'CC-BY-4.0',
         licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
@@ -58,6 +58,12 @@ describe('the demo set', () => {
     const first = await demo.read('first');
     expect(await demo.read('first')).not.toBe(first);
     expect(await bytes(demo.read('second'))).toEqual([2]);
+  });
+
+  it('hands out each song with its analysis', async () => {
+    const demo = source();
+    await demo.crates();
+    expect(await demo.read('first')).toMatchObject({ analysis: { grid: { bpm: 120 } } });
   });
 });
 
