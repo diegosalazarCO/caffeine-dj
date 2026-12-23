@@ -32,7 +32,10 @@ export interface Mixer {
 /** Where tracks come from: the demo set, dropped files or the owner's Mac. Implemented by `src/sources`. */
 export interface TrackSource {
   crates(): Promise<readonly Crate[]>;
-  /** Rejects with SourceUnreachable when it is worth trying again later. */
+  /**
+   * Rejects with SourceUnreachable when it is worth trying again later. Only the latest call matters: a
+   * source may give up the ones before it.
+   */
   read(trackId: string): Promise<TrackFile>;
 }
 

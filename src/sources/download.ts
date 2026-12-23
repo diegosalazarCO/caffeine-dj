@@ -6,7 +6,7 @@ const SILENCE_MS = 20_000;
 
 export interface DownloadOptions extends Pick<
   RequestInit,
-  'method' | 'headers' | 'body' | 'cache'
+  'method' | 'headers' | 'body' | 'cache' | 'signal'
 > {
   /** How long nothing may arrive. A slow line may take as long as it needs. */
   readonly silenceMs?: number;
@@ -19,7 +19,7 @@ export interface DownloadOptions extends Pick<
 export async function download<T>(
   url: string,
   read: (response: Response) => Promise<T>,
-  { silenceMs = SILENCE_MS, ...request }: DownloadOptions = {},
+  { silenceMs = SILENCE_MS, signal, ...request }: DownloadOptions = {},
 ): Promise<T> {
   const line = new AbortController();
   let silence: ReturnType<typeof setTimeout> | undefined;
@@ -29,8 +29,9 @@ export async function download<T>(
     silence = setTimeout(() => line.abort(), silenceMs);
   };
   heard();
+  const stop = signal ? AbortSignal.any([signal, line.signal]) : line.signal;
   try {
-    const response = await fetch(url, { ...request, signal: line.signal }).catch(unreachable);
+    const response = await fetch(url, { ...request, signal: stop }).catch(unreachable);
     heard();
     if (response.status >= 500 || response.status === 429) return unreachable();
     if (!response.ok) throw new Error(await refusalOf(response));

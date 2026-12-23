@@ -3,7 +3,7 @@ import type { Crate, StudioStatus } from '../core/bridge-api.ts';
 import { steadyTrack } from '../core/fake-tracks.ts';
 import { SourceUnreachable } from '../core/ports.ts';
 import { profileOf } from '../core/track.ts';
-import { bytes, FakeServer, offline, refuses } from './fake-server.ts';
+import { asleep, bytes, FakeServer, offline, refuses } from './fake-server.ts';
 import { LibrarySource } from './library-source.ts';
 
 const STUDIO = 'https://studio.example.org/';
@@ -82,6 +82,22 @@ describe('a song', () => {
     server.set(analysisUrl, () => refuses('This file will not play.', 422));
     const refusal = await library.read('a').catch((error: unknown) => error);
     expect(refusal).toEqual(new Error('This file will not play.'));
+  });
+
+  it('is given up when another one is wanted', async () => {
+    const hangUps: string[] = [];
+    const untilHungUp = (url: string) => (request: RequestInit) => {
+      request.signal!.addEventListener('abort', () => hangUps.push(url));
+      return asleep(request);
+    };
+    for (const url of [audioUrl, analysisUrl]) server.set(url, untilHungUp(url));
+    const first = library.read('a').catch((error: unknown) => error);
+    server.set(`${STUDIO}api/tracks/b`, () => bytes(1));
+    server.set(`${STUDIO}api/tracks/b/analysis`, () => Response.json(analysis));
+    const second = await library.read('b');
+    expect(hangUps).toEqual([audioUrl, analysisUrl]);
+    expect(second.audio.byteLength).toBe(1);
+    expect(await first).toBeInstanceOf(SourceUnreachable);
   });
 
   it('is worth another try when the Mac is away', async () => {
