@@ -1,9 +1,9 @@
 import type { Preset } from '../../core/transition.ts';
 
-export const PRESETS: readonly { readonly preset: Preset; readonly label: string }[] = [
-  { preset: 'blend', label: 'Blend' },
-  { preset: 'sweep', label: 'Sweep' },
-  { preset: 'glitch', label: 'Glitch' },
+export const PRESETS: readonly { readonly value: Preset; readonly label: string }[] = [
+  { value: 'blend', label: 'Blend' },
+  { value: 'sweep', label: 'Sweep' },
+  { value: 'glitch', label: 'Glitch' },
 ];
 
 export type KeyCommand = 'play' | 'mixNext' | 'build' | Preset;
@@ -22,6 +22,6 @@ export function keyCommand(event: KeyboardEvent): KeyCommand | null {
     case 'b':
       return 'build';
     default:
-      return PRESETS[Number(event.key) - 1]?.preset ?? null;
+      return PRESETS[Number(event.key) - 1]?.value ?? null;
   }
 }

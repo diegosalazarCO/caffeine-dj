@@ -21,6 +21,9 @@
   --ink: #0e2530;
   /* 5.2:1 on the page. */
   --quiet: #4c636e;
+  /* Thin and thick lines, and solid buttons. The blue sheet turns them into ink. */
+  --line: var(--blue);
+  --on-line: var(--ink);
   --edge: 20px;
   --left: max(var(--edge), env(safe-area-inset-left));
   --right: max(var(--edge), env(safe-area-inset-right));
@@ -74,6 +77,80 @@ button {
   text-align: inherit;
   touch-action: manipulation;
   cursor: pointer;
+}
+
+.link {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+
+/* A place to type. 17 pixels, because an iPhone zooms in on anything below 16. */
+.field {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+  appearance: none;
+  /* Safari does not let anyone type where text cannot be selected. */
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* A button that weighs something. */
+.solid {
+  border-radius: 6px;
+  background: var(--line);
+  color: var(--on-line);
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.choice {
+  position: relative;
+  display: grid;
+  align-items: center;
+  height: 48px;
+  color: var(--quiet);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+/* A thin cable for what can be chosen, a thick one for what is. */
+.choice::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 9px;
+  height: 1.5px;
+  background: var(--line);
+}
+.choice:has(:checked),
+.choice[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.choice:has(:checked)::after,
+.choice[aria-pressed='true']::after {
+  height: 5px;
+}
+.choice:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 359px) {
+  .solid {
+    font-size: 15px;
+  }
 }
 
 a {

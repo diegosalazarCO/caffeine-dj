@@ -1,4 +1,5 @@
 // The Mac bridge against a real browser that is visiting a hostile website.
+import { cpSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { expect, test } from '@playwright/test';
 import { FakeMac, track, type RunningCommand } from '../../local-bridge/testing/fake-mac.ts';
@@ -76,6 +77,18 @@ test('another website cannot show the studio inside itself', async ({ page }) =>
   await page.goto(`http://evil.test:${evilPort}/`);
   await page.setContent(`<iframe src="${studio}/"></iframe>`);
   await refused;
+});
+
+test('its own page is the studio, with the songs on the Mac and none of the demo', async ({
+  page,
+}) => {
+  cpSync(mac.tone, `${mac.library}/Party/Song from the Mac [1].webm`);
+  const asked: string[] = [];
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname));
+  await page.goto(studio);
+  await expect(page.locator('body')).toContainText('Song from the Mac');
+  expect(asked).toContain('/api/crates');
+  expect(asked.filter((path) => path.startsWith('/demo-tracks'))).toEqual([]);
 });
 
 test('its own page can start a download', async ({ page }) => {

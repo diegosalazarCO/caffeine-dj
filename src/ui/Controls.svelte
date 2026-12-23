@@ -1,8 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { MOODS, type Mood } from '../core/mood.ts';
   import type { Preset } from '../core/transition.ts';
+  import Choices from './Choices.svelte';
   import { hold } from './lib/hold.ts';
   import { PRESETS } from './lib/keys.ts';
+  import { TILES } from './lib/moods.ts';
   import { JACK, JACK_BOX } from './lib/plug.ts';
 
   interface Props {
@@ -12,6 +15,8 @@
     canMixNext: boolean;
     preset: Preset;
     keepsEffect: boolean;
+    /** What the listener is in the mood for. Null where that is not asked, or can be seen already. */
+    moods?: readonly Mood[] | null;
     onplay: () => void;
     onbuild: (held: boolean) => void;
     onmixnext: () => void;
@@ -25,6 +30,7 @@
     canMixNext,
     preset,
     keepsEffect = $bindable(),
+    moods = null,
     onplay,
     onbuild,
     onmixnext,
@@ -45,7 +51,22 @@
         <path d={playing ? 'M4 3h5v18H4zM15 3h5v18h-5z' : 'M5 2 22 12 5 22z'} />
       </svg>
     </button>
-    <button class="crates" onclick={oncrates}>Songs</button>
+    {#if moods}
+      <button
+        class="crates"
+        aria-label={['Moods', ...moods.map((mood) => TILES[mood].label)].join(', ')}
+        onclick={oncrates}
+      >
+        Moods
+        <span class="lights">
+          {#each moods.length ? moods : MOODS as mood (mood)}
+            <i style:background={TILES[mood].colour}></i>
+          {/each}
+        </span>
+      </button>
+    {:else}
+      <button class="crates" onclick={oncrates}>Songs</button>
+    {/if}
   </div>
 
   <div>
@@ -66,20 +87,9 @@
   </div>
 
   <div>
-    <fieldset aria-label="How to mix">
-      {#each PRESETS as { preset: value, label } (value)}
-        <label class="choice">
-          <input
-            type="radio"
-            name="preset"
-            {value}
-            checked={preset === value}
-            onchange={() => onpreset(value)}
-          />
-          {label}
-        </label>
-      {/each}
-    </fieldset>
+    <div class="presets">
+      <Choices label="How to mix" options={PRESETS} chosen={preset} onchoose={onpreset} />
+    </div>
     <button class="choice" aria-pressed={keepsEffect} onclick={() => (keepsEffect = !keepsEffect)}>
       Keep effect
     </button>
@@ -119,13 +129,6 @@
     fill: var(--ink);
   }
 
-  .solid {
-    border-radius: 6px;
-    background: var(--blue);
-    font-weight: 700;
-    text-align: center;
-    white-space: nowrap;
-  }
   .build {
     flex: 1;
     height: 52px;
@@ -170,71 +173,26 @@
     cursor: default;
   }
 
-  fieldset {
-    display: flex;
-    gap: 14px;
+  .presets {
     margin: 0 auto;
-    padding: 0;
-    border: 0;
   }
   .crates {
+    position: relative;
     min-width: 48px;
   }
-  .choice {
-    position: relative;
-    display: grid;
-    align-items: center;
-    height: 48px;
-    color: var(--quiet);
-    white-space: nowrap;
-    cursor: pointer;
-    touch-action: manipulation;
-  }
-  /* A thin cable for what can be chosen, a thick one for what is. */
-  .choice::after {
-    content: '';
+  /* The colours of the moods, where the other words have their cable. */
+  .lights {
     position: absolute;
-    inset: auto 0 9px;
-    height: 1.5px;
-    background: var(--blue);
+    inset: auto 0 6px;
+    display: flex;
+    height: 8px;
   }
-  .choice:has(:checked),
-  .choice[aria-pressed='true'] {
-    color: var(--ink);
-    font-weight: 700;
+  .lights i {
+    flex: 1;
   }
-  .choice:has(:checked)::after,
-  .choice[aria-pressed='true']::after {
-    height: 5px;
-  }
-  /* Wider than its word, for a thumb. */
-  input {
-    position: absolute;
-    inset: 0 -7px;
-    width: calc(100% + 14px);
-    height: 100%;
-    margin: 0;
-    opacity: 0;
-    cursor: inherit;
-  }
-  .choice:has(:focus-visible) {
-    outline: 3px solid var(--ink);
-    outline-offset: 2px;
-  }
-
   @media (max-width: 359px) {
     .controls {
       column-gap: 6px;
-    }
-    .solid {
-      font-size: 15px;
-    }
-    fieldset {
-      gap: 8px;
-    }
-    input {
-      inset: 0 -4px;
-      width: calc(100% + 8px);
     }
     .mix svg {
       height: 26px;
@@ -257,8 +215,8 @@
     .controls > div:last-child {
       justify-content: end;
     }
-    fieldset {
-      gap: 16px;
+    .presets {
+      --choice-gap: 16px;
       margin: 0;
     }
     .play,
@@ -272,9 +230,11 @@
     }
   }
   @media (min-width: 1000px) {
-    .controls > div,
-    fieldset {
+    .controls > div {
       gap: 24px;
+    }
+    .presets {
+      --choice-gap: 24px;
     }
     .controls > div:last-child {
       gap: 40px;
