@@ -89,7 +89,11 @@ function list(): void {
     ...{ _type: 'url', ie_key: 'Youtube', id: track.id, title: track.title },
     duration: track.hideLength ? null : track.durationS,
   }));
-  console.log(JSON.stringify({ _type: 'playlist', title, entries }));
+  // The address of one track answers with that track.
+  const [one] = links.length ? entries : [];
+  console.log(
+    JSON.stringify(one ? { ...one, _type: 'video' } : { _type: 'playlist', title, entries }),
+  );
 }
 
 async function download(): Promise<number> {
@@ -99,7 +103,7 @@ async function download(): Promise<number> {
       .find((value) => value.startsWith(`${type}:`))!
       .slice(type.length + 1);
   const [home, temp] = [folder('home'), folder('temp')];
-  const archive = values('--download-archive')[0]!;
+  const archive = values('--download-archive')[0];
   const filter = values('--match-filters')[0]!;
   const longest = Number(/duration<\?(\d+)/.exec(filter)![1]);
   mkdirSync(temp, { recursive: true });
@@ -109,7 +113,7 @@ async function download(): Promise<number> {
   let code = 0;
   for (const track of tracks) {
     const { id, durationS, fate } = track;
-    const done = existsSync(archive) ? readFileSync(archive, 'utf8') : '';
+    const done = archive && existsSync(archive) ? readFileSync(archive, 'utf8') : '';
     if (done.includes(`youtube ${id}\n`)) continue;
     if (!track.hideLength && durationS >= longest) continue;
     if (fate === 'private' || fate === 'unnamed') {
@@ -163,7 +167,7 @@ async function download(): Promise<number> {
     renameSync(part, filepath);
     writeFileSync(path.join(home, `${name}.jpg`), 'a picture');
     print('after_move', { ...facts, filepath });
-    appendFileSync(archive, `youtube ${id}\n`);
+    if (archive) appendFileSync(archive, `youtube ${id}\n`);
   }
   return code;
 }

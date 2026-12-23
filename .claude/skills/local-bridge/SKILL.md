@@ -76,6 +76,9 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
   `isMix` goes out with its crate, because "get new songs" always finds up to 50 there.
 - A song the owner threw away stays away, whichever playlist shows it. `readOwned` therefore reads the archives of all
   crates and not only their files. A deleted crate folder takes its archive along, and its songs may come back.
+- The way back for one song is its own link (`Playlist.isTrack`). Then `readOwned` counts nothing as removed,
+  `chooseCrate` suggests the crate the song was in, and that crate keeps the address of its playlist. An archive is
+  never rewritten: the first line of an old one tells which Mix fills the crate.
 - The order of a playlist is not kept: the owner picks moods and not playlists. A crate lists its tracks by name.
 - The `[id]` in a file name is what the site calls the song, and goes out as `songId`, so that the app knows a song
   that is in two playlists. YouTube's ids have 11 characters and those of SoundCloud and Bandcamp are plain numbers,

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { summarise } from './account.ts';
 import { Measurer } from './measure.ts';
 import { hasRoom } from './quota.ts';
+import { readPlaylistUrl } from './saved-playlist.ts';
 import { syncPlaylist, type SyncJob } from './sync.ts';
 import { FakeMac, renderTone, storedTracks, track } from './testing/fake-mac.ts';
 import { listPlaylist } from './yt-dlp.ts';
@@ -116,6 +117,62 @@ describe('syncPlaylist', () => {
     const { tracks } = await sync({ crate: 'Techno' });
     expect(summarise(tracks)).toBe('1 added, 1 in another crate, 1 removed by you');
     expect(asked()).toEqual(['https://www.youtube.com/watch?v=3']);
+  });
+
+  describe('a deleted track that is asked for by its own link', () => {
+    const url = 'https://www.youtube.com/watch?v=1';
+    const song = path.join('House', 'Song 1 [1].webm');
+    const syncTrack = async (more: Partial<SyncJob> = {}) =>
+      sync({ url, playlist: await listPlaylist(url, never), ...more });
+
+    beforeEach(async () => {
+      mac.playlist({ title: 'House', tracks: [track('1'), track('2')] });
+      await sync();
+      rmSync(path.join(mac.library, song));
+    });
+
+    it('comes back to its crate, which keeps its playlist, and can be deleted again', async () => {
+      expect(summarise((await syncTrack()).tracks)).toBe('1 added');
+      expect(asked()).toEqual([url]);
+      expect(await readPlaylistUrl(path.join(mac.library, 'House'))).toBe(LINK);
+      expect(summarise((await sync()).tracks)).toBe('0 added, 2 already there');
+      rmSync(path.join(mac.library, song));
+      expect(summarise((await sync()).tracks)).toBe('0 added, 1 already there, 1 removed by you');
+    });
+
+    it('comes to another crate too, and stays away from there once it is deleted', async () => {
+      const techno = { crate: 'Techno' };
+      expect(summarise((await syncTrack(techno)).tracks)).toBe('1 added');
+      expect(summarise((await sync()).tracks)).toBe('0 added, 1 already there, 1 in another crate');
+      rmSync(path.join(mac.library, 'Techno', 'Song 1 [1].webm'));
+      const { tracks } = await sync(techno);
+      expect(summarise(tracks)).toBe('0 added, 1 in another crate, 1 removed by you');
+    });
+
+    it('stays deleted when it cannot be downloaded any more', async () => {
+      const gone = [track('1', { fate: 'private' }), track('2')];
+      mac.playlist({ title: 'House', tracks: gone });
+      expect(summarise((await syncTrack()).tracks)).toBe('0 added, 1 failed');
+      expect(summarise((await sync()).tracks)).toBe('0 added, 1 already there, 1 removed by you');
+    });
+  });
+
+  it('brings a deleted track back from a site that is asked by address too', async () => {
+    mac.playlist({ title: 'Song 1', tracks: [track('1')] });
+    const url = 'https://soundcloud.com/someone/song-1';
+    const job = { url, playlist: { title: 'Song 1', entries: [{ id: '1' }], isTrack: true } };
+    await sync(job);
+    expect(summarise((await sync(job)).tracks)).toBe('0 added, 1 already there');
+    rmSync(path.join(mac.library, 'House', 'Song 1 [1].webm'));
+    expect(summarise((await sync(job)).tracks)).toBe('1 added');
+  });
+
+  it('downloads everything again after the whole folder of a crate was deleted', async () => {
+    mac.playlist({ title: 'House', tracks: [track('1'), track('2')] });
+    await sync();
+    rmSync(path.join(mac.library, 'House', 'Song 1 [1].webm'));
+    rmSync(path.join(mac.library, 'House'), { recursive: true });
+    expect(summarise((await sync({ crate: 'Techno' })).tracks)).toBe('2 added');
   });
 
   it('tries what failed once more at the end, before it calls it failed', async () => {

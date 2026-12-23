@@ -158,6 +158,26 @@ describe('npm run playlist', () => {
     expect(existsSync(path.join(mac.root, 'pwned')) || existsSync('pwned')).toBe(false);
   });
 
+  it('counts a song deleted from another crate as the sync does', async () => {
+    const other = 'https://music.youtube.com/playlist?list=PL2';
+    mac.playlist({ title: 'House', tracks: [track('1'), track('2')] });
+    await mac.run('sync-playlist.ts', LINK, 'House');
+    rmSync(path.join(mac.library, 'House', 'Song 1 [1].webm'));
+    mac.playlist({ title: 'Techno', tracks: [track('1'), track('2'), track('3')] });
+    expect((await mac.run('show-playlist.ts', other)).text).toContain(
+      'Techno: 3 tracks\n1 already in another crate\n1 removed by you, and left out\n1 to download',
+    );
+    expect((await mac.run('sync-playlist.ts', other, 'Techno')).text).toContain(
+      'Techno: 1 added, 1 in another crate, 1 removed by you',
+    );
+    // Its own link asks for it on purpose.
+    const own = 'https://www.youtube.com/watch?v=1';
+    expect((await mac.run('show-playlist.ts', own)).text).toContain(
+      'Song 1: 1 track\n1 to download',
+    );
+    expect((await mac.run('sync-playlist.ts', own, 'House')).text).toContain('House: 1 added');
+  });
+
   it('tells where to get more, when it is a Mix', async () => {
     mac.playlist({ title: 'Mix - The Band', tracks: [track('1')] });
     const mix = 'https://www.youtube.com/watch?v=abcdefghijk&list=RDabcdefghijk';

@@ -95,7 +95,7 @@ await runCommand(async (signal) => {
     const crate = namedCrate
       ? await findCrate(library, namedCrate)
       : await askCrate(library, (await chooseCrate(library, url, playlist)).name, signal);
-    const owned = await readOwned(library, url, crate.name);
+    const owned = await readOwned(library, url, crate.name, playlist);
     const plan = describePlan(playlist, await measureRoom(library), owned);
     console.log(`\n${plan.text}\n`);
     if (!namedCrate && plan.newTracks) {

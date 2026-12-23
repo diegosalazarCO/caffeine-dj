@@ -139,6 +139,20 @@ describe('chooseCrate', () => {
     expect((await mix('New', 'RDzyxwvutsrqp', [seed, ...ids(1, 49)])).name).toBe('New');
   });
 
+  it('sends a single track back to the crate it was in, whatever playlist fills that', async () => {
+    const back = async (id: string) => {
+      const track = { title: 'The Song', entries: [{ id }], isTrack: true };
+      return (await chooseCrate(library, `https://youtu.be/${id}`, track)).name;
+    };
+    await crate('Fiesta', 'PL1');
+    writeFileSync(
+      path.join(await crate('Saturday', 'PL2'), '.download-archive.txt'),
+      'youtube a\nyoutube b\n',
+    );
+    expect(await back('b')).toBe('Saturday');
+    expect(await back('c')).toBe('The Song');
+  });
+
   it('finds the crate the owner gave another name, so that nothing is downloaded twice', async () => {
     await crate('Fiesta', 'PL9');
     await crate('Saturday', 'PL1');

@@ -101,7 +101,10 @@ const nameOf = ({ title, id }: { title?: string; id: string }) => title ?? id;
 const DETAILS: readonly [Outcome, string][] = [
   ['too long', 'Left out, because they last 10 minutes or more:'],
   ['failed', 'Failed:'],
-  ['removed by you', 'You deleted these earlier, so they were not downloaded again:'],
+  [
+    'removed by you',
+    'You deleted these earlier. Each stays away until you run npm run sync with its own link:',
+  ],
 ];
 
 export const STOPPED = {

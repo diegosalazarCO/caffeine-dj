@@ -46,6 +46,8 @@ export const syncArgs = (dir: string, urls: readonly string[]): string[] => [
   by the playlist's link fetched other tracks than the preview showed. `listArgs` takes its first 50.
 - That is also how `readOwned` leaves out tracks that another crate has or that the owner threw away: each crate has its
   own archive, so yt-dlp cannot know. Other sites still get the playlist's link, and can put one track in two crates.
+- A deleted track that the owner wants back is in the crate's archive already, so that download goes without
+  `--download-archive`. Tried with yt-dlp itself: the track comes back also when its old `.jpg` is still there.
 - 5,000 links are 220 kB. macOS allows 1 MB of arguments and environment together, so they need no batch file.
 - `--embed-thumbnail` fails on WebM. Keep the `.jpg` beside the track.
 - `%(title).150B` cuts at 150 bytes without breaking a character. macOS allows 255 bytes per name.
@@ -163,8 +165,8 @@ two writers on different ports lost half the cache.
 ## Preview
 
 `yt-dlp --ignore-config --flat-playlist -J -- "$URL"` lists `.title` and `.entries[]` with `id`, `title` and
-`duration` in one request, without downloading. Show the count and an estimate (1 MB a minute, measured)
-against the space left before starting.
+`duration` in one request, without downloading. The address of a single track answers without `entries`. Show the
+count and an estimate (1 MB a minute, measured) against the space left before starting.
 
 ## Testing without a music service
 

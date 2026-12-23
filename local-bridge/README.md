@@ -131,12 +131,17 @@ Your music is in the `DJ-Crates` folder of your home folder, one folder per play
 which is about 9,000 songs, or earlier when your Mac's own disk is full. `npm run doctor` says how
 much still fits, and `npm run playlist` says whether a playlist does.
 
-Nothing here ever deletes your music. You can delete any track yourself, and it will not come back. For
-YouTube that holds even when another playlist has it too. You can also give a crate's folder another name in
-Finder.
+Nothing here ever deletes your music. You can delete any track yourself, and it will not come back by itself.
+For YouTube that holds even when another playlist has it too. You can also give a crate's folder another name
+in Finder.
 
-To get everything in a crate again, delete its whole folder and sync once more. Not with a Mix: it shows other
-songs each time, so the old ones would be gone.
+Changed your mind about a song? If it is still in the Trash, put it back from there. Otherwise run
+`npm run sync` with the link of that one song, and keep the crate it suggests: the one the song was in. On
+YouTube the link is under **Share**. A link with `list=` in it is a whole playlist, and leaves the song out.
+
+To get everything in a crate again, delete its whole folder and sync once more. Only a song that you deleted
+from another crate as well stays away. Do not do this with a Mix: it shows other songs each time, so the old
+ones would be gone.
 
 ## When something goes wrong
 

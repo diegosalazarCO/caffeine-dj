@@ -30,6 +30,11 @@ describe('arguments', () => {
   });
 });
 
+it('leaves the archive out only for a track that is wanted again', () => {
+  expect(syncArgs('/crate', [URL])).toContain('/crate/.download-archive.txt');
+  expect(syncArgs('/crate', [URL], true)).not.toContain('--download-archive');
+});
+
 it('stays far below the million bytes a Mac allows, for the longest playlist of YouTube', () => {
   const links = Array.from({ length: 5000 }, () => youTubeLink('abcdefghijk'));
   expect(Buffer.byteLength(syncArgs('/crate', links).join(' '))).toBeLessThan(250_000);
@@ -102,10 +107,11 @@ describe('readPlaylist', () => {
     });
   });
 
-  it('takes the address of a single track as a list of one', () => {
-    expect(readPlaylist({ id: 'a', title: 'A', duration: 60 }).entries).toEqual([
-      { id: 'a', title: 'A', durationS: 60 },
-    ]);
+  it('tells the address of a single track from a list of one', () => {
+    const track = { id: 'a', title: 'A', duration: 60 };
+    const entries = [{ id: 'a', title: 'A', durationS: 60 }];
+    expect(readPlaylist(track)).toEqual({ title: 'A', entries, isTrack: true });
+    expect(readPlaylist({ title: 'List', entries: [track] })).toEqual({ title: 'List', entries });
   });
 
   it('refuses a page of playlists, and an empty one', () => {

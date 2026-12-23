@@ -50,6 +50,13 @@ it('leaves out what another crate has, and what the owner removed', () => {
   );
 });
 
+it('says how a song comes back that the owner deleted', () => {
+  const tracks = [{ title: 'The Song', outcome: 'removed by you' } as const];
+  expect(describeReport({ crate: 'House', tracks, stopped: null, room: room(GB) })).toContain(
+    'Each stays away until you run npm run sync with its own link:\n  The Song',
+  );
+});
+
 it('says that a Mix shows other songs each time', () => {
   const plan = (isMix: boolean) =>
     describePlan({ title: 'Mix', entries: [{ id: '1' }], isMix }, room(0), owned()).text;

@@ -89,10 +89,13 @@ export async function chooseCrate(
 }
 
 /** Crates from before addresses were saved are recognised by what was downloaded into them. */
-async function isFilledBy(dir: string, url: string, { entries }: Playlist): Promise<boolean> {
+async function isFilledBy(dir: string, url: string, playlist: Playlist): Promise<boolean> {
+  const { entries, isTrack } = playlist;
+  const archived = await readArchive(dir);
+  // A single track goes back to where it was.
+  if (isTrack) return entries.some(({ id }) => archived.has(id));
   const saved = await readPlaylistUrl(dir);
   if (saved) return isSamePlaylist(saved, url);
-  const archived = await readArchive(dir);
   // The address of a Mix ends with the song it was made from, which is also the first it shows. The
   // others change each time, and two Mixes can have many in common.
   if (isMix(url)) {

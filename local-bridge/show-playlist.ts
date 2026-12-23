@@ -22,7 +22,7 @@ await runCommand(async (signal) => {
   const playlist = await listPlaylist(url, signal);
   const library = await openLibrary();
   const crate = await chooseCrate(library, url, playlist);
-  const owned = await readOwned(library, url, crate.name);
+  const owned = await readOwned(library, url, crate.name, playlist);
   const plan = describePlan(playlist, await measureRoom(library), owned);
   console.log(`\n${plan.text}\n\nNothing was downloaded. To download it: npm run sync`);
   return 0;

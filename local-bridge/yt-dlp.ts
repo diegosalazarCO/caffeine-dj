@@ -13,8 +13,11 @@ export const MIX_TRACKS = 50;
 // Nothing from the owner's own yt-dlp settings, and no fetching of arbitrary web pages.
 const SAFE = ['--ignore-config', '--use-extractors', 'default,-generic', '--yes-playlist'];
 
-/** `dir` must be absolute, or `home:` and `temp:` disagree about where it is. */
-export const syncArgs = (dir: string, urls: readonly string[]): string[] => [
+/**
+ * `dir` must be absolute, or `home:` and `temp:` disagree about where it is. yt-dlp skips what is in the
+ * crate's archive, unless `evenArchived`.
+ */
+export const syncArgs = (dir: string, urls: readonly string[], evenArchived = false): string[] => [
   ...SAFE,
   // Opus as it is, whatever file it comes in, otherwise the best audio there is. Nothing is re-encoded.
   ...['-f', 'bestaudio[acodec=opus]/bestaudio/best', '-x', '--audio-format', 'best'],
@@ -26,7 +29,8 @@ export const syncArgs = (dir: string, urls: readonly string[]): string[] => [
   ...['--replace-in-metadata', 'title', String.raw`^[.\s]+`, ''],
   ...['--match-filters', `!is_live & duration<?${LONGEST_TRACK_S}`],
   ...['--max-filesize', `${LARGEST_DOWNLOAD_MB}M`],
-  ...['--download-archive', archivePath(dir), '--no-overwrites', '--no-mtime'],
+  ...(evenArchived ? [] : ['--download-archive', archivePath(dir)]),
+  ...['--no-overwrites', '--no-mtime'],
   ...['-P', `home:${dir}`, '-P', `temp:${incomingPath(dir)}`],
   ...['-o', '%(title).150B [%(id)s].%(ext)s'],
   // Slow enough not to be blocked.
@@ -65,6 +69,8 @@ export interface Playlist {
   entries: Entry[];
   /** Whether it shows other tracks each time it is opened. */
   isMix?: boolean;
+  /** Whether it is no list, but one track at an address of its own. */
+  isTrack?: boolean;
 }
 
 export type SyncLine =
@@ -179,5 +185,6 @@ export function readPlaylist(json: RawItem): Playlist {
     );
   const entries = list.map(readEntry).filter((entry) => entry !== null);
   if (!entries.length) throw new Problem('That playlist has no tracks in it.');
-  return { title: printable(json.title ?? '') || 'Playlist', entries };
+  const title = printable(json.title ?? '') || 'Playlist';
+  return { title, entries, ...(!json.entries && { isTrack: true }) };
 }

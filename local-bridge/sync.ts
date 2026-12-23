@@ -9,7 +9,7 @@ import { isOwned, readOwned } from './owned.ts';
 import { isYouTube } from './playlist-url.ts';
 import { eachLine, startProgram } from './programs.ts';
 import { hasRoom, measureRoom, type Room } from './quota.ts';
-import { savePlaylistUrl } from './saved-playlist.ts';
+import { readArchive, savePlaylistUrl } from './saved-playlist.ts';
 import {
   incomingPath,
   readSyncLine,
@@ -62,10 +62,14 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
   const { library, url, playlist, measurer, signal } = job;
   const crate = await openCrate(library, job.crate);
   const titles = new Map(playlist.entries.map((entry) => [entry.id, entry.title]));
-  // A disk that is full or gone is the download's to report.
-  await savePlaylistUrl(crate.dir, url).catch(() => {});
-  const owned = await readOwned(library, url, crate.name);
+  // A single track does not become the crate's playlist. A disk that is full or gone is the
+  // download's to report.
+  if (!playlist.isTrack) await savePlaylistUrl(crate.dir, url).catch(() => {});
+  const owned = await readOwned(library, url, crate.name, playlist);
   const wanted = playlist.entries.filter((entry) => !isOwned(entry, owned) && !isTooLong(entry));
+  // Only a track the owner threw away and now wants back is in the archive and still wanted.
+  const archived = await readArchive(crate.dir);
+  const evenArchived = wanted.some(({ id }) => archived.has(id));
   // The listed tracks themselves, because a Mix has others by the time it is opened again.
   const linksTo = (entries: readonly Entry[]) =>
     isYouTube(url) ? [...new Set(entries.map(({ id }) => youTubeLink(id)))] : [url];
@@ -124,7 +128,8 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
   const download = async (links: readonly string[]) => {
     const watch = setInterval(watchRoom, ROOM_CHECK_MS);
     try {
-      const { child, exited } = startProgram('yt-dlp', syncArgs(crate.dir, links), stopping.signal);
+      const args = syncArgs(crate.dir, links, evenArchived);
+      const { child, exited } = startProgram('yt-dlp', args, stopping.signal);
       eachLine(child.stdout, onLine);
       eachLine(child.stderr, onLine);
       const code = await exited;
