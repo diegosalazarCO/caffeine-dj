@@ -23,13 +23,36 @@ export async function findProgram(name: string): Promise<string | null> {
 }
 
 /** Everything a download needs, by Homebrew name. ffprobe comes with ffmpeg. */
-export async function requireDownloadTools(): Promise<void> {
+export async function requireDownloadTools(signal: AbortSignal): Promise<void> {
   const found = await Promise.all(['yt-dlp', 'ffmpeg', 'ffprobe'].map(findProgram));
   const missing = [...(found[0] ? [] : ['yt-dlp']), ...(found[1] && found[2] ? [] : ['ffmpeg'])];
   if (missing.length)
     throw new Problem(
       `Your Mac needs ${missing.join(' and ')} first. Paste this, then try again:\n\n  brew install ${missing.join(' ')}\n`,
     );
+  const started = await Promise.all([
+    firstLine('ffmpeg', '-version', signal),
+    firstLine('ffprobe', '-version', signal),
+  ]);
+  // Every song would look damaged.
+  if (started.includes(null))
+    throw new Problem(
+      'ffmpeg is on your Mac but does not start. Paste this, then try again:\n\n  brew reinstall ffmpeg\n',
+    );
+}
+
+/**
+ * The first line a program prints about its version. Null when it does not start, as after Homebrew has
+ * replaced something that it needs.
+ */
+export async function firstLine(
+  program: string,
+  flag: string,
+  signal: AbortSignal,
+): Promise<string | null> {
+  const failed = { code: null, stdout: '' };
+  const { code, stdout } = await runProgram(program, [flag], signal).catch(() => failed);
+  return code === 0 ? stdout.split('\n')[0]! : null;
 }
 
 export interface StartedProgram {

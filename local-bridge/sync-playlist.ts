@@ -1,7 +1,7 @@
 // npm run sync                              asks for the link and the crate
 // npm run sync -- "<playlist link>" <crate>
 import { openLibrary } from './config.ts';
-import { chooseCrate, findCrate, normalizeCrateName } from './crate.ts';
+import { chooseCrate, findCrate, type CrateFolder } from './crate.ts';
 import { acquireLock, SYNC_LOCK } from './lock.ts';
 import { Measurer } from './measure.ts';
 import { readOwned } from './owned.ts';
@@ -37,12 +37,20 @@ function showProgress({ done, total, title, percent }: SyncProgress): void {
   shown = done;
 }
 
-/** Asks for a crate name until one is allowed. */
-async function askCrate(suggested: string, signal: AbortSignal): Promise<string> {
+/** Asks for a crate until the name works. */
+async function askCrate(
+  library: string,
+  suggested: string,
+  signal: AbortSignal,
+): Promise<CrateFolder> {
   for (;;) {
     const name = await ask('Name of the crate', signal, suggested);
-    if (normalizeCrateName(name)) return name;
-    console.log('Letters, numbers, spaces and simple punctuation only, please.');
+    try {
+      return await findCrate(library, name);
+    } catch (error) {
+      if (!(error instanceof Problem)) throw error;
+      console.log(error.message);
+    }
   }
 }
 
@@ -51,7 +59,9 @@ async function finishMeasuring(measurer: Measurer, crate: string): Promise<strin
   const watch = setInterval(() => {
     const { done, total } = measurer.progress ?? {};
     if (total)
-      showLine(`Listening for the beat: ${done} of ${total}. Ctrl-C is fine: the studio goes on`);
+      showLine(
+        `Listening: ${done} of ${total}. Ctrl-C is fine: the studio does the rest when it starts`,
+      );
   }, 500);
   try {
     return describeUnmeasured(await measurer.measureUnknown([crate]));
@@ -64,7 +74,7 @@ async function finishMeasuring(measurer: Measurer, crate: string): Promise<strin
 }
 
 await runCommand(async (signal) => {
-  await requireDownloadTools();
+  await requireDownloadTools(signal);
   const [link, ...crateWords] = process.argv.slice(2);
   // A name typed without quotes arrives as several words.
   const namedCrate = crateWords.join(' ');
@@ -82,10 +92,9 @@ await runCommand(async (signal) => {
     console.log('Looking at the playlist…');
     const playlist = await listPlaylist(url, signal);
     const library = await openLibrary();
-    const crate = await findCrate(
-      library,
-      namedCrate || (await askCrate((await chooseCrate(library, url, playlist)).name, signal)),
-    );
+    const crate = namedCrate
+      ? await findCrate(library, namedCrate)
+      : await askCrate(library, (await chooseCrate(library, url, playlist)).name, signal);
     const owned = await readOwned(library, url, crate.name);
     const plan = describePlan(playlist, await measureRoom(library), owned);
     console.log(`\n${plan.text}\n`);

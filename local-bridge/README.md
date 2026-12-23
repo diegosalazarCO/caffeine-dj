@@ -26,7 +26,8 @@ nowhere else.
    npm run sync
    ```
 
-   It asks for the link and a name, shows how much there is to download, and starts when you press Enter.
+   It asks for the link and for the name of its crate, which is the folder the songs go in. Then it shows
+   how much there is to download, and starts when you press Enter.
 
 5. Play it:
 
@@ -47,8 +48,10 @@ Open Terminal and go to the folder with `cd caffeine-dj`. Then:
 | `npm run studio`   | Play your playlists, on this Mac and on your iPhone. See "Play it"          |
 | `npm run doctor`   | Check that your Mac has what it needs                                       |
 
-- Press Ctrl and C to stop. Nothing is lost: the same command carries on where it was.
-- For a playlist you already have, paste its link again and keep the name it suggests.
+- Press Ctrl and C to stop. Nothing is lost: the same command carries on where it was (a Mix goes on with
+  other songs).
+- For a playlist you already have, paste its link again and keep the name it suggests. A crate remembers only
+  the last link you gave it.
 - To skip the questions: `npm run sync -- "the link" "Friday Night"`. The link needs its quotes.
 
 ### How long a download takes
@@ -65,12 +68,14 @@ It is slow on purpose, so that the site does not block you. The first real downl
 
 ## Play it
 
-`npm run studio` opens the app in your browser with all your playlists in it. Leave the Terminal window
-open while you listen. Ctrl and C stops the studio.
+`npm run studio` opens the app in your browser with all your songs in it. Leave the Terminal window open
+while you listen. Ctrl and C stops the studio.
 
-The first time, your Mac listens through every song to find its beat, roughly 2 to 5 minutes for each 100
-songs. For 5,000 songs that is an evening. You can start playing meanwhile, and stop whenever you like: it
-does this once for each song, and carries on the next time.
+The first time, your Mac listens through every song to find its beat and its mood. That takes roughly 2 to 5
+minutes for each 100 songs: 10 to 25 minutes for 500, and an evening for 5,000. This is an estimate, not yet
+timed on a Mac. Terminal says when it starts and when it is done. You can play meanwhile, but a song joins the
+moods only once it has been heard. Stop whenever you like: it does this once for each song, and carries on the
+next time.
 
 **On your iPhone** you need [Tailscale](https://tailscale.com), a free app that connects your own devices to
 each other:
@@ -81,8 +86,9 @@ each other:
    name then becomes public for ever. Your music does not.
 3. On the Tailscale website, under **DNS**, turn on **MagicDNS** and then **HTTPS Certificates**.
 4. Install Tailscale on the iPhone, and sign in with the same account.
-5. Start `npm run studio` again. It now also shows an address after "iPhone". Open that one in Safari, then
-   choose Share and **Add to Home Screen**.
+5. Start `npm run studio` again. It now also shows a few lines from Tailscale, and an address after "iPhone".
+   Open that one in Safari, then choose Share and **Add to Home Screen**. If Tailscale says that Serve is not
+   enabled, first open the link it shows on your Mac and allow it.
 
 These steps come from Tailscale's own guide and have not been tried on a real iPhone yet.
 
@@ -125,9 +131,12 @@ Your music is in the `DJ-Crates` folder of your home folder, one folder per play
 which is about 9,000 songs, or earlier when your Mac's own disk is full. `npm run doctor` says how
 much still fits, and `npm run playlist` says whether a playlist does.
 
-Nothing here ever deletes your music. You can delete any track yourself, and it will not come back, not even
-when another playlist has it too. To get everything in a crate again, delete its whole folder and sync once
-more.
+Nothing here ever deletes your music. You can delete any track yourself, and it will not come back. For
+YouTube that holds even when another playlist has it too. You can also give a crate's folder another name in
+Finder.
+
+To get everything in a crate again, delete its whole folder and sync once more. Not with a Mix: it shows other
+songs each time, so the old ones would be gone.
 
 ## When something goes wrong
 
@@ -137,6 +146,9 @@ it plays in your browser, yt-dlp is out of date, because the sites change often:
 ```bash
 brew upgrade yt-dlp
 ```
+
+If something else is wrong, start with `npm run doctor`. It shows what is missing or does not start, and what
+to paste.
 
 ## For developers
 

@@ -20,6 +20,9 @@ Ran on Node 22.24 with curl and Chromium 159. Twenty-five downloads aborted midw
 `POST api/sync` answers before the playlist is opened. `sync.crate` in the status is null until its title is known, and
 a playlist that does not open ends there as `failed`, with the sentence.
 
+A `Problem` anywhere becomes a 500 with its sentence, for example when the music folder is gone. Everything else is
+logged in the terminal, and the page only hears that something went wrong.
+
 Answer the API before serving static files. The built site contains its own `api/status.json` that says `demo`,
 so in the wrong order the owner's Mac would open in demo mode. Test that.
 
@@ -50,7 +53,7 @@ export async function sendFile(
   path: string,
   type: string,
 ): Promise<void> {
-  const file = await open(path, 'r');
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW); // a link is a 404, like a missing file
   let ours = true;
   try {
     const stat = await file.stat();
@@ -158,6 +161,8 @@ export function normalizeCrateName(raw: unknown): string | null {
   return Buffer.byteLength(name) <= 200 ? name : null;
 }
 ```
+
+This is the rule for a new crate. A folder that `listCrates` has found may be called anything Finder allows.
 
 After that, still check that `path.dirname(path.join(realRoot, name)) === realRoot`, and with `lstat` that an
 existing crate is a real folder and not a link to somewhere else.

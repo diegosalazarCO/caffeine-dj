@@ -50,8 +50,13 @@ npm run studio
   the bundle it opens a window unless `TAILSCALE_BE_CLI=1` is set.
 - `open <address>` shows the app in the browser. It is skipped where the command is missing or `STUDIO_NO_OPEN` is
   set, which the tests rely on.
-- The launcher takes a port for a running studio only when it answers `"mode":"studio"`. Then it opens the browser
-  and ends with 0.
+- The launcher takes a port for a running studio only when it answers `"mode":"studio"`, within two seconds. Another
+  program can answer everything, or accept and never answer. It asks at the start, again after the build, because the
+  owner may have started it twice meanwhile, and while it waits for its own server.
+- Homebrew can leave an ffmpeg that no longer starts, after it has replaced a library. Every song would then look
+  damaged, so the launcher and the sync first run `ffmpeg -version` and `ffprobe -version`.
+- Show what `tailscale serve` prints. By its source, it waits when HTTPS is not switched on for the account, and
+  prints the link that switches it on. It then goes on by itself.
 - `tailscale serve` runs in the foreground as a child of the launcher, so stopping the launcher also removes
   the phone's access. `--bg` would leave it open after a reboot, and it also
   stops the launcher from starting its own: `tailscale serve --https=443 off` clears it.

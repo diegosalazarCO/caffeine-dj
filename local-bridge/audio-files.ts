@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { Problem } from './problem.ts';
 import { readPlaylistUrl } from './saved-playlist.ts';
 
 /** The audio a browser plays, with the type it wants to be told. */
@@ -14,7 +15,12 @@ const isHidden = (name: string) => name.startsWith('.'); // .DS_Store, ._Title.w
 
 /** The crates in a library. Symbolic links are left out: they can point anywhere on the Mac. */
 export async function listCrates(library: string): Promise<string[]> {
-  const found = await readdir(library, { withFileTypes: true });
+  const found = await readdir(library, { withFileTypes: true }).catch((cause) => {
+    // Without the path: the phone shows this too.
+    throw new Problem('Cannot open the music folder. Was it moved, or is its disk not connected?', {
+      cause,
+    });
+  });
   return found.filter((entry) => entry.isDirectory() && !isHidden(entry.name)).map((e) => e.name);
 }
 

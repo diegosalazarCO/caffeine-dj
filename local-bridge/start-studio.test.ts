@@ -1,6 +1,8 @@
 // The launcher with stand-ins for npm, tailscale and caffeinate, on a copy of the app.
 import { cpSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { createServer, type ServerResponse } from 'node:http';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { StudioStatus } from '../src/core/bridge-api.ts';
 import { FakeMac, isRunning, renderTone } from './testing/fake-mac.ts';
@@ -72,6 +74,21 @@ it('serves the studio, tells the phone where, and leaves nothing running after C
   expect(log()).not.toContain('npm ci');
 });
 
+it('says that it listens to the songs, and when it is done, only once for each', async () => {
+  const crate = path.join(mac.library, 'House');
+  mkdirSync(crate);
+  cpSync(mac.tone, path.join(crate, 'Song.webm'));
+  const first = launch();
+  await first.sees(/Listening to 1 song\. You can play meanwhile\.[^]*Done listening\./);
+  await first.sees(/Leave this window open/);
+  first.ctrlC();
+  await first.finished;
+  const second = launch();
+  await second.sees(/Leave this window open/);
+  second.ctrlC();
+  expect((await second.finished).text).not.toMatch(/listening/i);
+});
+
 it('stops in the middle of listening to the library, and blames no song for it', async () => {
   const crate = path.join(mac.library, 'House');
   mkdirSync(crate);
@@ -83,7 +100,9 @@ it('stops in the middle of listening to the library, and blames no song for it',
   const answer = await fetch(`http://127.0.0.1:${mac.port}/api/status.json`);
   expect(((await answer.json()) as StudioStatus).measuring).toMatchObject({ total: 16 });
   studio.ctrlC();
-  expect((await studio.finished).text).not.toContain('Could not');
+  const { text } = await studio.finished;
+  expect(text).toContain('Listening to 16 songs.');
+  expect(text).not.toMatch(/Could not|Done listening/);
 });
 
 it('leaves the browser alone when it is told to, and on a system that cannot open one', async () => {
@@ -99,6 +118,57 @@ it('leaves the browser alone when it is told to, and on a system that cannot ope
   await studio.sees(/Leave this window open/);
   studio.ctrlC();
   expect((await studio.finished).text).not.toMatch(/not found/);
+});
+
+it("shows the link to follow when the phone's address is not switched on yet", async () => {
+  const link = 'https://login.tailscale.com/f/serve?node=1';
+  mac.install(
+    'tailscale',
+    `case "$1 $2" in
+  "status --json") echo '{"BackendState":"Running","Self":{"DNSName":"studio.tail1.ts.net."}}' ;;
+  "serve --yes") echo "Serve is not enabled on your tailnet. To enable, visit: ${link}"; exec sleep 1000 ;;
+esac`,
+  );
+  const studio = launch();
+  await studio.sees(/Leave this window open/);
+  studio.ctrlC();
+  expect((await studio.finished).text).toContain(link);
+});
+
+it.each([
+  ['answers everything', (res: ServerResponse) => void res.end('ok')],
+  ['never answers', () => {}],
+])('takes no other program on its port for the studio: one that %s', async (_, answer) => {
+  const other = createServer((_req, res) => answer(res)).listen(mac.port, '127.0.0.1');
+  try {
+    const { code, text } = await launch().finished;
+    expect(code).toBe(1);
+    expect(text).toContain('another program uses its port');
+    expect(text).not.toMatch(/This Mac|iPhone|Leave this window/);
+    expect(opened()).toEqual([]);
+    expect(log()).not.toContain('tailscale serve --yes');
+  } finally {
+    other.closeAllConnections();
+    other.close();
+  }
+});
+
+it('opens the studio that was started while this one still prepared the app', async () => {
+  mac.install('npm', 'sleep 1.5');
+  const first = launch();
+  await sleep(700);
+  const second = await launch().finished;
+  expect(second.code).toBe(0);
+  expect(second.text).toBe(`The studio is already running: http://localhost:${mac.port}/\n`);
+  first.ctrlC();
+  await first.finished;
+});
+
+it('says what to paste when ffmpeg is there and does not start', async () => {
+  mac.install('ffprobe', 'exit 134');
+  const { code, text } = await launch().finished;
+  expect(code).toBe(1);
+  expect(text).toContain('does not start. Paste: brew reinstall ffmpeg');
 });
 
 it('refuses to start while Funnel would publish the library', async () => {

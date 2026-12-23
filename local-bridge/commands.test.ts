@@ -93,6 +93,18 @@ describe('npm run sync', () => {
     expect(mac.downloads()).toBe(1);
   });
 
+  it('blames ffmpeg, and no song, when it does not start', async () => {
+    mac.install('ffmpeg', 'echo "dyld: Library not loaded" >&2; exit 134');
+    for (const command of ['sync-playlist.ts', 'show-playlist.ts']) {
+      const { code, text } = await mac.run(command, LINK, 'House');
+      expect(code).toBe(1);
+      expect(text).toMatch(
+        /^\s*ffmpeg is on your Mac but does not start.*brew reinstall ffmpeg\s*$/s,
+      );
+    }
+    expect(mac.ytDlpLog()).toEqual([]);
+  });
+
   it('takes a crate name of several words without quotes', async () => {
     mac.playlist({ title: 'x', tracks: [track('1')] });
     await mac.run('sync-playlist.ts', LINK, 'Friday', 'Night');
@@ -176,6 +188,16 @@ describe('npm run doctor', () => {
       expect(told.text).toContain('brew install yt-dlp ffmpeg');
       expect(told.text).not.toMatch(STACK_TRACE);
     }
+  });
+
+  it('tells what does not start from what is missing', async () => {
+    mac.install('yt-dlp', 'echo 2026.12.12');
+    mac.install('ffprobe', 'exit 134');
+    const { code, text } = await mac.run('doctor.ts');
+    expect(code).toBe(1);
+    expect(text).toMatch(/^missing {2}deno, .*: not installed$/m);
+    expect(text).toMatch(/^broken {3}ffmpeg, .*: it is on your Mac but does not start$/m);
+    expect(text).toContain('\n\n  brew install deno\n  brew reinstall ffmpeg\n');
   });
 
   it('is happy with a complete Mac, and warns about an old yt-dlp', async () => {

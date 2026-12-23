@@ -8,6 +8,7 @@ import { measureAndReport, Measurer } from './measure.ts';
 import { Problem } from './problem.ts';
 import { StudioSync } from './studio-sync.ts';
 import { runCommand } from './terminal.ts';
+import { plural } from './words.ts';
 
 const site = path.join(import.meta.dirname, '..', 'dist');
 
@@ -32,7 +33,14 @@ await runCommand(async (signal) => {
       : error;
   });
 
-  void measureAndReport(measurer);
+  let songs = 0;
+  const listening = measureAndReport(measurer, undefined, (found) => {
+    songs = found;
+    if (songs) console.log(`Listening to ${plural(songs, 'song')}. You can play meanwhile.`);
+  });
+  void listening.then(() => {
+    if (songs && !signal.aborted) console.log('Done listening.');
+  });
 
   if (!signal.aborted) await once(signal, 'abort');
   server.close();

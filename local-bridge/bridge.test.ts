@@ -225,6 +225,31 @@ describe('reading', () => {
     expect((await ask(`/api/tracks/${id}`)).status).toBe(404);
   });
 
+  it('follows no link, not even one that took the place of a song it has listed', async () => {
+    const { id } = await firstTrack();
+    for (const [name, part] of [
+      ['Song [1].jpg', '/cover'],
+      ['Song [1].webm', ''],
+    ] as const) {
+      const file = path.join(mac.library, 'Años 80', name);
+      rmSync(file);
+      symlinkSync(path.join(mac.root, 'secret.txt'), file);
+      expect((await ask(`/api/tracks/${id}${part}`)).status).toBe(404);
+    }
+  });
+
+  it('says so in a sentence when the music folder goes away, and works again when it is back', async () => {
+    const errors = vi.spyOn(console, 'error');
+    const elsewhere = path.join(mac.root, 'elsewhere');
+    renameSync(mac.library, elsewhere);
+    const error = 'Cannot open the music folder. Was it moved, or is its disk not connected?';
+    expect(await ask('/api/crates')).toMatchObject({ status: 500, json: { error } });
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+    renameSync(elsewhere, mac.library);
+    expect(await crates()).toHaveLength(1);
+  });
+
   it('closes the file when a phone hangs up in the middle of a song', async () => {
     const { id } = await firstTrack();
     truncateSync(path.join(mac.library, 'Años 80/Song [1].webm'), 50_000_000);
@@ -333,6 +358,35 @@ describe('POST api/sync', () => {
       ['Fiesta 2', `${LINK}0`],
     ]);
     expect(filled.map(({ tracks }) => tracks.length)).toEqual([2, 1]);
+  });
+
+  it('gets new songs for a crate the owner gave any name in Finder', async () => {
+    mac.playlist({ title: 'Rock', tracks: [track('2')] });
+    await start({ url: LINK });
+    await finished();
+    renameSync(path.join(mac.library, 'Rock'), path.join(mac.library, 'Metal!'));
+    // The button sends the crate's name. A pasted link comes without.
+    for (const [crate, id] of [
+      ['Metal!', '3'],
+      [undefined, '4'],
+    ] as const) {
+      mac.playlist({ title: 'Rock', tracks: [track('2'), track(id)] });
+      expect((await start({ url: LINK, crate })).status).toBe(202);
+      await finished();
+      expect(await status()).toMatchObject({ crate: 'Metal!', state: 'finished' });
+    }
+    expect((await crates()).map(({ name, tracks }) => [name, tracks.length])).toEqual([
+      ['Años 80', 1],
+      ['Metal!', 3],
+    ]);
+  });
+
+  it('says what to paste when ffmpeg is there and does not start', async () => {
+    mac.install('ffprobe', 'echo "dyld: Library not loaded" >&2; exit 134');
+    await start({ url: LINK });
+    await finished();
+    expect((await status())!.message).toMatch(/does not start.*brew reinstall ffmpeg/s);
+    expect(mac.ytDlpLog()).toEqual([]);
   });
 
   it('says why a playlist did not open', async () => {

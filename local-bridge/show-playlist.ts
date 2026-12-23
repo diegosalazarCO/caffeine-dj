@@ -13,7 +13,7 @@ import { describePlan } from './words.ts';
 import { listPlaylist } from './yt-dlp.ts';
 
 await runCommand(async (signal) => {
-  await requireDownloadTools();
+  await requireDownloadTools(signal);
   const link = process.argv[2];
   if (!link && !process.stdin.isTTY)
     throw new Problem('Usage: npm run playlist -- "<playlist link>"');
