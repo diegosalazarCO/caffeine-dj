@@ -8,6 +8,8 @@ export const MOODS = [
   'training', // fast, with a strong steady beat
   'party', // makes everybody dance
   'sunny', // bright and in a good mood
+  'indie', // guitars and voices, off the beaten track
+  'melancholic', // sad and beautiful
   'late', // slow and warm, for the end of the night
   'chill', // calm
 ] as const;
