@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { MediaQuery } from 'svelte/reactivity';
   import type { Readable } from 'svelte/store';
   import { fly } from 'svelte/transition';
   import type { Session } from '../app/session.ts';
   import type { StudioWatch } from '../app/studio.ts';
+  import type { Wish } from '../app/view.ts';
   import type { Track } from '../core/ports.ts';
   import Controls from './Controls.svelte';
   import Crates from './Crates.svelte';
@@ -10,6 +12,7 @@
   import { keyCommand } from './lib/keys.ts';
   import { motion } from './lib/motion.ts';
   import { adviceFor } from './lib/mac.ts';
+  import MoodPads from './MoodPads.svelte';
   import Pad from './Pad.svelte';
   import './page.css';
   import Songs from './Songs.svelte';
@@ -22,12 +25,15 @@
     /** The phone took the sound away, for a call or a pause on the lock screen. */
     interrupted: Readable<boolean>;
     /** The Mac that holds the owner's music. Null in the demo. */
-    studio?: Pick<StudioWatch, 'subscribe' | 'download'> | null;
+    studio: Pick<StudioWatch, 'subscribe' | 'download'> | null;
   }
-  const { session, interrupted, studio = null }: Props = $props();
+  const { session, interrupted, studio }: Props = $props();
   // It lasts as long as the page.
   // svelte-ignore state_referenced_locally
   const downloads = studio && new Downloads(studio);
+
+  /** Room for the moods on the main screen. */
+  const roomy = new MediaQuery('(min-width: 1100px) and (min-height: 760px)');
 
   /** What the session says when it cannot reach the songs. */
   const LOST = 'Lost the connection';
@@ -56,16 +62,7 @@
   }
   void openLibrary();
 
-  let wasOffline = false;
-  $effect(() => {
-    if (wasOffline && !offline) void openLibrary();
-    wasOffline = offline;
-  });
-
-  function play(crateId: string) {
-    session.openCrate(crateId);
-    session.start();
-  }
+  const wish = (change: Partial<Wish>) => session.setWish(change);
 
   function togglePlay() {
     if (idle) session.start();
@@ -111,8 +108,7 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    // On the start page of the studio no key can know which playlist is meant.
-    if (isText(event.target) || (idle && studio)) return;
+    if (isText(event.target)) return;
     if (event.key === ' ') {
       // It presses the button that has the focus, but not one that got it while Space was down.
       if (isControl(event.target) && !event.repeat) return;
@@ -146,7 +142,16 @@
   </header>
 
   {#if idle && mac && downloads}
-    <StudioStart {view} {mac} {downloads} {opening} {lost} onplay={play} onretry={openLibrary} />
+    <StudioStart
+      {view}
+      {mac}
+      {downloads}
+      {opening}
+      {lost}
+      onwish={wish}
+      onstart={() => session.start()}
+      onretry={openLibrary}
+    />
   {:else if idle}
     <Start
       first={view.tracks[0] ?? null}
@@ -160,6 +165,16 @@
   {:else}
     <div class="songs">
       <Songs {view} {playing} message={view.message ?? (offline ? LOST : null)} />
+      {#if mac && roomy.current}
+        <div class="moods" inert={$interrupted}>
+          <MoodPads
+            inOneRow
+            chosen={view.wish.moods}
+            counts={view.moods}
+            onchoose={(moods) => wish({ moods })}
+          />
+        </div>
+      {/if}
     </div>
     <div class="centre" inert={showsCrates || $interrupted}>
       <Pad
@@ -180,6 +195,7 @@
         canBuild={audible}
         {canMixNext}
         preset={view.preset}
+        moods={mac && !roomy.current ? view.wish.moods : null}
         onplay={togglePlay}
         onbuild={build}
         onmixnext={mixNext}
@@ -197,8 +213,9 @@
             {downloads}
             {queued}
             onqueue={queue}
-            onopen={(id) => session.openCrate(id)}
-            onmixorder={(on) => session.setMixOrder(on)}
+            hasPads={!roomy.current}
+            onwish={wish}
+            onsearch={(text) => session.search(text)}
             onleaving={(leaving) => session.setLeaving(leaving)}
             onclose={() => (showsCrates = false)}
           />
@@ -235,6 +252,7 @@
   }
 
   header {
+    grid-area: 1 / 1;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -257,6 +275,12 @@
 
   .songs {
     grid-area: 2 / 1;
+  }
+  .moods {
+    --across: 100vw - var(--left) - var(--right);
+    --down: 64px;
+    margin-top: 20px;
+    padding: 0 var(--right) 12px var(--left);
   }
   .centre {
     position: relative;
@@ -295,6 +319,12 @@
     z-index: 1;
     min-height: 0;
     background: var(--blue);
+  }
+  /* The keyboard of a phone covers half the screen, so what was found needs all the rest. */
+  @media (max-width: 699px), (max-height: 599px) {
+    .sheet:has(:global(.finding)) {
+      grid-row: 1 / 5;
+    }
   }
   @media (min-width: 700px) and (min-height: 600px) {
     .centre {

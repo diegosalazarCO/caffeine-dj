@@ -1,29 +1,15 @@
 <script lang="ts">
-  import type { SessionView } from '../app/view.ts';
   import type { Leaving } from '../core/deck.ts';
   import Choices from './Choices.svelte';
   import Help from './Help.svelte';
 
   interface Props {
-    view: SessionView;
-    onmixorder: (on: boolean) => void;
+    leaving: Leaving;
     onleaving: (leaving: Leaving) => void;
   }
-  const { view, onmixorder, onleaving }: Props = $props();
+  const { leaving, onleaving }: Props = $props();
 </script>
 
-<section>
-  <h2>Order of the songs</h2>
-  <Choices
-    label="Order of the songs"
-    options={[
-      { value: 'mix', label: 'Best order for mixing' },
-      { value: 'playlist', label: 'Playlist order' },
-    ]}
-    chosen={view.inMixOrder ? 'mix' : 'playlist'}
-    onchoose={(order) => onmixorder(order === 'mix')}
-  />
-</section>
 <section>
   <h2>When a song ends</h2>
   <Choices
@@ -32,7 +18,7 @@
       { value: 'end', label: 'Play to the end' },
       { value: 'cooldown', label: 'Leave when it cools down' },
     ]}
-    chosen={view.leaving}
+    chosen={leaving}
     onchoose={onleaving}
   />
   <p>Songs that fit together overlap in any case. This is for the others.</p>

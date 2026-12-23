@@ -2,11 +2,12 @@
 // the clock by hand, through `stage` on the window. The public build does not contain this page.
 //
 // It shows the demo, or with `?studio=mac` and `?studio=phone` the owner's playlists. `library` names one
-// of those in libraries.ts.
+// of those in libraries.ts, and `leftout` the ids of playlists.
 import { mount } from 'svelte';
 import { writable } from 'svelte/store';
 import { Session } from '../../app/session.ts';
 import { FakeMixer } from '../../core/fake-mixer.ts';
+import { MOODS, sortByMood } from '../../core/mood.ts';
 import { SourceUnreachable, type Crate, type Mixer } from '../../core/ports.ts';
 import App from '../App.svelte';
 import { FakeStudio } from './fake-studio.ts';
@@ -44,12 +45,14 @@ const source = {
     const audio = new ArrayBuffer(4);
     if (broken.has(id)) mixer.brokenFiles.add(audio);
     const { profile } = crates.flatMap(({ tracks }) => tracks).find((track) => track.id === id)!;
-    return { audio, analysis: analysisOf(profile!.grid.bpm) };
+    return { audio, analysis: analysisOf(profile?.grid.bpm ?? 120) };
   },
 };
 const analyser = { analyse: () => Promise.reject(new Error('Every song here is analysed')) };
 
-const session = new Session({ mixer, source, analyser }, { maxSoloBars: 32 });
+const leftOut = wants.get('leftout')?.split(',') ?? [];
+const options = { maxSoloBars: 32, wish: { moods: [], leftOut } };
+const session = new Session({ mixer, source, analyser }, options);
 (mixer as Mixer).movePad = (x, y) => void calls.push(['movePad', x, y]);
 mixer.pause = async () => void calls.push(['pause']);
 mixer.resume = async () => {
@@ -95,15 +98,21 @@ const stage = {
     held.delete(id);
     waiting.get(id)?.();
   },
-  goOnline() {
+  /** The watch on the Mac asks for the songs again as soon as it answers. */
+  async goOnline() {
     online = true;
     studio?.answers(true);
+    if (studio) await session.refresh();
   },
   goOffline() {
     online = false;
     studio?.answers(false);
   },
   studio,
+  moodsOf(id: string) {
+    const moods = sortByMood(session.view().crates.flatMap(({ tracks }) => tracks));
+    return MOODS.filter((mood) => moods.get(mood)?.some((track) => track.id === id));
+  },
   /** A download has brought songs. */
   async bring(name: string, count: number) {
     crates = [...crates.filter((crate) => crate.name !== name), playlist(name, count)];

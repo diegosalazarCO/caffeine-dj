@@ -1,15 +1,22 @@
 // Made-up songs and playlists. The names are chosen to be awkward: long, short, in many scripts.
 import { steadyTrack } from '../../core/fake-tracks.ts';
 import type { Crate, Track } from '../../core/ports.ts';
-import { profileOf } from '../../core/track.ts';
+import { profileOf, type TrackProfile } from '../../core/track.ts';
 
 export const analysisOf = (bpm: number) => steadyTrack(bpm, { bars: 96 });
 
+const profiles = new Map<number, TrackProfile>();
+/** Working one out for each of 5,000 songs would take a while. */
+function profileFor(bpm: number): TrackProfile {
+  const profile = profiles.get(bpm) ?? profileOf(analysisOf(bpm));
+  profiles.set(bpm, profile);
+  return profile;
+}
 const song = (id: string, title: string, artist: string, bpm: number): Track => ({
   id,
   title,
   artist,
-  profile: profileOf(analysisOf(bpm)),
+  profile: profileFor(bpm),
 });
 const freeSong = (...facts: Parameters<typeof song>): Track => ({
   ...song(...facts),
@@ -64,8 +71,15 @@ const ARTISTS = [
   ...['Die Stadtmusikanten', 'Ana Duarte Trio'],
 ];
 
-/** A downloaded playlist. Every song in it is another one. */
-export function playlist(name: string, count: number): Crate {
+/** Any two songs sound different, or they could not be sorted into moods. */
+function soundsLike(track: Track, i: number): Track {
+  const share = (step: number) => ((i * step) % 101) / 100;
+  const sound = { energy: share(37), brightness: share(53), drive: share(71) };
+  return { ...track, profile: { ...track.profile!, integratedLufs: -20 + 14 * share(37), sound } };
+}
+
+/** A downloaded playlist. Every song in it is another one. The Mac has analysed the first ones. */
+export function playlist(name: string, count: number, analysed = count): Crate {
   const id = name.toLowerCase().replaceAll(' ', '-');
   return {
     id,
@@ -75,7 +89,9 @@ export function playlist(name: string, count: number): Crate {
     tracks: Array.from({ length: count }, (_, i) => {
       const round = Math.floor(i / TITLES.length);
       const title = TITLES[i % TITLES.length]! + (round ? `, part ${round + 1}` : '');
-      return song(`${id}-${i}`, title, ARTISTS[(i * 3) % ARTISTS.length]!, 112 + ((i * 7) % 20));
+      const artist = ARTISTS[(i * 3) % ARTISTS.length]!;
+      if (i >= analysed) return { id: `${id}-${i}`, title, artist };
+      return soundsLike(song(`${id}-${i}`, title, artist, 112 + ((i * 7) % 20)), i);
     }),
   };
 }
@@ -100,8 +116,11 @@ export const LIBRARIES: Record<string, Crate[]> = {
   small: SMALL,
   many: MANY,
   empty: [],
+  /** The Mac has heard 5 of its songs, too few for every mood. */
+  fresh: [playlist('Friday Night', 340, 5)],
+  /** 5,012 songs. */
   huge: [
-    playlist('Everything', 500),
-    ...Array.from({ length: 39 }, (_, i) => playlist(`Mixtape ${i + 1}`, 3 + ((i * 11) % 60))),
+    playlist('Everything', 1112),
+    ...Array.from({ length: 39 }, (_, i) => playlist(`Mixtape ${i + 1}`, 100)),
   ],
 };

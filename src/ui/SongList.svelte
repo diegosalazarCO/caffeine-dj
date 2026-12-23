@@ -1,19 +1,21 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { SessionView } from '../app/view.ts';
+  import { isSame } from '../core/lib/same.ts';
   import type { Track } from '../core/ports.ts';
-  import { sameEntries } from './lib/entries.ts';
   import Row from './Row.svelte';
 
   interface Props {
     view: SessionView;
+    /** What to list instead of the songs of the set. */
+    found?: readonly Track[] | null;
     /** Ids of tracks that were tapped and wait behind another. */
     queued: readonly string[];
     onqueue: (track: Track) => void;
   }
-  const { view, queued, onqueue }: Props = $props();
+  const { view, found = null, queued, onqueue }: Props = $props();
 
-  // The view is new ten times a second, and there can be hundreds of rows. State that is set to what it
+  // The view is new ten times a second, and there can be fifty rows. State that is set to what it
   // is already wakes nobody, while something derived makes every row look whether it has changed.
   let tracks = $state.raw(untrack(() => view.tracks));
   let live = $state<string>();
@@ -23,13 +25,8 @@
     tracks = view.tracks;
     live = view.live?.track.id;
     next = view.next?.track.id;
-    if (
-      !sameEntries(
-        untrack(() => problems),
-        view.problems,
-      )
-    )
-      problems = new Map(view.problems);
+    const known = untrack(() => problems);
+    if (!isSame([...view.problems], [...known])) problems = new Map(view.problems);
   });
 
   /** What a track is doing already, so that tapping it again would change nothing. */
@@ -41,7 +38,7 @@
 </script>
 
 <ul>
-  {#each tracks as track (track.id)}
+  {#each found ?? tracks as track (track.id)}
     {const status = $derived(statusOf(track))}
     <!-- A tap on a song that failed is another try, so what went wrong is over. -->
     <Row

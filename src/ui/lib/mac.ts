@@ -1,6 +1,6 @@
 import type { StudioStatus } from '../../core/bridge-api.ts';
 
-/** From 18 GB of 20. */
+/** From 36 GB of 40. */
 export function isNearlyFull({ usedBytes, limitBytes }: StudioStatus): boolean {
   return usedBytes >= 0.9 * limitBytes;
 }

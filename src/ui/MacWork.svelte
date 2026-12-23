@@ -4,6 +4,7 @@
   import type { SyncRequest } from '../core/bridge-api.ts';
   import type { Crate } from '../core/ports.ts';
   import { describeDownload, type Downloads } from './lib/downloads.svelte.ts';
+  import { grouped } from './lib/words.ts';
   import Meter from './Meter.svelte';
 
   interface Props {
@@ -71,7 +72,7 @@
   </p>
   {#if download?.step === 'running'}
     <p class="count">
-      {#if download.total}{download.done} of {download.total}{/if}
+      {#if download.total}{grouped(download.done)} of {grouped(download.total)}{/if}
     </p>
     <div class="wide"><Meter share={download.total ? download.done / download.total : 0} /></div>
     <p class="wide song">{download.song}</p>
@@ -97,6 +98,7 @@
         <p id="{id}-hint">YouTube, SoundCloud and Bandcamp work too.</p>
         <div>
           <input
+            class="field"
             id="{id}-link"
             type="url"
             autocomplete="off"
@@ -116,9 +118,10 @@
     {/if}
   {/if}
 
-  {#if measuring}
+  <!-- The start page says it closer to the moods. -->
+  {#if measuring && !folded}
     <p class="wide listening">
-      Listening to your songs: {measuring.done} of {measuring.total}. You can already play them.
+      Still listening to your songs: {grouped(measuring.done)} of {grouped(measuring.total)}
     </p>
   {/if}
 </div>
@@ -185,22 +188,5 @@
     display: flex;
     gap: 12px;
     margin-top: 10px;
-  }
-  /* 17 pixels, because an iPhone zooms in on anything below 16. */
-  input {
-    box-sizing: border-box;
-    flex: 1;
-    min-width: 0;
-    height: 48px;
-    padding: 0 14px;
-    border: 1.5px solid var(--ink);
-    border-radius: 6px;
-    background: var(--page);
-    color: var(--ink);
-    font: inherit;
-    font-size: 17px;
-    /* Safari does not let anyone type where text cannot be selected. */
-    -webkit-user-select: text;
-    user-select: text;
   }
 </style>

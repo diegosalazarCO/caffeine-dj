@@ -63,8 +63,8 @@
   button::before,
   .plug::before {
     content: '';
-    flex: 1 0 var(--cable-min, 0);
-    height: var(--cable-width, 10px);
+    flex: 1;
+    height: 10px;
     background: var(--cable);
   }
   /* More cable, for when the plug goes in. */
@@ -77,7 +77,7 @@
     display: flex;
     align-items: center;
     min-width: 0;
-    margin-block: 4px;
+    margin-block: var(--plug-gap, 4px);
     transition: translate 120ms ease-out;
   }
   .grip {
@@ -86,7 +86,7 @@
     box-sizing: border-box;
     min-width: 0;
     min-height: var(--plug, 104px);
-    padding: var(--grip-pad, 0) calc(24 * var(--unit));
+    padding: 0 calc(24 * var(--unit));
     border-radius: 12px 4px 4px 12px;
     background: var(--cable);
     font-size: calc(34 * var(--unit));
@@ -108,7 +108,7 @@
     flex: none;
     align-items: center;
     align-self: stretch;
-    width: 8vw;
+    width: var(--rail, 8vw);
     margin: var(--socket-gap, 4px) 0 var(--socket-gap, 4px) calc(22 * var(--unit));
     border-radius: var(--socket-radius, 4px 0 0 4px);
     background: var(--cable);

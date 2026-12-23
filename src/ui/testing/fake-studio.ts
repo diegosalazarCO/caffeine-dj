@@ -5,7 +5,7 @@ import type { StudioStatus, SyncRequest } from '../../core/bridge-api.ts';
 const QUIET: StudioStatus = {
   mode: 'studio',
   usedBytes: 6.4e9,
-  limitBytes: 20e9,
+  limitBytes: 40e9,
   sync: null,
   measuring: null,
   maySync: true,

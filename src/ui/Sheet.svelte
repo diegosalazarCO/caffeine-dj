@@ -23,10 +23,6 @@
     // What had the focus may have been on the page before, and Escape has to reach the sheet.
     if (!sheet.contains(document.activeElement)) sheet.focus();
     sheet.scrollTop = 0;
-    // After an evening the song that plays is far down, and those before it are over.
-    const current = sheet.querySelector('[aria-current]')?.getBoundingClientRect();
-    const { top, bottom, height } = sheet.getBoundingClientRect();
-    if (current && current.bottom > bottom) sheet.scrollTop = current.top - top - height / 3;
   });
 </script>
 

@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { StudioView } from '../app/studio.ts';
-  import type { SessionView } from '../app/view.ts';
+  import type { SessionView, Wish } from '../app/view.ts';
   import type { Leaving } from '../core/deck.ts';
   import type { Track } from '../core/ports.ts';
   import Choices from './Choices.svelte';
   import type { Downloads } from './lib/downloads.svelte.ts';
   import { songs } from './lib/words.ts';
+  import MoodPads from './MoodPads.svelte';
   import Playlists from './Playlists.svelte';
   import Settings from './Settings.svelte';
   import Sheet from './Sheet.svelte';
@@ -16,52 +17,156 @@
     mac: StudioView;
     downloads: Downloads;
     queued: readonly string[];
+    /** They are not on the main screen. */
+    hasPads: boolean;
+    onwish: (change: Partial<Wish>) => void;
+    onsearch: (text: string) => readonly Track[];
     onqueue: (track: Track) => void;
-    onopen: (crateId: string) => void;
-    onmixorder: (on: boolean) => void;
     onleaving: (leaving: Leaving) => void;
     onclose: () => void;
   }
   const props: Props = $props();
-  const { view, mac, downloads, queued, onqueue, onopen, onmixorder, onleaving, onclose } =
+  const { view, mac, downloads, queued, hasPads, onwish, onsearch, onqueue, onleaving, onclose } =
     $derived(props);
 
-  const PAGES = [
-    { value: 'songs', label: 'Songs' },
+  type Page = 'songs' | 'playlists' | 'settings';
+  const pages = $derived<{ value: Page; label: string }[]>([
+    { value: 'songs', label: hasPads ? 'Moods' : 'Songs' },
     { value: 'playlists', label: 'Playlists' },
     { value: 'settings', label: 'Settings' },
-  ] as const;
-  let page = $state<(typeof PAGES)[number]['value']>('songs');
+  ]);
+  let page = $state<Page>('songs');
 
-  const crates = $derived(view.crates);
-  const open = $derived(crates.find(({ id }) => id === view.crateId));
+  /** Looking through 5,000 songs takes longer than a frame, so the letters come first. */
+  const PAUSE_MS = 80;
+  let wanted = $state('');
+  let asked = $state('');
+  let inField = $state(false);
+  let find = $state<HTMLElement>();
+  /** The moods make room for what is found. */
+  const finding = $derived(inField || wanted !== '');
+  const found = $derived(asked.trim() ? onsearch(asked) : null);
+  $effect(() => {
+    const text = wanted;
+    const timer = setTimeout(() => (asked = text), text ? PAUSE_MS : 0);
+    return () => clearTimeout(timer);
+  });
 
-  function show(crateId: string) {
-    onopen(crateId);
-    page = 'songs';
+  function stopFinding() {
+    wanted = '';
+    // Escape still has to reach the sheet.
+    find?.closest<HTMLElement>('[role=dialog]')?.focus();
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && wanted) {
+      // Only the next one closes the sheet.
+      event.stopPropagation();
+      event.preventDefault();
+      stopFinding();
+    }
+  }
+
+  function onsubmit(event: SubmitEvent) {
+    event.preventDefault();
+    // Puts the keyboard of a phone away.
+    find?.querySelector('input')?.blur();
   }
 </script>
 
-<Sheet label="Songs" {page} {onclose}>
+<Sheet label={pages[0]!.label} {page} {onclose}>
   {#snippet header()}
-    <Choices label="Show" options={PAGES} chosen={page} onchoose={(chosen) => (page = chosen)} />
+    <Choices label="Show" options={pages} chosen={page} onchoose={(chosen) => (page = chosen)} />
   {/snippet}
   {#if page === 'songs'}
-    {#if open}
-      <p>
-        <b><bdi>{open.name}</bdi></b>, {songs(open.tracks.length)}. Tap one to hear it next.
-      </p>
+    {#if hasPads && !finding}
+      <div class="pads">
+        <MoodPads
+          chosen={view.wish.moods}
+          counts={view.moods}
+          onchoose={(moods) => onwish({ moods })}
+        />
+      </div>
     {/if}
-    <SongList {view} {queued} {onqueue} />
+    <form
+      class={['find', { finding }]}
+      role="search"
+      bind:this={find}
+      onfocusin={() => (inField = true)}
+      onfocusout={({ relatedTarget }) => (inField = find!.contains(relatedTarget as Node | null))}
+      {onsubmit}
+    >
+      <input
+        class="field"
+        type="search"
+        placeholder="Find a song"
+        aria-label="Find a song"
+        autocomplete="off"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        enterkeyhint="search"
+        bind:value={wanted}
+        {onkeydown}
+      />
+      {#if finding}
+        <button class="link" type="button" onclick={stopFinding}>Cancel</button>
+      {/if}
+    </form>
+    <p role="status">
+      {#if found && !found.length}
+        No song like that.
+      {:else if found}
+        Tap a song to hear it next.
+      {:else}
+        <b>Coming up</b> from {songs(view.songs)}. Tap one to hear it next.
+      {/if}
+    </p>
+    <SongList {view} {found} {queued} {onqueue} />
   {:else if page === 'playlists'}
-    <Playlists {crates} crateId={view.crateId} {mac} {downloads} onopen={show} />
+    <Playlists
+      crates={view.crates}
+      leftOut={view.wish.leftOut}
+      {mac}
+      {downloads}
+      onleaveout={(leftOut) => onwish({ leftOut })}
+    />
   {:else}
-    <Settings {view} {onmixorder} {onleaving} />
+    <Settings leaving={view.leaving} {onleaving} />
   {/if}
 </Sheet>
 
 <style>
+  .pads {
+    --across: 100vw - var(--left) - var(--right);
+    --down: 242px;
+    margin: 4px 0 16px;
+  }
+  .find {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    max-width: 560px;
+    margin-top: 4px;
+  }
+  .field::placeholder {
+    color: #4c636e;
+    opacity: 1;
+  }
+  .field::-webkit-search-cancel-button {
+    display: none;
+  }
   p {
-    margin-bottom: 10px;
+    margin: 12px 0 10px;
+  }
+  @media (min-width: 700px) {
+    .pads {
+      --down: 118px;
+    }
+  }
+  @media (min-width: 700px) and (min-height: 600px) {
+    .pads {
+      --down: 170px;
+    }
   }
 </style>

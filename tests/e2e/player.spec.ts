@@ -1,95 +1,22 @@
-// The interface in a real browser, over the real session and a mixer without sound. The page moves its
-// own clock, so a minute of music takes a moment. See src/ui/testing/stage.ts.
-import { mkdtempSync, rmSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { createServer, type ViteDevServer } from 'vite';
+// The demo, in a real browser.
+import { expect, test, type Page } from '@playwright/test';
+import {
+  address,
+  advance,
+  button,
+  calls,
+  fingers,
+  LAYOUT_PROBLEMS,
+  middleOf,
+  songs,
+  start,
+  until,
+  useStage,
+} from './stage.ts';
 
-const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
-test.use(PHONE);
+useStage();
 
-const cacheDir = mkdtempSync(join(tmpdir(), 'stage-'));
-let server: ViteDevServer;
-let address: string;
-
-test.beforeAll(async ({ browser }) => {
-  server = await createServer({
-    cacheDir,
-    logLevel: 'error',
-    server: { host: '127.0.0.1', port: 0, hmr: false },
-  });
-  await server.listen();
-  const { port } = server.httpServer!.address() as AddressInfo;
-  address = `http://127.0.0.1:${port}/src/ui/testing/stage.html`;
-  // The first visit makes Vite prepare the packages.
-  const page = await browser.newPage();
-  await page.goto(address);
-  await page.getByRole('button', { name: 'Start Set' }).waitFor();
-  await page.close();
-});
-test.afterAll(async () => {
-  await server.close();
-  rmSync(cacheDir, { recursive: true });
-});
-
-const problems: string[] = [];
-test.beforeEach(({ page }) => {
-  problems.length = 0;
-  page.on('pageerror', (error) => problems.push(error.message));
-});
-test.afterEach(() => expect(problems).toEqual([]));
-
-const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
-const advance = (page: Page, seconds: number) => page.evaluate(`stage.advance(${seconds})`);
-const until = (page: Page, phase: string) => page.evaluate(`stage.until('${phase}')`);
-/** Everything the interface asked of the mixer, by name. */
-const calls = (page: Page) =>
-  page.evaluate('stage.calls.map(([name]) => name)') as Promise<string[]>;
 const commands = (page: Page) => page.evaluate('stage.commands()') as Promise<string[]>;
-const songs = (page: Page) => page.getByRole('region', { name: 'Now and next' });
-
-async function start(page: Page, query = '') {
-  await page.goto(address + query);
-  await button(page, 'Start Set').click();
-  await advance(page, 1);
-  await expect(button(page, 'Pause')).toBeVisible();
-}
-
-/** Real fingers. Playwright itself can only tap. */
-async function fingers(page: Page) {
-  const client = await page.context().newCDPSession(page);
-  type Finger = { id: number; x: number; y: number };
-  const down = new Map<number, Finger>();
-  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', fingers: Finger[]) =>
-    client.send('Input.dispatchTouchEvent', { type, touchPoints: fingers });
-  return {
-    press(id: number, x: number, y: number) {
-      down.set(id, { id, x, y });
-      return send('touchStart', [...down.values()]);
-    },
-    move(id: number, x: number, y: number) {
-      down.set(id, { id, x, y });
-      return send('touchMove', [...down.values()]);
-    },
-    lift(id: number) {
-      const finger = down.get(id)!;
-      down.delete(id);
-      return send('touchEnd', [finger]);
-    },
-    /** What the browser reports when a call or a system gesture takes the screen. */
-    cancel() {
-      down.clear();
-      return send('touchCancel', []);
-    },
-  };
-}
-
-async function middleOf(locator: Locator) {
-  const box = (await locator.boundingBox())!;
-  return { ...box, x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
 
 test('one tap plays a song, and a minute later it mixes itself into the next', async ({ page }) => {
   await start(page);
@@ -380,46 +307,6 @@ test('nothing moves by itself for those who asked for less movement', async ({ p
   await until(page, 'CRUISING');
   expect(await moving()).toBe(0);
 });
-
-/** Texts or buttons that lie on each other or leave the screen, targets too small for a thumb, scrolling. */
-const LAYOUT_PROBLEMS = `(() => {
-  const seen = [...document.querySelectorAll('main :is(h1, h2, p, span, button, label)')].filter(
-    (node) => node.checkVisibility() && !node.closest('[aria-hidden]') && node.textContent.trim());
-  const name = (node) => node.textContent.trim().slice(0, 30);
-  const problems = [];
-  const boxOf = (node) => {
-    const own = node.getBoundingClientRect();
-    if (node.matches('button, label')) return own;
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const text = range.getBoundingClientRect();
-    // What sticks out of a text box is cut off.
-    return {
-      left: Math.max(own.left, text.left),
-      right: Math.min(own.right, text.right),
-      top: Math.max(own.top, text.top),
-      bottom: Math.min(own.bottom, text.bottom),
-    };
-  };
-  for (const [i, a] of seen.entries()) {
-    const box = boxOf(a);
-    const target = (a.querySelector('input') ?? a).getBoundingClientRect();
-    if (a.matches('button, label') && (target.width < 44 || target.height < 48))
-      problems.push(name(a) + ' is too small');
-    if (box.left < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1)
-      problems.push(name(a) + ' leaves the screen');
-    for (const b of seen.slice(i + 1)) {
-      if (a.contains(b) || b.contains(a)) continue;
-      const other = boxOf(b);
-      const wide = Math.min(box.right, other.right) - Math.max(box.left, other.left);
-      const high = Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top);
-      if (wide > 1 && high > 4) problems.push(name(a) + ' lies on ' + name(b));
-    }
-  }
-  const { scrollHeight, scrollWidth } = document.documentElement;
-  if (scrollHeight > innerHeight || scrollWidth > innerWidth) problems.push('the page scrolls');
-  return problems;
-})()`;
 
 for (const [width, height] of [
   [390, 844],

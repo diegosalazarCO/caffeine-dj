@@ -3,19 +3,20 @@
   import type { Crate } from '../core/ports.ts';
   import { describeDownload, type Downloads } from './lib/downloads.svelte.ts';
   import { hasWork, isNearlyFull } from './lib/mac.ts';
-  import { songs } from './lib/words.ts';
+  import { grouped, songs } from './lib/words.ts';
   import MacWork from './MacWork.svelte';
   import Row from './Row.svelte';
   import Storage from './Storage.svelte';
 
   interface Props {
     crates: readonly Crate[];
-    crateId: string | null;
+    /** Ids of those whose songs should not come. */
+    leftOut: readonly string[];
     mac: StudioView;
     downloads: Downloads;
-    onopen: (crateId: string) => void;
+    onleaveout: (leftOut: string[]) => void;
   }
-  const { crates, crateId, mac, downloads, onopen }: Props = $props();
+  const { crates, leftOut, mac, downloads, onleaveout }: Props = $props();
 
   const status = $derived(mac.status);
   const download = $derived(describeDownload(mac, downloads.asking));
@@ -24,22 +25,27 @@
   function detailOf({ name, tracks }: Crate): string {
     const count = songs(tracks.length);
     if (download?.step !== 'running' || download.crate !== name) return count;
-    return `${count}, downloading ${download.done} of ${download.total}`;
+    return `${count}, downloading ${grouped(download.done)} of ${grouped(download.total)}`;
+  }
+
+  function toggle(id: string) {
+    const isOut = leftOut.includes(id);
+    onleaveout(isOut ? leftOut.filter((other) => other !== id) : [...leftOut, id]);
   }
 </script>
 
 <div class="page">
   <div class={{ work: hasWork(status) }}><MacWork {mac} {downloads} {crates} /></div>
   <div class="list">
-    <p>Tap a playlist, and its songs come next.</p>
+    <p>Your moods are mixed from these. Switch off what you do not want to hear.</p>
     <ul>
       {#each crates as crate (crate.id)}
         <Row
           title={crate.name}
-          status={crate.id === crateId ? 'Open' : null}
+          status={leftOut.includes(crate.id) ? 'Left out' : null}
           detail={detailOf(crate)}
-          disabled={!crate.tracks.length}
-          onclick={() => onopen(crate.id)}
+          checked={!leftOut.includes(crate.id)}
+          onclick={() => toggle(crate.id)}
         >
           {#if status?.maySync && crate.playlistUrl}
             <button

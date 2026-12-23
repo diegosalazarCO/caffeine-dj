@@ -20,17 +20,17 @@ only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.
 - **Before the first tap**: a full-screen Start Set button over everything. It unlocks the sound.
 - **Left and right**: the current song on the left, the next one on the right, on a phone too. Each with title,
   artist and progress that shows the coming mix window. No "Deck A" or "Deck B": they swap after every mix.
-- **Small, at the edge**: play or pause, tempo and lock state (`Beats locked 124.0 BPM`). The demo carries no
-  mode badge; studio mode will need one.
+- **Small, at the edge**: play or pause, tempo and lock state (`Beats locked 124.0 BPM`). Neither the
+  demo nor the studio has a mode badge: the moods say it.
 - **One status line** for countdowns and problems: `Mixing in 3 bars`, `Loading next…`, `Lost the connection`.
 - **Middle**: the XY pad, as large as possible, with a crosshair and plain-language readouts.
 - **Bottom, in thumb reach**: crate drawer on the left, Hold to Build and Mix Next in the centre,
   transition style and Keep effect (the core calls it latch) on the right.
 - **Crate drawer**: tracks, and each one's artist and licence link in the demo, because CC BY requires
-  visible credit. In studio mode also the storage meter and the sync form.
+  visible credit. The studio has a sheet of its own, see below.
 - **Desktop**: the crates still open on request, so that the page stays empty. Keys: `Space` play or pause, `N` mix next, `1` to `3`
   transition style, `B` hold build. Not `Shift`: Shift+Tab would start a build, and five taps open Sticky
-  Keys on Windows. Ignore `event.repeat`, and ignore typing once there are text fields. `Space` presses the
+  Keys on Windows. Ignore `event.repeat`, and everything typed into a text field. `Space` presses the
   button or choice that has the focus, and plays or pauses everywhere else. A click must therefore not move
   the focus, or people with a mouse press the same button again when they want to pause.
 
@@ -78,6 +78,32 @@ In the studio `main.ts` puts `LibrarySource` in the place of `DemoSource`, and `
 the Mac is doing, and `download`. In the demo that is null. Only the studio remembers the listener's choices
 (`src/platform/settings.ts`), and shows the picture of a song on the lock screen instead of the icon.
 
+## The studio's screens
+
+The listener picks moods, and the app mixes from everything there is. Playlists only bring songs in.
+
+- **Moods** (`MoodPads.svelte`): a grid of tiles like the pads of a Launchpad, the one place with more colours.
+  `src/ui/lib/moods.ts` holds the name and colour of each. All are in full colour while everything plays; once
+  some are chosen, those keep it and get a plug, heavier letters and a cable, and the others turn pale. State is
+  never colour alone. A browser test measures that every tile can be read in every state.
+- The place around the pads gives them `--across` and `--down`, and the size follows from the number of tiles, not from
+  any text. So nothing moves while songs arrive, and 6 to 12 tiles fit: three columns below 700 px, two rows
+  above, one row on the main screen. Blank pads fill the last row. The font is 15% of a tile, at which "Underground"
+  just fits; a longer name needs a smaller one.
+- **Start page**: the pads and Start Set, which always works: no mood means every song. A mood without songs is grey and says
+  "None", and the line above says how far the Mac is with listening. Room for that line is kept free.
+- **During a set**: on a Mac the pads stay on the main screen (from 1100x760). Elsewhere the button "Moods", which wears
+  their colours, opens the sheet with the pads on top. The names of the songs stay in sight, so that a tap visibly changes
+  the next one.
+- **Finding a song**: while somebody types on a phone, the sheet takes the whole screen and the pads go, because the
+  keyboard covers the lower half.
+- **What the Mac does** (`MacWork.svelte`): the form is only there when `maySync` is true. The status region says each step and not
+  each song. The Mac's own sentences are shown as they come.
+- Lists never have more than 50 songs. The view is new ten times a second, so rows read `$state` that is set only
+  when it changes, not `$derived`: with 500 rows that took 0.4 to 1.5 ms per update in place of 6.
+
+`src/ui/testing/stage.html?studio=mac` or `=phone` shows all this without a Mac. `library=huge` has 5,012 songs.
+
 Dropped files stay in memory and are never uploaded; say so in the interface.
 
 ## Before writing the start button, the pad or anything about sleep, calls or files
@@ -87,5 +113,5 @@ that make a naive version silent on a real phone.
 
 ## Checking your work
 
-Drive it with Playwright at 390x844 with touch, and at 1440x900. Use real pointer events, look at the
+Drive it with Playwright at 390x844, 390x664 (Safari with its bars), 320x568 and 844x390 with touch, and at 1440x900. Use real pointer events, look at the
 screenshots, then hand the owner the checklist at the end of `references/iphone.md`.
