@@ -153,9 +153,10 @@
     position: absolute;
     top: var(--at);
     right: 0;
-    height: calc(var(--plug));
+    height: var(--plug);
     fill: currentColor;
-    translate: 100%;
+    /* One pixel more than its own width, or the tip shows on pads that end between two pixels. */
+    translate: calc(100% + 1px);
     transition: translate 160ms ease-out;
   }
   .on svg {
