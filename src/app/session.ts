@@ -160,7 +160,8 @@ export class Session {
   /** Plays a track after the live one, or after others that were tapped before it. */
   queueNext(track: Track) {
     const { upcoming } = this;
-    if (upcoming?.track.id !== track.id) return this.changeQueue(() => this.queue.tap(track));
+    const isUpcoming = upcoming && songKey(upcoming.track) === songKey(track);
+    if (!isUpcoming) return this.changeQueue(() => this.queue.tap(track));
     // It is on its way already. From now on a later tap has to wait for it.
     this.upcoming = { ...upcoming, tapped: true };
   }

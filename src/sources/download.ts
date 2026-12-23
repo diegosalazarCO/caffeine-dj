@@ -4,7 +4,10 @@ import { SourceUnreachable } from '../core/ports.ts';
 /** Longer than the gaps on a bad mobile line. */
 const SILENCE_MS = 20_000;
 
-export interface DownloadOptions extends Pick<RequestInit, 'method' | 'headers' | 'body'> {
+export interface DownloadOptions extends Pick<
+  RequestInit,
+  'method' | 'headers' | 'body' | 'cache'
+> {
   /** How long nothing may arrive. A slow line may take as long as it needs. */
   readonly silenceMs?: number;
 }

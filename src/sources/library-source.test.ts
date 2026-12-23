@@ -31,7 +31,11 @@ describe('the crates', () => {
       },
       { name: 'Empty folder', tracks: [] },
     ];
-    server.set(`${STUDIO}api/crates`, () => Response.json(crates));
+    let cache: RequestCache | undefined;
+    server.set(`${STUDIO}api/crates`, (request) => {
+      ({ cache } = request);
+      return Response.json(crates);
+    });
     expect(await library.crates()).toEqual([
       {
         id: 'Party',
@@ -52,6 +56,8 @@ describe('the crates', () => {
       },
       { id: 'Empty folder', name: 'Empty folder', keepOrder: false, tracks: [] },
     ]);
+    // The browser keeps its copy, but asks whether it is still good.
+    expect(cache).toBe('no-cache');
   });
 });
 
