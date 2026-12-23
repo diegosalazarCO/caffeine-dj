@@ -1,11 +1,10 @@
 import type { Track } from '../core/ports.ts';
 import { chooseNext, mixesWell } from '../core/set-order.ts';
+import { ArtistSpread, LONGEST_REST } from './artist-spread.ts';
 import { songKey } from './library.ts';
 
 /** More than an hour. New songs wait behind it. */
 const PLANNED = 20;
-/** For so many songs an artist is not heard again, if there is a choice. */
-const ARTIST_REST = 8;
 
 /** A track taken from the queue, with what is needed to put it back. */
 export interface Turn {
@@ -41,6 +40,7 @@ export class Queue {
   /** The latest is at the end. Whatever is taken next is heard right after it. */
   private taken: readonly Track[] = [];
   private listed: readonly Track[] | null = null;
+  private readonly artists = new ArtistSpread();
 
   constructor(random: () => number = () => 0) {
     this.random = random;
@@ -66,13 +66,13 @@ export class Queue {
 
   /**
    * Takes over new contents. The plan stays, because somebody may be reading it: it only loses songs that
-   * are not in `existing` any more.
+   * have vanished. `find` gives a track as it is now.
    */
-  update(songs: readonly Track[], existing: ReadonlyMap<string, Track>) {
+  update(songs: readonly Track[], find: (track: Track) => Track | undefined) {
     this.pool = songs;
-    this.tapped = this.tapped.flatMap((track) => existing.get(songKey(track)) ?? []);
-    this.plan = this.plan.flatMap((track) => existing.get(songKey(track)) ?? []);
-    this.taken = this.taken.map((track) => existing.get(songKey(track)) ?? track);
+    this.tapped = this.tapped.flatMap((track) => find(track) ?? []);
+    this.plan = this.plan.flatMap((track) => find(track) ?? []);
+    this.taken = this.taken.map((track) => find(track) ?? track);
     this.extendPlan();
   }
 
@@ -100,7 +100,7 @@ export class Queue {
     const before = this.heard.get(songKey(track));
     if (this.roundOf(track) === this.round) this.round++;
     this.heard.set(songKey(track), { round: this.round, turn: ++this.turn });
-    this.taken = [...this.taken, track].slice(-ARTIST_REST);
+    this.taken = [...this.taken, track].slice(-LONGEST_REST);
     this.repairPlan();
     return { track, tapped: tapped !== undefined, before };
   }
@@ -162,9 +162,11 @@ export class Queue {
       const left = this.leastHeard(free);
       const round = this.firstRoundOf(free);
       free = free.filter((song) => this.roundOf(song) !== round);
+      this.artists.begin(left);
       while (left.length && this.plan.length < PLANNED) {
         const next = this.choose(this.rested(left));
         left.splice(left.indexOf(next), 1);
+        this.artists.drop(next);
         this.plan = [...this.plan, next];
       }
     }
@@ -196,11 +198,10 @@ export class Queue {
 
   private choose(songs: readonly Track[]): Track {
     if (this.inOrder) return songs[0]!;
-    const before = [...this.taken, ...this.tapped, ...this.plan].slice(-ARTIST_REST);
-    const artists = new Set(before.map(({ artist }) => artist));
+    const before = [...this.taken, ...this.tapped, ...this.plan].slice(-LONGEST_REST);
     return chooseNext(songs, {
+      ...this.artists.after(before),
       after: before.at(-1)?.profile,
-      isTooSoon: ({ artist }) => artist !== undefined && artists.has(artist),
       random: this.random,
     });
   }

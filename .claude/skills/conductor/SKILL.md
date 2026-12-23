@@ -84,24 +84,31 @@ only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, 
 A crate with `keepOrder` (the demo, always alone) plays in its order and starts again. Everything else is one
 library: the listener wishes for moods, and playlists only bring songs in. `src/app/` splits the work:
 
-- `library.ts` holds all songs, each `songId` once, and finds the pool: every crate that is not left out, and of
-  those the songs of any chosen mood. `sortByMood` compares songs with each other, so it gets all of them before
-  the filter, and again only when crates, profiles or `leftOut` change. A song nobody has analysed is in no mood
-  and plays only when none is chosen.
+- `library.ts` holds all songs and finds the pool: every crate that is not left out, and of those the songs of any
+  chosen mood. A song counts once, in the first file that has been analysed. Files are the same song when they
+  have the same `songId`, or the same artist and title in `names.ts`, which ignores case, accents and punctuation:
+  the owner's library has many songs both as album version and as music video. "(Live)" and "(Remix)" stay other songs.
+  The search shows all versions. `sortByMood` compares songs with each other, so it gets all of them before the
+  filter, and again only when crates, profiles or `leftOut` change. A song nobody has analysed is in no mood and
+  plays only when none is chosen.
 - `queue.ts` holds what was tapped and a plan of 20 songs, more than an hour. New songs and profiles never move
   the plan, because somebody may be reading it: only a song that vanished leaves it. When the next song is taken
   and the first of the plan does not go with the one before (after a tap, a broken file, or because more is known
   by now), the plan begins further down, or anew if nothing in it fits.
 - No song comes twice before all others in the pool have been heard, also across wishes, and then only
   after half of the pool.
+- `artist-spread.ts` keeps the songs of an artist apart, by every name in a field such as "A, B & C". Few bands can
+  hold much of a library. An artist with one song in `e` of those left rests for three quarters of `e` songs, at most
+  8, and then has `e / (e - rest)` times the chances. Without that factor the last third of 575 songs was little else
+  than the three bands that hold 40 % of them: 13 % came right after another of the same band, against 3 % now.
 
 `chooseNext` in `src/core/set-order.ts` picks one song at a time:
 
 1. The first song is any that has been analysed.
-2. Then any song that overlaps well: at most 6 % stretch, keys that do not clash. The chances of one at 6 % are half
-   of one at 0 %, and a jump of 12 LU, which stands in for energy, costs four fifths. An artist rests for 8 songs
-   if there is a choice.
-3. If there is none, the least bad one that can be beat-matched at all.
+2. Then any song that overlaps well and whose artist is rested: at most 6 % stretch, keys that do not clash. The
+   chances of one at 6 % are half of one at 0 %, and a jump of 12 LU, which stands in for energy, costs four fifths.
+3. If there is none, the least bad one that can be beat-matched at all. Twice the same artist in a row is worse
+   than a clashing key, and any overlap is better than a cut.
 4. If there is none, the beat has to stop anyway: the one of 12 that most others can follow.
 
 Do not go back to the closest neighbour. With 5,000 songs it stayed within a tenth of the tempos for

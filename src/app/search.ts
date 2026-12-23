@@ -1,9 +1,10 @@
 import type { Track } from '../core/ports.ts';
+import { plain } from './names.ts';
 
 const MOST = 50;
 
 /** Finds songs by title and artist. The words can be in any order, and need not be complete. */
-export function searchSongs(songs: Iterable<Track>, text: string): readonly Track[] {
+export function searchSongs(songs: readonly Track[], text: string): readonly Track[] {
   const words = plain(text).split(' ').filter(Boolean);
   if (!words.length) return [];
   const found: { track: Track; score: number; length: number }[] = [];
@@ -15,15 +16,6 @@ export function searchSongs(songs: Iterable<Track>, text: string): readonly Trac
   // In a short name the words are more of it.
   found.sort((a, b) => b.score - a.score || a.length - b.length);
   return found.slice(0, MOST).map(({ track }) => track);
-}
-
-/** Without case, accents and punctuation, and with a space around every word. */
-function plain(text: string): string {
-  const letters = text
-    .normalize('NFD')
-    .replace(/[\p{M}'’]/gu, '')
-    .toLowerCase();
-  return ` ${letters.replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
 }
 
 /** Zero when a word is missing. */

@@ -21,7 +21,7 @@ import {
 } from '../core/ports.ts';
 import { profileOf, type TrackAnalysis } from '../core/track.ts';
 import type { LoadedTrack, Preset } from '../core/transition.ts';
-import { Library, songKey } from './library.ts';
+import { Library } from './library.ts';
 import { Queue, type Turn } from './queue.ts';
 import { searchSongs } from './search.ts';
 import { describeSession, WRONG_BROWSER, type SessionView, type Wish } from './view.ts';
@@ -152,16 +152,16 @@ export class Session {
     this.offerSongs(true);
   }
 
-  /** Looks through all crates, also those that are left out. What it finds can be queued. */
+  /** Looks through all versions of all songs, left out or not. What it finds can be queued. */
   search(text: string): readonly Track[] {
-    return searchSongs(this.library.songs.values(), text);
+    return searchSongs(this.library.versions, text);
   }
 
   /** Plays a track after the live one, or after others that were tapped before it. */
   queueNext(track: Track) {
     const { upcoming } = this;
-    const isUpcoming = upcoming && songKey(upcoming.track) === songKey(track);
-    if (!isUpcoming) return this.changeQueue(() => this.queue.tap(track));
+    const file = this.library.find(track) ?? track;
+    if (upcoming?.track.id !== track.id) return this.changeQueue(() => this.queue.tap(file));
     // It is on its way already. From now on a later tap has to wait for it.
     this.upcoming = { ...upcoming, tapped: true };
   }
@@ -262,17 +262,20 @@ export class Session {
 
   /** Gives the queue the songs that fit. What it has planned stays, unless the wish is another one. */
   private offerSongs(isNewWish = false) {
-    const { fitting, songs, isInOrder } = this.library;
+    const { fitting, isInOrder } = this.library;
+    const find = (track: Track) => this.library.find(track);
     const wasMakingDo = this.isMakingDo;
     this.isMakingDo = !fitting.length && 'live' in this.state;
     if (this.isMakingDo) {
-      const existing = this.queue.songs.flatMap((track) => songs.get(songKey(track)) ?? []);
-      this.queue.update(existing, songs);
+      this.queue.update(
+        this.queue.songs.flatMap((track) => find(track) ?? []),
+        find,
+      );
       return this.notify();
     }
     if (isNewWish || wasMakingDo || !this.queue.songs.length)
       return this.changeQueue(() => this.queue.open(fitting, isInOrder));
-    const update = () => this.queue.update(fitting, songs);
+    const update = () => this.queue.update(fitting, find);
     // With nothing on its way, one of the new tracks may be what is missing.
     if (!this.upcoming) return this.changeQueue(update);
     update();
@@ -393,10 +396,11 @@ export class Session {
     const live = 'live' in state ? this.decks.get(state.live.id)?.track : undefined;
     const next =
       'arriving' in state ? this.decks.get(state.arriving.id)?.track : this.upcoming?.track;
-    const songs = new Map<string, Track>();
+    // With few songs, the live one can come again.
+    const files = new Map<string, Track>();
     for (const track of [live, next, ...this.queue.coming])
-      if (track && !songs.has(songKey(track))) songs.set(songKey(track), track);
-    const tracks = [...songs.values()].slice(0, MOST_LISTED);
+      if (track && !files.has(track.id)) files.set(track.id, track);
+    const tracks = [...files.values()].slice(0, MOST_LISTED);
     const isUnchanged =
       tracks.length === listed.length && tracks.every((track, i) => track === listed[i]);
     return isUnchanged ? listed : (this.listed = tracks);
