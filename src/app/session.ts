@@ -48,6 +48,8 @@ const DECKS: readonly DeckId[] = ['A', 'B'];
 const MOST_LISTED = 50;
 /** How often an unreachable library is tried again. */
 const RETRY_S = 5;
+/** When the library has answered this often between the tries for a song, the next miss is the song's fault. */
+const ENOUGH_ANSWERS = 2;
 
 /**
  * Runs a set: tells the conductor what happens and carries out what it decides through the ports.
@@ -62,6 +64,8 @@ export class Session {
   /** For files that come without one. */
   private readonly analyses = new Map<string, TrackAnalysis>();
   private readonly problems = new Map<string, string>();
+  /** How often the library answered after a song had not come, by track id. */
+  private readonly answers = new Map<string, number>();
   /** What each deck holds, and which load put it there. */
   private readonly decks = new Map<DeckId, { readonly track: Track; readonly load: number }>();
   private state: ConductorState;
@@ -317,10 +321,11 @@ export class Session {
     // Not `turn`: it may have been tapped while it loaded.
     const { upcoming } = this;
     this.upcoming = null;
-    if (upcoming && result instanceof SourceUnreachable) {
+    if (upcoming && result instanceof SourceUnreachable && !this.isToBlame(upcoming.track)) {
       this.offline = true;
       this.queue.putBack(upcoming);
       this.retryAtS = this.ports.mixer.nowS() + RETRY_S;
+      void this.countAnswer(upcoming.track);
       return this.notify();
     }
     if (upcoming && result instanceof SoundNotStarted) {
@@ -328,6 +333,8 @@ export class Session {
       return this.send({ type: 'soundFailed' });
     }
     if (upcoming) {
+      this.offline = false;
+      this.answers.delete(upcoming.track.id);
       this.problems.set(upcoming.track.id, result.message);
       this.queue.markFailed(upcoming);
     }
@@ -335,11 +342,28 @@ export class Session {
     if (upcoming || this.state.phase === 'ANALYZING') this.send({ type: 'loadFailed' });
   }
 
+  private isToBlame({ id }: Track): boolean {
+    return (this.answers.get(id) ?? 0) >= ENOUGH_ANSWERS;
+  }
+
+  /** Does the library answer although a song did not come? Once proves little: it may just have come back. */
+  private async countAnswer({ id }: Track) {
+    // The list of the demo can come out of the browser's cache, which proves nothing.
+    if (this.library.isInOrder) return;
+    const hasAnswered = await this.ports.source.crates().then(
+      () => true,
+      () => false,
+    );
+    if (hasAnswered) this.answers.set(id, (this.answers.get(id) ?? 0) + 1);
+    else this.answers.delete(id);
+  }
+
   /** Download, decode, analyse. Returns the reason when it does not work. */
   private async fetch(track: Track, load: number): Promise<LoadedTrack | Error> {
     try {
       const file = await this.ports.source.read(track.id);
       this.offline = false;
+      this.answers.delete(track.id);
       const known = file.analysis ?? this.analyses.get(track.id);
       const { deck, mono } = await this.fillDeck(track, load, file.audio, !known);
       const analysis = known ?? (mono && (await this.ports.analyser.analyse(mono)));

@@ -67,5 +67,5 @@ async function refusalOf(response: Response): Promise<string> {
 }
 
 function unreachable(): never {
-  throw new SourceUnreachable('The songs cannot be reached');
+  throw new SourceUnreachable('This file cannot be reached');
 }

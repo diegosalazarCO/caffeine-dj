@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FakeMixer } from '../core/fake-mixer.ts';
 import { steadyTrack } from '../core/fake-tracks.ts';
 import { MOODS, type Mood } from '../core/mood.ts';
-import type { Crate, Track } from '../core/ports.ts';
+import { SourceUnreachable, type Crate, type Track } from '../core/ports.ts';
 import { profileOf, type TrackAnalysis } from '../core/track.ts';
 import { Session, type SessionOptions } from './session.ts';
 
@@ -262,6 +262,76 @@ describe('the search', () => {
     session.queueNext(found!);
     await settle();
     expect(session.view().next?.track.id).toBe('found');
+  });
+});
+
+describe('a song that does not come', () => {
+  const songs = [at(100), at(102), at(104), at(106)];
+  const [first, second, third] = ['100', '102', '104'];
+
+  /** The library with one song, or all of them, that the Mac does not send. */
+  async function troubled(isLost: (id: string) => boolean) {
+    const set = await studio([crate('x', ...songs)]);
+    set.read.mockImplementation(async (id) => {
+      if (isLost(id)) throw new SourceUnreachable('This file cannot be reached');
+      return { audio: new ArrayBuffer(4), analysis: analyses.get(id)! };
+    });
+    const isNext = (id: string) => set.session.view().next?.track.id === id;
+    return { ...set, isNext };
+  }
+
+  it('is skipped after three tries when the Mac answers all the same', async () => {
+    const { session, reads, isNext, wait, start } = await troubled((id) => id === second);
+    await start();
+    expect(session.view().message).toBe('Lost the connection');
+    await wait(12);
+    expect(reads()).toEqual([first, second, second, second, third]);
+    expect(session.view().message).toBeNull();
+    expect(isNext(third!)).toBe(true);
+    expect(session.view().problems.get(second!)).toBe('This file cannot be reached');
+  });
+
+  it('does not keep a set from starting', async () => {
+    const { session, reads, wait, start } = await troubled((id) => id === first);
+    await start();
+    expect(session.view().phase).toBe('ANALYZING');
+    await wait(12);
+    expect(session.view()).toMatchObject({ phase: 'CRUISING', live: { track: { id: second } } });
+    expect(reads().slice(0, 4)).toEqual([first, first, first, second]);
+  });
+
+  it('is skipped after a tap as well, and tried again after another one', async () => {
+    const { session, reads, isNext, wait, start } = await troubled((id) => id === third);
+    await start();
+    session.queueNext(songs[2]!);
+    await wait(12);
+    expect(isNext(second!)).toBe(true);
+    const tries = () => reads().filter((id) => id === third).length;
+    expect(tries()).toBe(3);
+    session.queueNext(songs[2]!);
+    await wait(12);
+    expect(tries()).toBe(6);
+  });
+
+  it('keeps its place while the Mac sleeps, and also when it wakes up between two tries', async () => {
+    let isAwake = true;
+    const { session, list, listed, isNext, wait, start } = await troubled(() => !isAwake);
+    await start();
+    session.queueNext(songs[2]!);
+    session.queueNext(songs[1]!);
+    const planned = listed();
+    isAwake = false;
+    list.mockRejectedValue(new SourceUnreachable('asleep'));
+    session.mixNext();
+    await wait(60);
+    expect(session.view()).toMatchObject({ message: 'Lost the connection', next: null });
+    expect(listed().slice(0, 3)).toEqual(planned.slice(1));
+    list.mockResolvedValue([crate('x', ...songs)]);
+    await wait(5);
+    isAwake = true;
+    await wait(5);
+    expect(isNext(second!)).toBe(true);
+    expect(session.view().problems.size).toBe(0);
   });
 });
 
