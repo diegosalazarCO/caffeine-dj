@@ -7,6 +7,7 @@ import {
   type ConductorState,
   type Happening,
 } from './conductor.ts';
+import type { Leaving } from './deck.ts';
 import { FakeMixer } from './fake-mixer.ts';
 import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
 import type { TrackAnalysis } from './track.ts';
@@ -20,12 +21,13 @@ interface Options {
   script?: Script;
   untilS: number;
   maxSoloBars?: number;
+  leaving?: Leaving;
 }
 
 /** Plays a set in tenths of a second. The first track starts at 0.2 s, so 120 BPM bars fall on 0.2 + 2n. */
-function play(first: TrackAnalysis, { next = null, script = [], untilS, maxSoloBars }: Options) {
+function play(first: TrackAnalysis, { next = null, script = [], untilS, ...options }: Options) {
   const mixer = new FakeMixer();
-  let state = initialState(maxSoloBars) as ConductorState;
+  let state = initialState(options) as ConductorState;
   const log: { atS: number; command: Command }[] = [];
   const phases: string[] = [];
   const send = (event: Happening) => {
@@ -94,6 +96,52 @@ describe('an automatic mix', () => {
     const { mixes } = play(inKey('8A'), { next: inKey('2A'), untilS: 260 });
     expect(mixes[0]!.plan.beats).toBe(32);
     expect(mixes[0]!.startS).toBeCloseTo(240.2, 9);
+  });
+});
+
+describe('a song that cannot overlap the next one', () => {
+  const at100 = steadyTrack(100);
+  const cooling = steadyTrack(120, { cues: { mixOutBar: 61 } });
+
+  it('plays to its last bar', () => {
+    const { mixes } = play(cooling, { next: at100, untilS: 270 });
+    expect(mixes[0]).toMatchObject({ plan: { style: 'brakeCut' } });
+    expect(mixes[0]!.startS).toBeCloseTo(254.2, 9);
+  });
+
+  it('leaves where it has cooled down, if the listener prefers that', () => {
+    const { mixes } = play(cooling, { next: at100, untilS: 270, leaving: 'cooldown' });
+    expect(mixes[0]).toMatchObject({ plan: { style: 'brakeCut' } });
+    expect(mixes[0]!.startS).toBeCloseTo(122.2, 9);
+  });
+
+  it('follows a change of mind while it plays on', () => {
+    const script: Script = [[200, { type: 'setLeaving', leaving: 'cooldown' }]];
+    const { mixes } = play(cooling, { next: at100, untilS: 270, script });
+    expect(mixes[0]!.startS).toBeCloseTo(208.2, 9);
+  });
+
+  it('is faded out just before its end when one of them has no clear beat', () => {
+    const { mixes } = play(at120, { next: steadyTrack(120, { confidence: 0.2 }), untilS: 270 });
+    expect(mixes[0]).toMatchObject({ plan: { style: 'safeFade' } });
+    expect(mixes[0]!.startS).toBeCloseTo(252.2, 9);
+  });
+
+  it('still leaves early in the demo and when the listener asks', () => {
+    const demo = play(at120, { next: at100, untilS: 100, maxSoloBars: 32 });
+    expect(demo.mixes[0]!.startS).toBeCloseTo(64.2, 9);
+    const asked = play(at120, { next: at100, untilS: 60, script: [[20, mixNext]] });
+    expect(asked.mixes[0]!.startS).toBeCloseTo(24.2, 9);
+  });
+
+  it('is replaced by a mix when the next song changes to one that fits', () => {
+    const script: Script = [
+      [230, { type: 'queueChanged' }],
+      [231, loaded(at120)],
+    ];
+    const { mixes } = play(at120, { next: at100, untilS: 270, script });
+    expect(mixes[0]).toMatchObject({ plan: { style: 'blend', beatMatched: true } });
+    expect(mixes[0]!.startS).toBeCloseTo(232.2, 9);
   });
 });
 
@@ -350,8 +398,8 @@ describe('Build', () => {
   it('ends with a mix it overlaps', () => {
     const { mixes, all } = play(at120, {
       next: steadyTrack(100),
-      untilS: 240,
-      script: [[222, down]],
+      untilS: 270,
+      script: [[252, down]],
     });
     expect(mixes[0]!.plan.style).toBe('brakeCut');
     expect(all('startBuild')[0]!.command.build.endS).toBe(mixes[0]!.endS);
@@ -360,8 +408,8 @@ describe('Build', () => {
   it('counts in the next track when it is pressed just before a cut', () => {
     const { mixes, all } = play(at120, {
       next: steadyTrack(100, { beatsPerBar: 3, feel: 'triplet' }),
-      untilS: 240,
-      script: [[225.8, down]],
+      untilS: 270,
+      script: [[255.8, down]],
     });
     const { startS, endS, beatTimesS, lanes } = all('startBuild')[0]!.command.build;
     expect(startS).toBeCloseTo(mixes[0]!.endS, 9);
@@ -395,12 +443,12 @@ describe('Build', () => {
     const { mixes, all } = play(steadyTrack(120, { bars: 10 }), {
       untilS: 30,
       script: [
-        [4, down],
-        [5, loaded(steadyTrack(100))],
-        [9, down],
+        [12.5, down],
+        [13, loaded(steadyTrack(100))],
+        [21, down],
       ],
     });
-    expect(mixes[0]!.endS).toBeCloseTo(8.2, 9);
+    expect(mixes[0]!.endS).toBeCloseTo(20.2, 9);
     expect(all('endBuild')[0]!.command.atS).toBe(mixes[0]!.endS);
     expect(all('startBuild')).toHaveLength(2);
   });

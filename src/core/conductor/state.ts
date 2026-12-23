@@ -1,4 +1,4 @@
-import type { Deck, DeckId, Segment } from '../deck.ts';
+import type { Deck, DeckId, Leaving, Segment } from '../deck.ts';
 import type { DeckStart, Lanes, Mix } from '../plan.ts';
 import type { LoadedTrack, Preset } from '../transition.ts';
 
@@ -27,6 +27,7 @@ export interface Memory {
   readonly preset: Preset;
   /** The demo hands over after this many bars alone; the studio plays tracks in full. */
   readonly maxSoloBars: number;
+  readonly leaving: Leaving;
 }
 
 /** What it also remembers while music is playing. */
@@ -83,6 +84,7 @@ export type Happening =
   | { readonly type: 'queueChanged' }
   | { readonly type: 'mixNext' }
   | { readonly type: 'setPreset'; readonly preset: Preset }
+  | { readonly type: 'setLeaving'; readonly leaving: Leaving }
   | { readonly type: 'buildDown' }
   | { readonly type: 'buildUp' };
 
@@ -129,12 +131,15 @@ export type Command =
 
 export type Step = readonly [ConductorState, readonly Command[]];
 
-export function initialState(maxSoloBars = Infinity): Idle {
-  return { phase: 'IDLE', reason: 'new', preset: 'blend', maxSoloBars };
+/** What whoever starts the set may decide. */
+export type SetOptions = Partial<Pick<Memory, 'maxSoloBars' | 'leaving'>>;
+
+export function initialState({ maxSoloBars = Infinity, leaving = 'end' }: SetOptions = {}): Idle {
+  return { phase: 'IDLE', reason: 'new', preset: 'blend', maxSoloBars, leaving };
 }
 
-export function memory({ preset, maxSoloBars }: Memory): Memory {
-  return { preset, maxSoloBars };
+export function memory({ preset, maxSoloBars, leaving }: Memory): Memory {
+  return { preset, maxSoloBars, leaving };
 }
 
 /** What carries over between two phases in which music plays. */

@@ -5,8 +5,9 @@ import {
   type Command,
   type ConductorState,
   type Happening,
+  type SetOptions,
 } from '../core/conductor.ts';
-import type { DeckId } from '../core/deck.ts';
+import type { DeckId, Leaving } from '../core/deck.ts';
 import { PHRASE_BARS, wholeBars } from '../core/grid.ts';
 import {
   SourceUnreachable,
@@ -57,10 +58,9 @@ export class Session {
   /** Decks are filled and freed strictly in turn, so there are never three tracks in memory. */
   private deckWork: Promise<unknown> = Promise.resolve();
 
-  /** The demo passes `maxSoloBars`, so that a visitor hears a mix after about a minute. */
-  constructor(ports: SessionPorts, { maxSoloBars = Infinity } = {}) {
+  constructor(ports: SessionPorts, options: SetOptions = {}) {
     this.ports = ports;
-    this.state = initialState(maxSoloBars);
+    this.state = initialState(options);
   }
 
   /** Calls back at once and after every change, as a Svelte store does. */
@@ -151,6 +151,11 @@ export class Session {
 
   setPreset(preset: Preset) {
     this.send({ type: 'setPreset', preset });
+  }
+
+  /** What happens to a song that the next one cannot overlap. */
+  setLeaving(leaving: Leaving) {
+    this.send({ type: 'setLeaving', leaving });
   }
 
   holdBuild(held: boolean) {

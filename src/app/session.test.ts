@@ -401,6 +401,13 @@ describe('the sound', () => {
     expect(mixer.commands.at(-1)).toMatchObject({ mix: { plan: { style: 'glitch' } } });
   });
 
+  it('remembers how songs leave that the next one cannot overlap', async () => {
+    const { session } = await studio([song('a', at120)]);
+    expect(session.view().leaving).toBe('end');
+    session.setLeaving('cooldown');
+    expect(session.view().leaving).toBe('cooldown');
+  });
+
   it('fades out before a set that starves lets go of its deck', async () => {
     const { mixer, read, wait, start } = await studio([song('a', at120), song('b', at120)]);
     holdBack(read, ['b']);

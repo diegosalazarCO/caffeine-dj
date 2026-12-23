@@ -6,7 +6,7 @@ description: How caffeine-dj finds a track's tempo, beat grid, bars, key, energy
 # Track analysis
 
 One pure analyser in `src/core/analysis/` takes mono samples and returns facts. Three callers use it:
-the browser worker (dropped files), the demo script (`demo-manifest.json`) and the Mac bridge
+the browser worker (dropped files), the demo script (`demo-manifest.json`, set by hand and checked by measurement until the analyser exists) and the Mac bridge
 (`bpm-cache.json`). Because it is the same code, a track has the same grid everywhere.
 
 ## Decoding is the caller's job
@@ -23,7 +23,7 @@ sustained bass fools it.
 
 ## What to return
 
-The exact type, `TrackAnalysis`, is in the `conductor` skill's `references/states.md`.
+The exact type, `TrackAnalysis`, is in `src/core/track.ts`.
 
 | Fact                                | Why the conductor needs it                                                |
 | ----------------------------------- | ------------------------------------------------------------------------- |

@@ -51,7 +51,7 @@ class RandomSet {
   constructor(seed: number) {
     this.seed = seed;
     this.random = seededRandom(seed);
-    this.state = initialState(seed % 3 ? Infinity : 32);
+    this.state = initialState({ maxSoloBars: seed % 3 ? Infinity : 32 });
   }
 
   run() {
@@ -141,6 +141,8 @@ class RandomSet {
     else if (button < 0.015) this.send({ type: 'queueChanged' });
     else if (button < 0.025) this.send({ type: 'buildDown' });
     else if (button < 0.05) this.send({ type: 'buildUp' });
+    else if (button < 0.052)
+      this.send({ type: 'setLeaving', leaving: this.chance(0.5) ? 'end' : 'cooldown' });
     else if (button < 0.055)
       this.send({
         type: 'setPreset',

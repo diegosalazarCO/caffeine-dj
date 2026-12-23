@@ -39,19 +39,17 @@ recordings too, because nobody can say who may license them.
 
 1. Download the best version the performer offers to a temporary folder outside the repo. Save the page address
    and the exact licence wording.
-2. Encode it. Five tracks have to fit in 15,000,000 bytes together:
-
-   ```bash
-   ffmpeg -i original.flac -map 0:a:0 -map_metadata -1 -c:a libopus -b:a 112k -ac 2 -ar 48000 public/demo-tracks/rising-sun.webm
-   ```
-
-   From an MP3 source, do not go above 112k. It cannot get better, only bigger.
-
-3. Analyse the **encoded** file, not the original. Encoding moves the start by a fraction of a millisecond, and
-   the manifest must describe what visitors receive.
-4. Set `cues` by looking at the spectrogram: the bar where the band comes in, the most exciting downbeat, and
-   where to leave. Visitors judge the app by these three numbers.
-5. Add it to `public/demo-manifest.json` and `CREDITS.md`, then run `npm run guard`.
+2. Add a recipe to `scripts/demo-set.ts`: address and sha256 of the original, trim, gain, beat grid, key and cues.
+   Work out the grid on the **encoded** file, because that is what visitors receive.
+3. Run `node scripts/demo-tracks.ts <folder with the originals>`. It rebuilds the audio and `demo-manifest.json`, and
+   stops if an original is a different file or a peak between samples passes -1 dBTP. Encoding raises peaks:
+   one song went from under 0 to +0.9 dBTP. Five tracks have to fit in 15,000,000 bytes together, at 112 kbps.
+4. Check the grid with `beatErrors` in `scripts/grid-check.ts`: the median beat within 10 ms of an attack in every 30 s.
+   Do not use `beats.spreadMs` of `listen.ts` for this: on these songs it was 30 ms off on grids that are right.
+5. Choose the cues by looking at the spectrogram, then run `src/app/demo-set.test.ts`. It plays the set through the
+   real session and fails if the part everybody knows is never heard alone. Visitors judge the app by these three
+   numbers: where to come in, the most exciting downbeat, and where to leave.
+6. Add the credit to `CREDITS.md`, then run `npm run guard`.
 
 ## Manifest
 

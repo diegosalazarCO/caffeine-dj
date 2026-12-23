@@ -17,6 +17,7 @@ roll or null), `next` (`loading` or `ready`) and `mixRequested`.
 |                 |                                           | Third failed load in a row                                    | `IDLE`          |
 | `CRUISING`      | Hold the tempo 4 bars, then glide home    | Mix Next, Build not held, next ready: lock at next 4-bar line | `PHASE_LOCKING` |
 |                 |                                           | 4 bars before the automatic T0, next ready                    | `PHASE_LOCKING` |
+|                 |                                           | The pair cannot overlap: 4 bars before the live track's end   | `PHASE_LOCKING` |
 |                 |                                           | Next became ready too late for that T0: next 4-bar line       | `PHASE_LOCKING` |
 |                 |                                           | Build released with Mix Next pending: next downbeat           | `PHASE_LOCKING` |
 |                 |                                           | 2 s before the last possible T0 and next not ready            | `HOLD_LOOP`     |
@@ -36,6 +37,7 @@ roll or null), `next` (`loading` or `ready`) and `mixRequested`.
 | Mix Next             | Remember the request    | Ignored; the button is disabled  | Remember     |
 | Queue changed        | Drop next, load the new | Plays after the incoming track   | Reload next  |
 | Preset changed       | Stored                  | Stored for the mix after this    | Stored       |
+| Leaving changed      | Stored                  | Stored for the mix after this    | Stored       |
 | Build down, Build up | Master roll             | Master roll, plan unchanged      | Master roll  |
 | Load failed          | Try the following track | Try the following track          | Try the next |
 
@@ -54,6 +56,9 @@ At 124 BPM a beat is 0.484 s, a bar 1.935 s, 4 bars 7.74 s, 8 bars 15.48 s and 1
 - `T1 = T0 + N * 240 / masterBpm`. The next track covers `N * k` of its own bars in that time.
 - Automatic T0 bar: `min(mixOutBar, floor((wholeBars - N) / 8) * 8)`, capped by `maxSoloBars` after entry. Ignore
   a `mixOutBar` less than 8 bars after entry: a track that came in at its drop may already be past it.
+- **A pair that cannot overlap** needs no room for a mix, so the live track plays on (`finalBar` in `deck.ts`). It
+  leaves on its last bar, or 4 s before its end for a plain fade. With `leaving: 'cooldown'` it leaves at its
+  `mixOutBar`, where the song has cooled down. `maxSoloBars` and Mix Next still make it leave earlier.
 - `entryBar`: Blend uses `mixInBar`, else 0. Sweep and Glitch use `max(0, dropBar - N * k)`, so the drop
   lands on T1. Hard cuts start at `dropBar`, else `mixInBar`, else 0. Ignore a cue that leaves fewer than 16
   bars.

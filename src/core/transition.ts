@@ -43,9 +43,22 @@ export function planMix(live: Deck, next: LoadedTrack, request: MixRequest): Pla
   const { line } = request;
   const { beatsPerBar } = live.analysis.grid;
   if (request.drop) return planCut(live, next, line, dropCut);
-  if (!hasClearBeat(live.analysis) || !hasClearBeat(next.analysis))
-    return planFade(live, next, line);
+  if (!bothHaveBeats(live, next)) return planFade(live, next, line);
   return planOverlap(live, next, request) ?? planCut(live, next, line, brakeCut(beatsPerBar));
+}
+
+/** Whether both tracks can be heard together from this line on. */
+export function canOverlap(live: Deck, next: LoadedTrack, request: MixRequest): boolean {
+  return bothHaveBeats(live, next) && planOverlap(live, next, request) !== null;
+}
+
+/** How long it takes to leave for a track that cannot overlap, if that is more than the one bar of a cut. */
+export function handoverS(live: Deck, next: LoadedTrack): number {
+  return bothHaveBeats(live, next) ? 0 : safeFade.beats;
+}
+
+function bothHaveBeats(live: Deck, next: LoadedTrack): boolean {
+  return hasClearBeat(live.analysis) && hasClearBeat(next.analysis);
 }
 
 /** Both tracks together, or null when their beats, metres or lengths do not allow it. */

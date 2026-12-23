@@ -11,6 +11,7 @@ import {
   type ConductorState,
   type Happening,
   type OnAir,
+  type SetOptions,
   type Step,
 } from './conductor/state.ts';
 import { nextBeatLine } from './conductor/timeline.ts';
@@ -19,7 +20,7 @@ import { trimDb } from './loudness.ts';
 import type { LoadedTrack } from './transition.ts';
 
 export { initialState };
-export type { Command, ConductorState, Happening };
+export type { Command, ConductorState, Happening, SetOptions };
 
 /** Three broken files in a row at the start: something else is wrong, so stop and say so. */
 const MAX_FAILED_LOADS = 3;
@@ -60,6 +61,7 @@ function passTime(state: ConductorState, nowS: number): Step {
 
 function respond(state: ConductorState, event: ConductorEvent): Step {
   if (event.type === 'setPreset') return [{ ...state, preset: event.preset }, []];
+  if (event.type === 'setLeaving') return [{ ...state, leaving: event.leaving }, []];
   switch (state.phase) {
     case 'IDLE':
       if (event.type !== 'start') return [state, []];

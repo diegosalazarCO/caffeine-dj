@@ -1,5 +1,6 @@
 import {
   automaticBar,
+  finalBar,
   lastSegment,
   nextLine,
   sourceAt,
@@ -9,7 +10,7 @@ import {
 } from '../deck.ts';
 import { PHRASE_BARS, wholeBars } from '../grid.ts';
 import { glideHome } from '../tempo.ts';
-import { automaticMixBars } from '../transition.ts';
+import { automaticMixBars, canOverlap, handoverS } from '../transition.ts';
 import { startHold } from './hold.ts';
 import { lockMix } from './lock.ts';
 import { COMMIT_BARS, LEAD_S, MIN_LEAD_S, type Cruising, type Step } from './state.ts';
@@ -51,17 +52,29 @@ function mixOnRequest(state: Cruising, nowS: number): Step | null {
 }
 
 function mixOnSchedule(state: Cruising, nowS: number): Step | null {
-  const { live, next, preset, maxSoloBars } = state;
+  const { live, next, preset, maxSoloBars, leaving } = state;
   if (next.status !== 'ready') return null;
   const maxBars = automaticMixBars(preset, live.analysis, next.analysis);
-  const bar = automaticBar(live, maxBars, maxSoloBars);
+  const line = dueLine(live, automaticBar(live, maxBars, maxSoloBars), nowS);
+  if (!line) return null;
+  if (canOverlap(live, next, { line, preset, maxBars }))
+    return lockMix(state, next, { line, maxBars });
+
+  // Nothing has to fit under the next track, so this one may play on.
+  const options = { leaving, maxSoloBars, handoverS: handoverS(live, next) };
+  const lastLine = dueLine(live, finalBar(live, options), nowS);
+  if (!lastLine) return null;
+  // The music is over, because the page was frozen. Anything is better than silence.
+  const drop = lastLine.bar >= wholeBars(live.analysis);
+  return lockMix(state, next, { line: lastLine, maxBars, drop });
+}
+
+/** A planned bar once it is close enough to send its mix, or the first good line after a missed one. */
+function dueLine(live: Deck, bar: number, nowS: number): BarLine | null {
   if (nowS < timeOfBar(live, bar - COMMIT_BARS)) return null;
   const earliestS = earliestLineS(live, nowS);
   const timeS = timeOfBar(live, bar);
-  const line = timeS >= earliestS ? { bar, timeS } : lateLine(live, earliestS);
-  // The music is over, because the page was frozen. Anything is better than silence.
-  const drop = line.bar >= wholeBars(live.analysis);
-  return lockMix(state, next, { line, maxBars, drop });
+  return timeS >= earliestS ? { bar, timeS } : lateLine(live, earliestS);
 }
 
 /** The next track missed its moment: the next 4-bar line if a full mix still fits, else any bar. */

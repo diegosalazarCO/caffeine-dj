@@ -1,5 +1,12 @@
 import type { ConductorState } from '../core/conductor.ts';
-import { beatAt, lastSegment, sourceAt, type Deck, type DeckId } from '../core/deck.ts';
+import {
+  beatAt,
+  lastSegment,
+  sourceAt,
+  type Deck,
+  type DeckId,
+  type Leaving,
+} from '../core/deck.ts';
 import { averageBpm } from '../core/grid.ts';
 import type { Mix } from '../core/plan.ts';
 import type { Crate, Track } from '../core/ports.ts';
@@ -21,6 +28,7 @@ export interface SessionView {
   readonly canStart: boolean;
   readonly canMixNext: boolean;
   readonly preset: Preset;
+  readonly leaving: Leaving;
   readonly crates: readonly Crate[];
   readonly crateId: string | null;
   /** The open crate in playing order. */
@@ -68,6 +76,7 @@ export function describeSession(
     ...shown,
     phase: state.phase,
     preset: state.preset,
+    leaving: state.leaving,
     live: live && view(live),
     next: arriving ? view(arriving) : upcoming && waiting(upcoming, state),
     bpm: live && heardBpm(live, nowS),

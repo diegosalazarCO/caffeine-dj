@@ -20,6 +20,12 @@ export interface Deck {
   readonly entryBar: number;
 }
 
+/**
+ * When a song leaves for one that it cannot overlap: almost at its end, or at its mix-out cue, where it
+ * has cooled down.
+ */
+export type Leaving = 'end' | 'cooldown';
+
 /** A bar line and the audio time at which it is heard. */
 export interface BarLine {
   readonly bar: number;
@@ -64,13 +70,39 @@ export function nextLine(deck: Deck, notBeforeS: number, everyBars: number): Bar
  * mix, or earlier at its mix-out cue or after `maxSoloBars` alone.
  */
 export function automaticBar(deck: Deck, mixBars: 8 | 16, maxSoloBars: number): number {
-  const { analysis, entryBar } = deck;
-  const last = Math.floor((wholeBars(analysis) - mixBars) / PHRASE_BARS) * PHRASE_BARS;
-  const cue = analysis.cues?.mixOutBar ?? last;
-  const solo = Math.ceil((entryBar + maxSoloBars) / PHRASE_BARS) * PHRASE_BARS;
-  // A cue the track has passed when it comes in, or almost, would end it as soon as it starts.
-  const bar = Math.min(last, solo, cue >= entryBar + PHRASE_BARS ? cue : last);
+  const last = Math.floor((wholeBars(deck.analysis) - mixBars) / PHRASE_BARS) * PHRASE_BARS;
+  const bar = Math.min(last, soloLimit(deck, maxSoloBars), mixOutCue(deck));
   // The track should stand alone for a phrase. A shorter mix can start later.
-  if (bar < entryBar + PHRASE_BARS && mixBars === 16) return automaticBar(deck, 8, maxSoloBars);
+  if (bar < deck.entryBar + PHRASE_BARS && mixBars === 16)
+    return automaticBar(deck, 8, maxSoloBars);
   return Math.max(0, bar);
+}
+
+/**
+ * Bar where the live track should hand over to one that it cannot overlap: the last that leaves room for
+ * a handover of `handoverS` seconds, or earlier after `maxSoloBars` alone, or where it has cooled down.
+ */
+export function finalBar(deck: Deck, { leaving, maxSoloBars, handoverS }: FinalBarOptions): number {
+  const bars = wholeBars(deck.analysis);
+  const latestS = timeOfBar(deck, bars) - handoverS;
+  let last = bars - 1;
+  while (last > 0 && timeOfBar(deck, last) > latestS) last--;
+  const cue = leaving === 'cooldown' ? mixOutCue(deck) : Infinity;
+  return Math.max(0, Math.min(last, soloLimit(deck, maxSoloBars), cue));
+}
+
+export interface FinalBarOptions {
+  readonly leaving: Leaving;
+  readonly maxSoloBars: number;
+  readonly handoverS: number;
+}
+
+function soloLimit({ entryBar }: Deck, maxSoloBars: number): number {
+  return Math.ceil((entryBar + maxSoloBars) / PHRASE_BARS) * PHRASE_BARS;
+}
+
+/** A cue the track has passed when it comes in, or almost, would end it as soon as it starts. */
+function mixOutCue({ analysis, entryBar }: Deck): number {
+  const cue = analysis.cues?.mixOutBar ?? Infinity;
+  return cue >= entryBar + PHRASE_BARS ? cue : Infinity;
 }

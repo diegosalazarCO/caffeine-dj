@@ -5,6 +5,7 @@ import { beatAtSource } from '../core/grid.ts';
 import type { Mix } from '../core/plan.ts';
 import type { Track } from '../core/ports.ts';
 import type { Preset } from '../core/transition.ts';
+import { DEMO_OPTIONS } from './demo.ts';
 import { Session } from './session.ts';
 
 const tracks = manifest.tracks as readonly Track[];
@@ -34,7 +35,7 @@ async function play(
   const crate = { id: 'demo', name: 'Songs', keepOrder: true, tracks };
   const source = { crates: async () => [crate], read: async () => new ArrayBuffer(4) };
   const analyser = { analyse: () => Promise.reject(new Error('the manifest has it all')) };
-  const session = new Session({ mixer, source, analyser }, { maxSoloBars: 32 });
+  const session = new Session({ mixer, source, analyser }, DEMO_OPTIONS);
   const settle = async () => {
     for (let turn = 0; turn < 30; turn++) await null;
   };

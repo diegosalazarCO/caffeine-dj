@@ -54,18 +54,36 @@ the figure has to be drawn from scratch.
 The brief and the first plan left these open. Each is what somebody who has never heard of DJing would
 prefer.
 
-| When                                        | The DJ                                                              | Because                                                               |
-| ------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| The key is a guess                          | Ignores it below 50 % confidence                                    | A wrong key would shorten good mixes for nothing                      |
-| The demo's next track is still loading      | Plays on past the 32 bars, and loops only when the song itself ends | A loop sounds stuck. A longer solo sounds like a song                 |
-| The next track arrives after its moment     | Brings it in on the next line of 4 bars, or on any bar near the end | Songs change every 4 bars, so an entry there sounds planned           |
-| One track stops like a record               | Starts the next one at its own speed                                | After a tape stop there is no tempo left to keep                      |
-| Build meets a mix that ends                 | Ends the build there, and keeps the tempo still while it lasts      | The roll is timed for the beats of the old track                      |
-| Two waltzes follow each other               | Lets them overlap                                                   | Only different metres fight. Two in 3/4 fit as well as two in 4/4     |
-| Build is held on a song with a triplet feel | Rolls 1, 1/3, 1/6 and 1/6 of a beat                                 | Halves and quarters would fight the song, and 1/12 is a buzz          |
-| A file is shorter than 8 bars               | Skips it and says "Too short to mix"                                | There is no room for even one short mix                               |
-| Tracks are put in order                     | Uses loudness for energy, after tempo and key                       | It is the only measure of energy each analysed track has              |
-| Tracks have not been analysed yet           | Leaves them after the others, and sorts them in the next round      | Finding their tempo means decoding them, and a phone has room for two |
+| When                                        | The DJ                                                                                                                                     | Because                                                                        |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| The key is a guess                          | Ignores it below 50 % confidence                                                                                                           | A wrong key would shorten good mixes for nothing                               |
+| The demo's next track is still loading      | Plays on past the 32 bars, and loops only when the song itself ends                                                                        | A loop sounds stuck. A longer solo sounds like a song                          |
+| The next track arrives after its moment     | Brings it in on the next line of 4 bars, or on any bar near the end                                                                        | Songs change every 4 bars, so an entry there sounds planned                    |
+| Two songs cannot overlap                    | Lets the first one play almost to its end, or leave where it has cooled down. The owner's call: end by default, and a setting for the rest | Cutting it where a mix would have started hid the last half minute of the song |
+| One track stops like a record               | Starts the next one at its own speed                                                                                                       | After a tape stop there is no tempo left to keep                               |
+| Build meets a mix that ends                 | Ends the build there, and keeps the tempo still while it lasts                                                                             | The roll is timed for the beats of the old track                               |
+| Two waltzes follow each other               | Lets them overlap                                                                                                                          | Only different metres fight. Two in 3/4 fit as well as two in 4/4              |
+| Build is held on a song with a triplet feel | Rolls 1, 1/3, 1/6 and 1/6 of a beat                                                                                                        | Halves and quarters would fight the song, and 1/12 is a buzz                   |
+| A file is shorter than 8 bars               | Skips it and says "Too short to mix"                                                                                                       | There is no room for even one short mix                                        |
+| Tracks are put in order                     | Uses loudness for energy, after tempo and key                                                                                              | It is the only measure of energy each analysed track has                       |
+| Tracks have not been analysed yet           | Leaves them after the others, and sorts them in the next round                                                                             | Finding their tempo means decoding them, and a phone has room for two          |
+
+## The songs in the demo
+
+Chosen for a tune that people know and a licence that lets us share it. In this order the first four mixes are
+beat-matched, and the jump back to the first song is a cut, because 122 and 150 BPM cannot overlap.
+
+| Song                             | Changed so that it fits                                                                                 |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| House of the Rising Sun          | Leaves after 24 bars, once the famous verse has been heard                                              |
+| Ode to Joy                       | 5.5 % slower and a semitone lower, from 145 to 137 BPM, to be within reach of its neighbours            |
+| Swan Lake                        | Leaves at bar 32, where its drums stop, so that the quiet start of the next song is not a drop in level |
+| In the Hall of the Mountain King | Has a beat map, because its tempo moves                                                                 |
+| Drunken Sailor                   | A held chord of six beats is cut out, because it moves every later bar line by half a bar               |
+
+Swan Lake has the least certain licence: its album page says CC BY 3.0, and one copy elsewhere is tagged with a
+stricter one. Alexander Nakarada's two songs are registered with Content ID, so a screen recording of the demo on
+YouTube can be claimed.
 
 ## Corrections: how it is built
 
