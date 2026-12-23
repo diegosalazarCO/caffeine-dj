@@ -1,0 +1,15 @@
+musicnn.bin holds the weights of MSD_musicnn, a neural network that guesses which of 50 tags fit a song.
+
+Copyright (c) Music Technology Group, Universitat Pompeu Fabra 2019. Developed by Jordi Pons
+(www.jordipons.me). Under the ISC licence, in the file LICENSE.
+
+  Source  https://github.com/jordipons/musicnn
+  Taken   from version 0.1.0 at https://pypi.org/project/musicnn
+          musicnn-0.1.0-py3-none-any.whl, folder musicnn/MSD_musicnn
+
+Changed for caffeine-dj: scripts/convert-musicnn.py left out what only training needs and the filters that always
+give the same answer, put the batch normalisation into the weights around it, and wrote the rest to one file
+together with the names of the tags. The network that uses them, in src/core/analysis/ears, was written anew in
+TypeScript after the original's models.py.
+
+The network was trained on the Million Song Dataset (http://millionsongdataset.com). None of its songs are here.
