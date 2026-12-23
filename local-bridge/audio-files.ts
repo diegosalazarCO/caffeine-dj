@@ -35,4 +35,14 @@ export async function listCrateFiles(library: string, crate: string): Promise<Cr
   };
 }
 
+/** The site's id of a track, which every download carries at the end of its name. */
+const idOf = (track: string) => /\[([^[\]]+)\]\.[^.]+$/.exec(track)?.[1];
+
+/** Ids of the tracks in every crate, or in every crate but one. */
+export async function listTrackIds(library: string, except?: string): Promise<Set<string>> {
+  const crates = (await listCrates(library)).filter((crate) => crate !== except);
+  const files = await Promise.all(crates.map((crate) => listCrateFiles(library, crate)));
+  return new Set(files.flatMap(({ tracks }) => tracks.flatMap((track) => idOf(track) ?? [])));
+}
+
 export const coverOf = (track: string): string => `${path.parse(track).name}.jpg`;

@@ -53,6 +53,11 @@ is encrypted. Copy that playlist to YouTube Music and use the new link.
 
 Tracks of 10 minutes or more are left out, because the app keeps a whole track in memory.
 
+A YouTube track that is already in another crate is left out too, so nothing is downloaded twice.
+
+A YouTube **Mix** (its link has `list=RD`) never ends, and changes each time it is opened. Sync takes the
+first 50 tracks it shows. Run it again and you get up to 50 more.
+
 ## Your library
 
 Your music is in the `DJ-Crates` folder of your home folder, one folder per playlist. It stops at 20 GB,
