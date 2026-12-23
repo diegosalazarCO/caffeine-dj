@@ -80,7 +80,8 @@ next time.
 **On your iPhone** you need [Tailscale](https://tailscale.com), a free app that connects your own devices to
 each other:
 
-1. On the Mac, paste `brew install --cask tailscale-app`. Open Tailscale and sign in. In its settings,
+1. On the Mac, paste `brew install --cask tailscale-app`. It asks for the password of your Mac, and shows
+   nothing while you type it. Open Tailscale and sign in. In its settings,
    under **CLI integration**, choose **Install Now**.
 2. Give the Mac a short name in Tailscale, such as `studio`. Do this before the next step, because that
    name then becomes public for ever. Your music does not.
@@ -90,7 +91,7 @@ each other:
    Open that one in Safari, then choose Share and **Add to Home Screen**. If Tailscale says that Serve is not
    enabled, first open the link it shows on your Mac and allow it.
 
-These steps come from Tailscale's own guide and have not been tried on a real iPhone yet.
+The first time, the address can take half a minute to open. After that it is quick.
 
 - The music comes from your Mac, so the Mac has to stay on, with its lid open and the studio running.
 - Only devices signed in to your Tailscale account can open the address.

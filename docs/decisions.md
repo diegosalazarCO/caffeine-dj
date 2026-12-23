@@ -196,7 +196,8 @@ Chosen for character, for their moods, and for a licence that lets us change a s
   are the weak spot: 7 of 15. The key would clash in about 3 songs of 100 that it is sure of.
 - **Hacker and Underground are a guess, and Indie is right about half the time.** The numbers for each mood are in
   the `track-analysis` skill.
-- **Not tested so far:** the iPhone, Tailscale, this version on a Mac, and real songs that are famous.
+- **Not tested so far:** on the iPhone, playing with the phone locked, over mobile data and from the Home Screen. Music
+  from the Mac over Tailscale has played there, on 2026-12-23.
 
 ## Waiting for the owner
 

@@ -1,8 +1,8 @@
 # On the owner's Mac
 
-Steps come from the Homebrew and Tailscale documentation, read in December 2026. Homebrew, the doctor and
-the download have run on a real Mac. The studio, the listening and Tailscale have not, so correct this after the first
-real run.
+Steps come from the Homebrew and Tailscale documentation, read in December 2026. All but the last, the Home
+Screen, have been done, and on 2026-12-23 music from the studio played on the owner's iPhone over Tailscale. Nobody has
+reported yet how it goes with the phone locked or over mobile data.
 
 ## Once
 
@@ -17,9 +17,15 @@ brew install --cask tailscale-app
 1. In the Tailscale app: Settings, CLI integration, Install Now. Sign in on the Mac and on the iPhone with
    the same account.
 2. **Choose the Mac's Tailscale name before the next step.** Turning on HTTPS publishes that name for ever in
-   public certificate logs. `studio` is better than `diegos-macbook-pro`.
-3. In the Tailscale admin console, under DNS: enable MagicDNS, then HTTPS Certificates.
+   public certificate logs. `studio` is better than `diegos-macbook-pro`. It also works without the website:
+   `TAILSCALE_BE_CLI=1 /Applications/Tailscale.app/Contents/MacOS/Tailscale set --hostname=studio`.
+3. In the Tailscale admin console, under DNS: enable MagicDNS, then HTTPS Certificates. MagicDNS was on already.
 4. On the iPhone, open the `https://….ts.net` address in Safari, then Share, Add to Home Screen.
+
+`brew install --cask tailscale-app` stops at a `Password:` prompt, where typed letters do not show. Running it a second
+time meanwhile says "already installed", although there is no `/Applications/Tailscale.app` yet.
+
+The first request to the new address took about 24 seconds, probably to make the certificate. The next took 0.01 seconds.
 
 Homebrew's installer also installs Apple's Command Line Tools and makes them the active developer folder. On a
 Mac with Xcode, `xcodebuild` then stops working (seen on macOS 27.2, 2026-12-22). To go back, with the path of
