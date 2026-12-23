@@ -73,7 +73,8 @@ describe('openCrate', () => {
       new Problem('Cannot open the music folder. Was it moved, or is its disk not connected?'),
     );
     // A folder that opens and takes nothing, not even from root.
-    await expect(openCrate('/dev/fd', 'New')).rejects.toThrow(
+    const readOnly = process.platform === 'darwin' ? '/System' : '/dev/fd';
+    await expect(openCrate(readOnly, 'New')).rejects.toThrow(
       new Problem('Cannot write to the music folder. Is its disk connected?'),
     );
   });
