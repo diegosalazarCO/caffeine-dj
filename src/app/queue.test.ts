@@ -34,6 +34,13 @@ describe('Queue', () => {
     expect(take(4)).toEqual(['c', 'x', 'b', 'a']);
   });
 
+  it('goes back to the chosen order once a round with a tap is over', () => {
+    const { queue, take } = queueOf([a, b, c]);
+    take(1);
+    queue.tap(c);
+    expect(take(8)).toEqual(['c', 'b', 'a', 'b', 'c', 'a', 'b', 'c']);
+  });
+
   it('counts two taps on a waiting track once', () => {
     const { queue, take } = queueOf([a, b]);
     take(1);
@@ -139,6 +146,21 @@ describe('the plan', () => {
     expect(coming().slice(0, expected.length)).toEqual(expected);
     // Whoever takes it gets what is known now.
     expect(queue.coming[3]!.profile!.grid.bpm).toBe(200);
+  });
+
+  it('has a song once when the names tell that two of its files are the same', () => {
+    const songs = library(20, seededRandom(1));
+    const { queue, coming } = queueOf(songs, { inOrder: false, random: seededRandom(2) });
+    queue.tap(songs[7]!);
+    const [tapped, second, , fourth] = coming();
+    const twins = new Map([
+      [second, tapped],
+      [coming()[9], fourth],
+    ]);
+    const expected = coming().filter((id) => !twins.has(id));
+    const now = songs.map((track) => ({ ...track, songId: twins.get(track.id) ?? track.id }));
+    queue.update(now, findIn(now));
+    expect(coming()).toEqual(expected);
   });
 
   it('begins with a song that goes with the one that was tapped', () => {
@@ -265,6 +287,16 @@ describe('no song comes twice before all have been heard', () => {
       expect(new Set(played.slice(100 * round, 100 * (round + 1))).size).toBe(100);
     for (const [i, id] of played.entries())
       expect(played.slice(Math.max(0, i - 49), i)).not.toContain(id);
+  });
+
+  it('and none comes back after a single other song because it goes with it', () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const random = seededRandom(seed);
+      const mood = Array.from({ length: 20 }, (_, i) => song(`${i}`, 80 + 80 * random()));
+      const played = queueOf(mood, { inOrder: false, random }).take(150);
+      for (const [i, id] of played.entries())
+        expect(played.slice(Math.max(0, i - 2), i), `song ${i} of set ${seed}`).not.toContain(id);
+    }
   });
 
   it('also when the wish changes on the way', () => {

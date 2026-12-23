@@ -71,7 +71,10 @@ export class Queue {
   update(songs: readonly Track[], find: (track: Track) => Track | undefined) {
     this.pool = songs;
     this.tapped = this.tapped.flatMap((track) => find(track) ?? []);
-    this.plan = this.plan.flatMap((track) => find(track) ?? []);
+    const plan = this.plan.flatMap((track) => find(track) ?? []);
+    // By now two of them may turn out to be the same song.
+    const keys = [...this.tapped, ...plan].map(songKey);
+    this.plan = plan.filter((track, i) => keys.indexOf(songKey(track)) === this.tapped.length + i);
     this.taken = this.taken.map((track) => find(track) ?? track);
     this.extendPlan();
   }
@@ -139,7 +142,7 @@ export class Queue {
       // Songs that begin another round wait for this one to end.
       const others = plan.findIndex((track) => this.roundOf(track) !== this.roundOf(first));
       const current = others < 0 ? plan : plan.slice(0, others);
-      const start = current.findIndex(fits);
+      const start = current.findIndex((track) => fits(track) && this.isRested(track, this.turn));
       this.plan = [];
       if (start > 0)
         this.plan = [
@@ -154,6 +157,8 @@ export class Queue {
 
   private extendPlan() {
     this.listed = null;
+    // Otherwise songs would come back in the order in which they were last heard, and a tap changes that.
+    if (this.inOrder) this.plan = [];
     // A new song comes before one that would be heard again.
     const first = this.firstRoundOf(this.unplanned());
     this.plan = this.plan.filter((track) => this.roundOf(track) <= first);
@@ -186,9 +191,14 @@ export class Queue {
   private rested(songs: readonly Track[]): readonly Track[] {
     if (this.inOrder || !songs.length || !this.roundOf(songs[0]!)) return songs;
     const turn = this.turn + this.tapped.length + this.plan.length;
-    const restOf = (song: Track) => turn - this.heard.get(songKey(song))!.turn;
-    const rested = songs.filter((song) => restOf(song) >= Math.floor(this.pool.length / 2));
+    const rested = songs.filter((song) => this.isRested(song, turn));
     return rested.length ? rested : songs;
+  }
+
+  /** Whether half of the songs will have been heard since this one, after so many turns. */
+  private isRested(song: Track, turn: number): boolean {
+    const heard = this.heard.get(songKey(song));
+    return !heard || turn - heard.turn >= Math.floor(this.pool.length / 2);
   }
 
   private firstRoundOf(songs: readonly Track[]): number {
