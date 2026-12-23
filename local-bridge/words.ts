@@ -40,20 +40,32 @@ export interface Plan {
   newTracks: number;
 }
 
-/** What a playlist holds and what downloading it would do. `have` are ids already in the crate. */
-export function describePlan(playlist: Playlist, room: Room, have: ReadonlySet<string>): Plan {
+export interface Owned {
+  /** Ids already in the crate. */
+  have?: ReadonlySet<string>;
+  /** Ids in the other crates. */
+  elsewhere?: ReadonlySet<string>;
+}
+
+/** What a playlist holds and what downloading it would do. */
+export function describePlan(playlist: Playlist, room: Room, owned: Owned = {}): Plan {
+  const { have = new Set(), elsewhere = new Set() } = owned;
   const entries = [...new Map(playlist.entries.map((entry) => [entry.id, entry])).values()];
   const tooLong = entries.filter(isTooLong);
-  const fresh = entries.filter((entry) => !have.has(entry.id) && !isTooLong(entry));
+  const fresh = entries.filter(
+    (entry) => !have.has(entry.id) && !elsewhere.has(entry.id) && !isTooLong(entry),
+  );
   const minutes = fresh.reduce(
     (sum, { durationS }) => sum + (durationS ? durationS / 60 : TYPICAL_MINUTES),
     0,
   );
   const bytes = minutes * MB_PER_MINUTE * 1e6;
   const already = entries.filter((entry) => have.has(entry.id)).length;
+  const inOthers = entries.filter(({ id }) => !have.has(id) && elsewhere.has(id)).length;
   const lines = [
     `${playlist.title}: ${plural(entries.length, 'track')}`,
     ...(already ? [`${already} already there`] : []),
+    ...(inOthers ? [`${inOthers} already in another crate`] : []),
     fresh.length
       ? `${fresh.length} to download: about ${size(bytes)} and ${duration((fresh.length * SECONDS_PER_TRACK) / 60)}`
       : 'Nothing new to download.',

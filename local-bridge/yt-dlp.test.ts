@@ -6,7 +6,7 @@ const URL = 'https://music.youtube.com/playlist?list=PL1';
 describe('arguments', () => {
   it.each([
     ['listing', listArgs(URL)],
-    ['downloading', syncArgs('/crate', URL)],
+    ['downloading', syncArgs('/crate', [URL])],
   ])('never read the owner’s settings or fetch any other page when %s', (_name, args) => {
     expect(args).toContain('--ignore-config');
     expect(args[args.indexOf('--use-extractors') + 1]).toBe('default,-generic');
@@ -15,11 +15,17 @@ describe('arguments', () => {
 
   // The stand-in follows the other arguments. It neither waits nor finds a file in its way.
   it('waits between downloads, and never writes over a file', () => {
-    const args = syncArgs('/crate', URL);
+    const args = syncArgs('/crate', [URL]);
     expect(args).toContain('--no-overwrites');
     expect(Number(args[args.indexOf('--sleep-interval') + 1])).toBeGreaterThanOrEqual(5);
     expect(Number(args[args.indexOf('--sleep-requests') + 1])).toBeGreaterThan(0);
   });
+});
+
+it('takes only the start of a Mix, which has no end', () => {
+  expect(listArgs(URL)).not.toContain('--playlist-items');
+  const args = listArgs('https://youtube.com/playlist?list=RDabcdefghijk');
+  expect(args[args.indexOf('--playlist-items') + 1]).toBe('1:50');
 });
 
 describe('readSyncLine', () => {

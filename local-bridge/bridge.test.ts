@@ -197,7 +197,7 @@ describe('POST api/sync', () => {
   const status = async () => ((await ask('/api/status.json')).json as StudioStatus).sync;
 
   it('downloads a playlist while the page watches, and refuses a second one', async () => {
-    mac.playlist({ title: 'x', tracks: [track('1'), track('2')], downloadMs: 300 });
+    mac.playlist({ title: 'x', tracks: [track('2'), track('3')], downloadMs: 300 });
     expect((await start({ url: LINK, crate: 'New' })).status).toBe(202);
     const second = await start({ url: LINK, crate: 'New' });
     expect(second.status).toBe(409);
@@ -209,7 +209,7 @@ describe('POST api/sync', () => {
   });
 
   it('says what to do when yt-dlp itself breaks', async () => {
-    mac.playlist({ title: 'x', tracks: [track('1')], crash: 2 });
+    mac.playlist({ title: 'x', tracks: [track('2')], crash: 2 });
     await start({ url: LINK, crate: 'New' });
     await vi.waitFor(async () => expect((await status())!.state).toBe('failed'), 5000);
     expect((await status())!.message).toMatch(/^0 added, 1 not reached\. .*brew upgrade yt-dlp$/s);

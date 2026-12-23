@@ -17,11 +17,21 @@ it('plans only what is new and short enough, and says when it will not all fit',
     ...[{ id: '1', durationS: 300 }, { id: '1' }, { id: '2', title: 'Mix', durationS: 3600 }],
     ...[{ id: '3' }, { id: '4', durationS: 120 }],
   ];
-  const plan = describePlan({ title: 'House', entries }, room(19.999 * GB), new Set(['4']));
+  const plan = describePlan({ title: 'House', entries }, room(19.999 * GB), {
+    have: new Set(['4']),
+  });
   expect(plan.newTracks).toBe(2);
   expect(plan.text).toContain('House: 4 tracks\n1 already there\n2 to download: about 10 MB');
   expect(plan.text).toContain('1 left out, 10 minutes or longer:\n  Mix');
   expect(plan.text).toContain('Only about 1 MB more fits');
+});
+
+it('leaves out what another crate has', () => {
+  const entries = [{ id: '1' }, { id: '2' }, { id: '3' }];
+  const owned = { have: new Set(['1']), elsewhere: new Set(['1', '2']) };
+  const plan = describePlan({ title: 'House', entries }, room(0), owned);
+  expect(plan.newTracks).toBe(1);
+  expect(plan.text).toContain('1 already there\n1 already in another crate\n1 to download');
 });
 
 it('does not blame yt-dlp when one lasting failure is all that is left', () => {
