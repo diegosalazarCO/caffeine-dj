@@ -180,7 +180,7 @@ describe('a whole night', () => {
   it('travels through tempos and keys in a big library, and still overlaps', () => {
     const played = nights(5000, 50);
     expect(mean(played.map(overlapping))).toBeGreaterThan(0.98);
-    // The closest neighbours stayed in one or two of the eight parts of an octave for all 50 songs.
+    // The closest neighbours stayed in about one of the eight parts of an octave for all 50 songs.
     expect(mean(played.map(temposIn))).toBeGreaterThan(3);
     expect(mean(played.map(keysIn))).toBeGreaterThan(5);
   });

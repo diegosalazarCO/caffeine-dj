@@ -92,15 +92,16 @@ library: the listener wishes for moods, and playlists only bring songs in. `src/
   filter, and again only when crates, profiles or `leftOut` change. A song nobody has analysed is in no mood and
   plays only when none is chosen.
 - `queue.ts` holds what was tapped and a plan of 20 songs, more than an hour. New songs and profiles never move
-  the plan, because somebody may be reading it: only a song that vanished leaves it. When the next song is taken
+  the plan, because somebody may be reading it: only a song that vanished leaves it, and a new one goes before songs that
+  would be heard again. When the next song is taken
   and the first of the plan does not go with the one before (after a tap, a broken file, or because more is known
   by now), the plan begins further down, or anew if nothing in it fits.
 - No song comes twice before all others in the pool have been heard, also across wishes, and then only
   after half of the pool.
 - `artist-spread.ts` keeps the songs of an artist apart, by every name in a field such as "A, B & C". Few bands can
   hold much of a library. An artist with one song in `e` of those left rests for three quarters of `e` songs, at most
-  8, and then has `e / (e - rest)` times the chances. Without that factor the last third of 575 songs was little else
-  than the three bands that hold 40 % of them: 13 % came right after another of the same band, against 3 % now.
+  8, and then has `e / (e - rest)` times the chances. Without that factor their songs pile up at the end: with 575 made-up
+  songs, 40 % of them by three bands, 13 % of the last 230 came right after another of the same band. Now 3 % do.
 
 `chooseNext` in `src/core/set-order.ts` picks one song at a time:
 
@@ -111,8 +112,8 @@ library: the listener wishes for moods, and playlists only bring songs in. `src/
    than a clashing key, and any overlap is better than a cut.
 4. If there is none, the beat has to stop anyway: the one of 12 that most others can follow.
 
-Do not go back to the closest neighbour. With 5,000 songs it stayed within a tenth of the tempos for
-50 songs, gave the same night every time and took a second. Chance reaches as many beat-matched pairs: 100 % in a
+Do not go back to the closest neighbour. With 5,000 songs it stayed within about 10 BPM for 50 songs,
+gave the same night every time and took a second. Chance reaches as many beat-matched pairs: 100 % in a
 library of 500 or more, 0.92 with all of 200 songs, 0.83 with all of 20, against 0.28 in a random pile. At most 1,000
 songs are compared, so a new wish takes about 25 ms with 5,000 songs in Node here (a phone is several times slower).
 `random` comes in as an option; without it the same library always gives the same set.
