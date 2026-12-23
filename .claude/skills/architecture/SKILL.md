@@ -50,11 +50,11 @@ in `src/audio` around `src/core/analysis/`; `SourceAdapter.ts` is a port in `src
 The owner's rule: common tools and helpers live in one place and get reused. Before writing a helper,
 search these three homes, and extend what is there:
 
-| Home            | For                                                 | Already there                                                                         |
-| --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `src/core/lib/` | Pure maths and signal processing, usable everywhere | `stats.ts`: `quantile`, `roundTo`                                                     |
-| `shared/`       | Node-only helpers                                   | `ffmpeg.ts`: `ffmpeg`, `filterLog`, `decodeMono`, `audioInput`. `wav.ts`: `encodeWav` |
-| `src/ui/lib/`   | Svelte actions and small shared components          | nothing yet                                                                           |
+| Home            | For                                                 | Already there                                                                                                                                                                                                 |
+| --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/lib/` | Pure maths and signal processing, usable everywhere | `stats.ts`: `quantile`, `roundTo`. `decibels.ts`: `dbToGain`, `gainToDb`. `series.ts`: reading between the values of a list                                                                                   |
+| `shared/`       | Node-only helpers                                   | `ffmpeg.ts`: `ffmpeg`, `probe`, `filterLog`, `decodeMono`, `audioInput`. `loudness.ts`: ffmpeg's loudness and peak. `programs.ts`: a clean environment for other programs. `wav.ts`: `encodeWav`, `decodeWav` |
+| `src/ui/lib/`   | Svelte actions and small shared components          | `motion.ts`, `keys.ts`, `time.ts`, and the drawing of cables in `wire.ts` and `plug.ts`                                                                                                                       |
 
 - Nothing else in the repo starts ffmpeg, computes a decibel or runs an FFT its own way. Two versions
   of the same measurement drift apart, and then the browser and the Mac disagree about a track.
@@ -68,8 +68,10 @@ search these three homes, and extend what is there:
 
 A port is a TypeScript interface in `src/core/ports.ts`, named for what the core or UI needs, not for
 the technology behind it (`TrackSource`, not `BridgeClient`). The bridge's request and response types, with
-their validators, are in `src/core/bridge-api.ts`, because the site may not import `local-bridge/`. Create one when a second implementation
-or a test double actually needs it. One implementation and no test double means no port yet. Test doubles sit beside what they stand in for and are
+their validators, are in `src/core/bridge-api.ts`, because the site may not import `local-bridge/`. `src/app` may not import an adapter,
+so everything it reaches outside the core has a port, and those are written first. Anywhere else, create one only
+when a second implementation or a test double needs it. `src/sources` turns the bridge's `Crate` into the port's
+`Crate`: they share a name and not a shape. Test doubles sit beside what they stand in for and are
 called `fake-*.ts`: `fake-mixer.ts` checks every order it gets, `fake-tracks.ts` makes steady and human tracks.
 Only tests import them.
 

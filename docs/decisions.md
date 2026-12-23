@@ -1,7 +1,7 @@
 # Decisions
 
 `PRD.md` is the original brief. This file says where we do something else and why. Where the two
-disagree, this file wins. The owner can overrule any of it: change the entry, then the skill it names.
+disagree, this file wins. The owner can overrule any of it: change the entry, then the skill for that area.
 
 Three promises from the brief are untouched: no copyrighted audio in git, downloads happen only on the
 owner's Mac, and hosting costs nothing.
@@ -40,6 +40,8 @@ the figure has to be drawn from scratch.
 | One effects chain after the crossfader          | A strip per deck for the DJ, a master rack for the listener                         | Otherwise the listener's thumb and the DJ fight over the same knob, and the DJ cannot thin out one track alone |
 | Filter, then stutter                            | Stutter, then filter                                                                | A loop recorded after the filter freezes the filter's rise, so nobody hears it                                 |
 | Load the next track 30 s before the end         | Load it as soon as the current one starts                                           | Mix Next would do nothing for most of each song. The limit of two tracks in memory still holds                 |
+| Every transition over 8 or 16 bars              | 16 for an automatic Blend, 8 for Sweep, Glitch and Mix Next                         | A sweep or a roll loses its tension when it lasts half a minute                                                |
+| Glitch ends in a roll or a tape stop            | Always a roll. The tape stop is for songs whose tempos do not match                 | Each sound then means one thing                                                                                |
 | Bass swap on bar 5                              | On the middle bar, finished just before the beat                                    | Bar 5 is the middle only of an 8-bar mix                                                                       |
 | Nothing about what happens to tempo after a mix | Hold it for 4 bars, then return to the track's own speed very slowly                | Otherwise the first track sets the tempo for the whole night, and later tracks stop matching                   |
 | Nothing about tracks without a clear beat       | A plain 4-second fade                                                               | Beat-matching to a wrong guess is worse than not trying                                                        |
@@ -67,20 +69,22 @@ prefer.
 
 ## Corrections: how it is built
 
-| The brief says                                        | We do                                                                    | Because                                                                                                                                 |
-| ----------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `signalsmith-stretch` as published                    | The same library, with a small patch we keep                             | Version 1.3.2 forgets all but one scheduled change, plays slightly sharp by default, and can hang silently in a production build        |
-| `web-audio-beat-detector` or Essentia for tempo       | Our own analyser in `src/core/analysis`                                  | The first cannot run in a worker or on the Mac, and finds the beat but not the bar. Essentia's licence (AGPL) would bind the whole site |
-| Ogg Opus files                                        | Opus in WebM                                                             | Safari misreads Ogg Opus durations, and older iPhones cannot open it. The sound is identical and nothing is re-encoded                  |
-| The site detects the Mac over the network, using CORS | The Mac serves the same site itself                                      | Safari blocks the brief's version, and Chrome would ask every portfolio visitor for access to devices on their network                  |
-| Conductor and analyser inside `src/audio`             | Inside `src/core`, with `src/app` and `src/platform` added               | They are pure decisions. In the core they are tested in milliseconds, and the Mac and the browser run the same beat analysis            |
-| Node or Bun, with Hono or Express                     | Node with its own HTTP server                                            | One runtime, five routes, nothing to keep updated                                                                                       |
-| Demo tracks in phase 1, analyser in phase 2           | Core, then sound, then demo tracks, then interface; the bridge alongside | The demo list needs the analyser's results                                                                                              |
-| Stream each track in pieces with `addBuffers`         | The same, with our patch                                                 | In the published version a deck with more than one piece goes silent after 0.14 seconds                                                 |
-| 20 GB "soft cap"                                      | 20,000,000,000 bytes, amber at 18, stops before passing it               | "Warn", "soft" and "max" were three different behaviours                                                                                |
-| Files of any length                                   | Up to 10 minutes in the browser                                          | Ten minutes of audio is already 230 MB in memory                                                                                        |
-| `Shift` holds the build                               | `B`, and `Shift` still works                                             | Pressing Shift five times opens a Windows accessibility dialog                                                                          |
-| Newest TypeScript                                     | TypeScript 6                                                             | Svelte's checker supports 7 only experimentally                                                                                         |
+| The brief says                                        | We do                                                                       | Because                                                                                                                                 |
+| ----------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `signalsmith-stretch` as published                    | The same library, with a small patch we keep                                | Version 1.3.2 forgets all but one scheduled change, plays slightly sharp by default, and can hang silently in a production build        |
+| `web-audio-beat-detector` or Essentia for tempo       | Our own analyser in `src/core/analysis`                                     | The first cannot run in a worker or on the Mac, and finds the beat but not the bar. Essentia's licence (AGPL) would bind the whole site |
+| Ogg Opus files                                        | Opus in WebM                                                                | Safari misreads Ogg Opus durations, and older iPhones cannot open it. The sound is identical and nothing is re-encoded                  |
+| The site detects the Mac over the network, using CORS | The Mac serves the same site itself                                         | Safari blocks the brief's version, and Chrome would ask every portfolio visitor for access to devices on their network                  |
+| Conductor and analyser inside `src/audio`             | Inside `src/core`, with `src/app` and `src/platform` added                  | They are pure decisions. In the core they are tested in milliseconds, and the Mac and the browser run the same beat analysis            |
+| Node or Bun, with Hono or Express                     | Node with its own HTTP server                                               | One runtime, five routes, nothing to keep updated                                                                                       |
+| Phases, one after the other                           | The contract first, then core, sound, interface and bridge at the same time | Each part is tested against a stand-in for the others, so nobody has to wait                                                            |
+| The three-band EQ as a worklet                        | The browser's own filters                                                   | They measured flat within 0.001 dB and need no code of ours on the audio thread                                                         |
+| A gain stored for each track                          | The measured loudness, and the gain worked out from it                      | The target can change without measuring everything again                                                                                |
+| Stream each track in pieces with `addBuffers`         | The same, with our patch                                                    | In the published version a deck with more than one piece goes silent after 0.14 seconds                                                 |
+| 20 GB "soft cap"                                      | 20,000,000,000 bytes, amber at 18, stops before passing it                  | "Warn", "soft" and "max" were three different behaviours                                                                                |
+| Files of any length                                   | Up to 10 minutes in the browser                                             | Ten minutes of audio is already 230 MB in memory                                                                                        |
+| `Shift` holds the build                               | `B`, and `Shift` still works                                                | Pressing Shift five times opens a Windows accessibility dialog                                                                          |
+| Newest TypeScript                                     | TypeScript 6                                                                | Svelte's checker supports 7 only experimentally                                                                                         |
 
 ## Known limits
 

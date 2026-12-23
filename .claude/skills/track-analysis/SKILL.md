@@ -45,7 +45,8 @@ files and hold it within 1 LU. On the Mac, use ffmpeg's own number.
 to answer a question, not to ship. The steps:
 
 1. Onset curve: spectral flux on log magnitudes (1024-point FFT, hop 128), minus its local average.
-2. Coarse tempo: autocorrelation at one, two and four beats, weighted towards 122 BPM.
+2. Coarse tempo: autocorrelation at one, two and four beats, weighted towards 122 BPM by a curve 1.3 octaves
+   wide. The prototype's 0.55 is too narrow, see "Fast tempos" below.
 3. Fine tempo: strength of the onset curve at the beat frequency and its harmonics over the whole
    track. A whole track pins a steady tempo to about 0.01 BPM.
 4. Snap to a whole number when it is within 0.06 BPM and fits nearly as well. Produced electronic music
@@ -57,6 +58,10 @@ Measured on 33 electronic tracks whose composer publishes the BPM: **29 exact, 1
 214), 3 wrong**. One miss reported a clarity of 0.01, but another reported 0.21, as high as many
 correct tracks. So clarity alone is not a sufficient confidence; also compare the best tempo with the
 best one that is not its half or double.
+
+The prototype's `clarity` is not `grid.confidence`. Many correct tracks score no more than 0.21, and the conductor
+turns everything below 0.5 into a plain fade. Build a score from 0 to 1 out of clarity and the gap to the next best
+tempo, and set it so that 0.5 separates right from wrong on the tracks above. The same holds for `keyConf`.
 
 Not measured yet, so do not claim them: beat position, first beat of the bar, and key. For those, use
 synthesised tracks where you know the answer, then check real ones with the `listen` skill.

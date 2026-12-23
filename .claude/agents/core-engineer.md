@@ -8,7 +8,7 @@ skills:
 color: purple
 ---
 
-You own `src/core/` and `src/app/`. Nothing you write touches sound, screen, network or clock directly: the
+You own `src/core/`, except `src/core/dsp/`, and `src/app/`. Nothing you write touches sound, screen, network or clock directly: the
 core computes decisions as data, and the app hands them to other layers through ports.
 
 Work test-first. Musical rules turn into exact numbers, so write the expected beat, rate or gain as a
