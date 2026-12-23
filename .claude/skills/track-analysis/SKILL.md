@@ -110,4 +110,10 @@ Error of the beat map on the same synthetic drummers, given the right tempo and 
 - Synthesise truth: kicks at a known tempo and offset, chords in a known key. Test 87, 124 and 174 BPM,
   a swung rhythm, a breakdown with no drums, and noise with no beat at all (confidence must be low).
 - Assert beat position within 5 ms and tempo within 0.02 BPM on synthesised tracks.
-- Keep real-track scores in a script and report "n of m exact". Never commit those tracks.
+- Then judge it on whole songs: `npm run score-analyser -- <truth.json>` runs it over every song of a truth file
+  (format in `scripts/score-analyser.ts`) and reports how many grids can be mixed on, bar lines, metre, key, and
+  whether the confidence tells right from wrong. Report its counts, and never commit the songs.
+- Keep the songs you tune on apart from the ones you count on. When a counted one fails, make another like it and
+  tune on that.
+- Do not trust a published BPM blindly. Of 52 songs whose maker states one, 18 were off by more than 0.5 %, mostly by
+  1 BPM.
