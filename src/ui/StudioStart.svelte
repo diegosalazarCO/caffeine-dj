@@ -24,9 +24,9 @@
   const { view, mac, downloads, opening, lost, onwish, onstart, onretry }: Props = $props();
 
   const status = $derived(mac.status);
-  const onMac = $derived(status?.maySync ?? false);
-  const running = $derived(status?.sync?.state === 'running' ? status.sync : null);
-  const measuring = $derived(status?.measuring);
+  const onMac = $derived(status.maySync);
+  const running = $derived(status.sync?.state === 'running' ? status.sync : null);
+  const measuring = $derived(status.measuring);
   const filled = $derived(view.crates.filter(({ tracks }) => tracks.length));
   const hasPads = $derived(!lost && (opening || filled.length > 0));
   const allLeftOut = $derived(
@@ -87,7 +87,7 @@
     {#if onMac}
       <div class="foot">
         <MacWork {mac} {downloads} crates={view.crates} folded />
-        {#if status && isNearlyFull(status)}<Storage {status} />{/if}
+        {#if isNearlyFull(status)}<Storage {status} />{/if}
       </div>
     {/if}
   {/if}

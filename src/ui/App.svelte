@@ -185,7 +185,7 @@
         onrelease={() => session.releasePad()}
       />
       <div class="advice" role="status">
-        {#if mac && lost}<p>{adviceFor(mac.status?.maySync ?? false)}</p>{/if}
+        {#if mac && lost}<p>{adviceFor(mac.status.maySync)}</p>{/if}
       </div>
     </div>
     <div class="controls" inert={showsCrates || $interrupted}>

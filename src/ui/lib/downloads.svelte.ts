@@ -49,7 +49,7 @@ export function describeDownload(
   { status, refusal }: Pick<StudioView, 'status' | 'refusal'>,
   asking: boolean,
 ): Download | null {
-  const sync = status?.sync;
+  const { sync } = status;
   if (sync?.state === 'running') {
     const { crate, done, total, message } = sync;
     return crate === null

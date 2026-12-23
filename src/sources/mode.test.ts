@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { asleep, FakeServer, offline } from './fake-server.ts';
-import { findMode } from './mode.ts';
+import { findStudio } from './mode.ts';
 
-const SITE = 'https://example.org/caffeine-dj/';
+const PUBLIC = 'https://example.org/caffeine-dj/';
+const SITE = 'https://studio.example.net/';
 const STATUS = `${SITE}api/status.json`;
+const answer = { mode: 'studio', usedBytes: 0 };
 
 let server: FakeServer;
 beforeEach(() => {
@@ -12,27 +14,37 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 it('is the studio when the Mac says so, and asks nobody else', async () => {
-  server.set(STATUS, () => Response.json({ mode: 'studio', usedBytes: 0 }));
-  expect(await findMode(SITE)).toBe('studio');
+  server.set(STATUS, () => Response.json(answer));
+  expect(await findStudio(SITE, PUBLIC)).toEqual(answer);
   expect(server.requests).toEqual([STATUS]);
 });
 
+it('is the demo at its public address, without asking', async () => {
+  expect(await findStudio(`${PUBLIC}index.html`, PUBLIC)).toBeNull();
+  expect(server.requests).toEqual([]);
+});
+
 it.each([
-  ['the file of the public site', () => Response.json({ mode: 'demo' })],
+  ['the file of the demo', () => Response.json({ mode: 'demo' })],
   ['an unknown mode', () => Response.json({ mode: 'STUDIO' })],
   ['nothing', () => Response.json(null)],
   ['a page', () => new Response('<!doctype html>')],
   ['a missing file', () => new Response('', { status: 404 })],
-  ['no network', offline],
-])('is the demo when the answer is %s', async (_, answer) => {
-  server.set(STATUS, answer);
-  expect(await findMode(SITE)).toBe('demo');
+])('is the demo when the answer is %s', async (_, file) => {
+  server.set(STATUS, file);
+  expect(await findStudio(SITE, PUBLIC)).toBeNull();
 });
 
-it('is the demo when no answer comes within 5 seconds', async () => {
+it.each([
+  ['fails', () => new Response('', { status: 502 })],
+  ['cannot be reached', offline],
+  ['is silent for 5 seconds', asleep],
+])('asks a Mac again that %s', async (_, trouble) => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  server.set(STATUS, asleep);
-  const mode = findMode(SITE);
-  await vi.advanceTimersByTimeAsync(5000);
-  expect(await mode).toBe('demo');
+  server.set(STATUS, trouble);
+  const found = findStudio(SITE, PUBLIC);
+  await vi.advanceTimersByTimeAsync(5500);
+  server.set(STATUS, () => Response.json(answer));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(await found).toEqual(answer);
 });

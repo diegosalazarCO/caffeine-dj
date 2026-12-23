@@ -326,6 +326,41 @@ test('when the Mac does not answer it says what to do, and goes on by itself', a
   await expect(page.getByText('Is the Mac awake')).toBeHidden();
 });
 
+test('a Mac that fails at first is asked again, and one answer settles the page', async ({
+  page,
+}) => {
+  const status = { mode: 'studio', usedBytes: 0, limitBytes: 40e9, sync: null, measuring: null };
+  let works = false;
+  let answers = 0;
+  await page.route('**/api/status.json', async (route) => {
+    if (!works) return route.fulfill({ status: 502 });
+    // Nothing comes after the first answer.
+    if (!answers++) return route.fulfill({ json: { ...status, maySync: true } });
+  });
+  await page.route('**/api/crates', (route) => route.fulfill({ json: [] }));
+  await page.goto('/caffeine-dj/');
+  await expect(page.getByText('Looking for your Mac…')).toBeVisible();
+  works = true;
+  await expect(page.getByText('Add your first playlist.')).toBeVisible();
+  await expect(page.getByText('Looking for your Mac…')).toBeHidden();
+});
+
+test('at its public address it is the demo, and nobody asks for a Mac', async ({
+  page,
+  baseURL,
+}) => {
+  const PUBLIC = 'https://diegosalazarco.github.io';
+  const asked: string[] = [];
+  await page.route(`${PUBLIC}/**`, async (route) => {
+    const url = route.request().url();
+    asked.push(url);
+    await route.fulfill({ response: await route.fetch({ url: url.replace(PUBLIC, baseURL!) }) });
+  });
+  await page.goto(`${PUBLIC}/caffeine-dj/`);
+  await expect(page.getByText(/^First up: /)).toBeVisible();
+  expect(asked.filter((url) => url.includes('/api/'))).toEqual([]);
+});
+
 test('it warns before the Mac is full', async ({ page }) => {
   await page.setViewportSize(MAC);
   await open(page, 'mac');

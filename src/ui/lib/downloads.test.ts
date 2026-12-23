@@ -13,7 +13,6 @@ const mac = (change: Partial<SyncStatus> | null, refusal: string | null = null) 
 describe('what is said about a download', () => {
   it('has nothing to say when there was none', () => {
     expect(describeDownload(mac(null), false)).toBeNull();
-    expect(describeDownload({ status: null, refusal: null }, false)).toBeNull();
   });
 
   it('opens the playlist until the Mac knows its name', () => {

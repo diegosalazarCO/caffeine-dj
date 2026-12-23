@@ -22,8 +22,8 @@
   let field = $state<HTMLInputElement>();
   let opener = $state<HTMLButtonElement>();
 
-  const maySync = $derived(mac.status?.maySync ?? false);
-  const measuring = $derived(mac.status?.measuring);
+  const maySync = $derived(mac.status.maySync);
+  const measuring = $derived(mac.status.measuring);
   const download = $derived(describeDownload(mac, downloads.asking));
   const busy = $derived(download?.step === 'opening' || download?.step === 'running');
   const refused = $derived(download?.step === 'failed' && downloads.link !== '');

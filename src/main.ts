@@ -8,23 +8,28 @@ import { STUDIO_OPTIONS, StudioWatch } from './app/studio.ts';
 import { WRONG_BROWSER } from './app/view.ts';
 import { canMakeSound } from './audio/engine.ts';
 import { WebMixer } from './audio/web-mixer.ts';
+import type { StudioStatus } from './core/bridge-api.ts';
 import { createLockScreen } from './platform/lock-screen.ts';
 import { createPlaybackGuard } from './platform/playback-guard.ts';
 import { createSettings } from './platform/settings.ts';
 import { DemoSource } from './sources/demo-source.ts';
 import { LibrarySource } from './sources/library-source.ts';
-import { findMode } from './sources/mode.ts';
+import { findStudio } from './sources/mode.ts';
 import App from './ui/App.svelte';
 
 const TICK_MS = 100;
+/** A Mac that answers sooner needs no words. */
+const LOOKING_MS = 1000;
 
 const target = document.getElementById('app');
 if (!target) throw new Error('index.html has no #app element');
-if (!canMakeSound()) {
+/** In the place of the app. */
+const say = (words: string) => {
   target.className = 'text-only';
-  target.textContent = isSecureContext
-    ? WRONG_BROWSER
-    : 'Sound needs a secure address (https or localhost)';
+  target.textContent = words;
+};
+if (!canMakeSound()) {
+  say(isSecureContext ? WRONG_BROWSER : 'Sound needs a secure address (https or localhost)');
   throw new Error('This browser has no Web Audio with worklets');
 }
 
@@ -35,8 +40,12 @@ const mixer = new WebMixer(
   createPlaybackGuard(ctx, (now) => interrupted.set(now)),
 );
 const analyser = { analyse: () => Promise.reject(new Error('This song has not been analysed')) };
-const mode = await findMode(document.baseURI);
-const { session, studio } = mode === 'studio' ? openStudio() : openDemo();
+const looking = setTimeout(() => say('Looking for your Mac…'), LOOKING_MS);
+const publicUrl = document.querySelector<HTMLLinkElement>('link[rel=canonical]')!.href;
+const status = await findStudio(document.baseURI, publicUrl);
+clearTimeout(looking);
+target.className = target.textContent = '';
+const { session, studio } = status ? openStudio(status) : openDemo();
 
 const lockScreen = createLockScreen({
   play: () => void session.setPaused(false),
@@ -56,7 +65,7 @@ function openDemo() {
   return { session: new Session({ mixer, source, analyser }, DEMO_OPTIONS), studio: null };
 }
 
-function openStudio() {
+function openStudio(status: StudioStatus) {
   const source = new LibrarySource(document.baseURI);
   const settings = createSettings();
   const options = { ...STUDIO_OPTIONS, ...settings.load(), random: Math.random };
@@ -64,6 +73,7 @@ function openStudio() {
   session.subscribe(() => settings.save(session.choices));
   const studio = new StudioWatch(
     source,
+    status,
     () => session.refresh().catch(console.error),
     () => performance.now() / 1000,
   );

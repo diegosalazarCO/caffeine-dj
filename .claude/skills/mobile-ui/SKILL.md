@@ -64,12 +64,14 @@ the release. The core picks the moment.
 
 ## Modes
 
-The same build runs in both places. `api/status.json`, relative to `document.baseURI`, tells them apart. `findMode`
-in `src/sources/mode.ts` reads it once, before the page is shown, and says `demo` when in doubt. `index.html`
-preloads it together with the demo's manifest, so a visitor does not wait for it:
+The same build runs in both places. `findStudio` in `src/sources/mode.ts` tells them apart, before the
+page is shown. At the public address, which is the canonical link in `index.html`, it is the demo and nothing is asked.
+Anywhere else it reads `api/status.json`, relative to `document.baseURI`. While the Mac is silent or fails it asks again, and
+after a second the page says "Looking for your Mac…":
 
-- On GitHub Pages that is a static file, `public/api/status.json`, containing `{"mode":"demo"}`.
-- The Mac bridge serves the site itself and answers the same path with `{"mode":"studio", …}`.
+- In the built site that is a static file, `public/api/status.json`, containing `{"mode":"demo"}`, so a local preview is the demo.
+- The Mac bridge serves the site itself and answers the same path with `{"mode":"studio", …}`. `StudioWatch` starts
+  with this answer, so that the page looks right from its first frame.
 
 Never let the public site look for the bridge on `localhost` or the tailnet. Safari blocks it, and Chrome
 would ask every portfolio visitor for permission to reach devices on their network.
