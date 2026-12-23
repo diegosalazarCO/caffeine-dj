@@ -501,8 +501,59 @@ describe('a set that turns at once', () => {
     set.session.mixNext();
     await set.wait(30);
     expect(live(set).id).toBe('124');
-    await set.wait(15);
+    await set.wait(25);
     expect(live(set).id).toBe('124');
+  });
+
+  it('lets a tapped song come first when the mood is chosen while it is mixed in', async () => {
+    const set = await play();
+    set.session.queueNext(crates[0]!.tracks[4]!);
+    await set.wait(5);
+    set.session.mixNext();
+    await set.wait(1);
+    set.session.setWish({ moods: [ONE] });
+    await set.wait(30);
+    expect(live(set).id).toBe('124');
+    await set.wait(25);
+    expect(live(set).id).toBe('124');
+    expect(set.session.view().next!.track.title).toContain(ONE);
+  });
+
+  it('turns away from a tapped song when the mood is chosen while it plays', async () => {
+    const set = await play();
+    set.session.queueNext(crates[0]!.tracks[4]!);
+    await set.wait(5);
+    set.session.mixNext();
+    await set.wait(30);
+    expect(live(set).id).toBe('124');
+    set.session.setWish({ moods: [ONE] });
+    await set.wait(30);
+    expect(live(set).title).toContain(ONE);
+  });
+
+  it('mixes nothing when the mood is let go before Build is', async () => {
+    const set = await play();
+    const before = live(set);
+    set.session.holdBuild(true);
+    await set.wait(1);
+    set.session.setWish({ moods: [ONE] });
+    await set.wait(2);
+    set.session.setWish({ moods: [] });
+    await set.wait(1);
+    set.session.holdBuild(false);
+    await set.wait(30);
+    expect(live(set)).toEqual(before);
+  });
+
+  it('is not what the studio does: there the live song plays on', async () => {
+    const set = await studio(crates);
+    await set.start();
+    await set.wait(20);
+    const before = live(set);
+    set.session.setWish({ moods: [ONE] });
+    await set.wait(30);
+    expect(live(set)).toEqual(before);
+    expect(set.session.view().next!.track.title).toContain(ONE);
   });
 
   it('does not rush through the other songs when none of the mood will play', async () => {

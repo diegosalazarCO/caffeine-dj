@@ -115,7 +115,7 @@ of its beats, and `src/audio` places every lane point with it.
 - The library can grow at any time, as during a download. `refresh` takes over what is new and never touches the next
   track that is loaded or on its way. It does nothing at all when nothing has changed, and one listing waits for the
   other, so that an old answer cannot arrive last.
-- A new wish replaces the next song in `CRUISING` and lets the live one go on. While no song that fits will play, the
+- A new wish replaces the next song in `CRUISING` and lets the live one go on, except in the demo (`turnsAtOnce` in `SKILL.md`). While no song that fits will play, the
   set goes on with the songs from before, or with any song of the library if none of those is left, and the message says
   so, until something does.
 - A tapped track replaces the loaded next one in `CRUISING`, and the old one is freed before the new one is

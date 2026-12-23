@@ -11,12 +11,12 @@ import { LICENSES } from './licenses.ts';
 const root = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const { tracks }: { tracks: DemoTrack[] } = JSON.parse(read('public/demo-manifest.json'));
-/** How far beats may be from the attacks, in songs where it is the playing that is loose and not the grid. */
-const LOOSE_MS: Record<string, number> = {
+/** How far beats may be from the attacks in each half minute, where it is the playing that is loose and not the grid. */
+const LOOSE_MS: Record<string, readonly number[]> = {
   // Played by hand.
-  '34-ghosts': 15,
-  // In its first half the claps come 19 ms before beats 2 and 4. The kicks on 1 and 3 are within 3 ms.
-  'bust-this': 20,
+  '34-ghosts': [15, 15, 15, 15],
+  // At first the claps come 19 ms before beats 2 and 4. The kicks on 1 and 3 are within 3 ms.
+  'bust-this': [20],
 };
 const audio = ({ file }: DemoTrack) => join(root, 'public', file);
 
@@ -60,10 +60,9 @@ describe.each(tracks)('$title', (track) => {
     expect(Object.keys(tags)).toEqual(['encoder']);
   });
 
-  const limitMs = LOOSE_MS[track.id] ?? 10;
-  it(`keeps its beat grid within ${limitMs} ms of the music in every half minute`, () => {
-    for (const { fromS, medianMs } of beatErrors(file, analysis))
-      expect(medianMs, `from ${fromS} s`).toBeLessThanOrEqual(limitMs);
+  it('keeps its beat grid within 10 ms of the music in every half minute, unless it is loose', () => {
+    for (const [i, { fromS, medianMs }] of beatErrors(file, analysis).entries())
+      expect(medianMs, `from ${fromS} s`).toBeLessThanOrEqual(LOOSE_MS[track.id]?.[i] ?? 10);
   });
 
   it('is credited: title, artist, composer, licence, source and changes', () => {

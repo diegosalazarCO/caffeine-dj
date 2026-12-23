@@ -125,7 +125,8 @@ songs are compared, so a new wish takes about 25 ms with 5,000 songs in Node her
 - Pause is not a state. The app fades out, suspends the context and later resumes it. The audio clock
   stops too, so every scheduled moment is still right.
 - Demo mode passes `turnsAtOnce`: after a new mood the session itself presses Mix Next as soon as a song that fits is ready, until one
-  is live. It never does so for a song that does not fit, or a mood whose songs are all broken would rush through the others, and it
-  stops when a song goes live that somebody tapped. In the studio a new mood waits for the live song to end.
+  is live. It never does so for a song that does not fit, or a mood whose songs are all broken would rush through the others, nor
+  while Build is held. The newest wish wins: a tapped song on its way is heard first, and a mood chosen while it plays turns the
+  set again. In the studio a new mood waits for the live song to end.
 - Demo mode passes `maxSoloBars = 32`, so a visitor hears the first mix after about a minute instead of
   four. The studio passes `Infinity` (`STUDIO_OPTIONS`), and there every song leaves at its end.

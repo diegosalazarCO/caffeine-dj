@@ -10,6 +10,8 @@
     /** The tiles there are. All of them, unless somebody knows better. */
     moods?: readonly Mood[];
     opening: boolean;
+    /** Said while opening. */
+    looking: string;
     /** The Mac has not heard every song yet. */
     listening?: boolean;
     /** Something stands below. */
@@ -21,6 +23,7 @@
     view,
     moods,
     opening,
+    looking,
     listening = false,
     footed = false,
     onchoose,
@@ -40,7 +43,7 @@
   </div>
   <Plug goesIn disabled={!view.canStart} onclick={onstart}>
     <span class="start">Start Set</span>
-    <small>{opening ? 'Looking for the songs…' : songs(view.songs)}</small>
+    <small>{opening ? looking : songs(view.songs)}</small>
   </Plug>
 </div>
 

@@ -76,6 +76,8 @@ export class Session {
   private isMakingDo = false;
   /** On the way to a song that fits the new mood. */
   private isTurning = false;
+  /** The latest song to be played or mixed in is one that the listener asked for. */
+  private isAsked = false;
   private listed: readonly Track[] = [];
   private paused = false;
   private offline = false;
@@ -166,7 +168,9 @@ export class Session {
     const { wish } = this.library;
     if (isSame({ ...wish, ...change }, wish)) return;
     this.library.setWish({ ...wish, ...change });
-    this.isTurning = this.turnsAtOnce && this.library.wish.moods.length > 0;
+    // A song that was asked for is heard first. Once it plays, a mood is the newer wish.
+    const isAwaited = this.isAsked && 'arriving' in this.state;
+    this.isTurning = this.turnsAtOnce && !isAwaited && this.library.wish.moods.length > 0;
     this.offerSongs(true);
   }
 
@@ -237,6 +241,8 @@ export class Session {
     const { state, upcoming } = this;
     // What is being mixed in was chosen before, and may have to make way as well.
     if (state.phase !== 'CRUISING' && state.phase !== 'HOLD_LOOP') return;
+    // A mix asked for now would come when Build is let go, even if the mood is let go before that.
+    if (state.build && !state.build.released) return;
     const live = this.decks.get(state.live.id)?.track;
     if (live && this.library.fits(live)) this.isTurning = false;
     // Without a song that fits, the set makes do with others, and there is nothing to hurry to.
@@ -270,8 +276,8 @@ export class Session {
         return void this.freeDeck(command.deck);
       case 'play':
       case 'mix':
-        // The listener asked for this very song, so it stays.
-        if (this.upcoming?.tapped) this.isTurning = false;
+        this.isAsked = this.upcoming?.tapped ?? false;
+        if (this.isAsked) this.isTurning = false;
         this.upcoming = null;
     }
     this.ports.mixer.run(command);

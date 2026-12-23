@@ -75,6 +75,7 @@
     <StartBay
       {view}
       {opening}
+      looking="Looking for your songs…"
       listening={measuring !== null}
       footed={onMac}
       onchoose={(moods) => onwish({ moods })}

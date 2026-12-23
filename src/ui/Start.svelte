@@ -43,6 +43,7 @@
       {view}
       moods={DEMO_MOODS}
       {opening}
+      looking="Looking for the songs…"
       onchoose={(moods) => onwish({ moods })}
       {onstart}
     />
