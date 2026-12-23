@@ -2,12 +2,13 @@
 //
 //   npm run score-mixes -- ~/DJ-Crates/bpm-cache.jsonl /tmp/mixes [--count 60] [--jobs 6] [--pairs pairs.json]
 //
-// The folder gets the sound and `pairs.json`. Give that file to a later run to hear the same pairs mixed by other code.
-// Songs and renders stay outside the repository.
+// The folder gets the sound and `pairs.json`. Give that file to a later run to hear the same pairs mixed by other code. The
+// songs are looked for beside the cache, or in the folder that `--songs` names. Songs and renders stay outside the
+// repository.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { audioInput, ffmpeg, filterLog } from '../../shared/ffmpeg.ts';
+import { audioInput, ffmpeg, filterLog, type Excerpt } from '../../shared/ffmpeg.ts';
 import { loudnessFilter } from '../../shared/loudness.ts';
 import { decodeWav, encodeWav } from '../../shared/wav.ts';
 import { STUDIO_OPTIONS } from '../../src/app/studio.ts';
@@ -17,12 +18,14 @@ import type { Mix, PlanStyle } from '../../src/core/plan.ts';
 import type { Cues, TrackAnalysis } from '../../src/core/track.ts';
 import { openHarness, type OpenHarness } from '../e2e/audio/open-harness.ts';
 import type { SetOptions } from '../e2e/audio/set.ts';
-import { flamOf } from './flam.ts';
+import { flamOf, type Flam } from './flam.ts';
 import { playSet, readLibrary, type Song } from './simulate.ts';
 
 /** Bars of the first song before its mix. */
 const LEAD_BARS = 24;
 const RATE = 48_000;
+/** Strokes that agree less than this are no drums, or not of both songs. */
+const AUDIBLE_PEAK = 0.15;
 
 interface Pair {
   readonly from: string;
@@ -38,12 +41,17 @@ export interface MixScore {
   readonly lengthS: number;
   /** The quietest 3 seconds, against the quieter of the two songs. */
   readonly dipLu: number;
+  /**
+   * How far the mix falls under the louder of the two songs, had each played alone at that moment. Unlike the dip it does
+   * not blame the mix for a quiet place in a song. Only where both play together.
+   */
+  readonly holeLu?: number;
   /** The loudest 3 seconds, against the louder one. */
   readonly bumpLu: number;
   /** How much louder the second song is than the first. */
   readonly stepLu: number;
-  /** How late the second drummer is, and how sure that is. Only where both play together. */
-  readonly flam?: { readonly ms: number; readonly peak: number };
+  /** Whether the two drummers play together. Only where both are heard. */
+  readonly flam?: Flam;
 }
 
 /** The song from a bar on, as a file of its own would be analysed. */
@@ -51,11 +59,13 @@ function cutAt(analysis: TrackAnalysis, bar: number, cutS: number): TrackAnalysi
   const { grid, cues = {}, musicEndS } = analysis;
   const beat = bar * grid.beatsPerBar;
   const later = (at: number) => at - bar;
-  const { liftBars, ...single } = cues;
+  const { liftBars, clearUntilBar, ...single } = cues;
   const kept = Object.entries(single).filter(([, at]) => at >= bar);
   const moved: Cues = {
     ...Object.fromEntries(kept.map(([name, at]) => [name, later(at)])),
     ...(liftBars && { liftBars: liftBars.filter((at) => at >= bar).map(later) }),
+    // A beat that was lost before the cut is not found again after it.
+    ...(clearUntilBar !== undefined && { clearUntilBar: Math.max(0, later(clearUntilBar)) }),
   };
   return {
     ...{ ...analysis, musicEndS: musicEndS - cutS, cues: moved },
@@ -66,54 +76,109 @@ function cutAt(analysis: TrackAnalysis, bar: number, cutS: number): TrackAnalysi
   };
 }
 
-const shortTerm = (file: string) =>
-  [
-    ...filterLog(file, loudnessFilter('sample', 'info')).matchAll(
-      /t:\s*([\d.]+)\s.*?S:\s*(-?[\d.]+)/g,
-    ),
-  ].map((found) => ({ atS: Number(found[1]), lufs: Number(found[2]) }));
+type Span = readonly [fromS: number, toS: number];
+type Levels = (span: Span) => number[];
 
-function scoreMix(pair: string, file: string, mix: Mix, wav: Float32Array[]): MixScore {
-  const { startS, endS, plan } = mix;
-  const levels = shortTerm(file);
-  const between = (fromS: number, toS: number) =>
+/** The loudness of the last 3 seconds, ten times a second, of a file or of one channel in it. */
+function levelsOf(file: string, channel?: number): Levels {
+  const only = channel === undefined ? '' : `pan=mono|c0=c${channel},`;
+  const log = filterLog(file, only + loudnessFilter('sample', 'info'));
+  const levels = [...log.matchAll(/t:\s*([\d.]+)\s.*?S:\s*(-?[\d.]+)/g)].map((found) => ({
+    atS: Number(found[1]),
+    lufs: Number(found[2]),
+  }));
+  return ([fromS, toS]) =>
     levels.filter(({ atS }) => atS >= fromS && atS <= toS).map(({ lufs }) => lufs);
-  const before = quantile(between(startS - 16, startS), 0.5);
-  const after = quantile(between(endS + 3, endS + 19), 0.5);
-  const during = between(startS + 1, endS + 2);
+}
+
+const median = (levels: readonly number[]) => quantile(levels, 0.5);
+
+/** How far the mix lies under the louder deck where it does so most. `alone` says where each deck is heard alone. */
+function holeOf(heard: Levels, decks: readonly Levels[], alone: readonly Span[], during: Span) {
+  const songs = decks.map((deck, i) => {
+    // The decks are measured before their strips, and each strip has a gain of its own.
+    const gain = median(heard(alone[i]!)) - median(deck(alone[i]!));
+    return deck(during).map((lufs) => lufs + gain);
+  });
+  const under = heard(during).map((lufs, at) => lufs - Math.max(...songs.map((song) => song[at]!)));
+  return Math.min(0, ...under);
+}
+
+/** `raw` has what each deck plays before its strip as channels 3 and 4. */
+function scoreMix(
+  pair: string,
+  file: string,
+  mix: Mix,
+  raw: string,
+  wav: readonly Float32Array[],
+): MixScore {
+  const { startS, endS, plan } = mix;
+  const heard = levelsOf(file);
+  const alone: readonly Span[] = [
+    [startS - 16, startS],
+    [endS + 3, endS + 19],
+  ];
+  const during: Span = [startS + 1, endS + 2];
+  const levels = heard(during);
+  const [before, after] = alone.map((span) => median(heard(span))) as [number, number];
   const flam = plan.beatMatched && flamOf([wav[2]!, wav[3]!], RATE, mix);
   return {
     ...{ pair, style: plan.style, lengthS: roundTo(endS - startS, 1) },
-    dipLu: roundTo(Math.min(0, Math.min(...during) - Math.min(before, after)), 1),
-    bumpLu: roundTo(Math.max(0, Math.max(...during) - Math.max(before, after)), 1),
+    dipLu: roundTo(Math.min(0, Math.min(...levels) - Math.min(before, after)), 1),
+    ...(plan.beatMatched && {
+      holeLu: roundTo(holeOf(heard, [levelsOf(raw, 2), levelsOf(raw, 3)], alone, during), 1),
+    }),
+    bumpLu: roundTo(Math.max(0, Math.max(...levels) - Math.max(before, after)), 1),
     stepLu: roundTo(after - before, 1),
     ...(flam && { flam }),
   };
 }
 
-export function summary(scores: readonly MixScore[]) {
-  const spread = (values: readonly number[]) => ({
-    median: roundTo(quantile(values, 0.5), 1),
-    worst: roundTo(quantile(values, 0.9), 1),
-  });
-  const of = (some: readonly MixScore[]) => {
-    const flams = some.flatMap(({ flam }) => (flam && flam.peak > 0.15 ? [Math.abs(flam.ms)] : []));
-    return {
-      mixes: some.length,
-      dipLu: spread(some.map(({ dipLu }) => -dipLu)),
-      bumpLu: spread(some.map(({ bumpLu }) => bumpLu)),
-      stepLu: spread(some.map(({ stepLu }) => Math.abs(stepLu))),
-      ...(flams.length && {
-        flamMs: { heardIn: flams.length, ...spread(flams) },
-        tight: roundTo(mean(flams.map((ms) => (ms <= 20 ? 100 : 0))), 0),
-      }),
-    };
-  };
-  const styles = Object.entries(Object.groupBy(scores, ({ style }) => style));
-  return {
-    all: of(scores),
-    ...Object.fromEntries(styles.map(([style, some]) => [style, of(some!)])),
-  };
+/** The flam of a mix in which the drums of both songs are heard. */
+const drumsOf = ({ flam }: MixScore) =>
+  flam && Math.max(flam.peak, flam.halfBeatPeak ?? 0) > AUDIBLE_PEAK ? flam : undefined;
+
+/** 0 is perfect in each of them. */
+const FAULTS: Readonly<Record<string, (score: MixScore) => number | undefined>> = {
+  'dip LU': ({ dipLu }) => -dipLu,
+  'hole LU': ({ holeLu }) => holeLu && -holeLu,
+  'bump LU': ({ bumpLu }) => bumpLu,
+  'step LU': ({ stepLu }) => Math.abs(stepLu),
+  'flam ms': (score) => {
+    const drums = drumsOf(score);
+    return drums && Math.abs(drums.ms);
+  },
+};
+
+/** The worst is what one mix in ten reaches. */
+function summary(scores: readonly MixScore[]): Record<string, number> {
+  const numbers: Record<string, number> = { mixes: scores.length };
+  for (const [name, faultOf] of Object.entries(FAULTS)) {
+    const values = scores.flatMap((score) => faultOf(score) ?? []);
+    if (!values.length) continue;
+    numbers[`${name}, median`] = roundTo(quantile(values, 0.5), 1);
+    numbers[`${name}, worst`] = roundTo(quantile(values, 0.9), 1);
+  }
+  const drums = scores.flatMap((score) => drumsOf(score) ?? []);
+  if (drums.length) {
+    numbers['drums heard in both'] = drums.length;
+    numbers['tight, %'] = roundTo(100 * mean(drums.map(({ ms }) => Number(Math.abs(ms) <= 20))), 0);
+    numbers['maybe half a beat off'] = drums.filter(({ halfBeatPeak }) => halfBeatPeak).length;
+  }
+  return numbers;
+}
+
+/** A line for each number, with a column for all mixes and one for each style. */
+function print(scores: readonly MixScore[]): void {
+  const groups = { all: [...scores], ...Object.groupBy(scores, ({ style }) => style) };
+  const columns = Object.entries(groups).map(([name, some]) => [name, summary(some!)] as const);
+  const line = (label: string) =>
+    columns.filter(([, of]) => label in of).map(([name, of]) => [name, of[label]!] as const);
+  const lines = Object.keys(columns[0]![1]).map((label) => [
+    label,
+    Object.fromEntries(line(label)),
+  ]);
+  console.table(Object.fromEntries(lines));
 }
 
 /** An equal number of each style, from as many nights as it takes. */
@@ -153,12 +218,13 @@ async function renderPair(
   const { grid } = first.analysis;
   const cutS = Math.max(0, sourceAtBeat(grid, bar * grid.beatsPerBar) - 0.2);
   const live = cutAt(first.analysis, bar, cutS);
-  const copy = (file: string, name: string, from = 0) =>
+  const copy = (file: string, name: string, excerpt?: Excerpt) =>
     ffmpeg([
-      ...audioInput(file, { from }),
-      ...['-map', '0:a:0', '-t', '240', '-ar', String(RATE), '-y', join(folder, name)],
+      ...audioInput(file, excerpt),
+      ...['-map', '0:a:0', '-ar', String(RATE), '-y', join(folder, name)],
     ]);
-  copy(first.file, 'from.flac', cutS);
+  copy(first.file, 'from.flac', { from: cutS, to: cutS + 240 });
+  // Whole, because some songs come in at their drop after four minutes.
   copy(second.file, 'to.flac');
   const request: SetOptions = {
     tracks: [
@@ -178,15 +244,15 @@ async function renderPair(
   const wav = decodeWav(readFileSync(raw));
   const file = join(out, `${name}-${command.mix.plan.style}.wav`);
   writeFileSync(file, encodeWav(wav.slice(0, 2), RATE));
-  return scoreMix(name, file, command.mix, wav);
+  return scoreMix(name, file, command.mix, raw, wav);
 }
 
 async function main(
   cache: string,
   out: string,
-  options: { count: number; jobs: number; pairs?: string },
+  options: { count: number; jobs: number; pairs?: string; songs?: string },
 ) {
-  const library = readLibrary(cache);
+  const library = readLibrary(cache, options.songs);
   const songs = new Map(library.map((song) => [song.id, song]));
   mkdirSync(out, { recursive: true });
   const pairs: Pair[] = options.pairs
@@ -199,14 +265,17 @@ async function main(
   const work = async (_: unknown, job: number) => {
     const folder = resolve(out, `job-${job}`);
     mkdirSync(folder, { recursive: true });
-    const harness = await openHarness(folder, 4300 + job);
+    const harness = await openHarness(folder);
     try {
       while (next < pairs.length) {
         const index = next++;
         const { from, to, ...rest } = pairs[index]!;
         const [first, second] = [songs.get(from), songs.get(to)];
-        if (!first || !second || !existsSync(first.file) || !existsSync(second.file)) continue;
         const name = String(index).padStart(3, '0');
+        if (!first || !second || !existsSync(first.file) || !existsSync(second.file)) {
+          console.error(`${name}: a song is missing`);
+          continue;
+        }
         // One pair that fails says nothing about the others.
         const score = await renderPair(harness, {
           folder,
@@ -228,7 +297,7 @@ async function main(
   await Promise.all(Array.from({ length: options.jobs }, work));
   const done = scores.filter(Boolean);
   writeFileSync(join(out, 'scores.json'), JSON.stringify(done, null, 1));
-  console.log(JSON.stringify(summary(done), null, 1));
+  print(done);
 }
 
 if (import.meta.main) {
@@ -238,11 +307,12 @@ if (import.meta.main) {
       count: { type: 'string', default: '60' },
       jobs: { type: 'string', default: '6' },
       pairs: { type: 'string' },
+      songs: { type: 'string' },
     },
   });
   const [cache, out] = positionals;
   if (!cache || !out)
     throw new Error('Use: npm run score-mixes -- bpm-cache.jsonl folder [--count 60] [--jobs 6]');
-  const { count, jobs, pairs } = values;
-  await main(cache, out, { count: Number(count), jobs: Number(jobs), ...(pairs && { pairs }) });
+  const { count, jobs, ...rest } = values;
+  await main(cache, out, { count: Number(count), jobs: Number(jobs), ...rest });
 }

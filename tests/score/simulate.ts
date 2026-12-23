@@ -28,10 +28,15 @@ export interface PlayedMix {
   readonly from: Song;
   readonly to: Song;
   readonly startBar: number;
+  /** Where the first song hands over: T0, but in a bridge the bar where it goes silent. */
+  readonly leaveBar: number;
   readonly entryBar: number;
-  /** Bar of the next song at T1. */
+  /** Bar of the next song in the middle of the mix. */
+  readonly middleBar: number;
+  /** Bar of the next song at T1, and the second of its file. */
   readonly arrivalBar: number;
-  /** Music of the first song that nobody hears any more. */
+  readonly arrivalS: number;
+  /** Music of the first song that is left when it goes silent. */
   readonly unheardS: number;
   /** How long the first song played alone. */
   readonly aloneS: number;
@@ -48,13 +53,13 @@ export interface PlayedSet {
 }
 
 /** The songs of a `bpm-cache.jsonl`, which holds one line for each measurement and the latest counts. */
-export function readLibrary(cache: string): Song[] {
+export function readLibrary(cache: string, folder = dirname(cache)): Song[] {
   const songs = new Map<string, Song>();
   for (const line of readFileSync(cache, 'utf8').split('\n')) {
     if (!line) continue;
     const { key, title, artist, analysis } = JSON.parse(line);
     if (!analysis) continue;
-    const file = resolve(dirname(cache), key);
+    const file = resolve(folder, key);
     songs.set(key, { id: key, file, title: title ?? key, ...(artist && { artist }), analysis });
   }
   return [...songs.values()];
@@ -140,12 +145,17 @@ export async function playSet(
     const live = playing.get(mix.outgoing)!;
     const { deck, song } = open(mix.incoming.deck, mix.incoming.segments, mix.endS);
     const barAt = (of: Deck, timeS: number) => beatAt(of, timeS) / of.analysis.grid.beatsPerBar;
+    const { drums, beats } = mix.plan;
+    const goneS = drums ? mix.beatTimesS[drums.aloneBeats[0]]! : mix.endS;
     mixes.push({
       ...{ mix, from: live.song, to: song },
       startBar: barAt(live.deck, mix.startS),
+      leaveBar: barAt(live.deck, drums ? goneS : mix.startS),
       entryBar: barAt(deck, mix.incoming.segments[0]!.atS),
+      middleBar: barAt(deck, mix.beatTimesS[Math.floor(beats / 2)]!),
       arrivalBar: barAt(deck, mix.endS),
-      unheardS: live.song.analysis.musicEndS - sourceAt(live.deck, mix.endS),
+      arrivalS: sourceAt(deck, mix.endS),
+      unheardS: live.song.analysis.musicEndS - sourceAt(live.deck, goneS),
       aloneS: mix.startS - live.aloneFromS,
       seed: seed + mixes.length,
       played: mixes
