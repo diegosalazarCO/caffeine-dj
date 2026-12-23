@@ -308,6 +308,15 @@
       max-width: none;
     }
   }
+  /* The moods take from the height of the pad, so what stands on it has one line. */
+  .songs:has(.moods) + .centre {
+    :global(br) {
+      display: none;
+    }
+    .advice {
+      max-width: none;
+    }
+  }
   .controls {
     grid-area: 4 / 1;
     padding: 8px var(--right) max(12px, env(safe-area-inset-bottom)) var(--left);
