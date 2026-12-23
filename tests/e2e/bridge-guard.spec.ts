@@ -3,8 +3,11 @@ import { cpSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { expect, test } from '@playwright/test';
 import { FakeMac, track, type RunningCommand } from '../../local-bridge/testing/fake-mac.ts';
+import { browserOptions } from './browser.ts';
 
-test.use({ launchOptions: { args: ['--host-resolver-rules=MAP *.test 127.0.0.1'] } });
+test.use({
+  launchOptions: { ...browserOptions, args: ['--host-resolver-rules=MAP *.test 127.0.0.1'] },
+});
 
 let mac: FakeMac;
 let bridge: RunningCommand;
