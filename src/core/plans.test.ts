@@ -149,28 +149,29 @@ it('lets nothing of the old song be heard after a drop, not even its echo', () =
 
 describe('relay', () => {
   const plan = relay(16, 4);
-  const bands = ['high', 'mid', 'low'] as const;
+  const bands = ['high', 'low', 'mid'] as const;
   const isOpen = (side: 'outgoing' | 'incoming', band: Lane, beat: number) =>
     laneAt(plan, side, band, beat) === 0;
 
-  it('hands over the treble, then the middle, and the bass on T1', () => {
-    expect(bands.map((band) => isOpen('outgoing', band, 0))).toEqual([true, true, true]);
-    expect(bands.map((band) => isOpen('incoming', band, 16))).toEqual([true, false, false]);
-    expect(bands.map((band) => isOpen('incoming', band, 32))).toEqual([true, true, false]);
-    expect(bands.map((band) => isOpen('incoming', band, 64))).toEqual([true, true, true]);
-    expect(bands.map((band) => isOpen('outgoing', band, 16))).toEqual([false, true, true]);
-    expect(bands.map((band) => isOpen('outgoing', band, 32))).toEqual([false, false, true]);
+  it('hands over the treble, then the bass on the middle downbeat, then the voices', () => {
+    const openAt = (side: 'outgoing' | 'incoming', beat: number) =>
+      bands.filter((band) => isOpen(side, band, beat));
+    expect(openAt('outgoing', 0)).toEqual(['high', 'low', 'mid']);
+    expect(openAt('incoming', 16)).toEqual(['high']);
+    expect(openAt('outgoing', 16)).toEqual(['low', 'mid']);
+    expect(openAt('incoming', 32)).toEqual(['high', 'low']);
+    expect(openAt('outgoing', 32)).toEqual(['mid']);
+    expect(openAt('incoming', 40)).toEqual(['high', 'low', 'mid']);
+    expect(openAt('outgoing', 40)).toEqual([]);
   });
 
-  it('sends the last beat of each band into the echo, and leaves two for that of the bass', () => {
-    const gone = { highEcho: 16, midEcho: 32, lowEcho: 62 } as const;
+  it('sends the last beat of each band into the echo', () => {
+    const gone = { highEcho: 16, lowEcho: 32, midEcho: 40 } as const;
     for (const [lane, beat] of Object.entries(gone) as [Lane, number][]) {
       expect(laneAt(plan, 'outgoing', lane, beat - 1.1)).toBe(0);
       expect(laneAt(plan, 'outgoing', lane, beat - 0.5)).toBeGreaterThan(0.5);
       expect(laneAt(plan, 'outgoing', lane, beat)).toBe(0);
     }
-    expect(isOpen('outgoing', 'low', 62)).toBe(false);
-    expect(isOpen('incoming', 'low', 63.9)).toBe(false);
   });
 
   it('never has two songs at full level in one band for more than a beat', () => {

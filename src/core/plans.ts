@@ -61,20 +61,17 @@ export function blend(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
   };
 }
 
-/** How long the repeats are heard alone, before the next song drops. */
-const ECHO_ALONE_BEATS = 2;
-
 /**
- * The songs change places band by band: the treble first, then voices and guitars, and the bass on T1. Each
- * band of the live one leaves with an echo. No band ever has two songs in it for long, so even two
+ * The songs change places band by band: the treble first, the bass on the middle downbeat, then voices and guitars.
+ * Each band of the live one leaves with an echo. No band ever has two songs in it for long, so even two
  * melodies that would clash can pass each other.
  */
 export function relay(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
   const end = bars * beatsPerBar;
   const highs = end / 4;
-  const mids = end / 2;
-  // Two beats with nothing but the echo of the old bass, so that the new one lands on T1.
-  const lows = end - ECHO_ALONE_BEATS;
+  // On T1 it came too late: until then there was only the old bass, and many songs end without one.
+  const lows = end / 2;
+  const mids = (end * 5) / 8;
   return {
     style: 'relay',
     beats: end,
@@ -85,11 +82,11 @@ export function relay(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
         [end, 0, 'step'],
       ],
       high: openUntil(highs),
-      mid: openUntil(mids),
       low: openUntil(lows),
+      mid: openUntil(mids),
       highEcho: lastBeatBefore(highs, 0.7),
-      midEcho: lastBeatBefore(mids, 0.7),
       lowEcho: lastBeatBefore(lows, 0.7),
+      midEcho: lastBeatBefore(mids, 0.7),
       echoFb: [
         [0, 0, 'step'],
         [highs - 1, 0.5, 'step'],
@@ -104,19 +101,22 @@ export function relay(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
         [0, -12, 'step'],
         [highs, 0, 'linear'],
       ],
+      low: [
+        [0, KILL_DB, 'step'],
+        [lows, 0, 'step'],
+      ],
       mid: [
         [0, KILL_DB, 'step'],
         [mids - beatsPerBar, -18, 'step'],
         [mids, -6, 'linear'],
         [mids, 0, 'step'],
       ],
-      low: [
-        [0, KILL_DB, 'step'],
-        [end, 0, 'step'],
-      ],
     },
   };
 }
+
+/** How long the repeats are heard alone, before the next song drops. */
+const ECHO_ALONE_BEATS = 2;
 
 /**
  * The live track dissolves into its own repeats. For two beats there is little else, then the next one drops. With a
