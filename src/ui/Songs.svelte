@@ -9,8 +9,9 @@
   interface Props {
     view: SessionView;
     playing: boolean;
+    message: string | null;
   }
-  const { view, playing }: Props = $props();
+  const { view, playing, message }: Props = $props();
 
   /** The plug starts to move this long before the mix. */
   const APPROACH_S = 8;
@@ -42,7 +43,7 @@
     <p>
       {#if live}{minutes(live.positionS)} <span>/ {minutes(live.lengthS)}</span>{/if}
     </p>
-    <p class="message" role="status">{view.message}</p>
+    <p class="message" role="status">{message}</p>
     <p>
       {#if next?.lengthS}
         {#if mixing}{minutes(next.positionS)} <span>/</span>{/if}
@@ -69,7 +70,8 @@
     height: 44px;
   }
   .facts {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    /* The message is in the middle, unless the times need the room. */
+    grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
     column-gap: 8px;
     height: 24px;
   }

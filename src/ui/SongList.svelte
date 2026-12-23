@@ -1,0 +1,89 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import type { SessionView } from '../app/view.ts';
+  import type { Track } from '../core/ports.ts';
+  import { sameEntries } from './lib/entries.ts';
+  import Row from './Row.svelte';
+
+  interface Props {
+    view: SessionView;
+    /** Ids of tracks that were tapped and wait behind another. */
+    queued: readonly string[];
+    onqueue: (track: Track) => void;
+  }
+  const { view, queued, onqueue }: Props = $props();
+
+  // The view is new ten times a second, and there can be hundreds of rows. State that is set to what it
+  // is already wakes nobody, while something derived makes every row look whether it has changed.
+  let tracks = $state.raw(untrack(() => view.tracks));
+  let live = $state<string>();
+  let next = $state<string>();
+  let problems = $state.raw<ReadonlyMap<string, string>>(new Map());
+  $effect.pre(() => {
+    tracks = view.tracks;
+    live = view.live?.track.id;
+    next = view.next?.track.id;
+    if (
+      !sameEntries(
+        untrack(() => problems),
+        view.problems,
+      )
+    )
+      problems = new Map(view.problems);
+  });
+
+  /** What a track is doing already, so that tapping it again would change nothing. */
+  function statusOf({ id }: Track): string | null {
+    if (live === id) return 'Playing';
+    if (next === id) return 'Next';
+    return queued.includes(id) ? 'Queued' : null;
+  }
+</script>
+
+<ul>
+  {#each tracks as track (track.id)}
+    {const status = $derived(statusOf(track))}
+    <!-- A tap on a song that failed is another try, so what went wrong is over. -->
+    <Row
+      title={track.title}
+      {status}
+      detail={(!status && problems.get(track.id)) || (track.artist ?? '')}
+      current={live === track.id}
+      disabled={status !== null}
+      onclick={() => onqueue(track)}
+    >
+      {#if track.credit}
+        <a href={track.credit.licenseUrl} target="_blank" rel="noopener license">
+          {track.credit.license.replaceAll('-', ' ')}
+        </a>
+        <a
+          href={track.credit.sourceUrl}
+          target="_blank"
+          rel="noopener"
+          aria-label="Source of {track.title}"
+        >
+          Source
+        </a>
+      {/if}
+    </Row>
+  {/each}
+</ul>
+
+<style>
+  ul {
+    margin-bottom: 20px;
+    list-style: none;
+  }
+  a {
+    display: grid;
+    align-items: center;
+    min-height: 48px;
+    white-space: nowrap;
+  }
+  @media (min-width: 700px) and (min-height: 600px) {
+    a:first-of-type {
+      min-width: 5em;
+      justify-content: end;
+    }
+  }
+</style>

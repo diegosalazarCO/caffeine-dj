@@ -2,22 +2,35 @@
   import type { Readable } from 'svelte/store';
   import { fly } from 'svelte/transition';
   import type { Session } from '../app/session.ts';
+  import type { StudioWatch } from '../app/studio.ts';
   import type { Track } from '../core/ports.ts';
   import Controls from './Controls.svelte';
   import Crates from './Crates.svelte';
+  import { Downloads } from './lib/downloads.svelte.ts';
   import { keyCommand } from './lib/keys.ts';
   import { motion } from './lib/motion.ts';
+  import { adviceFor } from './lib/mac.ts';
   import Pad from './Pad.svelte';
   import './page.css';
   import Songs from './Songs.svelte';
   import Start from './Start.svelte';
+  import StudioSheet from './StudioSheet.svelte';
+  import StudioStart from './StudioStart.svelte';
 
   interface Props {
     session: Session;
     /** The phone took the sound away, for a call or a pause on the lock screen. */
     interrupted: Readable<boolean>;
+    /** The Mac that holds the owner's music. Null in the demo. */
+    studio?: Pick<StudioWatch, 'subscribe' | 'download'> | null;
   }
-  const { session, interrupted }: Props = $props();
+  const { session, interrupted, studio = null }: Props = $props();
+  // It lasts as long as the page.
+  // svelte-ignore state_referenced_locally
+  const downloads = studio && new Downloads(studio);
+
+  /** What the session says when it cannot reach the songs. */
+  const LOST = 'Lost the connection';
 
   let opening = $state(true);
   let building = $state(false);
@@ -31,6 +44,9 @@
   const playing = $derived(!idle && !view.paused && !$interrupted);
   const canMixNext = $derived(playing && view.canMixNext);
   const audible = $derived(playing && view.live !== null);
+  const mac = $derived(studio ? $studio : null);
+  const offline = $derived(mac?.offline ?? false);
+  const lost = $derived(offline || view.message === LOST);
 
   async function openLibrary() {
     opening = true;
@@ -39,6 +55,17 @@
     opening = false;
   }
   void openLibrary();
+
+  let wasOffline = false;
+  $effect(() => {
+    if (wasOffline && !offline) void openLibrary();
+    wasOffline = offline;
+  });
+
+  function play(crateId: string) {
+    session.openCrate(crateId);
+    session.start();
+  }
 
   function togglePlay() {
     if (idle) session.start();
@@ -72,16 +99,20 @@
       queued = queued.filter((id) => !arrived.includes(id));
   });
 
-  const isControl = (target: EventTarget | null) =>
-    target instanceof Element && target.closest('button, input') !== null;
+  const isIn = (target: EventTarget | null, selector: string) =>
+    target instanceof Element && target.closest(selector) !== null;
+  const isText = (target: EventTarget | null) => isIn(target, 'input:not([type=radio])');
+  const isControl = (target: EventTarget | null) => isIn(target, 'button, input');
 
   /** A click leaves the focus where it was, as in Safari, or Space would press that button again. */
   function onmousedown(event: MouseEvent) {
     // Without a focus on Start Set, browsers would draw the ring of a keyboard user around Pause.
-    if (!idle && isControl(event.target)) event.preventDefault();
+    if (!idle && isControl(event.target) && !isText(event.target)) event.preventDefault();
   }
 
   function onkeydown(event: KeyboardEvent) {
+    // On the start page of the studio no key can know which playlist is meant.
+    if (isText(event.target) || (idle && studio)) return;
     if (event.key === ' ') {
       // It presses the button that has the focus, but not one that got it while Space was down.
       if (isControl(event.target) && !event.repeat) return;
@@ -114,7 +145,9 @@
     {/if}
   </header>
 
-  {#if idle}
+  {#if idle && mac && downloads}
+    <StudioStart {view} {mac} {downloads} {opening} {lost} onplay={play} onretry={openLibrary} />
+  {:else if idle}
     <Start
       first={view.tracks[0] ?? null}
       problem={view.message}
@@ -125,14 +158,20 @@
       onretry={openLibrary}
     />
   {:else}
-    <div class="songs"><Songs {view} {playing} /></div>
+    <div class="songs">
+      <Songs {view} {playing} message={view.message ?? (offline ? LOST : null)} />
+    </div>
     <div class="centre" inert={showsCrates || $interrupted}>
       <Pad
         enabled={audible}
+        explained={mac !== null && lost}
         keep={keepsEffect}
         onmove={(x, y) => session.movePad(x, y)}
         onrelease={() => session.releasePad()}
       />
+      <div class="advice" role="status">
+        {#if mac && lost}<p>{adviceFor(mac.status?.maySync ?? false)}</p>{/if}
+      </div>
     </div>
     <div class="controls" inert={showsCrates || $interrupted}>
       <Controls
@@ -151,7 +190,21 @@
     </div>
     {#if showsCrates}
       <div class="sheet" transition:fly={motion({ y: 400, duration: 260, opacity: 1 })}>
-        <Crates {view} {queued} onqueue={queue} onclose={() => (showsCrates = false)} />
+        {#if mac && downloads}
+          <StudioSheet
+            {view}
+            {mac}
+            {downloads}
+            {queued}
+            onqueue={queue}
+            onopen={(id) => session.openCrate(id)}
+            onmixorder={(on) => session.setMixOrder(on)}
+            onleaving={(leaving) => session.setLeaving(leaving)}
+            onclose={() => (showsCrates = false)}
+          />
+        {:else}
+          <Crates {view} {queued} onqueue={queue} onclose={() => (showsCrates = false)} />
+        {/if}
       </div>
     {/if}
     {#if $interrupted}
@@ -206,10 +259,30 @@
     grid-area: 2 / 1;
   }
   .centre {
+    position: relative;
     grid-area: 3 / 1;
     display: grid;
     min-height: 0;
     padding: 8px var(--right) 4px var(--left);
+  }
+  /* In the place of the words that explain the pad, and like them a tag on its cable. */
+  .advice {
+    position: absolute;
+    top: min(50% + 28px, 100% - 48px);
+    justify-self: center;
+    max-width: 20em;
+    pointer-events: none;
+  }
+  .advice p {
+    padding: 4px 8px;
+    background: var(--page);
+    text-align: center;
+    text-wrap: balance;
+  }
+  @media (max-height: 480px) {
+    .advice {
+      max-width: none;
+    }
   }
   .controls {
     grid-area: 4 / 1;

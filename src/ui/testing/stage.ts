@@ -1,53 +1,27 @@
 // The real interface and the real session over a mixer without sound, for the browser tests. A test moves
 // the clock by hand, through `stage` on the window. The public build does not contain this page.
+//
+// It shows the demo, or with `?studio=mac` and `?studio=phone` the owner's playlists. `library` names one
+// of those in libraries.ts.
 import { mount } from 'svelte';
 import { writable } from 'svelte/store';
 import { Session } from '../../app/session.ts';
 import { FakeMixer } from '../../core/fake-mixer.ts';
-import { steadyTrack } from '../../core/fake-tracks.ts';
-import { SourceUnreachable, type Crate, type Mixer, type Track } from '../../core/ports.ts';
+import { SourceUnreachable, type Crate, type Mixer } from '../../core/ports.ts';
 import App from '../App.svelte';
-
-const analysisOf = (bpm: number) => steadyTrack(bpm, { bars: 96 });
-const song = (id: string, title: string, artist: string, bpm: number): Track => ({
-  id,
-  title,
-  artist,
-  profile: analysisOf(bpm),
-  credit: {
-    license: id === 'toccata' ? 'CC0-1.0' : 'CC-BY-4.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
-    sourceUrl: `https://example.org/${id}`,
-  },
-});
-
-const LIBRARIES: Record<string, Track[]> = {
-  famous: [
-    song('rising-sun', 'House of the Rising Sun', 'The Porch Players', 118),
-    song('toccata', 'Toccata and Fugue in D minor', 'Elena Marsh', 122),
-    song('saints', 'When the Saints Go Marching In', 'Harbour Street Brass', 124.6),
-    song('mountain-king', 'In the Hall of the Mountain King', 'Kelvin Row', 126),
-    song('greensleeves', 'Greensleeves', 'Ana Duarte Trio', 121),
-  ],
-  long: [
-    song(
-      'long-1',
-      'Sometimes I Feel Like a Motherless Child, a Long Way from Home (Extended Midnight Version)',
-      'The Very Reverend Bartholomew Featherstonehaugh and His Orchestra',
-      118,
-    ),
-    song(
-      'long-2',
-      'Donaudampfschifffahrtsgesellschaftskapitänswalzer in seventeen movements, opus 314',
-      'Österreichisch-Ungarisches Kammerorchester der Vereinigten Bühnen',
-      122,
-    ),
-  ],
-  empty: [],
-};
+import { FakeStudio } from './fake-studio.ts';
+import { analysisOf, DEMO, LIBRARIES, playlist } from './libraries.ts';
 
 const wants = new URLSearchParams(location.search);
-const tracks = LIBRARIES[wants.get('library') ?? 'famous'] ?? [];
+const studio = wants.has('studio') ? new FakeStudio(wants.get('studio') === 'mac') : null;
+let crates: readonly Crate[] = studio
+  ? LIBRARIES[wants.get('library') ?? 'small']!
+  : [
+      {
+        ...{ id: 'demo', name: 'Songs', keepOrder: true },
+        tracks: DEMO[wants.get('library') ?? 'famous']!,
+      },
+    ];
 const mixer = new FakeMixer();
 const interrupted = writable(false);
 /** What the interface asked for, with the time of the clock. */
@@ -57,17 +31,19 @@ const broken = new Set(wants.get('broken')?.split(','));
 const waiting = new Map<string, () => void>();
 const held = new Set(wants.get('held')?.split(','));
 let online = !wants.has('offline');
+if (!online) studio?.answers(false);
 
 const source = {
-  async crates(): Promise<Crate[]> {
+  async crates() {
     if (!online) throw new SourceUnreachable('No network');
-    return [{ id: 'demo', name: 'Songs', keepOrder: true, tracks }];
+    return crates;
   },
   async read(id: string) {
+    if (!online) throw new SourceUnreachable('No network');
     if (held.has(id)) await new Promise<void>((arrive) => waiting.set(id, arrive));
     const audio = new ArrayBuffer(4);
     if (broken.has(id)) mixer.brokenFiles.add(audio);
-    const { profile } = tracks.find((track) => track.id === id)!;
+    const { profile } = crates.flatMap(({ tracks }) => tracks).find((track) => track.id === id)!;
     return { audio, analysis: analysisOf(profile!.grid.bpm) };
   },
 };
@@ -119,9 +95,22 @@ const stage = {
     held.delete(id);
     waiting.get(id)?.();
   },
-  goOnline: () => (online = true),
+  goOnline() {
+    online = true;
+    studio?.answers(true);
+  },
+  goOffline() {
+    online = false;
+    studio?.answers(false);
+  },
+  studio,
+  /** A download has brought songs. */
+  async bring(name: string, count: number) {
+    crates = [...crates.filter((crate) => crate.name !== name), playlist(name, count)];
+    await session.refresh();
+  },
 };
 export type Stage = typeof stage;
 Object.assign(window, { stage });
 
-mount(App, { target: document.getElementById('app')!, props: { session, interrupted } });
+mount(App, { target: document.getElementById('app')!, props: { session, interrupted, studio } });

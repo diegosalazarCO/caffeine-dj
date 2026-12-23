@@ -1,0 +1,25 @@
+<script lang="ts"></script>
+
+<p>No sound? Turn it up, then close this page and open it again.</p>
+<p class="keys">
+  Keys: space plays and pauses, N mixes next, B builds while you hold it, 1 to 3 choose how to mix.
+</p>
+
+<style>
+  p {
+    margin-top: 8px;
+  }
+  .keys {
+    display: none;
+  }
+  @media (hover: hover) {
+    .keys {
+      display: block;
+    }
+  }
+  @media (min-width: 700px) and (min-height: 600px) {
+    p {
+      font-size: 17px;
+    }
+  }
+</style>
