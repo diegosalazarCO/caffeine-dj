@@ -522,16 +522,24 @@ describe('the view', () => {
     await start();
     const beats: number[] = [];
     const speeds: number[] = [];
+    const arriving: number[] = [];
     const shares: number[] = [];
     while (session.view().live!.track.id === 'a') {
       await wait(0.25);
-      const { live, message } = session.view();
+      const { live, next, message } = session.view();
       if (message !== 'Jamming' || live!.track.id !== 'a') continue;
       beats.push(live!.beat!);
       speeds.push(live!.bpm!);
+      arriving.push(next!.beat!);
       shares.push(session.view().mix!.share);
     }
     const mix = mixer.commands.flatMap((c) => (c.type === 'mix' ? [c.mix] : []))[0]!;
+    // The next song counts the same beats, and is at its own when it stands alone.
+    for (const [i, beat] of arriving.entries())
+      expect(beat - beats[i]!).toBeCloseTo(arriving[0]! - beats[0]!, 9);
+    const { beat, positionS } = session.view().live!;
+    expect(beat).toBeCloseTo(positionS * 2.5);
+    expect(beat! - arriving.at(-1)!).toBeCloseTo(0.25 * 2.5, 1);
     // The song is over after a few bars, but the mix is not.
     expect(session.view().mix).toBeNull();
     expect(shares[0]).toBeLessThan(0.02);

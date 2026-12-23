@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PowerSpectrum } from '../lib/fft.ts';
-import { BASS_HZ, BASSES, INSTRUMENTS, strike } from './kit.ts';
+import { BASS_HZ, BASSES, INSTRUMENTS, strike, strikeInParts } from './kit.ts';
 
 const RATE = 48_000;
 const peak = (samples: Float32Array) => samples.reduce((max, x) => Math.max(max, Math.abs(x)), 0);
@@ -19,6 +19,12 @@ describe.each(INSTRUMENTS)('%s', (instrument) => {
   it('is the same every time', () => {
     expect(strike(instrument, RATE)).toEqual(sides);
   });
+});
+
+it('rests often enough while it makes a sound for a page to draw in between', () => {
+  // The dearest of all. A Mac needs 60 ms for the whole of it.
+  const parts = [...strikeInParts('picked', RATE)].length;
+  expect(parts).toBeGreaterThan(100);
 });
 
 it.each(BASSES)('makes %s at the note it promises, and the same on both sides', (bass) => {

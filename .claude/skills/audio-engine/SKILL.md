@@ -19,17 +19,17 @@ Ears (change nothing, for what moves with the sound)
   one AnalyserNode after each strip, the band's too, and one after the volume
 ```
 
-| File in `src/audio`                               | Does                                                                                                       |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `web-mixer.ts`                                    | The `Mixer` port: turns every `SoundCommand` into calls on the decks and the rack                          |
-| `engine.ts`                                       | Loads the worklets, builds two decks and the rack, once, after the first `resume`                          |
-| `sound-deck.ts`, `stretch-deck.ts`                | A deck that survives a broken player, and the player itself                                                |
-| `deck-strip.ts`                                   | The lanes of a plan on one deck                                                                            |
-| `drummer.ts`                                      | Our own band in a bridge, through a third `DeckStrip`. Each sound is made when first needed, 10 MB for all |
-| `master-rack.ts`, `build.ts`, `pad.ts`, `echo.ts` | What the listener plays with                                                                               |
-| `ears.ts`                                         | How strong each deck is in 32 bands, as the listener hears it with their effects                           |
-| `params.ts`                                       | The only code that draws curves on an `AudioParam`                                                         |
-| `effects.ts`, `worklets/`                         | One constructor and one thin shell per kernel in `src/core/dsp/`                                           |
+| File in `src/audio`                               | Does                                                                                                                          |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `web-mixer.ts`                                    | The `Mixer` port: turns every `SoundCommand` into calls on the decks and the rack                                             |
+| `engine.ts`                                       | Loads the worklets, builds two decks and the rack, once, after the first `resume`                                             |
+| `sound-deck.ts`, `stretch-deck.ts`                | A deck that survives a broken player, and the player itself                                                                   |
+| `deck-strip.ts`                                   | The lanes of a plan on one deck                                                                                               |
+| `drummer.ts`                                      | Our own band in a bridge, through a third `DeckStrip`. Its sounds, 10 MB, are made in small slices while the first song plays |
+| `master-rack.ts`, `build.ts`, `pad.ts`, `echo.ts` | What the listener plays with                                                                                                  |
+| `ears.ts`                                         | How strong each deck is in 32 bands, as the listener hears it with their effects                                              |
+| `params.ts`                                       | The only code that draws curves on an `AudioParam`                                                                            |
+| `effects.ts`, `worklets/`                         | One constructor and one thin shell per kernel in `src/core/dsp/`                                                              |
 
 - **Two owners, no shared parameters.** With one rack for both, the listener's thumb and the conductor
   would fight over the same knob in the middle of a mix, and the conductor could not thin out one track

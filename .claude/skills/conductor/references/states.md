@@ -60,6 +60,9 @@ At 124 BPM a beat is 0.484 s, a bar 1.935 s, 4 bars 7.74 s, 8 bars 15.48 s and 1
 - **A pair that cannot overlap** needs no room for a mix, so the live track plays on (`finalBar` in `deck.ts`). It
   leaves on its last bar, or 4 s before its end for a plain fade. With `leaving: 'cooldown'` it leaves at its
   `mixOutBar`, where the song has cooled down. `maxSoloBars` and Mix Next still make it leave earlier.
+- **A bridge** needs only the bars that our band plays over the live song: 4, or 2 below 110 BPM (`barsWith`). It starts
+  so many before the end, or before the `mixOutBar` with `leaving: 'cooldown'`. The next track comes in so many bars of
+  its own before T1 that its drop lands there, if the drop is among its first 32 bars, else at `mixInBar`.
 - `entryBar`: Blend and Relay use `mixInBar`, else 0. The others use `max(0, dropBar - N * k)`, so the drop
   lands on T1. Hard cuts start at `dropBar`, else `mixInBar`, else 0. Ignore a cue that leaves fewer than 16
   bars.

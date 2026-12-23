@@ -3,7 +3,6 @@ import type { DeckId, Segment } from '../core/deck.ts';
 import type { DeckStart, Mix } from '../core/plan.ts';
 import { SoundNotStarted, SourceUnreachable, type Mixer, type MonoAudio } from '../core/ports.ts';
 import { clockReaches, clockRuns } from './clock.ts';
-import { Drummer } from './drummer.ts';
 import { createEngine, loadWorklets, type Engine } from './engine.ts';
 
 /** Starts and stops the audio clock, and keeps the phone awake in between. */
@@ -22,8 +21,6 @@ export class WebMixer implements Mixer {
   private readonly playback: Playback;
   private building: Promise<Engine> | null = null;
   private engine: Engine | null = null;
-  /** Comes with the first bridge. */
-  private drummer: Drummer | null = null;
   private paused = false;
 
   constructor(ctx: BaseAudioContext, playback: Playback) {
@@ -80,6 +77,8 @@ export class WebMixer implements Mixer {
       case 'play': {
         const [first] = command.start.segments;
         this.start(command.start);
+        // From now on there is time for it.
+        void this.engine.drummer.prepare();
         decks[command.start.deck].strip.follow({ fader: [[0, 1, 'step']] }, [first!.atS]);
         return this.followTempo(command.start.deck, first!);
       }
@@ -139,20 +138,17 @@ export class WebMixer implements Mixer {
   }
 
   private mix({ plan, beatTimesS, echoS, endS, outgoing, incoming }: Mix): void {
-    const { decks } = this.engine!;
+    const { decks, rack, drummer } = this.engine!;
     this.start(incoming);
     decks[outgoing].strip.follow(plan.outgoing, beatTimesS, echoS);
     decks[incoming.deck].strip.follow(plan.incoming, beatTimesS);
-    if (plan.drums) (this.drummer ??= this.hireDrummer()).play(plan.drums, beatTimesS);
+    if (plan.drums) {
+      drummer.play(plan.drums, beatTimesS);
+      // The band changes the tempo as soon as the first song is gone.
+      for (let beat = plan.drums.aloneBeats[0]; beat < plan.beats; beat++)
+        rack.pad.setBeat(beatTimesS[beat + 1]! - beatTimesS[beat]!, beatTimesS[beat]!);
+    }
     this.followTempo(incoming.deck, { ...incoming.segments.at(-1)!, atS: endS });
-  }
-
-  private hireDrummer(): Drummer {
-    const { rack, ears } = this.engine!;
-    const drummer = new Drummer(this.ctx);
-    drummer.output.connect(rack.input);
-    ears.addBand(drummer.output);
-    return drummer;
   }
 
   /** Behind a closed fader. */

@@ -77,6 +77,22 @@ The first version left a whole bar to the repeats and two without a bass. On rea
 An echo repeats every 3/4 beat of the live song, or 2/3 with a triplet feel (`ECHO_BEATS`). Its return goes round the
 fader, so it rings on under the next song.
 
+## Bridge: our own band between two songs
+
+```text
+4 parts        over the live song   alone, its genre    alone, next genre    under the next song  | T1
+live fader     1                    0                   0                    0                    | 0
+live hpf Hz    off, rising to 200   -                   -                    -                    | -
+band fader     .80 to 1             .92                 .92                  .92 to .70           | silent
+band hpf Hz    600 to 150           off                 off                  off                  | -
+next fader     0                    0                   0                    .60 to 1             | 1
+next low       K                    K                   K                    K                    | 0      ramp: last 1/4 beat
+tempo          the live song's      moves to the next   the next song's      the next song's      | the next song's
+```
+
+Each part lasts 4 bars, or 2 with a song below 110 BPM. The layers of the band join one after the other over the live
+song, and its kick only when that has gone.
+
 ## Cuts, for when beats cannot overlap
 
 - **`brakeCut`**, 1 bar: two normal beats, two beats slowing to a stop with the fader closing in the last

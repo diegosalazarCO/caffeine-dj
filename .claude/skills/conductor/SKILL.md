@@ -60,10 +60,13 @@ Evaluated when the mix locks; the first match wins:
 
 1. Build released with Mix Next pending: `dropCut`
 2. Either grid confidence below 0.5: `safeFade`
-3. No tempo match, different metres, or not enough bars left on either side: `brakeCut`
-4. Otherwise the chosen style, or on `auto` the first of `tasteFor` for which there is room. Automatic mixes last 16
-   bars for Blend and Relay and 8 for the others. Mix Next always takes 8, at the next 4-bar line at least half a
-   second away.
+3. The chosen style, or on `auto` the first of `tasteFor` for which there is room. The bridge needs no tempo match and only
+   a few bars at the end of the live song, the others need both.
+4. No tempo match, different metres, or not enough bars left on either side, and no bridge: `brakeCut`, or the cut of the
+   taste.
+
+Automatic mixes last 16 bars for Blend and Relay and 8 for the others. Mix Next always takes 8, at the next 4-bar line at
+least half a second away. A bridge has a length of its own.
 
 On `auto`, the default, `tasteFor` in `src/core/style.ts` draws the order of the five overlaps and the bridge, a cut
 (`brakeCut` or `echoCut`) and a fade (`safeFade`, `echoFade` or `sinkFade`) for each pair:
@@ -73,7 +76,8 @@ On `auto`, the default, `tasteFor` in `src/core/style.ts` draws the order of the
   when either song is calm (`sound.energy` under 0.5).
 - The bridge has 2 between songs of two genres. Inside one it has 0 and is the last resort before a cut. It rests for two
   mixes, also where songs cannot overlap, because nobody overlooks a band. Only `auto` has it.
-- The style of the last mix is always the last resort, and the one before has 0.4 of its chances.
+- The style of the last mix is a last resort, like all that does not suit the pair, and the one before has 0.4 of its
+  chances.
 - The seed is part of the state and goes up by one with each mix, so the same set can be played again. The studio
   starts with a random one, the demo always with the same.
 

@@ -24,25 +24,24 @@ class Ear {
   }
 }
 
-/** Hears both decks apart, and what the effects of the listener make of them together. */
+type Source = DeckId | 'band';
+
+/**
+ * Hears both decks apart, and what the effects of the listener make of them together. Our own band belongs to no deck. It
+ * is heard on both, or what moves with a song would stand still while the band plays alone.
+ */
 export class Ears {
-  private readonly decks: Readonly<Record<DeckId, Ear>>;
+  private readonly each: Readonly<Record<Source, Ear>>;
   private readonly all: Ear;
-  private band: Ear | null = null;
   private readonly heard: Readonly<Record<DeckId, Float32Array>>;
   private readonly ctx: BaseAudioContext;
   private listenedAtS = -1;
 
-  constructor(ctx: BaseAudioContext, decks: Readonly<Record<DeckId, AudioNode>>, all: AudioNode) {
+  constructor(ctx: BaseAudioContext, each: Readonly<Record<Source, AudioNode>>, all: AudioNode) {
     this.ctx = ctx;
-    this.decks = { A: new Ear(ctx, decks.A), B: new Ear(ctx, decks.B) };
+    this.each = { A: new Ear(ctx, each.A), B: new Ear(ctx, each.B), band: new Ear(ctx, each.band) };
     this.all = new Ear(ctx, all);
     this.heard = { A: new Float32Array(BANDS), B: new Float32Array(BANDS) };
-  }
-
-  /** Our own band belongs to no deck. It is heard on both, or what moves with a song would stand still under it. */
-  addBand(source: AudioNode): void {
-    this.band = new Ear(this.ctx, source);
   }
 
   /** The same array each time, with the power in each band: 1 for a full-scale tone. */
@@ -54,10 +53,11 @@ export class Ears {
 
   private listen(): void {
     this.listenedAtS = this.ctx.currentTime;
-    const { decks, all, band: drums, heard } = this;
-    for (const ear of [decks.A, decks.B, all, drums]) ear?.listen();
+    const { all, heard } = this;
+    const { A, B, band: drums } = this.each;
+    for (const ear of [A, B, drums, all]) ear.listen();
     for (let band = 0; band < BANDS; band++) {
-      const [a, b, c] = [decks.A.powers[band]!, decks.B.powers[band]!, drums?.powers[band] ?? 0];
+      const [a, b, c] = [A.powers[band]!, B.powers[band]!, drums.powers[band]!];
       // What leaves the rack is shared out as the decks share what goes in. So a roll or an echo is heard as
       // loud as it is, also between two beats of the deck itself.
       const share = a + b + c > 0 ? all.powers[band]! / (a + b + c) : 0;

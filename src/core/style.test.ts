@@ -30,7 +30,7 @@ describe('on auto', () => {
     expect(blend).toBeGreaterThan(0.05);
   });
 
-  it('keeps every style in reserve, the last one at the end', () => {
+  it('keeps every style in reserve, and at the end the last one and what does not suit the songs', () => {
     for (let seed = 0; seed < 50; seed++) {
       const { mixes } = tasteFor({ preset: 'auto', seed, played: ['relay'] }, plain, plain);
       expect(mixes.toSorted()).toEqual(['blend', 'bridge', 'echo', 'glitch', 'relay', 'sweep']);

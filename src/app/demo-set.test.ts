@@ -87,7 +87,9 @@ async function play(
     // The first song starts a moment after the tap, and nothing may be silent after that but where our band plays alone.
     if (mixer.timeS > 0.5 && !bandPlaysAlone(played.mixes.at(-1), mixer.timeS))
       expect(heard.length, `at ${mixer.timeS} s`).toBeGreaterThan(0);
-    if (heard.length !== 1 || !live) continue;
+    // Under a song that comes in, our own band is no song.
+    if (!live || heard.length !== 1) continue;
+    if (session.hear().live!.id !== `${heard[0]!.deck} ${live.track.id}`) continue;
     const bar = beatAtSource(analysisOf(live.track.id).grid, heard[0]!.sourceS) / 4;
     const last = played.alone.at(-1);
     if (last?.id === live.track.id) last.toBar = bar;
@@ -115,14 +117,18 @@ describe('the demo set', () => {
     expect(played.mixes.map(({ from }) => from)).toEqual([...ids, ...ids.slice(0, 2)]);
   });
 
-  it('lets the best part of every song be heard alone', () => {
-    // The last one has only just begun.
-    for (const { id, fromBar, toBar } of played.alone.slice(0, length)) {
-      const [from, to] = HOOK[id]!;
-      expect(fromBar, `${id} comes in`).toBeLessThan(from + 0.2);
-      expect(toBar, `${id} leaves`).toBeGreaterThan(to - 0.2);
-    }
-  });
+  it.each(['blend', 'auto'] as const)(
+    'lets the best part of every song be heard alone in %s',
+    async (preset) => {
+      const { alone } = preset === 'blend' ? played : await play(length + 2, { preset });
+      // The last one has only just begun.
+      for (const { id, fromBar, toBar } of alone.slice(0, length)) {
+        const [from, to] = HOOK[id]!;
+        expect(fromBar, `${id} comes in`).toBeLessThan(from + 0.2);
+        expect(toBar, `${id} leaves`).toBeGreaterThan(to - 0.2);
+      }
+    },
+  );
 
   it.each(['blend', 'relay', 'echo', 'sweep', 'glitch'] as const)(
     'cuts only around the two fast metal songs in %s, and beat-matches the rest',
@@ -153,7 +159,14 @@ it('shows a visitor six different handovers in six minutes, and our band where t
   const { mixes } = await play(tracks.length, { preset: 'auto' });
   const styles = mixes.map(({ plan }) => plan.style);
   expect(styles.slice(0, 6)).toEqual(['sweep', 'relay', 'echo', 'bridge', 'blend', 'brakeCut']);
-  expect(mixes[3]).toMatchObject({ from: 'clay-heart', to: 'politicold' });
+  // Nothing overlaps with the two fast metal songs. The other two bridges lead from one genre to another.
+  const apart = mixes.filter(({ plan }) => !plan.beatMatched);
+  expect(apart.map(({ from, to, plan }) => `${from} > ${to}: ${plan.style}`)).toEqual([
+    'clay-heart > politicold: bridge',
+    'used > fearful: brakeCut',
+    'fearful > 13-ghosts: bridge',
+    'bad-sign > consequences: bridge',
+  ]);
   expect(mixes[5]!.endS).toBeLessThan(370);
   expect(new Set(styles).size).toBe(7);
 });

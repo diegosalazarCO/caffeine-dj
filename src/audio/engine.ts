@@ -1,5 +1,6 @@
 import type { DeckId } from '../core/deck.ts';
 import { SourceUnreachable } from '../core/ports.ts';
+import { Drummer } from './drummer.ts';
 import { Ears } from './ears.ts';
 import { MasterRack } from './master-rack.ts';
 import { SoundDeck } from './sound-deck.ts';
@@ -12,6 +13,8 @@ import rollUrl from './worklets/roll.worklet.ts?worker&url';
 
 export interface Engine {
   readonly decks: Readonly<Record<DeckId, SoundDeck>>;
+  /** Our own band. */
+  readonly drummer: Drummer;
   readonly rack: MasterRack;
   readonly ears: Ears;
 }
@@ -48,7 +51,8 @@ export async function createEngine(ctx: BaseAudioContext): Promise<Engine> {
   const rack = new MasterRack(ctx);
   rack.output.connect(ctx.destination);
   const [A, B] = await Promise.all([SoundDeck.create(ctx), SoundDeck.create(ctx)]);
-  for (const { strip } of [A, B]) strip.output.connect(rack.input);
-  const ears = new Ears(ctx, { A: A.strip.output, B: B.strip.output }, rack.output);
-  return { decks: { A, B }, rack, ears };
+  const drummer = new Drummer(ctx);
+  for (const { output } of [A.strip, B.strip, drummer]) output.connect(rack.input);
+  const outputs = { A: A.strip.output, B: B.strip.output, band: drummer.output };
+  return { decks: { A, B }, drummer, rack, ears: new Ears(ctx, outputs, rack.output) };
 }

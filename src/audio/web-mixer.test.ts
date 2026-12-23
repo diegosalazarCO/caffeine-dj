@@ -1,5 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { timeOfBar, type Deck } from '../core/deck.ts';
+import { SOUNDS, steadyTrack } from '../core/fake-tracks.ts';
 import { SoundNotStarted, SourceUnreachable } from '../core/ports.ts';
+import { planMix } from '../core/transition.ts';
 import { loadWorklets } from './engine.ts';
 import { WebMixer } from './web-mixer.ts';
 
@@ -57,4 +60,39 @@ it('says that the sound is to blame, not the file, and tries again with the next
   await insecure.resume();
   for (let tries = 0; tries < 2; tries++)
     await expect(insecure.load('A', file, false)).rejects.toThrow(SoundNotStarted);
+});
+
+it('repeats in time with our own band while that leads from one tempo to another', () => {
+  const songLike = (genre: 'rock' | 'house', bpm: number) =>
+    steadyTrack(bpm, { sound: SOUNDS[genre] });
+  const live: Deck = {
+    ...{ id: 'A', analysis: songLike('rock', 140), entryBar: 0 },
+    segments: [{ atS: 0, sourceS: 0, rate: 1 }],
+  };
+  const { mix } = planMix(
+    live,
+    { deck: 'B', analysis: songLike('house', 100) },
+    {
+      line: { bar: 8, timeS: timeOfBar(live, 8) },
+      taste: { mixes: ['bridge'], cut: 'brakeCut', fade: 'safeFade' },
+      maxBars: 8,
+    },
+  );
+  const told: { beatS: number; atS: number }[] = [];
+  const deck = { strip: { reset() {}, follow() {} }, play() {}, bpm: 0 };
+  const mixer = new WebMixer(contextWith({ addModule: async () => {} }), playback);
+  Object.assign(mixer, {
+    engine: {
+      ...{ decks: { A: { ...deck }, B: { ...deck } }, drummer: { play() {} } },
+      rack: { pad: { setBeat: (beatS: number, atS: number) => told.push({ beatS, atS }) } },
+    },
+  });
+  mixer.run({ type: 'mix', mix });
+  const { beatTimesS, plan } = mix;
+  for (let beat = plan.drums!.aloneBeats[0]; beat < plan.beats; beat++) {
+    const atS = beatTimesS[beat]!;
+    const latest = told.findLast((one) => one.atS <= atS + 1e-9);
+    expect(latest?.beatS).toBeCloseTo(beatTimesS[beat + 1]! - atS, 9);
+  }
+  expect(told.at(-1)).toEqual({ beatS: expect.closeTo(0.6, 9), atS: mix.endS });
 });

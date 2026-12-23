@@ -8,7 +8,7 @@ import {
   type Leaving,
 } from '../core/deck.ts';
 import { averageBpm } from '../core/grid.ts';
-import { indexOfValue } from '../core/lib/series.ts';
+import { indexOfValue, valueAtIndex } from '../core/lib/series.ts';
 import { asShare } from '../core/lib/share.ts';
 import type { Mood } from '../core/mood.ts';
 import type { Mix, PlanStyle } from '../core/plan.ts';
@@ -178,18 +178,28 @@ function deckView(track: Track, deck: Deck, mix: Mix | null, nowS: number): Deck
   };
 }
 
-/** In a bridge our own band sets the beat, and the song it leads away from has gone silent. */
+/** So many beats around the playhead make the tempo that is shown, so that it does not flicker with each beat. */
+const TEMPO_BEATS = 4;
+
+/** In a bridge our own band sets the beat for both songs: the first has gone silent, and the next is still to come. */
 function beatHeard(deck: Deck, mix: Mix | null, nowS: number): Pick<DeckView, 'beat' | 'bpm'> {
-  if (mix?.plan.drums && mix.outgoing === deck.id && nowS >= mix.startS && nowS < mix.endS) {
-    const passed = indexOfValue(mix.beatTimesS, nowS);
-    const [from, to] = [0, 1].map((n) => mix.beatTimesS[Math.floor(passed) + n]!) as [
-      number,
-      number,
-    ];
-    return { beat: Math.round(beatAt(deck, mix.startS)) + passed, bpm: 60 / (to - from) };
+  if (!mix?.plan.drums || nowS < mix.startS || nowS >= mix.endS) {
+    const bpm = heardBpm(deck, nowS);
+    return { beat: bpm === null ? null : beatAt(deck, nowS), bpm };
   }
-  const bpm = heardBpm(deck, nowS);
-  return { beat: bpm === null ? null : beatAt(deck, nowS), bpm };
+  const { beatTimesS, plan } = mix;
+  const passed = indexOfValue(beatTimesS, nowS);
+  const [from, to] = [
+    Math.max(0, passed - TEMPO_BEATS / 2),
+    Math.min(plan.beats, passed + TEMPO_BEATS / 2),
+  ];
+  const [fromS, toS] = [valueAtIndex(beatTimesS, from), valueAtIndex(beatTimesS, to)];
+  // The first song counts on from where it was, and the next one arrives at its own count.
+  const startsAt =
+    deck.id === mix.outgoing
+      ? Math.round(beatAt(deck, mix.startS))
+      : deck.entryBar * deck.analysis.grid.beatsPerBar - plan.beats;
+  return { beat: startsAt + passed, bpm: (60 * (to - from)) / (toS - fromS) };
 }
 
 function waiting(track: Track, state: ConductorState): DeckView {
@@ -200,11 +210,13 @@ function waiting(track: Track, state: ConductorState): DeckView {
   return { ...ahead, track, ready: ready !== null, beatsPerBar, lengthS };
 }
 
-/** The average over the bar around the playhead, so the number does not flicker with each beat. */
 function heardBpm(deck: Deck, nowS: number): number | null {
   if (!hasClearBeat(deck.analysis)) return null;
   const beat = beatAt(deck, nowS);
-  return averageBpm(deck.analysis.grid, beat - 2, beat + 2) * lastSegment(deck).rate;
+  return (
+    averageBpm(deck.analysis.grid, beat - TEMPO_BEATS / 2, beat + TEMPO_BEATS / 2) *
+    lastSegment(deck).rate
+  );
 }
 
 function describeMoment(state: ConductorState, facts: MomentFacts, nowS: number): string | null {

@@ -1,6 +1,7 @@
 // Runs the real sound engine in a page and hands the samples to the tests. Built by the vite.config.ts
 // next to this file, so it is never part of the site.
 import { encodeWav } from '../../../shared/wav.ts';
+import { Drummer } from '../../../src/audio/drummer.ts';
 import { Ears } from '../../../src/audio/ears.ts';
 import { loadWorklets } from '../../../src/audio/engine.ts';
 import { createIsolator } from '../../../src/audio/isolator.ts';
@@ -187,28 +188,40 @@ const harness = {
     // Stereo as from a real deck, and quiet enough for the limiter to leave both tones alone.
     const deck = (gain = held === 'band' ? 0 : 0.5) =>
       new GainNode(ctx, { gain, channelCount: 2, channelCountMode: 'explicit' });
-    const decks = { A: deck(), B: deck() };
+    const decks = { A: deck(), B: deck(), band: deck(held === 'band' ? 0.5 : 0) };
+    play(ctx, { toneHz: 1000, durationS: 1 }, decks.band);
+    decks.band.connect(rack.input);
     for (const id of ['A', 'B'] as const) {
       decks[id].connect(rack.input);
       play(ctx, { toneHz: tonesHz[id], durationS: 1 }, decks[id]);
       if (held === 'build') decks[id].gain.setValueAtTime(0.0005, 0.4);
     }
     const ears = new Ears(ctx, decks, rack.output);
-    if (held === 'band') {
-      const band = deck(0.5);
-      band.connect(rack.input);
-      play(ctx, { toneHz: 1000, durationS: 1 }, band);
-      ears.addBand(band);
-    } else if (held === 'build') {
+    if (held === 'build') {
       const beatTimesS = [0.15, 0.4, 0.65, 0.9];
       rack.build.start({ startS: 0.15, endS: 0.9, beatTimesS, lanes: { roll: [[0, 1, 'step']] } });
-    } else during(ctx, 0.1, () => rack.pad.move(held.x, held.y, ctx.currentTime));
+    } else if (held !== 'band')
+      during(ctx, 0.1, () => rack.pad.move(held.x, held.y, ctx.currentTime));
     let heard = { A: [] as number[], B: [] as number[] };
     during(ctx, 0.5, () => {
       heard = { A: [...ears.hear('A')], B: [...ears.hear('B')] };
     });
     await render(ctx);
     return heard;
+  },
+
+  /** Makes the sounds of our own band ahead, and says how long the page waited for it at most, in milliseconds. */
+  async prepareBand() {
+    const drummer = new Drummer(offline(1));
+    const startedMs = performance.now();
+    let [longestMs, lastMs, isDone] = [0, startedMs, false];
+    void drummer.prepare().then(() => (isDone = true));
+    while (!isDone) {
+      await new Promise((next) => setTimeout(next));
+      longestMs = Math.max(longestMs, performance.now() - lastMs);
+      lastMs = performance.now();
+    }
+    return { longestMs, tookMs: lastMs - startedMs };
   },
 
   async isolator(source: Source, bands: { low: number; mid: number; high: number }) {

@@ -202,3 +202,16 @@ test('the interface hears each deck for itself, and the pad, Build and our band 
   // The decks are nearly silent at that moment, and what everybody hears is the roll.
   expect(Math.abs(repeated.B.db - open.B.db)).toBeLessThan(1);
 });
+
+test('the sounds of our own band are made without holding up a slow phone', async ({
+  page,
+  lab: _,
+}, info) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  const { longestMs, tookMs } = await page.evaluate(() => globalThis.harness.prepareBand());
+  report(info, { longestMs, tookMs });
+  // At once they take well over a second at this speed.
+  expect(longestMs).toBeLessThan(100);
+  expect(tookMs).toBeLessThan(30_000);
+});
