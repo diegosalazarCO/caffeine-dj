@@ -1,0 +1,153 @@
+{
+  "tracks": [
+    {
+      "id": "rising-sun",
+      "file": "demo-tracks/rising-sun.webm",
+      "title": "House of the Rising Sun",
+      "artist": "HoliznaCC0",
+      "genre": "Blues rock",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceUrl": "https://freemusicarchive.org/music/holiznacc0/house-of-the-rising-sun/house-of-the-rising-sun/",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 99.23,
+        "grid": {
+          "bpm": 150,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "8A", "confidence": 0.9 },
+        "integratedLufs": -14,
+        "samplePeakDb": -3.4,
+        "cues": { "mixInBar": 16, "dropBar": 1, "mixOutBar": 24 }
+      }
+    },
+    {
+      "id": "ode-to-joy",
+      "file": "demo-tracks/ode-to-joy.webm",
+      "title": "Ode to Joy",
+      "artist": "Ondrosik",
+      "genre": "Electronic",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceUrl": "https://freemusicarchive.org/music/Ondrosik/back-to-the-roots/l-v-beethoven-symphony-no-9-ode-to-joy-electronic-cover/",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 117.4037,
+        "grid": {
+          "bpm": 137.0003401360544,
+          "firstDownbeatS": 0.0318,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "8B", "confidence": 0.9 },
+        "integratedLufs": -14,
+        "samplePeakDb": -1.2,
+        "cues": { "mixInBar": 0, "dropBar": 16, "mixOutBar": 41 }
+      }
+    },
+    {
+      "id": "swan-lake",
+      "file": "demo-tracks/swan-lake.webm",
+      "title": "Swan Lake Dub",
+      "artist": "DuBoLoGy",
+      "genre": "Dub",
+      "license": "CC-BY-3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+      "sourceUrl": "https://archive.org/details/adr-002",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 112.9712,
+        "grid": {
+          "bpm": 136,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "10A", "confidence": 0.9 },
+        "integratedLufs": -14.8,
+        "samplePeakDb": -1.6,
+        "cues": { "mixInBar": 0, "dropBar": 4, "mixOutBar": 32 }
+      }
+    },
+    {
+      "id": "mountain-king",
+      "file": "demo-tracks/mountain-king.webm",
+      "title": "Hall of the Metal King",
+      "artist": "Alexander Nakarada",
+      "genre": "Metal",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://creatorchords.com/music/hall-of-the-metal-king/",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 115.199,
+        "grid": {
+          "bpm": 125.0336462068786,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsS": [
+            0.03, 0.51, 0.99, 1.47, 1.95, 2.43, 2.91, 3.39, 3.87, 4.35, 4.83, 5.31, 5.79, 6.27,
+            6.75, 7.23, 7.71, 8.19, 8.67, 9.15, 9.63, 10.11, 10.59, 11.07, 11.55, 12.03, 12.51,
+            12.99, 13.47, 13.95, 14.43, 14.91, 15.39, 15.87, 16.35, 16.83, 17.31, 17.79, 18.27,
+            18.75, 19.23, 19.71, 20.19, 20.67, 21.15, 21.63, 22.11, 22.59, 23.07, 23.55, 24.03,
+            24.51, 24.99, 25.47, 25.95, 26.43, 26.91, 27.39, 27.87, 28.35, 28.83, 29.31, 29.79,
+            30.27, 30.75, 31.23, 31.71, 32.19, 32.67, 33.15, 33.63, 34.11, 34.59, 35.07, 35.55,
+            36.03, 36.51, 36.99, 37.47, 37.95, 38.43, 38.91, 39.39, 39.87, 40.35, 40.83, 41.31,
+            41.79, 42.27, 42.75, 43.23, 43.71, 44.19, 44.67, 45.15, 45.63, 46.11, 46.59, 47.07,
+            47.55, 48.03, 48.51, 48.99, 49.47, 49.95, 50.43, 50.91, 51.39, 51.87, 52.35, 52.83,
+            53.31, 53.79, 54.27, 54.75, 55.23, 55.71, 56.19, 56.67, 57.15, 57.63, 58.11, 58.59,
+            59.07, 59.55, 60.03, 60.51, 60.99, 61.47, 61.9461, 62.4222, 62.8984, 63.3745, 63.8506,
+            64.3267, 64.8029, 65.279, 65.759, 66.239, 66.719, 67.199, 67.679, 68.159, 68.639,
+            69.119, 69.599, 70.079, 70.559, 71.039, 71.519, 71.999, 72.479, 72.959, 73.439, 73.919,
+            74.399, 74.879, 75.359, 75.839, 76.319, 76.799, 77.279, 77.759, 78.239, 78.719, 79.199,
+            79.679, 80.159, 80.639, 81.119, 81.599, 82.079, 82.559, 83.039, 83.519, 83.999, 84.479,
+            84.959, 85.439, 85.919, 86.399, 86.879, 87.359, 87.839, 88.319, 88.799, 89.279, 89.759,
+            90.239, 90.719, 91.199, 91.679, 92.159, 92.639, 93.119, 93.599, 94.079, 94.559, 95.039,
+            95.519, 95.999, 96.479, 96.959, 97.439, 97.919, 98.399, 98.879, 99.359, 99.839, 100.319,
+            100.799, 101.279, 101.759, 102.239, 102.719, 103.199, 103.679, 104.159, 104.639,
+            105.119, 105.599, 106.079, 106.559, 107.039, 107.519, 107.999, 108.479, 108.959,
+            109.439, 109.919, 110.399, 110.879, 111.359, 111.839, 112.319, 112.799, 113.279,
+            113.759, 114.239, 114.719, 115.199
+          ],
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "7A", "confidence": 0.9 },
+        "integratedLufs": -14,
+        "samplePeakDb": -1.8,
+        "cues": { "mixInBar": 0, "dropBar": 8, "mixOutBar": 32 }
+      }
+    },
+    {
+      "id": "drunken-sailor",
+      "file": "demo-tracks/drunken-sailor.webm",
+      "title": "Drunken Sailor",
+      "artist": "Alexander Nakarada",
+      "genre": "Folk rock",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://creatorchords.com/music/drunken-sailor/",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 114.1284,
+        "grid": {
+          "bpm": 122,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "7A", "confidence": 0.9 },
+        "integratedLufs": -14,
+        "samplePeakDb": -3.5,
+        "cues": { "mixInBar": 0, "dropBar": 4, "mixOutBar": 40 }
+      }
+    }
+  ]
+}
