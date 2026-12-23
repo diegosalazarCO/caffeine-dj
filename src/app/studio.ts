@@ -23,8 +23,8 @@ const NO_ANSWER = 'The studio does not answer. Is its Terminal window still open
 
 /** What the interface shows about the Mac that holds the music. */
 export interface StudioView {
-  /** The last answer. Null until the first one. */
-  readonly status: StudioStatus | null;
+  /** The last answer. */
+  readonly status: StudioStatus;
   /** The Mac does not answer right now. */
   readonly offline: boolean;
   /** Why the Mac refused the last download that was asked for. */
@@ -37,7 +37,7 @@ export class StudioWatch {
   private readonly onNews: () => Promise<unknown>;
   private readonly nowS: () => number;
   private readonly listeners = new Set<(view: StudioView) => void>();
-  private shown: StudioView = { status: null, offline: false, refusal: null };
+  private shown: StudioView;
   private asking = false;
   private askAtS = -Infinity;
   /** Questions in a row without an answer. */
@@ -49,12 +49,19 @@ export class StudioWatch {
   private nextNewsAtS = -Infinity;
 
   /**
+   * `status` is the answer that told this page that it belongs to a Mac.
    * `onNews` is called when songs were added or analysed. It resolves when they have been taken over, and
    * also when that did not work.
    * `nowS` is any clock that never stops.
    */
-  constructor(studio: Studio, onNews: () => Promise<unknown>, nowS: () => number) {
+  constructor(
+    studio: Studio,
+    status: StudioStatus,
+    onNews: () => Promise<unknown>,
+    nowS: () => number,
+  ) {
     this.studio = studio;
+    this.shown = { status, offline: false, refusal: null };
     this.onNews = onNews;
     this.nowS = nowS;
   }
@@ -114,9 +121,8 @@ export class StudioWatch {
   /** Returns how long the Mac is left in peace, and so does `miss`. */
   private hear(status: StudioStatus): number {
     const { status: before, offline } = this.shown;
-    // The crates were listed when the page opened, so the first answer is no news.
-    if (offline || (before && !isSame(tracesOf(before), tracesOf(status)))) this.hasNews = true;
-    if (offline || (before && isWorking(before) && !isWorking(status))) this.isUrgent = true;
+    if (offline || !isSame(tracesOf(before), tracesOf(status))) this.hasNews = true;
+    if (offline || (isWorking(before) && !isWorking(status))) this.isUrgent = true;
     this.misses = 0;
     this.show({ status, offline: false });
     return isWorking(status) ? BUSY_S : QUIET_S;

@@ -25,6 +25,7 @@
   function detailOf({ name, tracks }: Crate): string {
     const count = songs(tracks.length);
     if (download?.step !== 'running' || download.crate !== name) return count;
+    if (!download.total) return `${count}, downloading`;
     return `${count}, downloading ${grouped(download.done)} of ${grouped(download.total)}`;
   }
 
@@ -47,7 +48,7 @@
           checked={!leftOut.includes(crate.id)}
           onclick={() => toggle(crate.id)}
         >
-          {#if status?.maySync && crate.playlistUrl}
+          {#if status.maySync && crate.playlistUrl}
             {const wish = $derived(crate.isMix ? 'Get more songs' : 'Get new songs')}
             <button
               class="link"
@@ -62,12 +63,10 @@
       {/each}
     </ul>
   </div>
-  {#if status}
-    <div class={['storage', { full: isNearlyFull(status) }]}>
-      <Storage {status} />
-      {#if !status.maySync}<p>To add a playlist, open the studio on your Mac.</p>{/if}
-    </div>
-  {/if}
+  <div class={['storage', { full: isNearlyFull(status) }]}>
+    <Storage {status} />
+    {#if !status.maySync}<p>To add a playlist, open the studio on your Mac.</p>{/if}
+  </div>
 </div>
 
 <style>

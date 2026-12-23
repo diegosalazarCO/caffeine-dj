@@ -100,9 +100,13 @@ test('a mood without songs says so and why, and nothing moves when they arrive',
   await open(page, 'phone&library=fresh');
   await say(page, { measuring: { done: 5, total: 340 } });
   await expect(page.getByText('Still listening to your songs: 5 of 340.')).toBeVisible();
-  const empty = pads(page).getByRole('button', { name: 'No songs', disabled: true });
-  expect(await empty.count()).toBeGreaterThan(0);
+  const empty = pads(page).getByRole('button', { disabled: true });
+  // Any of the other 335 may still fit, so this is too early for a "None".
+  await expect(empty.first()).toHaveText('Hacker');
+  await expect(empty.first()).toHaveAccessibleName('Hacker');
+  await say(page, { measuring: null });
   await expect(empty.first()).toContainText('None');
+  await expect(empty.first()).toHaveAccessibleName('Hacker, No songs');
   await empty.first().tap({ force: true });
   await expect(pads(page).getByRole('button', { pressed: true })).toHaveCount(0);
   await expect(startSet(page)).toBeEnabled();
@@ -113,7 +117,6 @@ test('a mood without songs says so and why, and nothing moves when they arrive',
       .evaluateAll((all) => all.map((one) => JSON.stringify(one.getBoundingClientRect())));
   const before = await places();
   await bring(page, 'Friday Night', 340);
-  await say(page, { measuring: null });
   await expect(empty).toHaveCount(0);
   expect(await places()).toEqual(before);
 });
@@ -159,6 +162,8 @@ test('a song is found among 5,012, and comes next', async ({ page }) => {
   await start(page, '?studio=phone&library=huge');
   await button(page, 'Moods').tap();
   await expect(sheet(page)).toContainText('Coming up from 5,012 songs');
+  // A screen reader would read the number again for every song that is downloaded.
+  await expect(sheet(page).getByRole('status')).toBeEmpty();
   expect(await sheet(page).getByRole('listitem').count()).toBeLessThanOrEqual(50);
 
   const field = sheet(page).getByRole('searchbox', { name: 'Find a song' });
@@ -184,6 +189,35 @@ test('a song is found among 5,012, and comes next', async ({ page }) => {
   await expect(field).toHaveValue('');
   await page.keyboard.press('Escape');
   await expect(sheet(page)).toBeHidden();
+});
+
+test('Escape closes the sheet, wherever the focus is', async ({ page }) => {
+  await page.setViewportSize(MAC);
+  await start(page, '?studio=mac&library=huge');
+  await button(page, /^Songs$/).click();
+  // The row moves up in the list, and the browser takes the focus away.
+  await sheet(page).getByRole('listitem').nth(4).getByRole('button').press('Enter');
+  await expect(sheet(page).getByRole('listitem').nth(1)).toContainText('Next');
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toBeHidden();
+
+  await button(page, /^Songs$/).click();
+  await pad(page, 'Chill').press('Escape');
+  await expect(sheet(page)).toBeHidden();
+});
+
+test('a call during a search leaves nothing but the way back', async ({ page }) => {
+  await start(page, '?studio=phone&library=huge');
+  await button(page, 'Moods').tap();
+  const field = sheet(page).getByRole('searchbox');
+  await field.fill('paper');
+  await page.evaluate('stage.interrupt()');
+  const resume = button(page, 'Tap to resume');
+  expect(await resume.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  await expect(field).not.toBeFocused();
+  await resume.tap();
+  await expect(resume).toBeHidden();
+  await expect(field).toHaveValue('paper');
 });
 
 test('typing plays, mixes and builds nothing', async ({ page }) => {
@@ -212,6 +246,11 @@ test('a playlist can be left out, and taken in again', async ({ page }) => {
   await expect.poll(() => page.evaluate('stage.view().songs')).toBe(71);
   await run.tap();
   await expect.poll(() => page.evaluate('stage.view().songs')).toBe(183);
+
+  for (const name of ['Friday Night', 'Sunday Kitchen', 'Run'])
+    await sheet(page).getByRole('switch', { name }).tap();
+  await sheet(page).getByText('Moods', { exact: true }).tap();
+  await expect(sheet(page)).toContainText('Coming up. Tap one to hear it next.');
 });
 
 test('with every playlist left out, the start page offers them all again', async ({ page }) => {
@@ -285,16 +324,54 @@ test('new songs for a playlist, one download at a time, and another try', async 
   await button(page, 'Get new songs for Run').click();
   const wish = { url: 'https://music.youtube.com/playlist?list=run', crate: 'Run' };
   expect(await asked(page)).toEqual([wish]);
+  const run = sheet(page).getByRole('switch', { name: 'Run' });
+  await say(page, { sync: { ...RUNNING, crate: 'Run', done: 0, total: 0 } });
+  await expect(run).toHaveText('Run 112 songs, downloading');
   await say(page, { sync: { ...RUNNING, crate: 'Run' } });
-  await expect(sheet(page).getByRole('switch', { name: 'Run' })).toContainText(
-    'downloading 12 of 48',
-  );
+  await expect(run).toContainText('downloading 12 of 48');
   await expect(button(page, 'Get new songs for Friday Night')).toBeDisabled();
 
   await say(page, { sync: { ...RUNNING, crate: 'Run', state: 'failed', message: 'No answer.' } });
   await expect(sheet(page).getByRole('status')).toHaveText('Run: No answer.');
   await button(page, 'Try again').click();
   expect(await asked(page)).toEqual([wish, wish]);
+});
+
+test('a Mix is asked for more songs, because it has no new ones', async ({ page }) => {
+  await page.setViewportSize(MAC);
+  await start(page, '?studio=mac&library=many');
+  await openPage(page, 'Playlists');
+  await button(page, 'Get more songs for My Mix').click();
+  expect(await asked(page)).toEqual([
+    { url: 'https://music.youtube.com/playlist?list=my-mix', crate: 'My Mix' },
+  ]);
+});
+
+test('typing a link after a failed download moves nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await open(page, 'mac&library=small');
+  const message = 'YouTube wants a pause. Wait an hour or two, then try again.';
+  await say(page, { usedBytes: 39e9, sync: { ...RUNNING, state: 'failed', message } });
+  const field = page.getByLabel('Paste a YouTube Music playlist link');
+  const typeOne = async () => {
+    await field.click();
+    const { y } = await middleOf(field);
+    await page.keyboard.press('h');
+    await expect(field).toHaveValue('h');
+    expect((await middleOf(field)).y).toBe(y);
+    // Nothing has been sent, so nothing was refused.
+    await expect(field).toHaveAttribute('aria-invalid', 'false');
+  };
+  await button(page, 'Add a playlist').click();
+  const problems = (await page.evaluate(LAYOUT_PROBLEMS)) as string[];
+  expect(problems.filter((problem) => problem.includes(' lies on '))).toEqual([]);
+  await typeOne();
+  await field.fill('');
+
+  await play(page);
+  await openPage(page, 'Playlists');
+  await expect(button(page, 'Try again')).toBeVisible();
+  await typeOne();
 });
 
 test('the phone shows what the Mac does, and starts nothing on it', async ({ page }) => {
@@ -324,6 +401,59 @@ test('when the Mac does not answer it says what to do, and goes on by itself', a
   await expect(button(page, 'Pause')).toBeVisible();
   await page.evaluate('stage.goOnline()');
   await expect(page.getByText('Is the Mac awake')).toBeHidden();
+});
+
+test('songs that did not arrive at first come by themselves', async ({ page }) => {
+  await page.clock.install();
+  await open(page, 'phone&cut');
+  await expect(page.getByText('Your Mac does not answer.')).toBeVisible();
+  await page.clock.runFor(5000);
+  await expect(startSet(page)).toContainText('183 songs');
+});
+
+test('it says when no song will play, on the smallest phone too', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const every = Array.from({ length: 48 }, (_, i) => `friday-night-${i}`);
+  await open(page, `phone&library=one&broken=${every}`);
+  await startSet(page).tap();
+  await until(page, 'IDLE');
+  await expect(page.getByRole('status')).toContainText('These songs will not play');
+  await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+});
+
+test('a Mac that fails at first is asked again, and one answer settles the page', async ({
+  page,
+}) => {
+  const status = { mode: 'studio', usedBytes: 0, limitBytes: 40e9, sync: null, measuring: null };
+  let works = false;
+  let answers = 0;
+  await page.route('**/api/status.json', async (route) => {
+    if (!works) return route.fulfill({ status: 502 });
+    // Nothing comes after the first answer.
+    if (!answers++) return route.fulfill({ json: { ...status, maySync: true } });
+  });
+  await page.route('**/api/crates', (route) => route.fulfill({ json: [] }));
+  await page.goto('/caffeine-dj/');
+  await expect(page.getByText('Looking for your Mac…')).toBeVisible();
+  works = true;
+  await expect(page.getByText('Add your first playlist.')).toBeVisible();
+  await expect(page.getByText('Looking for your Mac…')).toBeHidden();
+});
+
+test('at its public address it is the demo, and nobody asks for a Mac', async ({
+  page,
+  baseURL,
+}) => {
+  const PUBLIC = 'https://diegosalazarco.github.io';
+  const asked: string[] = [];
+  await page.route(`${PUBLIC}/**`, async (route) => {
+    const url = route.request().url();
+    asked.push(url);
+    await route.fulfill({ response: await route.fetch({ url: url.replace(PUBLIC, baseURL!) }) });
+  });
+  await page.goto(`${PUBLIC}/caffeine-dj/`);
+  await expect(page.getByText(/^First up: /)).toBeVisible();
+  expect(asked.filter((url) => url.includes('/api/'))).toEqual([]);
 });
 
 test('it warns before the Mac is full', async ({ page }) => {
@@ -367,6 +497,17 @@ test('every pad can be read, chosen or not', async ({ page }) => {
   await open(page, 'phone&library=fresh');
   expect(await worst()).toBeGreaterThan(4.5);
 });
+
+for (const [where, width, height, who] of [
+  ['a small phone held sideways', 667, 375, 'phone'],
+  ['a small Mac at 200 %', 640, 360, 'mac'],
+] as const)
+  test(`the moods can be read on ${where}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, `${who}&library=huge`);
+    await expect(startSet(page)).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+  });
 
 for (const [width, height, who] of [
   [390, 844, 'phone'],

@@ -138,6 +138,8 @@ const MANY = library(
 );
 // A folder that no download has filled.
 MANY.push({ ...MANY.pop()!, playlistUrl: undefined });
+// YouTube makes this one up as it goes.
+MANY.unshift({ ...playlist('My Mix', 50, { from: 552 }), isMix: true });
 
 export const LIBRARIES: Record<string, Crate[]> = {
   one: library(['Friday Night', 48]),

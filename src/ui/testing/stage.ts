@@ -6,6 +6,7 @@
 import { mount } from 'svelte';
 import { writable } from 'svelte/store';
 import { Session } from '../../app/session.ts';
+import { WRONG_SONGS } from '../../app/view.ts';
 import { FakeMixer } from '../../core/fake-mixer.ts';
 import { MOODS, sortByMood } from '../../core/mood.ts';
 import { SourceUnreachable, type Crate, type Mixer } from '../../core/ports.ts';
@@ -32,11 +33,16 @@ const broken = new Set(wants.get('broken')?.split(','));
 const waiting = new Map<string, () => void>();
 const held = new Set(wants.get('held')?.split(','));
 let online = !wants.has('offline');
+/** The line breaks during the first listing. */
+let cut = wants.has('cut');
 if (!online) studio?.answers(false);
 
 const source = {
   async crates() {
-    if (!online) throw new SourceUnreachable('No network');
+    if (!online || cut) {
+      cut = false;
+      throw new SourceUnreachable('No network');
+    }
     return crates;
   },
   async read(id: string) {
@@ -51,7 +57,11 @@ const source = {
 const analyser = { analyse: () => Promise.reject(new Error('Every song here is analysed')) };
 
 const leftOut = wants.get('leftout')?.split(',') ?? [];
-const options = { maxSoloBars: 32, wish: { moods: [], leftOut } };
+const options = {
+  maxSoloBars: 32,
+  wish: { moods: [], leftOut },
+  ...(studio && { nothingPlays: WRONG_SONGS }),
+};
 const session = new Session({ mixer, source, analyser }, options);
 (mixer as Mixer).movePad = (x, y) => void calls.push(['movePad', x, y]);
 mixer.pause = async () => void calls.push(['pause']);

@@ -232,3 +232,4 @@ risk serving stale builds.
 5. Choose AirPlay or Bluetooth while playing.
 6. Hold the build button for five seconds: no text selection, no menu.
 7. Play for an hour.
+8. Take a call while typing in "Find a song". Is "Tap to resume" there, and is the keyboard gone?

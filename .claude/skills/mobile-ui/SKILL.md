@@ -64,12 +64,14 @@ the release. The core picks the moment.
 
 ## Modes
 
-The same build runs in both places. `api/status.json`, relative to `document.baseURI`, tells them apart. `findMode`
-in `src/sources/mode.ts` reads it once, before the page is shown, and says `demo` when in doubt. `index.html`
-preloads it together with the demo's manifest, so a visitor does not wait for it:
+The same build runs in both places. `findStudio` in `src/sources/mode.ts` tells them apart, before the
+page is shown. At the public address, which is the canonical link in `index.html`, it is the demo and nothing is asked.
+Anywhere else it reads `api/status.json`, relative to `document.baseURI`. While the Mac is silent or fails it asks again, and
+after a second the page says "Looking for your Mac…":
 
-- On GitHub Pages that is a static file, `public/api/status.json`, containing `{"mode":"demo"}`.
-- The Mac bridge serves the site itself and answers the same path with `{"mode":"studio", …}`.
+- In the built site that is a static file, `public/api/status.json`, containing `{"mode":"demo"}`, so a local preview is the demo.
+- The Mac bridge serves the site itself and answers the same path with `{"mode":"studio", …}`. `StudioWatch` starts
+  with this answer, so that the page looks right from its first frame.
 
 Never let the public site look for the bridge on `localhost` or the tailnet. Safari blocks it, and Chrome
 would ask every portfolio visitor for permission to reach devices on their network.
@@ -87,11 +89,11 @@ The listener picks moods, and the app mixes from everything there is. Playlists 
   some are chosen, those keep it and get a plug, heavier letters and a cable, and the others turn pale. State is
   never colour alone. A browser test measures that every tile can be read in every state.
 - The place around the pads gives them `--across` and `--down`, and the size follows from the number of tiles, not from
-  any text. So nothing moves while songs arrive, and 6 to 12 tiles fit: three columns below 700 px, two rows
-  above, one row on the main screen. Blank pads fill the last row. The font is 15% of a tile, at which "Underground"
+  any text. So nothing moves while songs arrive, and 6 to 12 tiles fit: three columns on a phone held upright, two
+  rows elsewhere, one row on the main screen. Blank pads fill the last row. The font is 15% of a tile, at which "Underground"
   just fits; a longer name needs a smaller one.
 - **Start page**: the pads and Start Set, which always works: no mood means every song. A mood without songs is grey and says
-  "None", and the line above says how far the Mac is with listening. Room for that line is kept free.
+  "None", but nothing while the Mac still listens, and the line above says how far that is. Room for that line is kept free.
 - **During a set**: on a Mac the pads stay on the main screen (from 1100x760). Elsewhere the button "Moods", which wears
   their colours, opens the sheet with the pads on top. The names of the songs stay in sight, so that a tap visibly changes
   the next one.

@@ -6,9 +6,8 @@ export function isNearlyFull({ usedBytes, limitBytes }: StudioStatus): boolean {
 }
 
 /** `MacWork` has something to show. A phone sees only what is going on right now. */
-export function hasWork(status: StudioStatus | null): boolean {
-  if (!status) return false;
-  return status.maySync || status.sync?.state === 'running' || status.measuring !== null;
+export function hasWork({ maySync, sync, measuring }: StudioStatus): boolean {
+  return maySync || sync?.state === 'running' || measuring !== null;
 }
 
 /** What to do when the Mac does not answer. On the Mac itself, only the studio can be missing. */

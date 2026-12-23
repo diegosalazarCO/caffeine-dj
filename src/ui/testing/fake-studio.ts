@@ -14,7 +14,7 @@ const QUIET: StudioStatus = {
 /** Stands in for the watch on the Mac. A test changes by hand what the Mac says. */
 export class FakeStudio {
   readonly asked: SyncRequest[] = [];
-  private readonly view = writable<StudioView>({ status: null, offline: false, refusal: null });
+  private readonly view = writable<StudioView>({ status: QUIET, offline: false, refusal: null });
   readonly subscribe = this.view.subscribe;
   private refusal: string | null = null;
 
@@ -23,7 +23,7 @@ export class FakeStudio {
   }
 
   say(change: Partial<StudioStatus>) {
-    this.view.update((view) => ({ ...view, status: { ...QUIET, ...view.status, ...change } }));
+    this.view.update((view) => ({ ...view, status: { ...view.status, ...change } }));
   }
 
   answers(online: boolean) {

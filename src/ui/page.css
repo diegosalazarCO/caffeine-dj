@@ -51,9 +51,9 @@ body {
   text-size-adjust: 100%;
 }
 
-/* Instead of the app, in a browser that cannot run it. */
+/* In the place of the app: in a browser that cannot run it, and while it looks for the Mac. */
 .text-only {
-  padding: var(--edge);
+  padding: calc(var(--edge) + env(safe-area-inset-top)) var(--right) 0 var(--left);
 }
 
 h1,

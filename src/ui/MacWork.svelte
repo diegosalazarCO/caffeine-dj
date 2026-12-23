@@ -22,14 +22,17 @@
   let field = $state<HTMLInputElement>();
   let opener = $state<HTMLButtonElement>();
 
-  const maySync = $derived(mac.status?.maySync ?? false);
-  const measuring = $derived(mac.status?.measuring);
+  const maySync = $derived(mac.status.maySync);
+  const measuring = $derived(mac.status.measuring);
   const download = $derived(describeDownload(mac, downloads.asking));
   const busy = $derived(download?.step === 'opening' || download?.step === 'running');
-  const refused = $derived(download?.step === 'failed' && downloads.link !== '');
-  /** What to ask for once more. After a reload only the playlist itself knows its address. */
+  const refused = $derived(mac.refusal !== null && downloads.link !== '');
+  /**
+   * What to ask for once more, unless somebody has opened the form to ask for something else. After a reload
+   * only the playlist itself knows its address.
+   */
   const again = $derived.by(() => {
-    if (download?.step !== 'failed' || refused) return null;
+    if (download?.step !== 'failed' || refused || unfolded) return null;
     const crate = crates.find(({ name }) => name === download.crate);
     return (
       downloads.latest ??

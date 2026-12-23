@@ -24,9 +24,9 @@
   const { view, mac, downloads, opening, lost, onwish, onstart, onretry }: Props = $props();
 
   const status = $derived(mac.status);
-  const onMac = $derived(status?.maySync ?? false);
-  const running = $derived(status?.sync?.state === 'running' ? status.sync : null);
-  const measuring = $derived(status?.measuring);
+  const onMac = $derived(status.maySync);
+  const running = $derived(status.sync?.state === 'running' ? status.sync : null);
+  const measuring = $derived(status.measuring);
   const filled = $derived(view.crates.filter(({ tracks }) => tracks.length));
   const hasPads = $derived(!lost && (opening || filled.length > 0));
   const allLeftOut = $derived(
@@ -76,6 +76,7 @@
         <MoodPads
           chosen={view.wish.moods}
           counts={opening ? null : view.moods}
+          listening={measuring !== null}
           onchoose={(moods) => onwish({ moods })}
         />
       </div>
@@ -87,7 +88,7 @@
     {#if onMac}
       <div class="foot">
         <MacWork {mac} {downloads} crates={view.crates} folded />
-        {#if status && isNearlyFull(status)}<Storage {status} />{/if}
+        {#if isNearlyFull(status)}<Storage {status} />{/if}
       </div>
     {/if}
   {/if}
@@ -175,7 +176,16 @@
       --plug-gap: 10px;
     }
   }
-  @media (min-width: 700px) {
+  /* A Mac at 200 %. The moods need the room, and the sheet has all of this too. */
+  @media (max-height: 400px) {
+    .footed {
+      --foot: 0px;
+    }
+    .foot {
+      display: none;
+    }
+  }
+  @media (min-width: 700px), (orientation: landscape) {
     .kept {
       height: 20px;
     }

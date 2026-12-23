@@ -37,6 +37,8 @@
 
   /** What the session says when it cannot reach the songs. */
   const LOST = 'Lost the connection';
+  /** How soon a listing that failed is tried again. */
+  const RETRY_MS = 5000;
 
   let opening = $state(true);
   let building = $state(false);
@@ -61,6 +63,14 @@
     opening = false;
   }
   void openLibrary();
+
+  // The session asks again by the audio clock, which stands still until somebody presses Start Set.
+  const unlisted = $derived(mac && idle && !opening && !offline && view.message === LOST);
+  $effect(() => {
+    if (!unlisted) return;
+    const timer = setTimeout(openLibrary, RETRY_MS);
+    return () => clearTimeout(timer);
+  });
 
   const wish = (change: Partial<Wish>) => session.setWish(change);
 
@@ -171,6 +181,7 @@
             inOneRow
             chosen={view.wish.moods}
             counts={view.moods}
+            listening={mac.status.measuring !== null}
             onchoose={(moods) => wish({ moods })}
           />
         </div>
@@ -185,7 +196,7 @@
         onrelease={() => session.releasePad()}
       />
       <div class="advice" role="status">
-        {#if mac && lost}<p>{adviceFor(mac.status?.maySync ?? false)}</p>{/if}
+        {#if mac && lost}<p>{adviceFor(mac.status.maySync)}</p>{/if}
       </div>
     </div>
     <div class="controls" inert={showsCrates || $interrupted}>
@@ -205,7 +216,11 @@
       />
     </div>
     {#if showsCrates}
-      <div class="sheet" transition:fly={motion({ y: 400, duration: 260, opacity: 1 })}>
+      <div
+        class="sheet"
+        inert={$interrupted}
+        transition:fly={motion({ y: 400, duration: 260, opacity: 1 })}
+      >
         {#if mac && downloads}
           <StudioSheet
             {view}
@@ -331,7 +346,8 @@
   }
   /* The keyboard of a phone covers half the screen, so what was found needs all the rest. */
   @media (max-width: 699px), (max-height: 599px) {
-    .sheet:has(:global(.finding)) {
+    .sheet:has(:global(.finding)),
+    .sheet:has(:global(.finding)) ~ .resume {
       grid-row: 1 / 5;
     }
   }

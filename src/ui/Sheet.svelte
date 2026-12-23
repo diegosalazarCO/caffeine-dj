@@ -20,20 +20,16 @@
 
   $effect(() => {
     if (!page) return;
-    // What had the focus may have been on the page before, and Escape has to reach the sheet.
+    // What had the focus may have been on the page before.
     if (!sheet.contains(document.activeElement)) sheet.focus();
     sheet.scrollTop = 0;
   });
 </script>
 
-<div
-  class="sheet"
-  role="dialog"
-  aria-label={label}
-  tabindex="-1"
-  bind:this={sheet}
-  onkeydown={({ key }) => key === 'Escape' && onclose()}
->
+<!-- Wherever the focus is: a row that moves up in the list loses it. -->
+<svelte:window onkeydown={({ key }) => key === 'Escape' && onclose()} />
+
+<div class="sheet" role="dialog" aria-label={label} tabindex="-1" bind:this={sheet}>
   <header>
     {@render header()}
     <button onclick={onclose}>Close</button>

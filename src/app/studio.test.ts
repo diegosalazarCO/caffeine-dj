@@ -40,6 +40,17 @@ async function run(seconds: number) {
   }
 }
 
+/** Opens the page. The Mac has just said how it is doing. */
+function open() {
+  const list = async () => {
+    newsAtS.push(clockS - 100);
+    // Nothing else happens on the page while it takes over the songs.
+    clockS += listingS;
+  };
+  watch = new StudioWatch({ status, startSync }, mac, list, () => clockS);
+  watch.subscribe((view) => views.push(view));
+}
+
 beforeEach(() => {
   mac = quiet;
   // Any clock that never stops will do, so it need not begin at zero.
@@ -53,22 +64,15 @@ beforeEach(() => {
     askedAtS.push(clockS - 100);
     return mac;
   });
-  const list = async () => {
-    newsAtS.push(clockS - 100);
-    // Nothing else happens on the page while it takes over the songs.
-    clockS += listingS;
-  };
-  watch = new StudioWatch({ status, startSync }, list, () => clockS);
-  watch.subscribe((view) => views.push(view));
+  open();
 });
 
 describe('asking the Mac how it is doing', () => {
   it('begins at once, and goes on every 15 seconds while nothing happens', async () => {
-    expect(views).toEqual([{ status: null, offline: false, refusal: null }]);
     await run(31);
     expect(askedAtS).toEqual([0, 15, 30].map((s) => expect.closeTo(s)));
-    // Nothing has changed since the first answer.
-    expect(views.slice(1)).toEqual([{ status: quiet, offline: false, refusal: null }]);
+    // The page has known this from the start.
+    expect(views).toEqual([{ status: quiet, offline: false, refusal: null }]);
   });
 
   it.each([
@@ -91,7 +95,7 @@ describe('asking the Mac how it is doing', () => {
     });
     await run(60);
     expect(failedAtS).toEqual([0, 2, 6, 14, 29, 44, 59].map((s) => expect.closeTo(s)));
-    expect(views.slice(1)).toEqual([{ status: null, offline: true, refusal: null }]);
+    expect(views.slice(1)).toEqual([{ status: quiet, offline: true, refusal: null }]);
   });
 
   it('is soon again after every first failure', async () => {
@@ -117,9 +121,11 @@ describe('asking the Mac how it is doing', () => {
 });
 
 describe('news', () => {
-  it('is not the first answer, and not a Mac that has nothing to do', async () => {
+  it('is not the same answer again, and not a Mac that has nothing to do', async () => {
     mac = measuring(3);
-    await run(1);
+    open();
+    await run(5);
+    expect(newsAtS).toEqual([]);
     mac = quiet;
     await run(100);
     expect(newsAtS).toHaveLength(1);
@@ -133,6 +139,7 @@ describe('news', () => {
     ['the Terminal has downloaded something', quiet, { ...quiet, usedBytes: 2000 }],
   ])('is that %s', async (_, before, after) => {
     mac = before;
+    open();
     await run(3);
     expect(newsAtS).toEqual([]);
     mac = after;
@@ -142,6 +149,7 @@ describe('news', () => {
 
   it('is not every piece of a song on its way', async () => {
     mac = syncing(1);
+    open();
     await run(3);
     mac = { ...syncing(1), usedBytes: 5000 };
     await run(10);
@@ -185,7 +193,7 @@ describe('news', () => {
   it('waits for the listing before', async () => {
     let finish = () => {};
     const list = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
-    watch = new StudioWatch({ status, startSync }, list, () => clockS);
+    watch = new StudioWatch({ status, startSync }, quiet, list, () => clockS);
     for (let done = 0; done < 20; done++) {
       mac = measuring(done);
       await run(1);
