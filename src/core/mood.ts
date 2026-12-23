@@ -1,7 +1,16 @@
 import type { TrackProfile } from './track.ts';
 
-/** From the calmest to the wildest, as the listener sees them. */
-export const MOODS = ['chill', 'happy', 'deep', 'party', 'wild'] as const;
+/** The tiles, in the order in which the listener sees them. */
+export const MOODS = [
+  'hacker', // dark, hypnotic, electronic
+  'underground', // deep and gritty
+  'heavy', // loud and hard
+  'training', // fast, with a strong steady beat
+  'party', // makes everybody dance
+  'sunny', // bright and in a good mood
+  'late', // slow and warm, for the end of the night
+  'chill', // calm
+] as const;
 export type Mood = (typeof MOODS)[number];
 
 /**

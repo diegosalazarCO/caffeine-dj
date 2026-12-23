@@ -8,18 +8,18 @@ owner's Mac, and hosting costs nothing.
 
 ## Ideas added to the brief
 
-| Idea                               | Why                                                                                                                                                                 |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Mix by key as well as tempo**    | The brief never mentions key. Two tracks can be perfectly in time and still sound sour together. It is the first thing a non-DJ hears.                              |
-| **Order the set for the listener** | Only about 3 in 10 random pairs of tracks are close enough in tempo to overlap. A better order improves the sound more than any effect.                             |
-| **Moods, not playlists**           | The owner's call: pick one or more moods, and the app mixes from everything they have. A playlist is only a way to bring songs in, and its order no longer matters. |
-| **Room for 5,000 songs**           | The owner's goal. Lists, search, storage and the choice of the next song have to stay quick with that many, on a phone too.                                         |
-| **Pad with four effects**          | Left underwater, right thin, up echo, down flanger, silent in the middle. The brief's flanger had no neutral side on a two-way axis.                                |
-| **Famous songs, any genre**        | The owner's call: _House of the Rising Sun_ or that level, in electronic, rock, metal, jazz or pop. Recognition beats anonymous stock.                              |
-| **Follow human drummers**          | Those genres are played by people, and a fixed tempo grid is 85 to 219 ms off on them. We track every beat and bend the next song to it.                            |
-| **Shorter solos in the demo**      | A portfolio visitor should hear a mix after about a minute, not four. In the studio, tracks play in full.                                                           |
-| **Numbers instead of ears**        | Agents cannot hear. `scripts/listen.ts` measures loudness, peaks, gaps and beat timing, and draws a picture, so quality can be checked.                             |
-| **A figure made of cables**        | The owner's idea for the look: a leg and foot drawn as audio cables, with jack plugs for toes, waving to the beat. See below.                                       |
+| Idea                               | Why                                                                                                                                                                                                                                                            |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Mix by key as well as tempo**    | The brief never mentions key. Two tracks can be perfectly in time and still sound sour together. It is the first thing a non-DJ hears.                                                                                                                         |
+| **Order the set for the listener** | Only about 3 in 10 random pairs of tracks are close enough in tempo to overlap. A better order improves the sound more than any effect.                                                                                                                        |
+| **Moods, not playlists**           | The owner's call: a grid of tiles, as in a Launchpad app, with names like Hacker, Underground, Heavy and Training. Pick one or more, and the app mixes from everything they have. A playlist is only a way to bring songs in, and its order no longer matters. |
+| **Room for 5,000 songs**           | The owner's goal. Lists, search, storage and the choice of the next song have to stay quick with that many, on a phone too.                                                                                                                                    |
+| **Pad with four effects**          | Left underwater, right thin, up echo, down flanger, silent in the middle. The brief's flanger had no neutral side on a two-way axis.                                                                                                                           |
+| **Famous songs, any genre**        | The owner's call: _House of the Rising Sun_ or that level, in electronic, rock, metal, jazz or pop. Recognition beats anonymous stock.                                                                                                                         |
+| **Follow human drummers**          | Those genres are played by people, and a fixed tempo grid is 85 to 219 ms off on them. We track every beat and bend the next song to it.                                                                                                                       |
+| **Shorter solos in the demo**      | A portfolio visitor should hear a mix after about a minute, not four. In the studio, tracks play in full.                                                                                                                                                      |
+| **Numbers instead of ears**        | Agents cannot hear. `scripts/listen.ts` measures loudness, peaks, gaps and beat timing, and draws a picture, so quality can be checked.                                                                                                                        |
+| **A figure made of cables**        | The owner's idea for the look: a leg and foot drawn as audio cables, with jack plugs for toes, waving to the beat. See below.                                                                                                                                  |
 
 ## The look
 
