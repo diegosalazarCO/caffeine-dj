@@ -52,9 +52,10 @@ export function probe(file: string): FileFacts {
 }
 
 const toNowhere = (filter: string) => [...FIRST_AUDIO, '-af', filter, '-f', 'null', '-'];
+/** The mean of the channels. `-ac 1` would add them up at 0.71 each, and make most stereo 3 dB louder. */
 const toMono = (sampleRate: number) => [
   ...FIRST_AUDIO,
-  ...['-ac', '1', '-ar', String(sampleRate), '-f', 'f32le', '-'],
+  ...['-af', `aresample=${sampleRate}:ochl=mono:rematrix_maxval=1`, '-f', 'f32le', '-'],
 ];
 
 /** Runs an audio filter for the measurements it logs, and returns the log. */

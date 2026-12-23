@@ -8,6 +8,25 @@ import { loudnessFilter, readLoudness } from './loudness.ts';
 const dir = mkdtempSync(path.join(tmpdir(), 'ffmpeg-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+const peakOf = (samples: Float32Array) =>
+  samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+
+it.each([
+  ['one channel', '0.35*sin(2*PI*220*t)', 0.35],
+  ['two equal channels', '0.35*sin(2*PI*220*t)|0.35*sin(2*PI*220*t)', 0.35],
+  ['two different channels', '0.35*sin(2*PI*220*t)|0.15*sin(2*PI*220*t)', 0.25],
+  ['one silent channel', '0|0.35*sin(2*PI*220*t)', 0.175],
+])('gives the mean of %s, and leaves the loudness alone', (_, sound, peak) => {
+  const file = path.join(dir, 'tone.wav');
+  const float = ['-c:a', 'pcm_f32le', '-y', file];
+  ffmpeg(['-f', 'lavfi', '-i', `aevalsrc=${sound}:s=44100:d=2`, ...float]);
+  expect(peakOf(decodeMono(file, 44_100))).toBeCloseTo(peak, 3);
+  const { mono, log } = decodeMonoWithLog(file, 22_050, loudnessFilter('sample'));
+  expect(peakOf(mono)).toBeCloseTo(peak, 3);
+  // Of the loudest channel, which is the same in all four.
+  expect(readLoudness(log).peakDb).toBeCloseTo(20 * Math.log10(0.35), 1);
+});
+
 const left = '0.3*sin(2*PI*220*t)*(1+sin(PI*t))';
 const right = '0.2*sin(2*PI*330*t)';
 
