@@ -1,4 +1,5 @@
 // The demo, in a real browser.
+import { DOING } from '../../src/app/view.ts';
 import { expect, test, type Page } from '@playwright/test';
 import {
   address,
@@ -35,7 +36,9 @@ test('one tap plays a song, and a minute later it mixes itself into the next', a
   await expect(songs(page).getByRole('status')).toHaveText('Mixing in 4 bars');
   await expect(page.locator('header').first()).toContainText('Beats locked');
   await until(page, 'TRANSITIONING');
-  await expect(songs(page).getByRole('status')).not.toHaveText(/^Mixing|^$/);
+  await expect(songs(page).getByRole('status')).toHaveText(
+    new RegExp(`^(${Object.values(DOING).join('|')})$`),
+  );
   await until(page, 'CRUISING');
   await expect(playing).toHaveText('Toccata and Fugue in D minor');
   await expect(next).toHaveText('When the Saints Go Marching In');

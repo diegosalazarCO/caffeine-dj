@@ -76,6 +76,16 @@ it('lets the DJ choose for whoever was here before it could', () => {
   expect(createSettings().load()).toEqual({ ...NOTHING, leaving: 'cooldown' });
 });
 
+it.each(['sweep', 'glitch'])('keeps a %s that was chosen before there was Auto', (preset) => {
+  getItem.mockReturnValue(JSON.stringify({ leaving: 'end', preset }));
+  const { load, save } = createSettings();
+  expect(load()).toEqual({ ...NOTHING, leaving: 'end', preset });
+  // From then on the new name counts.
+  save({ preset: 'auto' });
+  getItem.mockReturnValue(JSON.stringify({ preset, ...JSON.parse(setItem.mock.calls[0]![1]) }));
+  expect(load().preset).toBe('auto');
+});
+
 it('does without a browser that keeps nothing', () => {
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,

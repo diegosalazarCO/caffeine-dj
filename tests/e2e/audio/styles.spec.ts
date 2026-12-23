@@ -1,6 +1,7 @@
 // The echo of a deck: the handovers that are made of it, and the touches inside a song.
 import { listen } from '../../../scripts/listen.ts';
-import { seededRandom } from '../../../src/core/fake-tracks.ts';
+import { playedTrack, seededRandom } from '../../../src/core/fake-tracks.ts';
+import { sourceAtBeat } from '../../../src/core/grid.ts';
 import { gainToDb } from '../../../src/core/lib/decibels.ts';
 import type { Preset } from '../../../src/core/style.ts';
 import { chooseTouch, type TouchStyle } from '../../../src/core/touches.ts';
@@ -105,7 +106,11 @@ const song = (options: object = {}) =>
 /** With this one the DJ begins with the touch in question. */
 const seedFor = (style: TouchStyle) => {
   for (let seed = 0; ; seed++)
-    if (chooseTouch(steady(124), null, seededRandom(seed + LIFT_BAR)).style === style) return seed;
+    if (
+      chooseTouch(steady(124), { last: null, maxBeats: 12 }, seededRandom(seed + LIFT_BAR))
+        ?.style === style
+    )
+      return seed;
 };
 
 for (const style of ['throw', 'bassOut', 'riser', 'stutter'] as const)
@@ -148,3 +153,66 @@ for (const style of ['throw', 'bassOut', 'riser', 'stutter'] as const)
     if (style === 'throw') expect(change.after).toBeGreaterThan(-35);
     expect(change.later).toBeLessThan(-50);
   });
+
+/** Each touch, and a mix that moves the same controls. */
+const NEIGHBOURS = [
+  ['throw', 'relay', 440],
+  ['bassOut', 'relay', 110],
+  ['riser', 'sweep', 110],
+  ['stutter', 'glitch', 220],
+] as const;
+
+for (const [style, preset, droneHz] of NEIGHBOURS)
+  test(`a ${preset} that begins where a ${style} ends does not click`, async ({ lab }, info) => {
+    // A drummer's beats are not all as long, so the echo has to change its pace.
+    const played = playedTrack(124, seededRandom(39), {
+      ...{ bars: 64, wander: 0.05, cues: { liftBars: [LIFT_BAR] } },
+    });
+    const liftS = sourceAtBeat(played.grid, 4 * LIFT_BAR);
+    const set = await lab.set(`${style}-then-${preset}`, {
+      ...{ durationS: liftS + 20, maxSoloBars: Infinity, preset: 'auto', seed: seedFor(style) },
+      tracks: [track('live', played, { droneHz }), track('next', steady(124), { droneHz: 311 })],
+      gestures: [
+        { atS: liftS - 1, type: 'preset', preset },
+        { atS: liftS - 0.9, type: 'mixNext' },
+      ],
+    });
+    const [touch, mix] = set.commands.filter(({ type }) => type === 'touch' || type === 'mix');
+    if (touch?.type !== 'touch' || mix?.type !== 'mix') throw new Error('No mix after a touch');
+    const { startS, plan, echoS } = mix.mix;
+    const click = Math.max(...treblePeaks(seconds(set.channels[0]!, 1, liftS + 19)));
+    const retimedMs = 1000 * Math.abs(echoS - touch.echoS);
+    report(info, { touch: touch.touch.style, mix: plan.style, retimedMs, click });
+    expect([touch.touch.style, plan.style]).toEqual([style, preset]);
+    expect(startS).toBeCloseTo(touch.beatTimesS.at(-1)!, 6);
+    if (preset === 'relay') expect(retimedMs).toBeGreaterThan(0.3);
+    expect(click).toBeLessThan(NO_CLICK);
+  });
+
+test('a drop in the middle of a touch leaves nothing of the old bass behind', async ({
+  lab,
+}, info) => {
+  const beatS = 60 / 124;
+  const liftS = 0.4 + 4 * LIFT_BAR * beatS;
+  const set = await lab.set('drop-in-touch', {
+    ...{ durationS: liftS + 2, maxSoloBars: Infinity, preset: 'auto', seed: seedFor('bassOut') },
+    // Silent after its first kick.
+    tracks: [song(), track('next', steady(124), { onlyKickEvery: 256 })],
+    gestures: [
+      { atS: liftS - 8.5 * beatS, type: 'buildDown' },
+      { atS: liftS - 8.3 * beatS, type: 'mixNext' },
+      { atS: liftS - 5 * beatS, type: 'buildUp' },
+    ],
+  });
+  const [touch, mix] = set.commands.filter(({ type }) => type === 'touch' || type === 'mix');
+  if (touch?.type !== 'touch' || mix?.type !== 'mix') throw new Error('No drop after a touch');
+  const { startS, plan } = mix.mix;
+  const restDb = gainToDb(rms(seconds(set.channels[0]!, startS + 0.35, startS + 1.5)));
+  report(info, { touch: touch.touch.style, style: plan.style, startS, restDb });
+  expect(touch.touch.style).toBe('bassOut');
+  expect(plan.style).toBe('dropCut');
+  // In the touch, after its bass has gone into the echo.
+  expect(startS).toBeGreaterThan(touch.beatTimesS[0]!);
+  expect(startS).toBeLessThan(touch.beatTimesS.at(-1)!);
+  expect(restDb).toBeLessThan(-60);
+});

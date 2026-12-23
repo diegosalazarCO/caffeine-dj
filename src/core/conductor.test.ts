@@ -615,30 +615,54 @@ describe('touches', () => {
     expect(touchesIn(first, options)).toEqual([]);
   });
 
-  it('is over before a mix begins that was asked for in the middle of it', () => {
-    for (let seed = 0; seed < 8; seed++)
-      for (let tapS = 44; tapS < 48.4; tapS += 0.3) {
-        const { all, mixes } = play(song([25]), {
-          ...{ preset: 'auto', seed, next: steadyTrack(120), untilS: 70 },
+  it.each([24, 25, 26, 27])('never makes Mix Next wait, with a lift on bar %i', (lift) => {
+    let touches = 0;
+    for (let seed = 0; seed < 12; seed++)
+      for (let tenth = 400; tenth < 560; tenth += 3) {
+        const tapS = tenth / 10;
+        const { all, mixes } = play(song([lift]), {
+          ...{ preset: 'auto', seed, next: steadyTrack(120), untilS: 66 },
           script: [[tapS, mixNext]],
         });
-        const [touch] = all('touch');
-        if (touch)
-          expect(mixes[0]!.startS).toBeGreaterThanOrEqual(touch.command.beatTimesS.at(-1)! - 1e-9);
-        expect(mixes[0]!.startS).toBeLessThan(tapS + 0.5 + 16);
+        touches += all('touch').length;
+        // As if there were no touches: the first line of 4 bars at least half a second away.
+        const line = Math.ceil((tapS + 0.5 - 0.2) / 8 - 1e-6);
+        expect(mixes[0]!.startS).toBeCloseTo(0.2 + 8 * line, 6);
       }
+    // One bar after such a line there is no room for any.
+    if (lift === 25) expect(touches).toBe(0);
+    else expect(touches).toBeGreaterThan(50);
   });
 
-  it('holds the tempo still, and lets it go home afterwards', () => {
-    const { all } = play(steadyTrack(120), {
-      ...{ preset: 'auto', next: song([40], { bars: 128 }), untilS: 200 },
-      script: [[20, mixNext]],
-    });
-    const [touch] = all('touch');
-    expect(touch).toBeDefined();
-    const changes = all('changeTempo').map(({ command }) => command.segment.atS);
-    const { beatTimesS } = touch!.command;
-    for (const atS of changes)
-      expect(atS <= beatTimesS[0]! + 1e-9 || atS >= beatTimesS.at(-1)! - 1e-9).toBe(true);
+  it('holds the tempo still, and lets it go home before and after', () => {
+    let [before, after] = [0, 0];
+    for (let seed = 0; seed < 8; seed++) {
+      const { all } = play(steadyTrack(128), {
+        ...{ preset: 'auto', seed, next: song([20], { bars: 128 }), untilS: 80 },
+        script: [[10, mixNext]],
+      });
+      const [touch] = all('touch');
+      const [startS, endS] = [0, -1].map((beat) => touch!.command.beatTimesS.at(beat)!);
+      for (const { command } of all('changeTempo')) {
+        const { atS } = command.segment;
+        if (atS <= startS! + 1e-9) before++;
+        else if (atS >= endS! - 1e-9) after++;
+        else throw new Error(`The tempo moves during a ${touch!.command.touch.style}`);
+      }
+    }
+    expect(before).toBeGreaterThan(0);
+    expect(after).toBeGreaterThan(0);
+  });
+
+  it('does something else in the next song', () => {
+    for (let seed = 0; seed < 12; seed++) {
+      const touches = play(song([24]), {
+        ...{ preset: 'auto', seed, next: song([40]), untilS: 160 },
+        script: [[60, mixNext]],
+      }).all('touch');
+      expect(touches.map(({ command }) => command.deck)).toEqual(['A', 'B']);
+      const [first, second] = touches.map(({ command }) => command.touch.style);
+      expect(second).not.toBe(first);
+    }
   });
 });

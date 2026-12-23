@@ -118,6 +118,7 @@ class RandomSet {
   private play(command: SoundCommand) {
     if (command.type === 'mix') {
       this.check(command.mix);
+      // A drop comes when the listener lets go, and silences the echo of the touch as well.
       if (command.mix.plan.style !== 'dropCut' && command.mix.startS < this.touchedUntilS - 1e-9)
         throw new Error(`${this.where()}: a mix begins during a touch`);
       this.lastMix = command.mix;
@@ -276,7 +277,7 @@ class RandomSet {
       confidence: this.chance(0.1) ? 0.2 : 0.9,
       feel: this.chance(0.1) ? 'triplet' : 'straight',
       cues: this.chance(0.5)
-        ? { dropBar: 32, liftBars: [12, 32, 49, 80], mixOutBar: this.chance(0.5) ? 61 : undefined }
+        ? { dropBar: 32, liftBars: [12, 32, 51, 80], mixOutBar: this.chance(0.5) ? 61 : undefined }
         : {},
     } as const;
     if (this.chance(0.7)) return steadyTrack(bpm, options as Parameters<typeof steadyTrack>[1]);

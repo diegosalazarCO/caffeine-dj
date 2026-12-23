@@ -82,7 +82,7 @@ fader, so it rings on under the next song.
 - **`brakeCut`**, 1 bar: two normal beats, two beats slowing to a stop with the fader closing in the last
   quarter beat, then the next track at full level and its own speed.
 - **`echoCut`**, 1 bar: the live track goes into its echo, two beats of nothing but repeats, then the next one.
-- **`dropCut`**, 0 bars: hard swap on a downbeat, from Build plus Mix Next.
+- **`dropCut`**, 0 bars: hard swap on a downbeat, from Build plus Mix Next. It silences the echo of the live deck too.
 - **`safeFade`**, 4 seconds, in seconds because there is no beat to trust: the live bass goes in the first
   quarter second, the live track fades out over all 4, the next one fades in from second 1 to 4 with its bass at
   second 2. Cosine out and sine in, so the level dips by about 1.3 dB halfway. Both at rate 1. In the data one second counts as one beat.

@@ -78,18 +78,19 @@ const TOUCHES: Readonly<Record<TouchStyle, (grid: BeatGrid) => Omit<Touch, 'styl
   }),
 };
 
-/** A touch for this song, and not the same as the last one. */
+/** A touch of so many beats at most, and not the same as the last one if there is another. Null if all are longer. */
 export function chooseTouch(
   track: TrackAnalysis,
-  last: TouchStyle | null,
+  { last, maxBeats }: { readonly last: TouchStyle | null; readonly maxBeats: number },
   random: () => number,
-): Touch {
-  const chance = (style: TouchStyle) => {
+): Touch | null {
+  const touches = (Object.keys(TOUCHES) as TouchStyle[])
+    .map((style): Touch => ({ style, ...TOUCHES[style](track.grid) }))
+    .filter(({ style, beats }) => beats <= maxBeats && !(style === 'stutter' && isCalm(track)));
+  const chance = ({ style }: Touch) => {
     if (style === last) return 0;
-    // The one that everybody notices.
-    if (style === 'stutter') return isCalm(track) ? 0 : 0.5;
-    return 1;
+    // Everybody notices this one.
+    return style === 'stutter' ? 0.5 : 1;
   };
-  const [style] = drawnInTurn(Object.keys(TOUCHES) as TouchStyle[], chance, random);
-  return { style: style!, ...TOUCHES[style!](track.grid) };
+  return drawnInTurn(touches, chance, random)[0] ?? null;
 }

@@ -314,12 +314,16 @@ export function echoCut(beatsPerBar: BeatsPerBar): Plan {
   };
 }
 
-/** Hard swap on a downbeat. */
+/** Hard swap on a downbeat. It can come in the middle of a touch, so the echo has to stop as well. */
 export const dropCut: Plan = {
   style: 'dropCut',
   beats: 0,
   beatMatched: false,
-  outgoing: { fader: [[0, 0, 'step']] },
+  outgoing: {
+    fader: [[0, 0, 'step']],
+    echoFb: [[0, 0, 'step']],
+    echoOut: [[0, 0, 'step']],
+  },
   incoming: { fader: [[0, 1, 'step']] },
 };
 

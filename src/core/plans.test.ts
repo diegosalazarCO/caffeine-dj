@@ -137,6 +137,16 @@ describe('glitch', () => {
   });
 });
 
+it('starts every lane where it rests, because a touch may end on the same beat', () => {
+  for (const plan of all.filter(({ style }) => style !== 'dropCut'))
+    for (const lane of lanes) expect(laneAt(plan, 'outgoing', lane, 0)).toBe(NEUTRAL[lane]);
+});
+
+it('lets nothing of the old song be heard after a drop, not even its echo', () => {
+  for (const lane of ['fader', 'echoOut', 'echoFb'] as const)
+    expect(laneAt(dropCut, 'outgoing', lane, 0)).toBe(0);
+});
+
 describe('relay', () => {
   const plan = relay(16, 4);
   const bands = ['high', 'mid', 'low'] as const;

@@ -84,6 +84,12 @@ planned curves. Never assign `.value` on something that is sounding, never chang
 never let `setTimeout` decide when something is heard. Timers may only wake the code that schedules ahead.
 A high-pass at rest sits at 10 Hz: sending it to 0 clicks loudly a third of a second later.
 
+- `setTargetAtTime` never quite arrives. In 32 bits its last steps round to nothing, and after ten time constants
+  Chromium jumps to the target. In a gain nobody hears that. In the time of an echo it was one whole sample and
+  clicked at 1.2e-3, so the echo of a deck changes its pace in a straight line.
+- One plan may begin on the beat where another ends. The last 5 ms before it still belong to the first, so
+  `DeckStrip` starts a lane no earlier than it came to rest. Without that the bass jumped at 3.9e-2.
+
 ## Memory
 
 Count megabytes, not buffers. Five minutes of stereo at 48 kHz is 115 MB, and decoding briefly needs

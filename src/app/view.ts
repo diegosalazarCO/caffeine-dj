@@ -63,7 +63,7 @@ export const WRONG_SONGS =
   'These songs will not play. A file may be broken, or this browser too old.';
 
 /** What the DJ does while two songs meet, for somebody who has never seen a mixer. */
-const DOING: Readonly<Record<PlanStyle, string>> = {
+export const DOING: Readonly<Record<PlanStyle, string>> = {
   blend: 'Blending',
   relay: 'Handing over',
   echo: 'Echoing out',

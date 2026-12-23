@@ -4,12 +4,19 @@ import { KILL_DB, NEUTRAL, type Lane, type Lanes } from '../core/plan.ts';
 import { createBrake, createFlanger, createRepeats, createRoll } from './effects.ts';
 import { createHighPass, highPassHz } from './filters.ts';
 import { createIsolator } from './isolator.ts';
-import { follow, laneKnots, settle } from './params.ts';
+import { follow, laneKnots, settle, type Knot } from './params.ts';
 
 type SmoothLane = Exclude<Lane, 'roll'>;
 
 /** A strip that waits for its track: closed fader, everything else out of the way. */
 const WAITING: Readonly<Record<Lane, number>> = { ...NEUTRAL, fader: 0 };
+
+/**
+ * How long the echo takes to a new pace. A mix can begin while a touch still echoes, and a drummer's beats are not all as
+ * long, so a jump would click. This is over before a new echo's first repeat. It is a straight line because
+ * `setTargetAtTime` stops short of such a value: in 32 bits its last steps round to nothing, and then it jumps.
+ */
+const ECHO_RETIME_S = 0.1;
 
 const same = (value: number) => value;
 const bandGain = (db: number) => (db <= KILL_DB ? 0 : dbToGain(db));
@@ -21,9 +28,12 @@ export class DeckStrip {
   private readonly trim: AudioParam;
   private readonly rollBackS: AudioParam;
   private readonly echoEveryS: AudioParam;
+  /** What `echoEveryS` will be once everything scheduled so far has been played. */
+  private echoS: number;
   private readonly lanes: ReadonlyMap<SmoothLane, [AudioParam, (value: number) => number]>;
-  /** Where each lane is once everything scheduled so far has been played. */
+  /** Where each lane is once everything scheduled so far has been played, and when it gets there. */
   private settled = { ...WAITING };
+  private settledAtS: Partial<Record<Lane, number>> = {};
 
   /** Needs `loadWorklets` first. */
   constructor(ctx: BaseAudioContext) {
@@ -45,14 +55,16 @@ export class DeckStrip {
       band.connect(send).connect(repeats.node);
       return send.gain;
     };
+    const repeatsOut = new GainNode(ctx);
     fader.connect(output);
-    repeats.node.connect(output);
+    repeats.node.connect(repeatsOut).connect(output);
 
     this.input = trim;
     this.output = output;
     this.trim = trim.gain;
     this.rollBackS = roll.backS;
     this.echoEveryS = repeats.everyS;
+    this.echoS = repeats.everyS.value;
     this.lanes = new Map([
       ['fader', [fader.gain, same]],
       ['low', [isolator.low, bandGain]],
@@ -66,6 +78,7 @@ export class DeckStrip {
       ['midEcho', [sendOf(isolator.bands.mid), same]],
       ['highEcho', [sendOf(isolator.bands.high), same]],
       ['echoFb', [repeats.feedback, same]],
+      ['echoOut', [repeatsOut.gain, same]],
     ]);
   }
 
@@ -74,16 +87,26 @@ export class DeckStrip {
    * `echoS` seconds.
    */
   follow(lanes: Lanes, beatTimesS: readonly number[], echoS?: number): void {
-    // Whatever was in the echo before has died away long ago, so nobody hears the change.
-    if (echoS && lanes.echoFb) this.echoEveryS.setValueAtTime(echoS, beatTimesS[0]!);
+    if (echoS && lanes.echoFb) {
+      const startS = beatTimesS[0]!;
+      follow(this.echoEveryS, [
+        [startS, this.echoS],
+        [startS + ECHO_RETIME_S, echoS],
+      ]);
+      this.echoS = echoS;
+    }
     for (const [lane, [param, toParam]] of this.lanes) {
-      const points = lanes[lane] ?? [];
-      const knots = laneKnots(points, beatTimesS, this.settled[lane]);
-      follow(
-        param,
-        knots.map(([atS, value]) => [atS, toParam(value)]),
-      );
-      this.settled[lane] = points.at(-1)?.[1] ?? this.settled[lane];
+      const points = lanes[lane];
+      if (!points?.length) continue;
+      const freeAtS = this.settledAtS[lane] ?? 0;
+      // A mix may begin where a touch ends. Until then the touch still moves this lane, and a jump would click.
+      const knots = laneKnots(points, beatTimesS, this.settled[lane]).map(([atS, value]): Knot => [
+        Math.max(atS, freeAtS),
+        toParam(value),
+      ]);
+      follow(param, knots);
+      this.settled[lane] = points.at(-1)![1];
+      this.settledAtS[lane] = knots.at(-1)![0];
     }
     for (const { atS, backS } of rollJumps(lanes.roll ?? [], beatTimesS, beatTimesS.at(-1)!))
       this.rollBackS.setValueAtTime(backS, atS - ROLL_FADE_S);
@@ -99,6 +122,7 @@ export class DeckStrip {
     set(this.rollBackS, 0);
     for (const [lane, [param, toParam]] of this.lanes) set(param, toParam(WAITING[lane]));
     this.settled = { ...WAITING };
+    this.settledAtS = {};
   }
 
   /** Silent from `silentAtS` until the next reset. */

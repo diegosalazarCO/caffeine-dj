@@ -20,8 +20,7 @@ export function createSettings() {
   return {
     /** Leaves out whatever this version of the app does not know, such as a mood that is gone. */
     load(): Choices {
-      // Before there was Auto, `preset` was saved for everybody, also for those who never chose one.
-      const { wish, leaving, style } = read();
+      const { wish, leaving, style, preset } = read();
       const { on, aside } = fieldsOf(fieldsOf(wish).section);
       return {
         wish: {
@@ -29,7 +28,7 @@ export function createSettings() {
           ...(typeof on === 'boolean' && { section: { on, aside: picksIn(aside) } }),
         },
         ...only('leaving', LEAVINGS, leaving),
-        ...only('preset', PRESETS, style),
+        ...only('preset', PRESETS, style ?? chosenBefore(preset)),
       };
     },
     /** Cheap to call with every change of the session. */
@@ -45,6 +44,12 @@ export function createSettings() {
     },
   };
 }
+
+/**
+ * Before there was Auto, the style was saved as `preset`, and for everybody: a Blend may never have been chosen. The
+ * others can only come from a tap.
+ */
+const chosenBefore = (preset: unknown) => (preset === 'blend' ? undefined : preset);
 
 function read(): Fields {
   try {

@@ -9,9 +9,10 @@ export type Point = readonly [beat: number, value: number, curve: Curve];
  * `flDepth` and `flFb` go from 0 to 1, `roll` is the length of the repeated slice in beats (0 is off)
  * and `brake` goes from 0, full speed, to 1, stopped.
  *
- * The last four are the echo. `lowEcho`, `midEcho` and `highEcho` say how much of each band goes into it, from
+ * The last five are the echo. `lowEcho`, `midEcho` and `highEcho` say how much of each band goes into it, from
  * 0 to 1, taken before the band's own control and the fader. So a band can be closed and go on in its repeats,
- * and they ring out after the track is gone. `echoFb` is how much of every repeat repeats again.
+ * and they ring out after the track is gone. `echoFb` is how much of every repeat repeats again,
+ * and `echoOut` how much of them is heard.
  */
 export type Lane =
   | 'fader'
@@ -26,7 +27,8 @@ export type Lane =
   | 'lowEcho'
   | 'midEcho'
   | 'highEcho'
-  | 'echoFb';
+  | 'echoFb'
+  | 'echoOut';
 export type Lanes = Partial<Record<Lane, readonly Point[]>>;
 
 /** Both tracks together, beat on beat. */
@@ -95,6 +97,7 @@ export const NEUTRAL: Readonly<Record<Lane, number>> = {
   midEcho: 0,
   highEcho: 0,
   echoFb: 0,
+  echoOut: 1,
 };
 
 /** Value of a lane at a beat of the plan. */

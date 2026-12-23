@@ -87,7 +87,12 @@ and without a waiting Mix Next. The rules that keep it safe:
 - It ends exactly on the lift, not in the first 8 bars of a song, 16 bars after the last one at the earliest, and 8 bars
   before the earliest automatic mix at the latest.
 - It is sent up to a bar ahead. If a late timer misses that, the song simply goes on.
-- While one runs the tempo does not glide, and no mix begins before `touched.endS`: both move the same lanes.
+- While one runs the tempo does not glide, and no mix begins before `touched.endS`: both move the same lanes. Only a
+  `dropCut` may, because it comes when the listener lets go. It closes `echoOut` too, or the old bass would echo on.
+- Mix Next never waits for one. The bar in which it is sent and the touch itself fit between two 4-bar lines
+  (`roomBefore`), so a lift one bar after such a line gets none. In the owner's library 78 % of the lifts are on one.
+- A mix often begins exactly where one ends. So every plan but `dropCut` starts each lane of the live deck at rest, and a
+  test holds that.
 
 **Key** (our addition; the PRD never mentions it). A long blend of two clashing keys sounds sour however
 well the beats align, and it is the mistake a non-DJ hears first. If both keys have confidence 0.5 or more and
@@ -102,7 +107,7 @@ same parameter, so dragging the pad during a mix needs no special case. Build ne
 beats: it ends where the music under it changes course (T1, and where a hold loop begins or stops to jump back), and the
 tempo does not glide while it lasts. A plan names
 only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, `roll`, `brake`, and for the echo of the
-deck `lowEcho`, `midEcho`, `highEcho` (how much of a band goes in, whatever its own gain) and `echoFb`.
+deck `lowEcho`, `midEcho`, `highEcho` (how much of a band goes in, whatever its own gain), `echoFb` and `echoOut`.
 
 ## The order of a set
 
