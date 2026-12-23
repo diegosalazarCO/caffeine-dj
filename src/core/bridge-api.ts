@@ -40,6 +40,8 @@ export interface LibraryTrack {
    * `api/tracks/<id>/analysis` the complete TrackAnalysis, worked out on the spot if need be.
    */
   id: string;
+  /** What its site calls the song, to recognise it in another playlist. */
+  songId?: string;
   title: string;
   artist?: string;
   hasCover: boolean;
