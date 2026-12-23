@@ -37,6 +37,8 @@
 
   /** What the session says when it cannot reach the songs. */
   const LOST = 'Lost the connection';
+  /** How soon a listing that failed is tried again. */
+  const RETRY_MS = 5000;
 
   let opening = $state(true);
   let building = $state(false);
@@ -61,6 +63,14 @@
     opening = false;
   }
   void openLibrary();
+
+  // The session asks again by the audio clock, which stands still until somebody presses Start Set.
+  const unlisted = $derived(mac && idle && !opening && !offline && view.message === LOST);
+  $effect(() => {
+    if (!unlisted) return;
+    const timer = setTimeout(openLibrary, RETRY_MS);
+    return () => clearTimeout(timer);
+  });
 
   const wish = (change: Partial<Wish>) => session.setWish(change);
 
@@ -171,6 +181,7 @@
             inOneRow
             chosen={view.wish.moods}
             counts={view.moods}
+            listening={mac.status.measuring !== null}
             onchoose={(moods) => wish({ moods })}
           />
         </div>

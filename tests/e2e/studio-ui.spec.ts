@@ -100,9 +100,13 @@ test('a mood without songs says so and why, and nothing moves when they arrive',
   await open(page, 'phone&library=fresh');
   await say(page, { measuring: { done: 5, total: 340 } });
   await expect(page.getByText('Still listening to your songs: 5 of 340.')).toBeVisible();
-  const empty = pads(page).getByRole('button', { name: 'No songs', disabled: true });
-  expect(await empty.count()).toBeGreaterThan(0);
+  const empty = pads(page).getByRole('button', { disabled: true });
+  // Any of the other 335 may still fit, so this is too early for a "None".
+  await expect(empty.first()).toHaveText('Hacker');
+  await expect(empty.first()).toHaveAccessibleName('Hacker');
+  await say(page, { measuring: null });
   await expect(empty.first()).toContainText('None');
+  await expect(empty.first()).toHaveAccessibleName('Hacker, No songs');
   await empty.first().tap({ force: true });
   await expect(pads(page).getByRole('button', { pressed: true })).toHaveCount(0);
   await expect(startSet(page)).toBeEnabled();
@@ -113,7 +117,6 @@ test('a mood without songs says so and why, and nothing moves when they arrive',
       .evaluateAll((all) => all.map((one) => JSON.stringify(one.getBoundingClientRect())));
   const before = await places();
   await bring(page, 'Friday Night', 340);
-  await say(page, { measuring: null });
   await expect(empty).toHaveCount(0);
   expect(await places()).toEqual(before);
 });
@@ -326,6 +329,24 @@ test('when the Mac does not answer it says what to do, and goes on by itself', a
   await expect(page.getByText('Is the Mac awake')).toBeHidden();
 });
 
+test('songs that did not arrive at first come by themselves', async ({ page }) => {
+  await page.clock.install();
+  await open(page, 'phone&cut');
+  await expect(page.getByText('Your Mac does not answer.')).toBeVisible();
+  await page.clock.runFor(5000);
+  await expect(startSet(page)).toContainText('183 songs');
+});
+
+test('it says when no song will play, on the smallest phone too', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const every = Array.from({ length: 48 }, (_, i) => `friday-night-${i}`);
+  await open(page, `phone&library=one&broken=${every}`);
+  await startSet(page).tap();
+  await until(page, 'IDLE');
+  await expect(page.getByRole('status')).toContainText('These songs will not play');
+  await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+});
+
 test('a Mac that fails at first is asked again, and one answer settles the page', async ({
   page,
 }) => {
@@ -402,6 +423,17 @@ test('every pad can be read, chosen or not', async ({ page }) => {
   await open(page, 'phone&library=fresh');
   expect(await worst()).toBeGreaterThan(4.5);
 });
+
+for (const [where, width, height, who] of [
+  ['a small phone held sideways', 667, 375, 'phone'],
+  ['a small Mac at 200 %', 640, 360, 'mac'],
+] as const)
+  test(`the moods can be read on ${where}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, `${who}&library=huge`);
+    await expect(startSet(page)).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+  });
 
 for (const [width, height, who] of [
   [390, 844, 'phone'],

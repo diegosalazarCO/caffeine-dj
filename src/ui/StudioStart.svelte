@@ -76,6 +76,7 @@
         <MoodPads
           chosen={view.wish.moods}
           counts={opening ? null : view.moods}
+          listening={measuring !== null}
           onchoose={(moods) => onwish({ moods })}
         />
       </div>
@@ -175,7 +176,16 @@
       --plug-gap: 10px;
     }
   }
-  @media (min-width: 700px) {
+  /* A Mac at 200 %. The moods need the room, and the sheet has all of this too. */
+  @media (max-height: 400px) {
+    .footed {
+      --foot: 0px;
+    }
+    .foot {
+      display: none;
+    }
+  }
+  @media (min-width: 700px), (orientation: landscape) {
     .kept {
       height: 20px;
     }

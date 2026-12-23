@@ -56,7 +56,7 @@ export const WRONG_BROWSER =
 
 /** For the owner's own files, which nobody has checked. */
 export const WRONG_SONGS =
-  'These songs will not play. A file may be broken, or this browser too old. Try an up-to-date Chrome or Safari.';
+  'These songs will not play. A file may be broken, or this browser too old.';
 
 export interface DeckView {
   readonly track: Track;

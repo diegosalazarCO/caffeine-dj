@@ -8,17 +8,19 @@
     chosen: readonly Mood[];
     /** How many songs each mood has. Null until the library is there. */
     counts: ReadonlyMap<Mood, number> | null;
+    /** The Mac has not heard every song yet, so a mood without songs may still get some. */
+    listening: boolean;
     /** All of them beside each other. */
     inOneRow?: boolean;
     onchoose: (moods: Mood[]) => void;
   }
-  const { chosen, counts, inOneRow = false, onchoose }: Props = $props();
+  const { chosen, counts, listening, inOneRow = false, onchoose }: Props = $props();
 
   /** Under a finger. A phone shows `:active` late, or not at all. */
   let held = $state<Mood | null>(null);
   const letGo = () => (held = null);
 
-  /** Three columns on a phone, and two rows where there is more room. */
+  /** Three columns on a phone held upright, and two rows where there is more room. */
   const blanks = [
     { threes: MOODS.length % 3 > 0, twos: MOODS.length % 2 > 0 },
     { threes: MOODS.length % 3 === 1 },
@@ -38,17 +40,20 @@
     {const count = $derived(counts?.get(mood) ?? 0)}
     {const on = $derived(chosen.includes(mood))}
     {const none = $derived(counts !== null && !count)}
+    {const counted = $derived(counts !== null && !(none && listening))}
     <div class={['slot', { on, dark, none }]} style:--i={i} style:--tile={colour}>
       <!-- Not `disabled`: songs may arrive while the finger is on its way. -->
       <button
         class={{ held: held === mood && (on || !none) }}
         aria-pressed={on}
         aria-disabled={none && !on}
-        aria-label="{label}{counts ? `, ${songs(count)}` : ''}"
+        aria-label="{label}{counted ? `, ${songs(count)}` : ''}"
         onpointerdown={() => (held = mood)}
         onclick={() => (on || !none) && onchoose(toggled(chosen, mood))}
       >
-        <small>{counts && (count ? grouped(count) : 'None')}</small>
+        <small>
+          {#if counted}{count ? grouped(count) : 'None'}{/if}
+        </small>
         <span>{label}</span>
         <svg viewBox="0 0 {JACK_BOX.width + 14} {JACK_BOX.height}" aria-hidden="true">
           <path d={JACK} transform="matrix(-1 0 0 1 {JACK_BOX.width + 0.5} 0)" />
@@ -185,7 +190,7 @@
   .threes {
     display: block;
   }
-  @media (min-width: 700px) {
+  @media (min-width: 700px), (orientation: landscape) {
     .pads {
       --columns: round(up, var(--count) / 2, 1);
       --gap: 10px;

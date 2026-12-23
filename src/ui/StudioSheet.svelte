@@ -84,6 +84,7 @@
         <MoodPads
           chosen={view.wish.moods}
           counts={view.moods}
+          listening={mac.status.measuring !== null}
           onchoose={(moods) => onwish({ moods })}
         />
       </div>
@@ -159,7 +160,7 @@
   p {
     margin: 12px 0 10px;
   }
-  @media (min-width: 700px) {
+  @media (min-width: 700px), (orientation: landscape) {
     .pads {
       --down: 118px;
     }
