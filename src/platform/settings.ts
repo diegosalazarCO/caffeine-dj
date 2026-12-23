@@ -1,37 +1,38 @@
 import type { Leaving } from '../core/deck.ts';
+import { MOODS, type Mood } from '../core/mood.ts';
 import type { Preset } from '../core/transition.ts';
 
 /** What a listener chose. Anything can be missing. */
 export interface Choices {
-  /** Whether the DJ puts the songs in order. */
-  readonly mixOrder?: boolean | undefined;
-  readonly leaving?: Leaving | undefined;
-  readonly preset?: Preset | undefined;
+  readonly wish?: { readonly moods: readonly Mood[]; readonly leftOut: readonly string[] };
+  readonly leaving?: Leaving;
+  readonly preset?: Preset;
 }
 
 const KEY = 'caffeine-dj.choices';
-const POSSIBLE: Record<keyof Choices, readonly unknown[]> = {
-  mixOrder: [true, false],
-  leaving: ['end', 'cooldown'] satisfies Leaving[],
-  preset: ['blend', 'sweep', 'glitch'] satisfies Preset[],
-};
+const LEAVINGS: readonly Leaving[] = ['end', 'cooldown'];
+const PRESETS: readonly Preset[] = ['blend', 'sweep', 'glitch'];
 
 /** Remembers the listener's choices in this browser. A browser that refuses just forgets them. */
 export function createSettings() {
   let saved: string | null = null;
   return {
+    /** Leaves out whatever this version of the app does not know, such as a mood that is gone. */
     load(): Choices {
-      const stored = read();
-      const names = Object.keys(POSSIBLE) as (keyof Choices)[];
-      return Object.fromEntries(
-        names
-          .filter((name) => POSSIBLE[name].includes(stored[name]))
-          .map((name) => [name, stored[name]]),
-      );
+      const { wish, leaving, preset } = read();
+      const { moods, leftOut } = Object(wish) as Record<string, unknown>;
+      return {
+        wish: {
+          moods: MOODS.filter((mood) => listOf(moods).includes(mood)),
+          leftOut: listOf(leftOut).filter((id) => typeof id === 'string'),
+        },
+        ...only('leaving', LEAVINGS, leaving),
+        ...only('preset', PRESETS, preset),
+      };
     },
     /** Cheap to call with every change of the session. */
-    save({ mixOrder, leaving, preset }: Choices) {
-      const text = JSON.stringify({ mixOrder, leaving, preset });
+    save({ wish, leaving, preset }: Choices) {
+      const text = JSON.stringify({ wish, leaving, preset });
       if (text === saved) return;
       saved = text;
       try {
@@ -45,8 +46,15 @@ export function createSettings() {
 
 function read(): Record<string, unknown> {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {};
+    return Object(JSON.parse(localStorage.getItem(KEY) ?? '{}'));
   } catch {
     return {};
   }
+}
+
+const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+
+function only<Name extends string, T>(name: Name, possible: readonly T[], value: unknown) {
+  const known = possible.find((one) => one === value);
+  return (known === undefined ? {} : { [name]: known }) as Partial<Record<Name, T>>;
 }

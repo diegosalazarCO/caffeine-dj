@@ -19,7 +19,7 @@ beforeEach(() => {
 
 describe('the crates', () => {
   it('are the playlists on the Mac, which the DJ may put in order', async () => {
-    const song = { id: 'a', title: 'Song', artist: 'Band', hasCover: true };
+    const song = { id: 'a', songId: 'video', title: 'Song', artist: 'Band', hasCover: true };
     const crates: Crate[] = [
       {
         name: 'Party',
@@ -41,6 +41,7 @@ describe('the crates', () => {
         tracks: [
           {
             id: 'a',
+            songId: 'video',
             title: 'Song',
             artist: 'Band',
             profile: profileOf(analysis),

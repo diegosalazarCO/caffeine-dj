@@ -8,10 +8,19 @@ import {
   type Leaving,
 } from '../core/deck.ts';
 import { averageBpm } from '../core/grid.ts';
+import type { Mood } from '../core/mood.ts';
 import type { Mix } from '../core/plan.ts';
 import type { Crate, Track } from '../core/ports.ts';
 import { hasClearBeat } from '../core/track.ts';
 import type { Preset } from '../core/transition.ts';
+
+/** What the listener is in the mood for. */
+export interface Wish {
+  /** Songs of any of these. None at all means every song. */
+  readonly moods: readonly Mood[];
+  /** Ids of crates whose songs the listener does not want now. A new crate takes part by itself. */
+  readonly leftOut: readonly string[];
+}
 
 /** Everything the interface shows. */
 export interface SessionView {
@@ -30,10 +39,13 @@ export interface SessionView {
   readonly preset: Preset;
   readonly leaving: Leaving;
   readonly crates: readonly Crate[];
-  readonly crateId: string | null;
-  /** The open crate in playing order. */
+  readonly wish: Wish;
+  /** How many songs of each mood there are in the crates that take part. */
+  readonly moods: ReadonlyMap<Mood, number>;
+  /** How many songs fit the wish. */
+  readonly songs: number;
+  /** The live song and what comes after it, soonest first. For the demo, all its songs in their order. */
   readonly tracks: readonly Track[];
-  readonly inMixOrder: boolean;
   /** Why a track was skipped, by track id. */
   readonly problems: ReadonlyMap<string, string>;
 }
@@ -60,7 +72,7 @@ export interface DeckView {
 /** What the session knows and the conductor does not. */
 export interface SessionFacts extends Pick<
   SessionView,
-  'paused' | 'crates' | 'crateId' | 'tracks' | 'inMixOrder' | 'problems'
+  'paused' | 'crates' | 'wish' | 'moods' | 'songs' | 'tracks' | 'problems'
 > {
   readonly offline: boolean;
   /** What to say when no song will play. */
@@ -72,9 +84,10 @@ export interface SessionFacts extends Pick<
 
 export function describeSession(
   state: ConductorState,
-  { offline, nothingPlays, upcoming, trackOn, ...shown }: SessionFacts,
+  facts: SessionFacts,
   nowS: number,
 ): SessionView {
+  const { offline: _, nothingPlays: __, upcoming, trackOn, ...shown } = facts;
   const live = 'live' in state ? state.live : null;
   const mix = 'mix' in state ? state.mix : null;
   const arriving = 'arriving' in state ? state.arriving : null;
@@ -91,8 +104,11 @@ export function describeSession(
     next: arriving ? view(arriving) : upcoming && waiting(upcoming, state),
     bpm: live && heardBpm(live, nowS),
     locked: mix?.plan.beatMatched ?? false,
-    message: describeMoment(state, { tracks: shown.tracks, offline, nothingPlays }, nowS),
-    canStart: state.phase === 'IDLE' && shown.tracks.some(({ id }) => !shown.problems.has(id)),
+    message: describeMoment(state, facts, nowS),
+    canStart:
+      state.phase === 'IDLE' &&
+      shown.songs > 0 &&
+      shown.tracks.some(({ id }) => !shown.problems.has(id)),
     canMixNext: state.phase === 'CRUISING' || state.phase === 'HOLD_LOOP',
   };
 }
@@ -124,33 +140,38 @@ function heardBpm(deck: Deck, nowS: number): number | null {
   return averageBpm(deck.analysis.grid, beat - 2, beat + 2) * lastSegment(deck).rate;
 }
 
-function describeMoment(
-  state: ConductorState,
-  { tracks, offline, nothingPlays }: Pick<SessionFacts, 'tracks' | 'offline' | 'nothingPlays'>,
-  nowS: number,
-): string | null {
+function describeMoment(state: ConductorState, facts: SessionFacts, nowS: number): string | null {
   if (state.phase === 'PHASE_LOCKING') return countdown(state.live, state.mix, nowS);
   if (state.phase === 'TRANSITIONING') return 'Mixing';
-  if (offline) return 'Lost the connection';
+  if (facts.offline) return 'Lost the connection';
+  const missing = facts.songs ? null : whatIsMissing(facts);
   switch (state.phase) {
     case 'IDLE':
-      if (!tracks.length) return 'This crate is empty';
+      if (missing) return missing;
       return {
         new: null,
         starved: 'The next track never arrived',
-        error: nothingPlays,
+        error: facts.nothingPlays,
         noSound: 'The sound did not start. Try again, or reload this page.',
       }[state.reason];
     case 'ANALYZING':
       return 'Loading…';
     case 'CRUISING':
-      return state.mixRequested && state.next.status === 'loading' ? 'Loading next…' : null;
+      return state.mixRequested && state.next.status === 'loading' ? 'Loading next…' : missing;
     case 'HOLD_LOOP':
       // Once it is there, the mix may still wait for the next lap.
-      return state.next.status === 'loading' ? 'Loading next…' : null;
+      return state.next.status === 'loading' ? 'Loading next…' : missing;
     case 'DECK_SWAP':
-      return null;
+      return missing;
   }
+}
+
+/** Why no song fits the wish. */
+function whatIsMissing({ crates, wish }: SessionFacts): string {
+  const filled = crates.filter(({ tracks }) => tracks.length);
+  if (!filled.length) return 'There are no songs here yet';
+  if (filled.every(({ id }) => wish.leftOut.includes(id))) return 'Every playlist is left out';
+  return wish.moods.length > 1 ? 'No songs for these moods yet' : 'No songs for this mood yet';
 }
 
 function countdown(live: Deck, { startS }: Mix, nowS: number): string {

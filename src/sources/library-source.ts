@@ -53,9 +53,10 @@ export class LibrarySource implements TrackSource, Studio {
     });
   }
 
-  private toTrack({ id, title, artist, hasCover, profile }: LibraryTrack): Track {
+  private toTrack({ id, songId, title, artist, hasCover, profile }: LibraryTrack): Track {
     return {
       id,
+      ...(songId && { songId }),
       title,
       ...(artist && { artist }),
       ...(profile && { profile }),

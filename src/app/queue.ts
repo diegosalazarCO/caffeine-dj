@@ -1,148 +1,172 @@
-import type { Crate, Track } from '../core/ports.ts';
-import { orderForMixing } from '../core/set-order.ts';
-import type { TrackProfile } from '../core/track.ts';
+import type { Track } from '../core/ports.ts';
+import { chooseNext, mixesWell } from '../core/set-order.ts';
+import { songKey } from './library.ts';
+
+/** More than an hour. New songs wait behind it. */
+const PLANNED = 20;
+/** For so many songs an artist is not heard again, if there is a choice. */
+const ARTIST_REST = 8;
 
 /** A track taken from the queue, with what is needed to put it back. */
 export interface Turn {
   readonly track: Track;
   readonly tapped: boolean;
-  /** The track that was taken before this one. */
-  readonly after: Track | null;
+  /** The round in which it was taken before this. */
+  readonly before: number;
 }
 
 /**
- * What plays next: tapped tracks in tap order, then what is left of the crate, then the crate again.
- * Files that failed are skipped. No track follows itself unless it is tapped or nothing else is left.
+ * What plays next: tapped tracks in tap order, then a plan. No song comes twice until all others that fit
+ * have been heard, and none follows itself unless it is tapped or nothing else is left. Files that failed
+ * are skipped.
  */
 export class Queue {
-  private readonly tapped: Track[] = [];
+  private readonly random: () => number;
   private readonly failed = new Set<string>();
-  /** Ids of this round, from every crate that was open in it. */
-  private readonly played = new Set<string>();
-  private original: readonly Track[] = [];
-  private ordered: readonly Track[] = [];
-  private mixOrder = false;
-  /** Taken last, so whatever is taken next is heard right after it. */
-  private latest: Track | null = null;
-  /** The next take puts the crate in order again, now that there is more to go by. */
-  private isStale = false;
+  /** The round in which each song was taken last. */
+  private readonly rounds = new Map<string, number>();
+  private round = 0;
+  private tapped: readonly Track[] = [];
+  private plan: readonly Track[] = [];
+  private pool: readonly Track[] = [];
+  private inOrder = false;
+  /** The latest is at the end. Whatever is taken next is heard right after it. */
+  private taken: readonly Track[] = [];
+  private listed: readonly Track[] | null = null;
 
-  /** The crate in playing order. */
-  get tracks(): readonly Track[] {
-    return this.ordered;
+  constructor(random: () => number = () => 0) {
+    this.random = random;
   }
 
-  get inMixOrder(): boolean {
-    return this.mixOrder;
+  /** The songs to choose from. */
+  get songs(): readonly Track[] {
+    return this.pool;
   }
 
-  /** Changes to another crate. What was played stays played, so that coming back does not start it again. */
-  open({ tracks, keepOrder }: Pick<Crate, 'tracks' | 'keepOrder'>, playing?: Track) {
-    this.original = tracks;
-    for (const track of [playing, this.latest]) if (track) this.played.add(track.id);
-    this.setMixOrder(!keepOrder);
+  /** Tapped tracks and the plan. */
+  get coming(): readonly Track[] {
+    return (this.listed ??= [...this.tapped, ...this.plan]);
+  }
+
+  /** Changes to other songs. `inOrder` keeps the order they are in. */
+  open(songs: readonly Track[], inOrder: boolean) {
+    this.pool = songs;
+    this.inOrder = inOrder;
+    this.plan = [];
+    this.extendPlan();
   }
 
   /**
-   * Takes over new contents of the open crate. What was played in this round stays played. In mix order
-   * new songs wait at the end until the next one is taken: the list must not jump while somebody reads it.
+   * Takes over new contents. The plan stays, because somebody may be reading it: it only loses songs that
+   * are not in `existing` any more.
    */
-  update(tracks: readonly Track[]) {
-    this.original = tracks;
-    this.isStale = true;
-    const now = new Map(tracks.map((track) => [track.id, track]));
-    this.latest &&= now.get(this.latest.id) ?? this.latest;
-    if (!this.mixOrder) {
-      this.ordered = tracks;
-      return;
-    }
-    const kept = this.ordered.flatMap(({ id }) => now.get(id) ?? []);
-    for (const { id } of kept) now.delete(id);
-    this.ordered = [...kept, ...now.values()];
-  }
-
-  /** Adds what the analyser found, so that the track can be put in order. */
-  learn(id: string, profile: TrackProfile) {
-    this.isStale = true;
-    const teach = (track: Track) => (track.id === id ? { ...track, profile } : track);
-    this.original = this.original.map(teach);
-    this.ordered = this.ordered.map(teach);
-    this.latest &&= teach(this.latest);
-  }
-
-  /** Orders the crate so that neighbours mix well, or goes back to its own order. */
-  setMixOrder(on: boolean) {
-    this.mixOrder = on;
-    this.ordered = this.original;
-    this.arrange();
+  update(songs: readonly Track[], existing: ReadonlyMap<string, Track>) {
+    this.pool = songs;
+    this.plan = this.plan.flatMap((track) => existing.get(songKey(track)) ?? []);
+    this.taken = this.taken.map((track) => existing.get(songKey(track)) ?? track);
+    this.extendPlan();
   }
 
   /** A second tap on a track that waits already changes nothing. */
   tap(track: Track) {
+    const isSame = (other: Track) => songKey(other) === songKey(track);
     // A tap is a wish to try again.
-    this.failed.delete(track.id);
-    if (!this.tapped.some(({ id }) => id === track.id)) this.tapped.push(track);
+    this.failed.delete(songKey(track));
+    if (this.tapped.some(isSame)) return;
+    this.tapped = [...this.tapped, track];
+    this.plan = this.plan.filter((other) => !isSame(other));
+    this.extendPlan();
   }
 
   /** The next playable track, or null when there is none. */
   take(): Turn | null {
-    // The very first one was on the screen before the set began, so it stays the first.
-    if (this.isStale && this.latest) this.arrange();
-    const tapped = this.tapped.shift();
-    const track = tapped ?? this.nextInCrate() ?? this.firstOfNextRound();
+    // By now more may be known about the songs than when they were planned.
+    this.repairPlan();
+    const [tapped, ...later] = this.tapped;
+    // Without a plan, the latest song is the only one.
+    const track = tapped ?? this.plan[0] ?? this.pool.find((song) => !this.hasFailed(song));
     if (!track) return null;
-    const after = this.latest;
-    this.played.add(track.id);
-    this.latest = track;
-    if (tapped) this.isStale = true;
-    return { track, tapped: tapped !== undefined, after };
+    if (tapped) this.tapped = later;
+    else this.plan = this.plan.slice(1);
+    const before = this.roundOf(track);
+    if (before === this.round) this.round++;
+    this.rounds.set(songKey(track), this.round);
+    this.taken = [...this.taken, track].slice(-ARTIST_REST);
+    this.repairPlan();
+    this.extendPlan();
+    return { track, tapped: tapped !== undefined, before };
   }
 
   /** Undoes the last `take`. */
-  putBack({ track, tapped, after }: Turn) {
-    this.played.delete(track.id);
-    this.latest = after;
-    if (tapped) this.tapped.unshift(track);
+  putBack({ track, tapped, before }: Turn) {
+    this.rounds.set(songKey(track), before);
+    this.taken = this.taken.slice(0, -1);
+    if (tapped) this.tapped = [track, ...this.tapped];
+    else this.plan = [track, ...this.plan];
+    this.listed = null;
   }
 
   /** The last track taken will not play, so nobody hears it. */
-  markFailed({ track, after }: Turn) {
-    this.failed.add(track.id);
-    this.latest = after;
-    this.isStale = true;
+  markFailed({ track }: Turn) {
+    this.failed.add(songKey(track));
+    this.taken = this.taken.slice(0, -1);
+    this.repairPlan();
+    this.extendPlan();
   }
 
-  /** Puts what is left in the order that mixes best after the latest track. What was played stays put. */
-  private arrange() {
-    this.isStale = false;
-    if (!this.mixOrder) return;
-    const isPlayed = ({ id }: Track) => this.played.has(id);
-    // At the start of a round the latest track is left as well, and nothing is closer to it than itself.
-    const isLatest = ({ id }: Track) => id === this.latest?.id;
-    const left = this.original.filter((track) => !isPlayed(track));
-    this.ordered = [
-      ...this.ordered.filter(isPlayed),
-      ...orderForMixing(
-        left.filter((track) => !isLatest(track)),
-        this.latest?.profile,
-      ),
-      ...left.filter(isLatest),
-    ];
+  private readonly roundOf = (track: Track) => this.rounds.get(songKey(track)) ?? 0;
+  private readonly hasFailed = (track: Track) => this.failed.has(songKey(track));
+
+  /**
+   * After a tap, a broken file or a song that vanished, the first planned song may not go with the latest
+   * one. Then the plan begins where it does, and what was before that comes after the rest.
+   */
+  private repairPlan() {
+    const [first] = this.plan;
+    const latest = this.taken.at(-1)?.profile;
+    if (this.inOrder || this.tapped.length || !first || !latest) return;
+    if (mixesWell(latest, first.profile)) return;
+    // Songs that begin another round wait for this one to end.
+    const end = this.plan.findIndex((track) => this.roundOf(track) !== this.roundOf(first));
+    const current = end < 0 ? this.plan : this.plan.slice(0, end);
+    const start = current.findIndex(({ profile }) => mixesWell(latest, profile));
+    if (start < 0) return;
+    const later = this.plan.slice(current.length);
+    this.plan = [...current.slice(start), ...current.slice(0, start), ...later];
+    this.listed = null;
   }
 
-  private nextInCrate(): Track | undefined {
-    const isLeft = ({ id }: Track) => !this.played.has(id) && !this.failed.has(id);
-    const next = this.ordered.find(isLeft);
-    if (!next || next.id !== this.latest?.id) return next;
-    // It was the last one before this round, so its turn is over.
-    this.played.add(next.id);
-    return this.ordered.find(isLeft);
+  private extendPlan(): void {
+    this.listed = null;
+    const near = new Set([...this.plan, ...this.tapped, ...this.taken.slice(-1)].map(songKey));
+    let free = this.pool.filter((song) => !near.has(songKey(song)) && !this.hasFailed(song));
+    // A new song comes before one that would be heard again.
+    const first = this.firstRoundOf(free);
+    if (this.plan.some((track) => this.roundOf(track) > first)) {
+      this.plan = this.plan.filter((track) => this.roundOf(track) <= first);
+      return this.extendPlan();
+    }
+    while (free.length && this.plan.length < PLANNED) {
+      const round = this.firstRoundOf(free);
+      const left = free.filter((song) => this.roundOf(song) === round);
+      free = free.filter((song) => this.roundOf(song) !== round);
+      while (left.length && this.plan.length < PLANNED)
+        this.plan = [...this.plan, ...left.splice(this.choose(left), 1)];
+    }
   }
 
-  private firstOfNextRound(): Track | undefined {
-    this.played.clear();
-    this.arrange();
-    // A crate of one mixes into itself.
-    return this.nextInCrate() ?? this.ordered.find(({ id }) => !this.failed.has(id));
+  private firstRoundOf(songs: readonly Track[]): number {
+    return songs.reduce((first, song) => Math.min(first, this.roundOf(song)), Infinity);
+  }
+
+  private choose(songs: readonly Track[]): number {
+    if (this.inOrder) return 0;
+    const before = [...this.taken, ...this.plan].slice(-ARTIST_REST);
+    const artists = new Set(before.map(({ artist }) => artist));
+    return chooseNext(songs, {
+      after: before.at(-1)?.profile,
+      isTooSoon: ({ artist }) => artist !== undefined && artists.has(artist),
+      random: this.random,
+    });
   }
 }
