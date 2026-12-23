@@ -26,7 +26,7 @@ their first launch (291892, 300990). Detect features, not versions: the user age
 /** Keeps sound and screen alive. `start` must run inside a click handler. */
 export function createPlaybackGuard(
   ctx: AudioContext,
-  onState: (state: AudioContextState) => void,
+  onInterrupted: (interrupted: boolean) => void,
 ) {
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -53,7 +53,10 @@ export function createPlaybackGuard(
     if (wanted && (ctx.state as string) === 'interrupted') ctx.resume().catch(() => {});
   };
 
-  ctx.addEventListener('statechange', () => onState(ctx.state), { signal });
+  // The real one, `src/platform/playback-guard.ts`, also restarts a clock that stands still for half a second.
+  ctx.addEventListener('statechange', () => onInterrupted(wanted && ctx.state !== 'running'), {
+    signal,
+  });
   document.addEventListener('click', recover, { capture: true, signal });
   document.addEventListener(
     'visibilitychange',

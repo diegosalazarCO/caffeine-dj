@@ -251,7 +251,7 @@ describe('when something fails', () => {
       return new ArrayBuffer(4);
     });
     await start();
-    expect(session.view()).toMatchObject({ phase: 'CRUISING', message: 'Lost the library' });
+    expect(session.view()).toMatchObject({ phase: 'CRUISING', message: 'Lost the connection' });
     await wait(12);
     expect(readIds(read)).toEqual(['a', 'b', 'b', 'b']);
     isAwake = true;
@@ -341,7 +341,7 @@ describe('the crates', () => {
     const { session, crates } = await studio([a]);
     crates.mockRejectedValueOnce(new SourceUnreachable('asleep'));
     await session.refresh();
-    expect(session.view()).toMatchObject({ message: 'Lost the library', canStart: true });
+    expect(session.view()).toMatchObject({ message: 'Lost the connection', canStart: true });
     await session.refresh();
     expect(session.view().message).toBeNull();
   });

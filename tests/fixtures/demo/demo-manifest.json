@@ -1,0 +1,50 @@
+{
+  "tracks": [
+    {
+      "id": "first",
+      "file": "demo-tracks/first.webm",
+      "title": "First Song",
+      "artist": "First Band",
+      "genre": "test",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://example.org/first",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 200,
+        "grid": {
+          "bpm": 120,
+          "firstDownbeatS": 0.2,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "integratedLufs": -14,
+        "samplePeakDb": -1
+      }
+    },
+    {
+      "id": "second",
+      "file": "demo-tracks/second.webm",
+      "title": "Second Song",
+      "artist": "Second Band",
+      "genre": "test",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceUrl": "https://example.org/second",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 200,
+        "grid": {
+          "bpm": 122,
+          "firstDownbeatS": 0.2,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "integratedLufs": -14,
+        "samplePeakDb": -1
+      }
+    }
+  ]
+}

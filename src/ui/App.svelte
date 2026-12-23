@@ -1,24 +1,237 @@
 <script lang="ts">
-  const title = 'caffeine-dj';
+  import type { Readable } from 'svelte/store';
+  import { fly } from 'svelte/transition';
+  import type { Session } from '../app/session.ts';
+  import type { Track } from '../core/ports.ts';
+  import Controls from './Controls.svelte';
+  import Crates from './Crates.svelte';
+  import { keyCommand } from './lib/keys.ts';
+  import { motion } from './lib/motion.ts';
+  import Pad from './Pad.svelte';
+  import './page.css';
+  import Songs from './Songs.svelte';
+  import Start from './Start.svelte';
+
+  interface Props {
+    session: Session;
+    /** The phone took the sound away, for a call or a pause on the lock screen. */
+    interrupted: Readable<boolean>;
+  }
+  const { session, interrupted }: Props = $props();
+
+  let opening = $state(true);
+  let building = $state(false);
+  let keepsEffect = $state(false);
+  let showsCrates = $state(false);
+  /** Tapped, and still behind another track. */
+  let queued = $state<string[]>([]);
+
+  const view = $derived($session);
+  const idle = $derived(view.phase === 'IDLE');
+  const playing = $derived(!idle && !view.paused && !$interrupted);
+  const canMixNext = $derived(playing && view.canMixNext);
+  const audible = $derived(playing && view.live !== null);
+
+  async function openLibrary() {
+    opening = true;
+    // `Start` sees that there are no crates, and offers another try.
+    await session.refresh().catch(console.error);
+    opening = false;
+  }
+  void openLibrary();
+
+  function togglePlay() {
+    if (idle) session.start();
+    else void session.setPaused(playing);
+  }
+
+  function mixNext() {
+    if (canMixNext) session.mixNext();
+  }
+
+  function build(held: boolean) {
+    if (held === building || (held && !audible)) return;
+    building = held;
+    session.holdBuild(held);
+  }
+
+  function queue(track: Track) {
+    queued.push(track.id);
+    session.queueNext(track);
+  }
+
+  $effect(() => {
+    if (!audible) build(false);
+  });
+  $effect(() => {
+    if (idle) showsCrates = false;
+  });
+  $effect(() => {
+    const arrived = [view.live?.track.id, view.next?.track.id];
+    if (queued.some((id) => arrived.includes(id)))
+      queued = queued.filter((id) => !arrived.includes(id));
+  });
+
+  function onkeydown(event: KeyboardEvent) {
+    // Space would also press the button that has the focus.
+    if (event.key === ' ') event.preventDefault();
+    const command = keyCommand(event);
+    if (command === null) return;
+    if (command === 'play') togglePlay();
+    else if (command === 'mixNext') mixNext();
+    else if (command === 'build') build(true);
+    else session.setPreset(command);
+  }
+
+  function onkeyup(event: KeyboardEvent) {
+    if (event.key === ' ') event.preventDefault();
+    if (event.key.toLowerCase() === 'b') build(false);
+  }
 </script>
 
-<main>
-  <h1>{title}</h1>
-  <p>Foundation only. The audio engine lands in Phase 1.</p>
+<svelte:window {onkeydown} {onkeyup} onblur={() => build(false)} />
+<svelte:document onvisibilitychange={() => build(false)} />
+
+<main class={{ idle }}>
+  <header>
+    <h1>caffeine-dj</h1>
+    {#if view.live}
+      <p>
+        {#if view.locked}<span>Beats locked</span>{/if}
+        {view.bpm === null ? '--' : view.bpm.toFixed(1)} BPM
+      </p>
+    {/if}
+  </header>
+
+  {#if idle}
+    <Start
+      first={view.tracks[0] ?? null}
+      problem={view.message}
+      canStart={view.canStart}
+      {opening}
+      failed={!opening && view.crates.length === 0}
+      onstart={() => session.start()}
+      onretry={openLibrary}
+    />
+  {:else}
+    <div class="songs"><Songs {view} {playing} /></div>
+    <div class="centre" inert={showsCrates || $interrupted}>
+      <Pad
+        enabled={audible}
+        keep={keepsEffect}
+        onmove={(x, y) => session.movePad(x, y)}
+        onrelease={() => session.releasePad()}
+      />
+    </div>
+    <div class="controls" inert={showsCrates || $interrupted}>
+      <Controls
+        {playing}
+        {building}
+        canBuild={audible}
+        {canMixNext}
+        preset={view.preset}
+        onplay={togglePlay}
+        onbuild={build}
+        onmixnext={mixNext}
+        onpreset={(preset) => session.setPreset(preset)}
+        oncrates={() => (showsCrates = true)}
+        bind:keepsEffect
+      />
+    </div>
+    {#if showsCrates}
+      <div class="sheet" transition:fly={motion({ y: 400, duration: 260, opacity: 1 })}>
+        <Crates {view} {queued} onqueue={queue} onclose={() => (showsCrates = false)} />
+      </div>
+    {/if}
+    {#if $interrupted}
+      <button class="sheet resume" onclick={() => session.setPaused(false)}>
+        <strong>Tap to resume</strong>
+        The sound was interrupted
+      </button>
+    {/if}
+  {/if}
 </main>
 
 <style>
-  :global(body) {
-    margin: 0;
-    background: #08080a;
-    color: #f4f4f5;
-    font-family: system-ui, sans-serif;
+  main {
+    position: relative;
+    display: grid;
+    grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+    box-sizing: border-box;
+    height: 100dvh;
+    overflow: hidden;
+    padding-top: env(safe-area-inset-top);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  main.idle {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   }
 
-  main {
-    min-height: 100dvh;
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 48px;
+    padding: 0 var(--right) 0 var(--left);
+  }
+  @media (max-height: 600px) {
+    header {
+      height: 36px;
+    }
+  }
+  h1 {
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  header span {
+    margin-right: 0.5em;
+    font-weight: 700;
+  }
+
+  .songs {
+    grid-area: 2 / 1;
+  }
+  .centre {
+    grid-area: 3 / 1;
+    display: grid;
+    min-height: 0;
+    padding: 8px var(--right) 4px var(--left);
+  }
+  .controls {
+    grid-area: 4 / 1;
+    padding: 8px var(--right) max(12px, env(safe-area-inset-bottom)) var(--left);
+  }
+
+  /* Leaves the songs in sight, so that a tap in the list answers there. */
+  .sheet {
+    grid-area: 3 / 1 / 5 / 2;
+    z-index: 1;
+    min-height: 0;
+    background: var(--blue);
+  }
+  @media (min-width: 700px) and (min-height: 600px) {
+    .centre {
+      padding-block: 16px 20px;
+    }
+    .controls {
+      padding-bottom: 24px;
+    }
+  }
+
+  .resume {
     display: grid;
     place-content: center;
     text-align: center;
+  }
+  .resume strong {
+    font-size: clamp(44px, 9vw, 96px);
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+  .resume:focus-visible {
+    outline-offset: -8px;
   }
 </style>

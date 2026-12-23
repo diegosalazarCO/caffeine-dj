@@ -101,7 +101,7 @@ YouTube can be claimed.
 | Stream each track in pieces with `addBuffers`         | The same, with our patch                                                    | In the published version a deck with more than one piece goes silent after 0.14 seconds                                                 |
 | 20 GB "soft cap"                                      | 20,000,000,000 bytes, amber at 18, stops before passing it                  | "Warn", "soft" and "max" were three different behaviours                                                                                |
 | Files of any length                                   | Up to 10 minutes in the browser                                             | Ten minutes of audio is already 230 MB in memory                                                                                        |
-| `Shift` holds the build                               | `B`, and `Shift` still works                                                | Pressing Shift five times opens a Windows accessibility dialog                                                                          |
+| `Shift` holds the build                               | `B`                                                                         | Shift+Tab would start a build, and pressing Shift five times opens a Windows accessibility dialog                                       |
 | Newest TypeScript                                     | TypeScript 6                                                                | Svelte's checker supports 7 only experimentally                                                                                         |
 
 ## Known limits

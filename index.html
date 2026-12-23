@@ -3,11 +3,55 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#08080A" />
-    <title>caffeine-dj</title>
+    <title>caffeine-dj: a DJ that mixes by itself</title>
+    <meta
+      name="description"
+      content="Tap once and hear a song you know. About a minute later the app mixes it into the next one by itself, on the beat, in your browser."
+    />
+    <link rel="canonical" href="https://diegosalazarco.github.io/caffeine-dj/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="caffeine-dj" />
+    <meta property="og:title" content="A DJ that mixes by itself" />
+    <meta
+      property="og:description"
+      content="Tap once and hear a song you know. About a minute later it mixes itself into the next one."
+    />
+    <meta property="og:url" content="https://diegosalazarco.github.io/caffeine-dj/" />
+    <meta property="og:image" content="https://diegosalazarco.github.io/caffeine-dj/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="caffeine-dj, a DJ that mixes by itself" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="A DJ that mixes by itself" />
+    <meta
+      name="twitter:description"
+      content="Tap once and hear a song you know. About a minute later it mixes itself into the next one."
+    />
+    <meta name="twitter:image" content="https://diegosalazarco.github.io/caffeine-dj/og.jpg" />
+
+    <meta name="theme-color" content="#e9e8e0" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link
+      rel="preload"
+      href="/fonts/familjen-grotesk-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <style>
+      /* So that the page is never white, not even for a moment. */
+      html {
+        background: #e9e8e0;
+      }
+    </style>
   </head>
   <body>
     <div id="app"></div>
+    <noscript>caffeine-dj makes its music in your browser, and needs JavaScript for that.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

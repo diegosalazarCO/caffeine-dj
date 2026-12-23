@@ -20,18 +20,18 @@ only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.
 - **Before the first tap**: a full-screen Start Set button over everything. It unlocks the sound.
 - **Left and right**: the current song on the left, the next one on the right, on a phone too. Each with title,
   artist and progress that shows the coming mix window. No "Deck A" or "Deck B": they swap after every mix.
-- **Small, at the edge**: play or pause, tempo and lock state (`124.0 BPM • LOCKED`), and a mode badge (`DEMO`
-  or `MAC STUDIO`).
-- **One status line** for countdowns and problems: `Mixing in 3 bars`, `Loading next…`, `Lost the library`.
+- **Small, at the edge**: play or pause, tempo and lock state (`Beats locked 124.0 BPM`). The demo carries no
+  mode badge; studio mode will need one.
+- **One status line** for countdowns and problems: `Mixing in 3 bars`, `Loading next…`, `Lost the connection`.
 - **Middle**: the XY pad, as large as possible, with a crosshair and plain-language readouts.
 - **Bottom, in thumb reach**: crate drawer on the left, Hold to Build and Mix Next in the centre,
-  transition style and Latch on the right.
+  transition style and Keep effect (the core calls it latch) on the right.
 - **Crate drawer**: tracks, and each one's artist and licence link in the demo, because CC BY requires
   visible credit. In studio mode also the storage meter and the sync form.
 - **Desktop**: the crates still open on request, so that the page stays empty. Keys: `Space` play or pause, `N` mix next, `1` to `3`
-  transition style, `B` hold build. `Shift` also works, but five taps of it open Sticky Keys on Windows.
-  Ignore `event.repeat` and typing in fields, and prevent the default on `Space`, or it also presses
-  whichever button has focus.
+  transition style, `B` hold build. Not `Shift`: Shift+Tab would start a build, and five taps open Sticky
+  Keys on Windows. Ignore `event.repeat`, prevent the default on `Space`, or it also presses whichever
+  button has focus, and ignore typing once there are text fields.
 
 The figure and anything else that moves with the music come after the launch. Do not add canvas or shaders
 before that.
@@ -44,11 +44,11 @@ Both axes are neutral in the middle, so letting go always means "back to the mus
 | --------- | --------------------------- | ---------- |
 | Left      | Low-pass                    | Underwater |
 | Right     | High-pass                   | Thin       |
-| Up        | Echo in time with the track | Space      |
+| Up        | Echo in time with the track | Echo       |
 | Down      | Flanger                     | Swirl      |
 
 The first 8% around the centre does nothing, so a resting thumb is silent. On release the effects return
-to neutral by the next quarter beat; with Latch they stay until tapped off. The UI sends the position and
+to neutral by the next quarter beat; with Keep effect they stay until tapped off. The UI sends the position and
 the release. The core picks the moment.
 
 ## Rules
@@ -63,7 +63,8 @@ the release. The core picks the moment.
 
 ## Modes
 
-The same build runs in both places. On start it reads `api/status.json` relative to `document.baseURI`:
+The same build runs in both places. `api/status.json`, relative to `document.baseURI`, tells them apart.
+Nothing reads it yet, because only the demo exists:
 
 - On GitHub Pages that is a static file, `public/api/status.json`, containing `{"mode":"demo"}`.
 - The Mac bridge serves the site itself and answers the same path with `{"mode":"studio", …}`.

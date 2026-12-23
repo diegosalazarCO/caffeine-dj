@@ -122,7 +122,7 @@ function describeMoment(
 ): string | null {
   if (state.phase === 'PHASE_LOCKING') return countdown(state.live, state.mix, nowS);
   if (state.phase === 'TRANSITIONING') return 'Mixing';
-  if (offline) return 'Lost the library';
+  if (offline) return 'Lost the connection';
   switch (state.phase) {
     case 'IDLE':
       if (!tracks.length) return 'This crate is empty';

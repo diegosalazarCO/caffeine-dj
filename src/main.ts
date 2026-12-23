@@ -1,9 +1,36 @@
 // Composition root: the only file that knows every layer. It builds the adapters
 // and hands them to the UI; nothing imports it.
 import { mount } from 'svelte';
+import { writable } from 'svelte/store';
+import { DEMO_OPTIONS } from './app/demo.ts';
+import { Session } from './app/session.ts';
+import { WebMixer } from './audio/web-mixer.ts';
+import { createLockScreen } from './platform/lock-screen.ts';
+import { createPlaybackGuard } from './platform/playback-guard.ts';
+import { DemoSource } from './sources/demo-source.ts';
 import App from './ui/App.svelte';
+
+const TICK_MS = 100;
 
 const target = document.getElementById('app');
 if (!target) throw new Error('index.html has no #app element');
 
-mount(App, { target });
+const interrupted = writable(false);
+const ctx = new AudioContext({ sampleRate: 48_000 });
+const mixer = new WebMixer(
+  ctx,
+  createPlaybackGuard(ctx, (now) => interrupted.set(now)),
+);
+const source = new DemoSource(new URL('demo-manifest.json', document.baseURI).href);
+const analyser = { analyse: () => Promise.reject(new Error('This song has not been analysed')) };
+const session = new Session({ mixer, source, analyser }, DEMO_OPTIONS);
+
+const lockScreen = createLockScreen({
+  play: () => void session.setPaused(false),
+  pause: () => void session.setPaused(true),
+  next: () => session.mixNext(),
+});
+session.subscribe(({ live, paused }) => lockScreen.show(live?.track ?? null, !paused));
+
+mount(App, { target, props: { session, interrupted } });
+setInterval(() => session.tick(), TICK_MS);

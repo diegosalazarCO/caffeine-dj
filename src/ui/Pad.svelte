@@ -1,0 +1,233 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { backOut } from 'svelte/easing';
+  import { Tween } from 'svelte/motion';
+  import { motion } from './lib/motion.ts';
+  import {
+    cablePath,
+    describeEffects,
+    effectsAt,
+    endsPath,
+    MIDDLE,
+    nameEffect,
+    pointAt,
+    positionAt,
+    positionForKeys,
+    type PadPosition,
+  } from './lib/pad.ts';
+
+  interface Props {
+    enabled: boolean;
+    /** The effect stays when the finger goes. */
+    keep: boolean;
+    onmove: (x: number, y: number) => void;
+    onrelease: () => void;
+  }
+  const { enabled, keep, onmove, onrelease }: Props = $props();
+
+  let width = $state(0);
+  let height = $state(0);
+  let finger = $state<number | null>(null);
+  let keys = $state.raw<ReadonlySet<string>>(new Set());
+  /** An effect is on, whether or not a finger is there. */
+  let active = $state(false);
+  let known = $state(false);
+
+  let position = $state.raw(MIDDLE);
+  /** Behind `position` for a moment, on its way home. */
+  const handle = new Tween<PadPosition>(MIDDLE);
+  const at = $derived(pointAt(handle.current, { width, height }));
+  const effects = $derived(effectsAt(position));
+  const touched = $derived(finger !== null || keys.size > 0);
+
+  function moveTo(to: PadPosition, duration: number) {
+    known = true;
+    active = true;
+    position = to;
+    void handle.set(to, motion({ duration }));
+    onmove(to.x, to.y);
+  }
+
+  function goHome() {
+    active = false;
+    position = MIDDLE;
+    void handle.set(MIDDLE, motion({ duration: 420, easing: backOut }));
+    onrelease();
+  }
+
+  function letGo() {
+    finger = null;
+    keys = new Set();
+    if (active && !keep) goHome();
+  }
+
+  $effect(() => {
+    if (!enabled && touched) letGo();
+  });
+  $effect(() => {
+    if (!keep && active && !touched) goHome();
+  });
+
+  // Whatever comes after this pad starts with a clean sound.
+  onDestroy(() => active && onrelease());
+
+  function follow(event: PointerEvent & { currentTarget: HTMLElement }) {
+    const { left, top } = event.currentTarget.getBoundingClientRect();
+    moveTo(positionAt({ x: event.clientX - left, y: event.clientY - top }, { width, height }), 0);
+  }
+
+  function onpointerdown(event: PointerEvent & { currentTarget: HTMLElement }) {
+    if (!enabled || finger !== null || event.button !== 0) return;
+    finger = event.pointerId;
+    event.currentTarget.setPointerCapture(finger);
+    follow(event);
+  }
+
+  function onpointermove(event: PointerEvent & { currentTarget: HTMLElement }) {
+    if (event.pointerId === finger) follow(event);
+  }
+
+  function onpointerend(event: PointerEvent) {
+    if (event.pointerId === finger) letGo();
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (!event.key.startsWith('Arrow') || !enabled) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    keys = new Set([...keys, event.key]);
+    moveTo(positionForKeys(keys), 150);
+  }
+
+  function onkeyup(event: KeyboardEvent) {
+    if (!keys.has(event.key)) return;
+    const left = new Set(keys);
+    left.delete(event.key);
+    if (!left.size) return letGo();
+    keys = left;
+    moveTo(positionForKeys(keys), 150);
+  }
+</script>
+
+<svelte:window onblur={letGo} />
+<svelte:document onvisibilitychange={letGo} />
+
+<div
+  class={['pad', { touched, enabled }]}
+  role="slider"
+  tabindex="0"
+  aria-label="Change the sound: drag, or hold the arrow keys"
+  aria-valuemin={-100}
+  aria-valuemax={100}
+  aria-valuenow={Math.round(position.x * 100)}
+  aria-valuetext={describeEffects(effects)}
+  aria-disabled={!enabled}
+  bind:clientWidth={width}
+  bind:clientHeight={height}
+  {onpointerdown}
+  {onpointermove}
+  onpointerup={onpointerend}
+  onpointercancel={onpointerend}
+  onlostpointercapture={onpointerend}
+  {onkeydown}
+  {onkeyup}
+  onblur={letGo}
+>
+  <svg {width} {height} aria-hidden="true">
+    {#each effects as { side, amount } (side)}
+      <path d={cablePath(side, at, { width, height })} stroke-width={1.5 + 11 * amount} />
+    {/each}
+    <path class="ends" d={endsPath({ width, height })} />
+    <circle class="ring" cx={at.x} cy={at.y} r="44" />
+    <circle cx={at.x} cy={at.y} r="11" />
+  </svg>
+  {#each effects as effect (effect.side)}
+    <span class={[effect.side, { on: effect.amount }]}>{nameEffect(effect)}</span>
+  {/each}
+  {#if !known}
+    <p>Press and drag to change the sound. <br />Let go, and it is back to normal.</p>
+  {/if}
+</div>
+
+<style>
+  .pad {
+    position: relative;
+    justify-self: center;
+    width: 100%;
+    max-width: 880px;
+    min-height: 0;
+    touch-action: none;
+  }
+  .enabled {
+    cursor: grab;
+  }
+  .touched {
+    cursor: grabbing;
+  }
+  svg {
+    position: absolute;
+    overflow: visible;
+    fill: none;
+    stroke: var(--blue);
+  }
+  .ends {
+    stroke-width: 5;
+  }
+  circle {
+    fill: var(--blue);
+    stroke: none;
+  }
+  .ring {
+    fill: none;
+    stroke: var(--blue);
+    stroke-width: 3;
+    opacity: 0;
+  }
+  .touched .ring {
+    opacity: 1;
+  }
+
+  /* Tags on the cables, which may run behind them. */
+  span,
+  p {
+    position: absolute;
+    background: var(--page);
+  }
+  span {
+    padding: 0 4px;
+    color: var(--quiet);
+  }
+  .on {
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .left {
+    left: 0;
+    bottom: calc(50% + 10px);
+  }
+  .right {
+    right: 0;
+    bottom: calc(50% + 10px);
+  }
+  .top {
+    top: 0;
+    left: calc(50% + 14px);
+  }
+  .bottom {
+    bottom: 0;
+    left: calc(50% + 14px);
+  }
+  p {
+    top: calc(50% + 28px);
+    left: 50%;
+    padding: 4px 8px;
+    text-align: center;
+    white-space: nowrap;
+    translate: -50%;
+  }
+  @media (max-height: 480px) {
+    br {
+      display: none;
+    }
+  }
+</style>
