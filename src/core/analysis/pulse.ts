@@ -1,5 +1,6 @@
 // From rough beats to exact ones: one fixed tempo if a machine kept the time, or a map of its drummer.
-import { quantile } from '../lib/stats.ts';
+import { indexOfValue, valueAtIndex } from '../lib/series.ts';
+import { mean, quantile } from '../lib/stats.ts';
 import { pileUp } from './attacks.ts';
 
 export interface FixedTempo {
@@ -17,6 +18,11 @@ export interface Pulse {
 /** Beats around each beat that help to place it. */
 const NEIGHBOURS = 6;
 const AROUND_S = 0.035;
+/** Beats before and after that tell the usual tempo. */
+const PHRASE = 24;
+/** Tempos to try on either side of the usual one, and how far apart. */
+const SPEEDS = 300;
+const SPEED_STEP = 0.00004;
 /** Music starts on its first beat as a rule, and encoders put it a hair before the file. */
 const BEFORE_FILE_S = 0.005;
 
@@ -30,16 +36,19 @@ export function findPulse(
   track: BeatTracker,
   endS: number,
 ): Pulse {
-  const settled = settle(attacks, roughS);
-  const fixed = fixedTempoOf(settled);
-  // A hair off the tempo, beats drift through a passage without drums. Knowing it exactly, they do not.
-  const again = settle(
-    attacks,
-    track(() => fixed.bpm),
+  // Tracked twice: a hair off the tempo, beats drift through a passage without drums.
+  const beatsS = settle(attacks, track(usualTempo(settle(attacks, roughS))));
+  const fixed = fixedTempoOf(beatsS);
+  return keepsTime(fixed, beatsS) ? steadyPulse(fixed, endS) : { beatsS: extend(beatsS, endS) };
+}
+
+/** The tempo that most of the beats around some moment keep. A few that slipped cannot change it. */
+function usualTempo(beatsS: readonly number[]): (atS: number) => number {
+  const lengths = beatsS.slice(1).map((atS, i) => atS - beatsS[i]!);
+  const usual = lengths.map((_, i) =>
+    quantile(lengths.slice(Math.max(0, i - PHRASE), i + PHRASE + 1), 0.5),
   );
-  return isSteady(fixed, again, attacks)
-    ? steadyPulse(fixed, endS)
-    : { beatsS: extend(settled, endS) };
+  return (atS) => 60 / valueAtIndex(usual, indexOfValue(beatsS, atS));
 }
 
 /** The pulse on the other side of every beat. */
@@ -125,39 +134,53 @@ function fitLine(points: readonly Point[]): { at0: number; slope: number } {
   return { at0: (wy - slope * wx) / (w || 1), slope };
 }
 
-/** The fixed tempo that the most beats agree on. */
-function fixedTempoOf(beatsS: readonly number[]): FixedTempo {
-  // A long stretch gives the tempo exactly, but in a song with breaks only short ones are undisturbed.
-  const { beatS, beat } = [8, 16, 32, 64]
-    .filter((span) => span < beatsS.length)
-    .map((span) => gridThrough(beatsS, span))
-    .reduce((a, b) => (b.friends > a.friends ? b : a));
-  // From the middle of the song, a small error in the tempo does the least harm.
-  const middle = Math.round((beatsS[beatsS.length >> 1]! - beatS) / beat);
-  return snapped({ bpm: 60 / beat, beatS: beatS + middle * beat }, beatsS);
+/** How far eight beats get from the usual tempo around them, at the worst place. In beats. */
+export function longestSlide(beatsS: readonly number[]): number {
+  const bpmAt = usualTempo(beatsS);
+  const slides = beatsS.slice(8).map((atS, i) => {
+    const beats = ((atS - beatsS[i]!) * bpmAt(beatsS[i + 4]!)) / 60;
+    return Math.abs(beats - 8);
+  });
+  return Math.max(0, ...slides);
 }
 
-/** Starts from the usual length of so many beats, and from the beat that most others agree with. */
-function gridThrough(beatsS: readonly number[], span: number) {
-  let beat = quantile(
-    beatsS.slice(span).map((atS, i) => (atS - beatsS[i]!) / span),
-    0.5,
-  );
-  const friendsOf = (beatS: number, reachS: number) =>
-    beatsS.filter((atS) => Math.abs(offGrid(atS, beatS, beat)) < reachS);
-  const counts = beatsS.map((atS) => friendsOf(atS, 0.012).length);
-  let beatS = beatsS[counts.indexOf(Math.max(...counts))]!;
-  for (let round = 0; round < 6; round++) {
-    const points = friendsOf(beatS, 0.015).map((atS) => ({
+/** The fixed tempo that the most beats agree on. */
+function fixedTempoOf(beatsS: readonly number[]): FixedTempo {
+  let { beat, beatS } = commonClock(beatsS);
+  // From the middle of the song, a small error in the tempo does the least harm.
+  beatS += Math.round((beatsS[beatsS.length >> 1]! - beatS) / beat) * beat;
+  for (const reachS of [0.04, 0.03, 0.02, 0.015, 0.015, 0.015]) {
+    const points = beatsS.map((atS) => ({
       x: Math.round((atS - beatS) / beat),
       y: offGrid(atS, beatS, beat),
       weight: 1,
     }));
-    const line = fitLine(points);
+    const line = fitLine(points.filter(({ y }) => Math.abs(y) < reachS));
     beatS += line.at0;
     beat += line.slope;
   }
-  return { beat, beatS, friends: friendsOf(beatS, 0.015).length };
+  return snapped({ bpm: 60 / beat, beatS }, beatsS);
+}
+
+/**
+ * On a clock whose hand turns once in half a beat, all beats point the same way, but only at the right
+ * tempo. Half a beat, because some beats may have slipped by as much.
+ */
+function commonClock(beatsS: readonly number[]): { beat: number; beatS: number } {
+  const usual = quantile(
+    beatsS.slice(8).map((atS, i) => (atS - beatsS[i]!) / 8),
+    0.5,
+  );
+  const clocks = Array.from({ length: 2 * SPEEDS + 1 }, (_, i) => {
+    const beat = usual * (1 + (i - SPEEDS) * SPEED_STEP);
+    const turn = (4 * Math.PI) / beat;
+    const x = mean(beatsS.map((atS) => Math.cos(turn * atS)));
+    const y = mean(beatsS.map((atS) => Math.sin(turn * atS)));
+    return { beat, beatS: Math.atan2(y, x) / turn, agreement: Math.hypot(x, y) };
+  });
+  const { beat, beatS } = clocks.reduce((a, b) => (b.agreement > a.agreement ? b : a));
+  const onBeat = beatsS.filter((atS) => Math.abs(offGrid(atS, beatS, beat)) < beat / 4);
+  return { beat, beatS: onBeat.length < beatsS.length / 2 ? beatS + beat / 2 : beatS };
 }
 
 /** Music made on a computer has a whole number of beats per minute, unless that fits clearly worse. */
@@ -180,34 +203,18 @@ function snapped(fixed: FixedTempo, beatsS: readonly number[]): FixedTempo {
   return error(whole) < error(fixed) + 0.002 ? whole : fixed;
 }
 
-/** Whether a fixed tempo explains the whole song. */
-function isSteady({ bpm, beatS }: FixedTempo, beatsS: readonly number[], attacks: Float32Array) {
-  const beat = 60 / bpm;
-  const clarity = beatsS.map((_, i) => {
-    const near = beatsS.slice(Math.max(0, i - 4), i + 5);
-    return pileUp(
-      attacks,
-      near,
-      near.map(() => 1),
-      0.02,
-    ).height;
-  });
-  const clear = 0.3 * quantile(clarity, 0.75);
-  const perStretch = Math.max(8, Math.round(15 / beat));
+/**
+ * Whether the beats stay around a fixed tempo. A drummer plays around a click, and what listeners follow
+ * is the click. A melody can pull the beats by half a beat, which says nothing about the tempo.
+ */
+function keepsTime({ bpm, beatS }: FixedTempo, beatsS: readonly number[]): boolean {
   const errors: number[] = [];
-  for (let from = 0; from < beatsS.length; from += perStretch) {
-    const offs = beatsS
-      .slice(from, from + perStretch)
-      .filter((_, i) => clarity[from + i]! > clear)
-      // A melody can pull the beats by half a beat, which says nothing about the tempo.
-      .map((atS) => Math.abs(offGrid(atS, beatS, beat / 2)));
-    if (offs.length > perStretch / 3) errors.push(quantile(offs, 0.5));
+  for (let from = 0; from === 0 || from + 8 < beatsS.length; from += 16) {
+    const offs = beatsS.slice(from, from + 16).map((atS) => offGrid(atS, beatS, 30 / bpm));
+    errors.push(quantile(offs.map(Math.abs), 0.5));
   }
-  const share = (test: (error: number) => boolean) => errors.filter(test).length / errors.length;
-  if (share((error) => error < 0.008) === 1) return true;
   // A machine comes back to its grid exactly, whatever the tune did in between. A drummer never does.
-  const drifts = share((error) => error > 0.008 && error < beat / 8);
-  return share((error) => error < 0.003) >= 0.4 && drifts <= 0.2;
+  return quantile(errors, 0.8) < 0.025 || quantile(errors, 0.4) < 0.003;
 }
 
 /** Seconds from the nearest beat of a grid. */

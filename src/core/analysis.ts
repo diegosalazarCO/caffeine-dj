@@ -11,7 +11,7 @@ import { roundTo } from './lib/stats.ts';
 import type { BeatGrid, TrackAnalysis } from './track.ts';
 
 /** Raise it when results change, of this or of `describeSound`, so that stored ones are thrown away. */
-export const ANALYSER_VERSION = 2;
+export const ANALYSER_VERSION = 3;
 /** Samples per second of the mono audio it takes. */
 export { ANALYSIS_RATE };
 

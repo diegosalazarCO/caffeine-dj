@@ -81,6 +81,16 @@ describe('music made by a machine', () => {
     expect(grid).toMatchObject({ beatsPerBar: 4, feel: 'triplet' });
   });
 
+  // Six even notes to a bar can be heard as three beats or, at two thirds of the tempo, as two.
+  it('is not fooled by fast rock in three', () => {
+    const notes = [0, 0.5, 1, 1.5, 2, 2.5];
+    const drums = { kick: [0], snare: [2], hat: notes };
+    const style: Style = { beatsPerBar: 3, drums, bass: notes, keys: notes };
+    const { grid } = analyse('waltz', steadyBeats(184, 72, { beatsPerBar: 3 }), { style });
+    expect([92, 184]).toContain(grid.bpm);
+    expect(grid.beatsPerBar).toBe(3);
+  });
+
   it('starts counting in the quiet intro, before the drums', () => {
     const beatsS = steadyBeats(120, 24, { from: 1.1 });
     const sections = [{ bars: 8, drums: false, bass: false }, { bars: 16 }];
@@ -135,6 +145,30 @@ describe('music played by people', () => {
     expect(hasClearBeat(facts)).toBe(true);
   });
 
+  it('hears the click behind a drummer who plays around it', () => {
+    const clickS = steadyBeats(118, 48);
+    const random = seededRandom(1);
+    let lateS = 0;
+    const playedS = clickS.map((atS) => {
+      lateS = 0.85 * lateS + 0.012 * (2 * random() - 1);
+      return atS + lateS;
+    });
+    const facts = analyse('rock', playedS, { looseS: 0.01 });
+    expect(facts.grid).toMatchObject({ bpm: 118 });
+    expect(facts.grid.beatsS).toBeUndefined();
+    expect(Math.max(...errorsS(facts, clickS))).toBeLessThan(0.012);
+  });
+
+  it('doubts a map that slides by half a beat in a break', () => {
+    const wandering = playedTrack(120, seededRandom(3), { wander: 0.015, bars: 48 }).grid.beatsS!;
+    const sections = [{ bars: 16 }, { bars: 8, drums: false, bass: false }, { bars: 24 }];
+    const confidenceWith = (keys: readonly number[]) => {
+      const style: Style = { drums: STYLES.rock.drums, bass: [0, 1, 2, 3], keys };
+      return analyse('rock', wandering, { style, sections }).grid.confidence;
+    };
+    expect(confidenceWith([0.5, 1.5, 2.5, 3.5])).toBeLessThan(0.8 * confidenceWith([0, 1, 2, 3]));
+  });
+
   it('follows a band into a faster second half', () => {
     const slow = steadyBeats(100, 12);
     const beatsS = [...slow, ...steadyBeats(108, 12, { from: slow.at(-1)! }).slice(1)];
@@ -174,6 +208,15 @@ describe('what has no beat', () => {
 });
 
 describe('everything else', () => {
+  it.each([0.7, 0.25])('answers the same for a file at %d of the level', (gain) => {
+    const beatsS = steadyBeats(118, 24).map((atS, i) => atS + 0.1 * Math.sin(i / 14));
+    const mono = renderSong({
+      ...{ style: STYLES.rock, beatsS, sections: [{ bars: 24 }] },
+      ...{ tonic: 9, minor: true, looseS: 0.005 },
+    });
+    expect(analyseMusic(mono.map((sample) => gain * sample))).toEqual(analyseMusic(mono));
+  });
+
   const beatsS = steadyBeats(130, 40, { from: 0.3 });
   const sections = [
     { bars: 8, drums: false, bass: false, gain: 0.5 },

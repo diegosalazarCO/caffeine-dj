@@ -1,10 +1,17 @@
 // Puts the pulse together: its tempo, its beats, its bars, and how far to trust them.
-import { mean, roundTo } from '../lib/stats.ts';
+import { mean, quantile, roundTo } from '../lib/stats.ts';
 import type { BeatsPerBar, Feel } from '../track.ts';
 import { findBars, halfBeatsOf, metreOf, repetition, type HalfBeats, type Senses } from './bars.ts';
 import { trackBeats } from './beats.ts';
 import { frameAt, startOfMusic } from './hearing.ts';
-import { findPulse, offBeatsOf, type BeatTracker, type FixedTempo, type Pulse } from './pulse.ts';
+import {
+  findPulse,
+  longestSlide,
+  offBeatsOf,
+  type BeatTracker,
+  type FixedTempo,
+  type Pulse,
+} from './pulse.ts';
 import { tempoCurves } from './tempo.ts';
 
 export interface Rhythm {
@@ -20,6 +27,8 @@ export interface Rhythm {
 
 /** Fewer beats than this are no evidence. */
 const FEWEST_BEATS = 16;
+/** Strokes as soft as this say nothing. */
+const ALMOST_NOTHING = 0.02;
 
 /** Null where there is not enough music to tell. */
 export function findRhythm(senses: Senses, attacks: Float32Array, endS: number): Rhythm | null {
@@ -36,7 +45,11 @@ export function findRhythm(senses: Senses, attacks: Float32Array, endS: number):
     beatsS,
     beatsPerBar,
     feel: feelOf(beatsS, senses),
-    confidence: confidenceOf(support, shareOfHits(beatsS, senses), onBeat),
+    confidence: roundTo(
+      confidenceOf(support, shareOfHits(beatsS, senses), onBeat) *
+        (pulse.fixed ? 1 : consistency(beatsS, senses)),
+      3,
+    ),
   };
 }
 
@@ -49,7 +62,8 @@ interface Reading {
 
 /**
  * Two thirds or three quarters of the tempo can repeat nearly as well over a few beats. But only at the
- * right one are the bars alike too, so every candidate is played through before one is chosen.
+ * right one are the bars alike too and the beats strong, so every candidate is played through before one
+ * is chosen.
  */
 function bestReading(senses: Senses, attacks: Float32Array, endS: number): Reading | null {
   const { onsets } = senses;
@@ -58,13 +72,16 @@ function bestReading(senses: Senses, attacks: Float32Array, endS: number): Readi
   let best: Reading | null = null;
   let toBeat = -Infinity;
   for (const { bpmAt, support, appeal } of tempoCurves(onsets.all)) {
-    if (appeal + 0.5 < toBeat) continue; // not even with perfect bars
+    if (appeal + 0.7 < toBeat) continue; // not even with perfect bars and beats
     const roughS = track(bpmAt);
     if (roughS.length < FEWEST_BEATS) continue;
     const pulse = findPulse(attacks, roughS, track, endS);
     const half = halfBeatsOf(pulse.beatsS, senses);
     const beatsPerBar = metreOf(half);
-    const value = appeal + 0.5 * repetition(half, 2 * beatsPerBar);
+    const value =
+      appeal +
+      0.5 * repetition(half, 2 * beatsPerBar) +
+      0.2 * standOut(pulse.beatsS, senses, [1 / 3, 2 / 3]);
     if (value <= toBeat) continue;
     best = { pulse, half, beatsPerBar, support };
     toBeat = value + 0.05; // the first is the most likely, so it takes more than a hair
@@ -84,6 +101,33 @@ function strokesAt(beatsS: readonly number[], { onsets }: Senses, place: number)
   });
 }
 
+/**
+ * How much stronger the beats are than some places between them, from -1 to 1. Fast music in three, heard
+ * at two thirds of its tempo, has strokes as strong at the thirds.
+ */
+function standOut(beatsS: readonly number[], senses: Senses, places: readonly number[]): number {
+  const onBeat = strongest(beatsS, senses, [0]);
+  const between = strongest(beatsS, senses, places);
+  return (onBeat - between) / (onBeat + between + ALMOST_NOTHING);
+}
+
+function strongest(beatsS: readonly number[], senses: Senses, places: readonly number[]): number {
+  return Math.max(...places.map((place) => mean(strokesAt(beatsS, senses, place))));
+}
+
+/**
+ * A map can slip by half a beat for a while, often in a break. It slides there faster than people change
+ * their tempo, or sounds start between its beats, unlike in the rest of the song. From 0 to 1.
+ */
+function consistency(beatsS: readonly number[], senses: Senses): number {
+  const stretches: number[] = [];
+  for (let from = 0; from === 0 || from + 8 < beatsS.length; from += 16)
+    stretches.push(standOut(beatsS.slice(from, from + 17), senses, [1 / 2]));
+  const worst = Math.min(...stretches) - quantile(stretches, 0.5);
+  // The weights keep nearly all good maps of songs with known beats above 0.5, and half of the bad ones below.
+  return Math.max(0, 1 - 2 * longestSlide(beatsS)) * (1 + 0.4 * worst);
+}
+
 /** Share of the beats on which more starts than at nearly all places before the next one. */
 function shareOfHits(beatsS: readonly number[], senses: Senses): number {
   const between = [0.12, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.88].map((place) =>
@@ -98,11 +142,11 @@ function shareOfHits(beatsS: readonly number[], senses: Senses): number {
 
 /** Beats are split in three when more starts at a third or two thirds than at a half or a quarter. */
 function feelOf(beatsS: readonly number[], senses: Senses): Feel {
-  const strongest = (places: number[]) =>
-    Math.max(...places.map((place) => mean(strokesAt(beatsS, senses, place))));
-  const inThree = strongest([1 / 3, 2 / 3]);
-  const inTwo = strongest([1 / 4, 1 / 2, 3 / 4]);
-  return inThree > 0.15 * strongest([0]) && inThree > 3 * inTwo ? 'triplet' : 'straight';
+  const inThree = strongest(beatsS, senses, [1 / 3, 2 / 3]);
+  const inTwo = strongest(beatsS, senses, [1 / 4, 1 / 2, 3 / 4]);
+  return inThree > 0.15 * strongest(beatsS, senses, [0]) && inThree > 3 * inTwo
+    ? 'triplet'
+    : 'straight';
 }
 
 /**
@@ -111,5 +155,5 @@ function feelOf(beatsS: readonly number[], senses: Senses): Feel {
  */
 function confidenceOf(support: number, hits: number, onBeat: number): number {
   const evidence = 10 * (hits - 0.7) + 1.5 * Math.log(Math.max(0.01, support) / 0.12);
-  return roundTo(Math.sqrt(Math.max(0, 2 * onBeat - 1)) / (1 + Math.exp(-evidence)), 3);
+  return Math.sqrt(Math.max(0, 2 * onBeat - 1)) / (1 + Math.exp(-evidence));
 }

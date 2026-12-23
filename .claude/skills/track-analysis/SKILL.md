@@ -50,18 +50,23 @@ Each step is one file in `src/core/analysis/`:
    towards 122 BPM by a curve 1.3 octaves wide. The best path through all stretches is the tempo.
 4. `beats.ts`: the chain of onsets that fits that tempo best (Ellis, 2007).
 5. `attacks.ts` and `pulse.ts`: moves the beats onto the attacks, which are known to the millisecond, by piling
-   up those around 13 beats. Then one fixed tempo if it explains the whole song, or a map if not.
+   up those around 13 beats. Then one fixed tempo if the beats stay within 25 ms of it in four stretches out of
+   five, because a drummer plays around a click, or a map if not.
 6. `harmony.ts`: which of the 12 notes sound, for the bass and for the rest.
 7. `bars.ts`: adds up clues for each place where the bar could start: kicks, chord and bass changes, new sounds,
    snares on 2 and 4, and the start of the song. Three or four beats to a bar: which of them repeats better.
 8. `rhythm.ts`: plays through 2/3, 3/4, 4/3 and 3/2 of the tempo as well, and takes one of them if the bars then
-   repeat clearly better. Also the confidence and the triplet feel.
+   repeat clearly better and the beats are stronger than the thirds between them. Also the confidence and the
+   triplet feel.
 9. `key-finder.ts` and `cues.ts`.
 
 Traps that cost time, so do not walk into them again:
 
 - A tempo that is 1 % off lets beats drift by half a beat in a break without drums. So the beats are found
-  twice, the second time at the exact tempo.
+  twice, the second time at the usual tempo around each moment, which a few slipped beats cannot change.
+- Half-beat slips also spoil a search for the fixed tempo, so that one ignores by which half a beat is off.
+- A map can still slip by half a beat in a break. Drums that stop leave no clue, so the confidence of a map falls
+  where it slides faster than people change their tempo.
 - The first and last seconds are the largest change of a song and say nothing about its bars.
 - **Published tempos are often wrong**: 7 of the 52 below. When the analyser disagrees with a label, check the file
   before you touch the code.
@@ -74,17 +79,25 @@ Measured with throwaway scripts in December 2026, on the songs it was built with
 
 | Measured on                                                                | Tempo                               | On the beat | First beat of the bar | Right ones that are sure | Wrong ones that are sure |
 | -------------------------------------------------------------------------- | ----------------------------------- | ----------- | --------------------- | ------------------------ | ------------------------ |
-| 52 songs with a published tempo, corrected, and the 5 demo songs           | 54 exact, 3 half or double, 0 wrong | 54 of 56    | 48 of 56              | 53 of 54                 | 2 of 2                   |
-| 448 pieces of 30 and 60 s out of them                                      | 4 wrong                             | 416         | 343                   | 402 of 416               | 23 of 32                 |
-| 120 synthesised songs in 20 styles, 79 of them with a wandering tempo      | 93 exact, 27 half or double         | 117         | 111                   | 115 of 117               | 3 of 3                   |
-| 226 of both, under speech, echo or a loose piano, or with a wobbling tempo | 17 wrong                            | 190         | 143                   | 171 of 190               | 4 of 36                  |
+| 52 songs with a published tempo, corrected, and the 5 demo songs           | 54 exact, 3 half or double, 0 wrong | 53 of 56    | 48 of 56              | 53 of 53                 | 2 of 3                   |
+| 448 pieces of 30 and 60 s out of them                                      | 3 wrong                             | 420         | 345                   | 406 of 420               | 13 of 28                 |
+| 120 synthesised songs in 20 styles, 79 of them with a wandering tempo      | 93 exact, 27 half or double         | 117         | 111                   | 114 of 117               | 2 of 3                   |
+| 226 of both, under speech, echo or a loose piano, or with a wobbling tempo | 16 wrong                            | 190         | 144                   | 145 of 190               | 2 of 36                  |
 | 108 pieces of noise, speech, drones and free piano                         | none to find                        |             |                       |                          | 0 of 108                 |
+
+Made-up metal and rock around real strokes from the Groove MIDI dataset, held to 95 % of the beats within 25 ms:
+
+| Songs                                    | Can be mixed on | Of those sure of |
+| ---------------------------------------- | --------------- | ---------------- |
+| 96 to a click, with breaks without drums | 86              | 86 of 88         |
+| 48 in fast three, 140 to 215 BPM         | 45              | 45 of 48         |
+| 64 whose tempo drifts by 0.6 to 2.5 %    | 25              | 18 of 40         |
 
 One song has no known beat, hence 56. What is wrong and sure is half a beat off, all but a few times.
 
 - Beat position: within 3 ms on steady synthesised songs and the 4 steady demo songs. With a wandering tempo,
-  typically 8 ms, and up to 26 ms in one song of ten. On _Hall of the Metal King_, the one real song with a map,
-  1 ms typically and 16 ms at worst.
+  typically 8 ms, and more than 27 ms in one song of ten. _Hall of the Metal King_ strays a little from a fixed
+  tempo and gets one all the same: 6 ms off typically, 14 ms for one beat in twenty.
 - Key: right on 4 demo songs, and the relative minor on the fifth. On the synthesised songs 85 of 120 right and
   115 right or a neighbour. Of the 116 it was sure of, 3 would clash.
 - Speed on one cloud core: 1.3 s for 4 minutes of music, 4 s for 10, in a process of 300 MB.
