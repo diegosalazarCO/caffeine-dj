@@ -224,6 +224,97 @@ describe('the wish', () => {
     expect(listed().slice(1)).toEqual(['103']);
   });
 
+  describe('goes on with any song rather than fall silent', () => {
+    const [x, y] = [crate('x', at(100), at(102), at(104)), crate('y', at(106), at(108))];
+    const fourSongs = 4 * 80;
+
+    it('when nothing fits any more before the first song is there', async () => {
+      const { session, read, listed, wait, start } = await studio([x]);
+      let deliver = () => {};
+      read.mockImplementationOnce(
+        (id) =>
+          new Promise((resolve) => {
+            deliver = () => resolve({ audio: new ArrayBuffer(4), analysis: analyses.get(id)! });
+          }),
+      );
+      await start();
+      session.setWish({ leftOut: ['x'] });
+      expect(listed()).toEqual(['100']);
+      deliver();
+      await wait(fourSongs);
+      expect(session.view().songs).toBe(0);
+      expect(session.view().phase).not.toBe('IDLE');
+    });
+
+    it('when no song that fits will play, and says so', async () => {
+      const { session, mixer, read, reads, refresh, wait, start } = await studio([x, y]);
+      const broken = new ArrayBuffer(8);
+      mixer.brokenFiles.add(broken);
+      read.mockImplementation(async (id) => ({
+        audio: id === '106' || id === '108' ? broken : new ArrayBuffer(4),
+        analysis: analyses.get(id)!,
+      }));
+      await start();
+      session.setWish({ leftOut: ['x'] });
+      await settle();
+      expect(session.view()).toMatchObject({
+        songs: 2,
+        message: 'These songs will not play',
+        next: { ready: true },
+      });
+      // What is new and does not help leaves the next song alone.
+      const asked = reads().length;
+      await refresh({ ...x, tracks: [...x.tracks, at(105)] }, y);
+      expect(reads()).toHaveLength(asked);
+      await wait(fourSongs);
+      while (session.view().phase !== 'CRUISING') await wait(1);
+      await refresh(x, { ...y, tracks: [...y.tracks, at(107)] });
+      expect(session.view()).toMatchObject({ message: null, next: { track: { id: '107' } } });
+    });
+
+    it('when the last song that fits is deleted', async () => {
+      const { session, refresh, wait, start } = await studio([x, crate('y', at(106))], {
+        wish: { moods: [], leftOut: ['x'] },
+      });
+      await start();
+      await refresh(x, crate('y'));
+      await wait(fourSongs);
+      expect(session.view().phase).not.toBe('IDLE');
+    });
+  });
+
+  it('takes whatever comes when the library was empty for a while', async () => {
+    const { session, refresh, wait, start } = await studio([crate('x', at(100)), crate('y')], {
+      wish: { moods: [], leftOut: ['y'] },
+    });
+    await start();
+    await refresh(crate('x'), crate('y'));
+    await wait(120);
+    expect(session.view().next).toBeNull();
+    await refresh(crate('x'), crate('y', at(106)));
+    expect(session.view()).toMatchObject({ songs: 0, next: { track: { id: '106' }, ready: true } });
+  });
+
+  it('can start with the one song that fits, also when it was the last one to play', async () => {
+    const { session, list, read, wait, start } = await studio(
+      [crate('x', at(100)), crate('y', at(102))],
+      { wish: { moods: [], leftOut: ['y'] } },
+    );
+    await start();
+    for (const answer of [list, read]) answer.mockRejectedValue(new SourceUnreachable('asleep'));
+    await wait(400);
+    expect(session.view().phase).toBe('IDLE');
+    session.setWish({ leftOut: [] });
+    session.setWish({ leftOut: ['y'] });
+    expect(session.view()).toMatchObject({ canStart: true, songs: 1 });
+    read.mockImplementation(async (id) => ({
+      audio: new ArrayBuffer(4),
+      analysis: analyses.get(id)!,
+    }));
+    await start();
+    expect(session.view()).toMatchObject({ phase: 'CRUISING', live: { track: { id: '100' } } });
+  });
+
   it('is part of the choices, and a wish that is the same changes nothing', async () => {
     const wish = { moods: [ONE], leftOut: ['gone'] };
     const { session, reads, start } = await studio([crate('x', ...songs)], { wish });

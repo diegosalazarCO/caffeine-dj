@@ -75,6 +75,8 @@ export interface SessionFacts extends Pick<
   'paused' | 'crates' | 'wish' | 'moods' | 'songs' | 'tracks' | 'problems'
 > {
   readonly offline: boolean;
+  /** One of the songs that fit will play, as far as we know. */
+  readonly canPlay: boolean;
   /** What to say when no song will play. */
   readonly nothingPlays: string;
   /** The next track while it loads or waits. */
@@ -82,14 +84,17 @@ export interface SessionFacts extends Pick<
   readonly trackOn: (deck: DeckId) => Track | undefined;
 }
 
-type MomentFacts = Pick<SessionFacts, 'crates' | 'wish' | 'songs' | 'offline' | 'nothingPlays'>;
+type MomentFacts = Pick<
+  SessionFacts,
+  'crates' | 'wish' | 'songs' | 'offline' | 'canPlay' | 'nothingPlays'
+>;
 
 export function describeSession(
   state: ConductorState,
   facts: SessionFacts,
   nowS: number,
 ): SessionView {
-  const { offline, nothingPlays, upcoming, trackOn, ...shown } = facts;
+  const { offline, canPlay, nothingPlays, upcoming, trackOn, ...shown } = facts;
   const live = 'live' in state ? state.live : null;
   const mix = 'mix' in state ? state.mix : null;
   const arriving = 'arriving' in state ? state.arriving : null;
@@ -106,11 +111,8 @@ export function describeSession(
     next: arriving ? view(arriving) : upcoming && waiting(upcoming, state),
     bpm: live && heardBpm(live, nowS),
     locked: mix?.plan.beatMatched ?? false,
-    message: describeMoment(state, { ...shown, offline, nothingPlays }, nowS),
-    canStart:
-      state.phase === 'IDLE' &&
-      shown.songs > 0 &&
-      shown.tracks.some(({ id }) => !shown.problems.has(id)),
+    message: describeMoment(state, { ...shown, offline, canPlay, nothingPlays }, nowS),
+    canStart: state.phase === 'IDLE' && canPlay,
     canMixNext: state.phase === 'CRUISING' || state.phase === 'HOLD_LOOP',
   };
 }
@@ -146,10 +148,10 @@ function describeMoment(state: ConductorState, facts: MomentFacts, nowS: number)
   if (state.phase === 'PHASE_LOCKING') return countdown(state.live, state.mix, nowS);
   if (state.phase === 'TRANSITIONING') return 'Mixing';
   if (facts.offline) return 'Lost the connection';
-  const missing = facts.songs ? null : whatIsMissing(facts);
+  const missing = facts.canPlay ? null : whatIsMissing(facts);
   switch (state.phase) {
     case 'IDLE':
-      if (missing) return missing;
+      if (missing) return facts.songs ? facts.nothingPlays : missing;
       return {
         new: null,
         starved: 'The next track never arrived',
@@ -168,8 +170,9 @@ function describeMoment(state: ConductorState, facts: MomentFacts, nowS: number)
   }
 }
 
-/** Why no song fits the wish. */
-function whatIsMissing({ crates, wish }: MomentFacts): string {
+/** Why no song of the wish can play. */
+function whatIsMissing({ crates, wish, songs }: MomentFacts): string {
+  if (songs) return 'These songs will not play';
   const filled = crates.filter(({ tracks }) => tracks.length);
   if (!filled.length) return 'There are no songs here yet';
   if (filled.every(({ id }) => wish.leftOut.includes(id))) return 'Every playlist is left out';
