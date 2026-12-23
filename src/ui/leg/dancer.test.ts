@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { DeckView, SessionView } from '../../app/view.ts';
+import type { DeckView } from '../../app/view.ts';
 import type { Movement } from './dance.ts';
-import { Dancer } from './dancer.ts';
-
-type Look = Pick<SessionView, 'phase' | 'live' | 'next'>;
+import { Dancer, type Look } from './dancer.ts';
 
 /** 120 BPM, so that a beat takes 500 ms. */
 const BEAT_MS = 500;
@@ -22,8 +20,16 @@ const alone = (ms: number): Look => ({
   phase: 'CRUISING',
   live: deck('one', ms / BEAT_MS),
   next: deck('other', null),
+  mix: null,
 });
-const calm = (): Look => ({ phase: 'CRUISING', live: deck('slow', null), next: null });
+const calm = (): Look => ({
+  phase: 'CRUISING',
+  live: deck('slow', null),
+  next: null,
+  mix: null,
+});
+/** Eight seconds long. */
+const mixFrom = (startMs: number, ms: number) => ({ share: (ms - startMs) / 8000, lengthS: 8 });
 
 /** Looks ten times a second and draws about sixty times, like the page. */
 function dance(dancer: Dancer, lookAt: (ms: number) => Look, fromMs: number, toMs: number) {
@@ -63,6 +69,18 @@ describe('a song with a clear beat', () => {
       expect(lifts.get(beatMs)).toBeCloseTo(0);
       expect(lifts.get(beatMs + 360)).toBeGreaterThan(0.4);
     }
+  });
+
+  it('waits for slow headphones', () => {
+    const [near, far] = [awake(), awake()];
+    for (let ms = 2000; ms < 2500; ms += 20) {
+      if (ms % 100 === 0) for (const dancer of [near, far]) dancer.look(alone(ms), ms);
+      far.movementAt(ms, 200);
+    }
+    // At 2.36 s the foot is in the air, and whoever hears that 0.2 s later sees it then.
+    const { lift } = near.movementAt(2360);
+    expect(lift).toBeGreaterThan(0.4);
+    expect(far.movementAt(2560, 200).lift).toBeCloseTo(lift);
   });
 
   it('moves on between two looks without a jump', () => {
@@ -194,18 +212,22 @@ describe('a mix', () => {
   // From second 2 to 10. The next song is half a beat apart, so that it can be told from the first.
   const mixing = (ms: number): Look => ({
     phase: 'TRANSITIONING',
-    live: deck('one', ms / BEAT_MS, { positionS: ms / 1000, mixWindow: { fromS: 2, toS: 10 } }),
+    live: deck('one', ms / BEAT_MS),
     next: deck('other', ms / BEAT_MS + 0.5),
+    mix: mixFrom(2000, ms),
   });
   const after = (ms: number): Look => ({
     phase: 'DECK_SWAP',
     live: deck('other', ms / BEAT_MS + 0.5),
     next: null,
+    mix: null,
   });
 
   it('goes evenly from the one song to the other', () => {
     const frames = dance(awake(), mixing, 2000, 10_000);
     expect(frames[0]!.movement.mixed).toBeCloseTo(0);
+    expect(new Set(frames.map(({ movement }) => movement.mix)).size).toBe(1);
+    expect(frames[0]!.movement.mix).not.toBeNull();
     expect(frames.find(({ ms }) => ms === 6000)!.movement.mixed).toBeCloseTo(0.5, 1);
     expect(frames.at(-1)!.movement.mixed).toBeGreaterThan(0.98);
     expect(largestStep(frames.map(({ movement }) => movement.mixed))).toBeLessThan(0.01);
@@ -227,8 +249,9 @@ describe('a mix', () => {
     dance(dancer, after, 10_000, 12_000);
     const again = (ms: number): Look => ({
       phase: 'TRANSITIONING',
-      live: { ...after(ms).live!, positionS: ms / 1000, mixWindow: { fromS: 12, toS: 20 } },
+      live: after(ms).live,
       next: deck('third', ms / BEAT_MS + 0.5),
+      mix: mixFrom(12_000, ms),
     });
     // At the very top, on a beat of both, all of the push is in the angle.
     const { live, next } = dance(dancer, again, 12_000, 14_280).at(-1)!.movement;
@@ -256,7 +279,7 @@ describe('a mix', () => {
     const dancer = awake();
     const last = dance(dancer, mixing, 2000, 10_000).at(-1)!.movement;
     const first = dance(dancer, after, 10_000, 10_020)[0]!.movement;
-    expect(first).toMatchObject({ next: null, mixed: 0 });
+    expect(first).toMatchObject({ next: null, mixed: 0, mix: null });
     const [[out, around], [lastOut, lastAround]] = [topOf(first.live), topOf(last.next)];
     expect(Math.hypot(out - lastOut, around - lastAround)).toBeLessThan(0.2);
     expect(Math.abs(first.lift - last.lift)).toBeLessThan(0.1);

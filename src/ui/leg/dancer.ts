@@ -1,5 +1,5 @@
 import { asShare, partWay } from '../../core/lib/share.ts';
-import type { DeckView, SessionView } from '../../app/view.ts';
+import type { DeckView, MixView, SessionView } from '../../app/view.ts';
 import { beatNow, lookAgain, type BeatClock } from './beat-clock.ts';
 import {
   DELAY,
@@ -12,6 +12,9 @@ import {
   type Movement,
   type Wave,
 } from './dance.ts';
+
+/** What it has to know of the session. */
+export type Look = Pick<SessionView, 'phase' | 'live' | 'next' | 'mix'>;
 
 /** A song that the leg moves to. */
 interface Partner {
@@ -28,7 +31,7 @@ interface Partner {
 const CALM_MS = 5200;
 const CALM = 0.5;
 /** The leg has turned to both sides and is back after so many beats or milliseconds. */
-const TURN_BEATS = 32;
+export const TURN_BEATS = 32;
 const CALM_TURN_MS = 32_000;
 /** How long it takes to start, and to come to rest. */
 const [WAKE_MS, REST_MS] = [500, 350];
@@ -63,15 +66,15 @@ export class Dancer {
     this.stood ||= !awake;
   }
 
-  look({ phase, live, next }: Pick<SessionView, 'phase' | 'live' | 'next'>, nowMs: number) {
-    const mixing = phase === 'TRANSITIONING' && live?.mixWindow && next;
+  look({ phase, live, next, mix }: Look, nowMs: number) {
+    const mixing = phase === 'TRANSITIONING' && mix && next;
     // The next song has become the one that plays. Its wave goes on.
     if (this.mix && !mixing) this.live = this.next;
     if (this.stood) this.stopClocks();
     this.live = live && partnerFor(live, this.live, nowMs);
     const apart = 0.5 - (this.live?.shift ?? 0);
     this.next = mixing ? partnerFor(next, this.next, nowMs, apart) : null;
-    this.mix = mixing ? followMix(live, this.mix, nowMs) : null;
+    this.mix = mixing ? followMix(mix, this.mix, nowMs) : null;
     // After a pause a phone may need a moment until the sound really goes on.
     const heardAt = live && (live.beat ?? live.positionS);
     this.stood = heardAt === this.heardAt;
@@ -84,8 +87,8 @@ export class Dancer {
     this.next &&= { ...this.next, clock: null };
   }
 
-  /** What the leg does now. Ask once for each frame. */
-  movementAt(nowMs: number): Movement {
+  /** What the leg does now. Ask once for each frame. The sound that belongs to it is heard `lagMs` later than it is made. */
+  movementAt(nowMs: number, lagMs = 0): Movement {
     const passedMs = Math.min(LONGEST_FRAME_MS, Math.max(0, nowMs - this.lastMs));
     this.lastMs = nowMs;
     const change = this.awake ? passedMs / WAKE_MS : -passedMs / REST_MS;
@@ -95,12 +98,14 @@ export class Dancer {
     const turns = clock ? (passedMs * clock.speed) / TURN_BEATS : passedMs / CALM_TURN_MS;
     this.turned = (this.turned + turns * this.energy) % 1;
 
-    const mixed = this.mix ? asShare(beatNow(this.mix, nowMs)) : 0;
-    const [live, next] = [this.stepsOf(this.live, nowMs), this.stepsOf(this.next, nowMs)];
+    const heardMs = nowMs - lagMs;
+    const mixed = this.mix ? asShare(beatNow(this.mix, heardMs)) : 0;
+    const [live, next] = [this.stepsOf(this.live, heardMs), this.stepsOf(this.next, heardMs)];
     return {
       turn: TURN * Math.sin(FULL_TURN * this.turned),
       lift: this.energy * partWay(live.lift, next.lift, mixed),
-      ...{ live: live.ripple, next: next.ripple, mixed },
+      ...{ live: live.ripple, next: next.ripple, energy: this.energy },
+      ...{ mixed, mix: this.next?.id ?? null },
     };
   }
 
@@ -132,9 +137,11 @@ function partnerFor(
   };
 }
 
-function followMix(live: DeckView, before: BeatClock | null, nowMs: number): BeatClock {
-  const { fromS, toS } = live.mixWindow!;
-  // The mix may be a moment long, or lie where the file has already ended.
-  const lengthS = Math.max(0.1, toS - fromS);
-  return lookAgain(before, (live.positionS - fromS) / lengthS, nowMs, 60 / lengthS);
+function followMix(
+  { share, lengthS }: MixView,
+  before: BeatClock | null,
+  nowMs: number,
+): BeatClock {
+  // It may be only a moment long.
+  return lookAgain(before, share, nowMs, 60 / Math.max(0.1, lengthS));
 }

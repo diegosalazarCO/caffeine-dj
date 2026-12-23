@@ -1,9 +1,13 @@
 <script lang="ts">
   import { prefersReducedMotion } from 'svelte/motion';
+  import { MediaQuery } from 'svelte/reactivity';
+  import { devicePixelRatio } from 'svelte/reactivity/window';
+  import type { Sounding } from '../app/session.ts';
   import type { SessionView } from '../app/view.ts';
-  import { Dancer } from './lib/dancer.ts';
-  import { drawLeg, standIn, STILL, type PlugAt } from './lib/leg.ts';
-  import { JACK, JACK_BOX } from './lib/plug.ts';
+  import { Dancer } from './leg/dancer.ts';
+  import { Figure } from './leg/figure.ts';
+  import { Hearing } from './leg/hearing.ts';
+  import { createPainter, type Painter } from './leg/painter.ts';
 
   interface Props {
     view: SessionView;
@@ -11,39 +15,63 @@
     audible: boolean;
     /** How high the pad is, at the lower end of the room. */
     pad: number;
+    /** What is heard at this moment. */
+    hear: () => Sounding;
   }
-  const { view, audible, pad }: Props = $props();
+  const { view, audible, pad, hear }: Props = $props();
 
-  const GRIP = 30;
-  const WEIGHTS = ['thin', 'middle', 'thick'] as const;
+  /** Until the page has been laid out, it has no size. No screen is smaller than this. */
+  const SMALLEST = 100;
+  /** Nobody sees more, and a phone would have to work for it. */
+  const MOST_PER_PIXEL = 3;
+  /** A page that was away for longer goes on from where it was. */
+  const LONGEST_FRAME_S = 0.1;
+  /** The browser measures the lag anew all the time, and a little differently. It is followed this slowly. */
+  const LAG_S = 0.5;
 
   let width = $state(0);
   let height = $state(0);
   let hidden = $state(document.hidden);
-  let movement = $state.raw(STILL);
-  /** Until the page has been laid out, it has no size. No screen is smaller than this. */
-  const SMALLEST = 100;
-  const stand = $derived(
-    Math.min(width, height) < SMALLEST ? null : standIn({ width, height }, height - pad / 2),
-  );
-  const drawing = $derived(stand && drawLeg(stand, movement));
-  const seen = $derived(stand !== null && !hidden);
-
-  /** Its cable goes a little way into the grip. */
-  function placeOf({ x, y, angle, size, length }: PlugAt) {
-    const unit = size / JACK_BOX.height;
-    const middle = JACK_BOX.height / 2;
-    return `translate(${x} ${y}) rotate(${angle}) scale(${unit * length} ${unit}) translate(-2 ${-middle})`;
-  }
-
-  let dancer = new Dancer();
+  let canvas = $state<HTMLCanvasElement>();
+  /** Null without WebGL2. The page is whole without the figure. */
+  let painter = $state.raw<Painter | null>(null);
+  const contrast = new MediaQuery('(forced-colors: active)');
   const calm = $derived(prefersReducedMotion.current);
+  const perPixel = $derived(Math.min(MOST_PER_PIXEL, devicePixelRatio.current ?? 1));
 
-  let frame = 0;
-  function draw(nowMs: number) {
-    movement = dancer.movementAt(nowMs);
-    // It stops by itself once the leg has come to rest.
-    frame = dancer.moving ? requestAnimationFrame(draw) : 0;
+  const figure = $derived.by(() => {
+    // Whoever asks for less movement gets a new leg, which stands still, and dances with another one after that.
+    void calm;
+    if (Math.min(width, height) < SMALLEST) return null;
+    return new Figure({ width, height, handle: height - pad / 2 });
+  });
+  let dancer = new Dancer();
+  const hearing = new Hearing();
+  let lagS: number | null = null;
+
+  $effect(() => {
+    if (!canvas) return;
+    const made = (painter = createPainter(canvas));
+    return () => made?.stop();
+  });
+  $effect(() => {
+    if (!painter || !figure || !canvas) return;
+    // They are other ones in a high contrast mode.
+    void contrast.current;
+    const { color, outlineColor } = getComputedStyle(canvas);
+    const colours = { ink: numbersIn(color), page: numbersIn(outlineColor) };
+    painter.show(figure.scene, colours, perPixel);
+    painter.paint();
+  });
+
+  /** The canvas begins and ends on whole pixels of the screen, or the browser would blur it to make it fit. */
+  const onScreen = (pixels: number) => `${Math.round(pixels * perPixel) / perPixel}px`;
+  const box = $derived(figure?.scene.box);
+
+  /** Of `rgb(0, 159, 212)`. */
+  function numbersIn(colour: string): readonly [number, number, number] {
+    const [red = 0, green = 0, blue = 0] = (colour.match(/[\d.]+/g) ?? []).map(Number);
+    return [red, green, blue];
   }
 
   $effect(() => {
@@ -51,37 +79,47 @@
     if (audible) dancer.look(view, performance.now());
   });
   $effect(() => {
+    if (!painter || !figure) return;
     if (calm) {
-      // Whoever allows movement again sees it start from the still leg.
       dancer = new Dancer();
-      movement = STILL;
       return;
     }
     dancer.setAwake(audible, performance.now());
-    if (!seen || !dancer.moving) return;
-    frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
+    if (hidden) return;
+    return dance(figure, painter);
   });
+
+  /** Asks for frames until the leg has come to rest. */
+  function dance(figure: Figure, painter: Painter): () => void {
+    let frame = 0;
+    let lastMs = performance.now();
+    const draw = (nowMs: number) => {
+      const passedS = Math.min(LONGEST_FRAME_S, Math.max(0, (nowMs - lastMs) / 1000));
+      lastMs = nowMs;
+      const heard = hear();
+      lagS = lagS === null ? heard.lagS : lagS + (heard.lagS - lagS) * Math.min(1, passedS / LAG_S);
+      hearing.listen(heard.live, heard.next, lagS, passedS);
+      figure.move(dancer.movementAt(nowMs, lagS * 1000), hearing, passedS);
+      painter.paint();
+      frame = isDancing() ? requestAnimationFrame(draw) : 0;
+    };
+    const isDancing = () => dancer.moving || !figure.atRest;
+    if (isDancing()) frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }
 </script>
 
 <svelte:document onvisibilitychange={() => (hidden = document.hidden)} />
 
 <div aria-hidden="true" bind:clientWidth={width} bind:clientHeight={height}>
-  {#if stand && drawing}
-    <svg {width} {height}>
-      <g transform="translate({stand.x} {stand.y}) scale({stand.scale})">
-        {#each WEIGHTS as weight (weight)}
-          <path d={drawing.lines[weight]} stroke-width={stand.widths[weight] / stand.scale} />
-        {/each}
-        {#each drawing.plugs as plug, toe (toe)}
-          <g class="plug" transform={placeOf(plug)}>
-            <rect width={GRIP} height={JACK_BOX.height} rx="4" />
-            <path d={JACK} transform="translate({GRIP - 0.5})" />
-          </g>
-        {/each}
-      </g>
-    </svg>
-  {/if}
+  <canvas
+    bind:this={canvas}
+    hidden={!painter || !figure}
+    style:left={box && onScreen(box.x)}
+    style:top={box && onScreen(box.y)}
+    style:width={box && onScreen(box.width)}
+    style:height={box && onScreen(box.height)}
+  ></canvas>
 </div>
 
 <style>
@@ -90,14 +128,11 @@
     inset: 0;
     pointer-events: none;
   }
-  svg {
+  /* The painter reads its two colours from here: the ink, and the page that shows around each cable. */
+  canvas {
     position: absolute;
-    overflow: visible;
-    fill: none;
-    stroke: var(--blue);
-  }
-  .plug {
-    fill: var(--blue);
-    stroke: none;
+    color: var(--blue);
+    outline-color: var(--rim);
+    forced-color-adjust: none;
   }
 </style>

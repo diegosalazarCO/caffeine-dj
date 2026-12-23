@@ -43,6 +43,23 @@ export interface SessionOptions extends SetOptions {
   readonly turnsAtOnce?: boolean;
 }
 
+/** What is heard of one song at this moment. */
+export interface Heard {
+  /** Of this song on this deck. A song can follow itself, and is then heard on both. */
+  readonly id: string;
+  /** In each band of `src/core/dsp/bands.ts`. Null before there is sound. The next look may use the same array. */
+  readonly powers: ArrayLike<number> | null;
+}
+
+/** For what moves with the sound. */
+export interface Sounding {
+  readonly live: Heard | null;
+  /** Only while it is mixed in. */
+  readonly next: Heard | null;
+  /** So much later than now it leaves the speakers or the headphones. */
+  readonly lagS: number;
+}
+
 /** What the listener chose, in the form in which the next session takes it. */
 export type Choices = Pick<SessionOptions, 'wish' | 'leaving' | 'preset'>;
 
@@ -236,6 +253,21 @@ export class Session {
   releasePad() {
     const { mixer } = this.ports;
     mixer.releasePad(padHomeS(this.state, mixer.nowS()));
+  }
+
+  /** What is heard of each song at this moment. Cheap enough to ask for every frame of the screen. */
+  hear(): Sounding {
+    const { state } = this;
+    const { mixer } = this.ports;
+    const heardOf = (deck: DeckId): Heard | null => {
+      const track = this.decks.get(deck)?.track;
+      return track ? { id: `${deck} ${track.id}`, powers: mixer.hear(deck) } : null;
+    };
+    return {
+      live: 'live' in state ? heardOf(state.live.id) : null,
+      next: 'mix' in state ? heardOf(state.mix.incoming.deck) : null,
+      lagS: mixer.lagS(),
+    };
   }
 
   /** Asks for the next song as soon as it is there, until one that fits the mood is live. */

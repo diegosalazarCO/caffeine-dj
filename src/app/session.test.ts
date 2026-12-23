@@ -520,18 +520,24 @@ describe('the view', () => {
     ];
     const { session, mixer, wait, start } = await studio([song('a', rock), song('b', house)]);
     await start();
-    await wait(10);
-    session.mixNext();
     const beats: number[] = [];
     const speeds: number[] = [];
+    const shares: number[] = [];
     while (session.view().live!.track.id === 'a') {
       await wait(0.25);
       const { live, message } = session.view();
       if (message !== 'Jamming' || live!.track.id !== 'a') continue;
       beats.push(live!.beat!);
       speeds.push(live!.bpm!);
+      shares.push(session.view().mix!.share);
     }
     const mix = mixer.commands.flatMap((c) => (c.type === 'mix' ? [c.mix] : []))[0]!;
+    // The song is over after a few bars, but the mix is not.
+    expect(session.view().mix).toBeNull();
+    expect(shares[0]).toBeLessThan(0.02);
+    expect(shares.at(-1)).toBeGreaterThan(0.98);
+    for (const [i, share] of shares.slice(1).entries())
+      expect(share - shares[i]!).toBeCloseTo(0.25 / (mix.endS - mix.startS), 6);
     // It goes on counting where the song was, and follows the tempo from the first song to the second.
     expect(beats[0]).toBeGreaterThanOrEqual(24);
     expect(beats.at(-1)! - beats[0]!).toBeGreaterThan(mix.plan.beats - 2);
@@ -580,6 +586,26 @@ it('sends the pad home on a quarter beat, and back at once when nothing plays', 
   await wait(10);
   session.releasePad();
   expect(mixer.neutralAtS).toBeCloseTo(10.2, 9);
+});
+
+it('hears the song that plays apart from the one that is mixed in', async () => {
+  const { session, mixer, wait, start } = await studio([song('a', at120), song('b', at120)]);
+  const [A, B] = [new Float32Array([1]), new Float32Array([2])];
+  Object.assign(mixer.sound, { A, B });
+  mixer.speakerLagS = 0.2;
+  expect(session.hear()).toEqual({ live: null, next: null, lagS: 0.2 });
+  await start();
+  await wait(2);
+  // The other deck holds a song already, but nobody hears it yet.
+  expect(session.hear()).toEqual({ live: { id: 'A a', powers: A }, next: null, lagS: 0.2 });
+  session.mixNext();
+  for (let s = 0; session.view().phase !== 'TRANSITIONING' && s < 120; s++) await wait(1);
+  expect(session.hear()).toMatchObject({
+    live: { id: 'A a', powers: A },
+    next: { id: 'B b', powers: B },
+  });
+  for (let s = 0; session.view().phase === 'TRANSITIONING' && s < 120; s++) await wait(1);
+  expect(session.hear()).toMatchObject({ live: { id: 'B b', powers: B }, next: null });
 });
 
 it('takes Build from the first press to the release', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crossingAt, liftAt, rippleOf, strengthAt, waveOf } from './dance.ts';
+import { liftAt, rippleOf, strengthAt, waveOf } from './dance.ts';
 
 const inFour = (beat: number) => ({ beat, beatsPerBar: 4 });
 /** Every 200th of a beat over two bars, also before the first beat of the song. */
@@ -62,13 +62,4 @@ describe('the foot', () => {
     const steps = lifts.slice(1).map((lift, i) => Math.abs(lift - lifts[i]!));
     expect(Math.max(...steps)).toBeLessThan(0.06);
   });
-});
-
-it('lets more and more cables follow the next song, until all of them do', () => {
-  const orders = Array.from({ length: 50 }, (_, i) => i / 49);
-  const followers = (mixed: number) => orders.reduce((sum, at) => sum + crossingAt(mixed, at), 0);
-  expect(followers(0)).toBe(0);
-  expect(followers(1)).toBe(50);
-  for (let step = 1; step <= 10; step++)
-    expect(followers(step / 10)).toBeGreaterThan(followers((step - 1) / 10));
 });

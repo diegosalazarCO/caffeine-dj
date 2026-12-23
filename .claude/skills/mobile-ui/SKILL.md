@@ -37,20 +37,34 @@ only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.
 
 ## The figure
 
-`Leg.svelte` draws it, and it takes no touches. The work is in `src/ui/lib/`, as pure code with tests:
+`Leg.svelte` holds its canvas and the loop of frames, and it takes no touches. The work is in `src/ui/leg/`:
 
-| File            | Holds                                                                                               |
-| --------------- | --------------------------------------------------------------------------------------------------- |
-| `leg.ts`        | The body, its cables, the camera, and where it stands in a room (`standIn`, `drawLeg`)              |
-| `dance.ts`      | What one beat does: the wave, the tap, and which cables follow the next song in a mix               |
-| `beat-clock.ts` | Carries `DeckView.beat`, which is new ten times a second, on between two looks                      |
-| `dancer.ts`     | Puts them together for one moment, starts and comes to rest, and says when there is nothing to draw |
+| Files                                                                    | Hold                                                                                                             |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `dance.ts`, `beat-clock.ts`, `dancer.ts`                                 | What the beat does: the turn, the tap and a wave for each song, and when there is nothing to draw                |
+| `hearing.ts`, `passage.ts`, `sounds.ts`, `memory.ts`                     | What the sound does: twelve voices from kick to cymbals, how loud the passage is, and both on their way down     |
+| `shape.ts`, `body.ts`, `stand.ts`, `room.ts`, `corners.ts`               | The body in centimetres, the camera, and where it stands in a room                                               |
+| `cables.ts`, `lay.ts`, `place.ts`, `aside.ts`, `ties.ts`, `rings.ts`     | The drawing: which cable goes where, and what moves it                                                           |
+| `plugs.ts`, `hang.ts`, `bows.ts`, `swing.ts`, `handover.ts`, `runner.ts` | Plugs and toes, cables that hang and swing, and the plugs that run down the leg in a mix                         |
+| `figure.ts`                                                              | Puts all of it together: a `Scene` of plain numbers, moved for each frame                                        |
+| `scene.ts`                                                               | What the figure hands to the painter                                                                             |
+| `painter.ts`, `shaders.ts`, `wire-shapes.ts`, `plug-shapes.ts`           | WebGL2: the scene as pixels, in one call. The page never waits for the shaders, and a lost context is made again |
 
-- It never listens to the sound. `beat` is null for a song without a clear beat, and then it sways slowly.
-- The loop stops while the music is paused or interrupted, the page is hidden, or less movement is asked for.
-- Widths are in pixels and lengths in centimetres. A line under 0.45 pixels disappears on a phone.
-- To judge a change, look at stills from the whole turn (-20 to 20 degrees) and the whole tap in every room, not
-  only at the leg at rest. Then measure a frame with the processor slowed 4 times: at most 8 ms.
+- To change the drawing, start in `cables.ts`: one line for each cable, in percent down and across the leg.
+- How far a mix is comes from `view.mix`, never from a song: in a bridge the first one is over after a quarter of it.
+- What it hears comes from `session.hear()`: 32 bands for each deck, from `src/audio/ears.ts`. Our own band counts on both
+  decks, or the leg would stand still while it plays alone. `beat` is null for a song
+  without a clear beat, and then the leg sways slowly and still plays what it hears.
+- Everything is counted in seconds and never in frames, and no list is made anew for each point. No two frames take the same
+  time, so a test with even ones proves little: `figure-music.test.ts` also uses 16, 17, 17 ms.
+- The loop stops once the music is paused or interrupted and the leg has come to rest, while the page is hidden, and when
+  less movement is asked for.
+- A WebGL context that was lost comes back without its extensions: ask for each one again. The test browser has no
+  `KHR_parallel_shader_compile`, so `player.spec.ts` plays that part itself.
+- Without a graphics chip there is no leg, because software would hold up the buttons. Most test browsers have none, so
+  the tests of the leg ask for it with `drawAnyway` in `player.spec.ts`, and all others run without it.
+- To judge a change, look at stills from the whole turn (-20 to 20 degrees) and the whole tap in every room, at rest, loud
+  and in a mix, not only at the leg at rest. Then measure a frame with the processor slowed 4 times: at most 2.5 ms.
 - Its room is the page above the buttons: `.figure` in `App.svelte`, behind everything else and in a layer of its own.
   `standIn` makes it as large as that room allows, and leans it back further the wider the room is.
 - The leg leaves the corner below and to the right of the handle free for words: `.corner` in `Pad.svelte`, which follows

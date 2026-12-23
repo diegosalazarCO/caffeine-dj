@@ -1,7 +1,7 @@
 // Whole sets, played by the real Session through the real mixer.
 import { listen } from '../../../scripts/listen.ts';
 import { playedTrack, seededRandom, SOUNDS } from '../../../src/core/fake-tracks.ts';
-import { gainToDb } from '../../../src/core/lib/decibels.ts';
+import { gainToDb, powerToDb } from '../../../src/core/lib/decibels.ts';
 import type { Mix } from '../../../src/core/plan.ts';
 import { expect, RATE, report, steady, test, track, type Lab } from './lab.ts';
 import {
@@ -343,4 +343,14 @@ test('leads from rock to house with a band of its own, on every beat and without
   expect(mean).toBeGreaterThan(1000 * LIMITER_S - 1);
   expect(mean).toBeLessThan(1000 * LIMITER_S + 4);
   expect(Math.abs(worst)).toBeLessThan(2);
+
+  // Both decks are silent now, and the interface hears the band on each of them.
+  const loudness = (deck: 'A' | 'B', fromS: number, toS: number) => {
+    const during = set.heard.filter(({ atS }) => atS > fromS && atS < toS);
+    return powerToDb(during.reduce((sum, powers) => sum + powers[deck], 0) / during.length);
+  };
+  const song = loudness('A', startS - 8, startS);
+  const band = { A: loudness('A', aloneS!, underS!), B: loudness('B', aloneS!, underS!) };
+  report(info, { song, band });
+  for (const deck of ['A', 'B'] as const) expect(Math.abs(band[deck] - song)).toBeLessThan(6);
 });

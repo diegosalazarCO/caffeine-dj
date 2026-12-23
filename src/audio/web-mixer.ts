@@ -115,6 +115,15 @@ export class WebMixer implements Mixer {
     this.engine?.rack.pad.release(this.nowS(), neutralAtS);
   }
 
+  hear(deck: DeckId): Float32Array | null {
+    return this.engine?.ears.hear(deck) ?? null;
+  }
+
+  lagS(): number {
+    // Not every browser knows, and an offline context has none.
+    return ('outputLatency' in this.ctx && (this.ctx as AudioContext).outputLatency) || 0;
+  }
+
   private async build(started?: Promise<void>): Promise<Engine> {
     try {
       await started;
@@ -130,15 +139,20 @@ export class WebMixer implements Mixer {
   }
 
   private mix({ plan, beatTimesS, echoS, endS, outgoing, incoming }: Mix): void {
-    const { decks, rack } = this.engine!;
+    const { decks } = this.engine!;
     this.start(incoming);
     decks[outgoing].strip.follow(plan.outgoing, beatTimesS, echoS);
     decks[incoming.deck].strip.follow(plan.incoming, beatTimesS);
-    if (plan.drums) {
-      this.drummer ??= new Drummer(this.ctx, rack.input);
-      this.drummer.play(plan.drums, beatTimesS);
-    }
+    if (plan.drums) (this.drummer ??= this.hireDrummer()).play(plan.drums, beatTimesS);
     this.followTempo(incoming.deck, { ...incoming.segments.at(-1)!, atS: endS });
+  }
+
+  private hireDrummer(): Drummer {
+    const { rack, ears } = this.engine!;
+    const drummer = new Drummer(this.ctx);
+    drummer.output.connect(rack.input);
+    ears.addBand(drummer.output);
+    return drummer;
   }
 
   /** Behind a closed fader. */

@@ -295,19 +295,65 @@ test('a slow song says that it is loading, and the pressed button is not forgott
 });
 
 test.describe('the leg behind the page', () => {
-  const shape = (page: Page) =>
-    page.evaluate(`[...document.querySelectorAll('.figure path')]
-      .map((path) => path.getAttribute('d')).join()`) as Promise<string>;
-  test.beforeEach(({ page }) =>
-    page.addInitScript(`window.drawn = 0;
-      const ask = window.requestAnimationFrame;
-      window.requestAnimationFrame = (draw) => { window.drawn++; return ask(draw); }`),
-  );
+  /** What the page looks like with nothing but the leg on it, which has faded in. */
+  const LEG_ONLY =
+    'main > :not(.figure) { visibility: hidden !important } .figure { opacity: 1 !important }';
+  const legOnly = async (page: Page) =>
+    (await page.screenshot({ style: LEG_ONLY })).toString('base64');
+  interface Ink {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    /** Of the page. */
+    readonly share: number;
+  }
+  /** Where on the page there is ink, in pixels. */
+  const inkIn = (page: Page, picture: string) =>
+    page.evaluate(`(async () => {
+      const image = await createImageBitmap(await (await fetch('data:image/png;base64,${picture}')).blob());
+      const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, image.width, image.height);
+      let [left, right, top, bottom, count] = [Infinity, 0, Infinity, 0, 0];
+      for (let i = 0; i < data.length; i += 4) {
+        // The page is light and warm, and the ink has little red.
+        if (data[i] > 120) continue;
+        const [x, y] = [(i / 4) % image.width, Math.floor(i / 4 / image.width)];
+        left = Math.min(left, x);
+        right = Math.max(right, x + 1);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y + 1);
+        count++;
+      }
+      const size = image.width / innerWidth;
+      return {
+        x: left / size, y: top / size, width: (right - left) / size, height: (bottom - top) / size,
+        share: count / (image.width * image.height),
+      };
+    })()`) as Promise<Ink>;
+  const ink = async (page: Page) => inkIn(page, await legOnly(page));
+  /** The page leaves the leg out where no graphics chip draws it, as in most browsers for tests. Here nobody says so. */
+  const drawAnyway = (page: Page) =>
+    page.addInitScript(`const open = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, wishes) {
+        return open.call(this, kind, { ...wishes, failIfMajorPerformanceCaveat: false });
+      };
+      const ask = WebGL2RenderingContext.prototype.getExtension;
+      WebGL2RenderingContext.prototype.getExtension = function (name) {
+        return name === 'WEBGL_debug_renderer_info' ? null : ask.call(this, name);
+      };`);
+  test.beforeEach(async ({ page }) => {
+    await drawAnyway(page);
+    await page.addInitScript(`window.drawn = 0;
+      const next = window.requestAnimationFrame;
+      window.requestAnimationFrame = (draw) => { window.drawn++; return next(draw); }`);
+  });
   /** Whether it looks different after a while. When it does not, nobody may ask for a frame either. */
   const moves = async (page: Page) => {
-    const look = async () => [await shape(page), await page.evaluate('drawn')] as const;
+    const look = async () => [await legOnly(page), await page.evaluate('drawn')] as const;
     const [before, drawnBefore] = await look();
-    expect(before).not.toBe('');
+    expect((await inkIn(page, before)).share).toBeGreaterThan(0.01);
     await page.waitForTimeout(250);
     const [after, drawnAfter] = await look();
     return after !== before || drawnAfter !== drawnBefore;
@@ -345,10 +391,10 @@ test.describe('the leg behind the page', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await button(page, 'Pause').tap();
     await expect.poll(() => moves(page)).toBe(false);
-    const still = await shape(page);
+    const still = await legOnly(page);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     expect(await moves(page)).toBe(false);
-    expect(await shape(page)).toBe(still);
+    expect(await legOnly(page)).toBe(still);
   });
 
   for (const [width, height] of [
@@ -364,13 +410,75 @@ test.describe('the leg behind the page', () => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await start(page);
       const buttons = (await page.locator('.controls').first().boundingBox())!;
-      const leg = (await page.locator('.figure g').first().boundingBox())!;
+      const leg = await ink(page);
       expect(leg.height).toBeGreaterThan(0.85 * buttons.y);
       expect(leg.y).toBeGreaterThan(0);
       expect(leg.y + leg.height).toBeLessThan(buttons.y);
       expect(leg.x).toBeGreaterThan(0);
       expect(leg.x + leg.width).toBeLessThan(width);
     });
+
+  test('opens its cables when a kick is heard', async ({ browser }) => {
+    /** The leg at one and the same moment, a tenth of a second after the bass drum or without it. */
+    const legAfter = async (bass: number) => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await drawAnyway(page);
+      await page.clock.install({ time: 0 });
+      await page.goto(address);
+      // From here on time passes only when the test says so.
+      await page.clock.pauseAt(10_000);
+      await button(page, 'Start Set').click();
+      await advance(page, 1);
+      await page.evaluate('stage.sound.A = new Float32Array(32).fill(1e-5)');
+      await page.clock.runFor(500);
+      await page.evaluate(`stage.sound.A[1] = ${bass}`);
+      await page.clock.runFor(100);
+      const picture = await legOnly(page);
+      await page.close();
+      return picture;
+    };
+    const [calm, again, kicked] = await Promise.all([1e-5, 1e-5, 0.1].map(legAfter));
+    expect(again).toBe(calm);
+    expect(kicked).not.toBe(calm);
+  });
+
+  test('is there again after the phone took its drawing away during a pause', async ({ page }) => {
+    // Phones translate the shaders aside, and only a chip does. A drawing that comes back has to be asked for that
+    // again, and answers nothing until then.
+    await page.addInitScript(`const chip = WebGL2RenderingContext.prototype;
+      const { getExtension, getProgramParameter } = chip;
+      let isOn = false, looks = 0;
+      addEventListener('webglcontextlost', () => { isOn = false; looks = 0; }, true);
+      chip.getExtension = function (name) {
+        if (name !== 'KHR_parallel_shader_compile') return getExtension.call(this, name);
+        isOn = true;
+        return { COMPLETION_STATUS_KHR: 0x91b1 };
+      };
+      chip.getProgramParameter = function (program, what) {
+        if (what !== 0x91b1) return getProgramParameter.call(this, program, what);
+        return isOn ? ++looks > 3 : null;
+      };`);
+    await start(page);
+    await button(page, 'Pause').tap();
+    await expect.poll(() => moves(page)).toBe(false);
+    const before = await legOnly(page);
+    await page.evaluate(`window.graphics = document.querySelector('.figure canvas')
+      .getContext('webgl2').getExtension('WEBGL_lose_context');
+      graphics.loseContext();`);
+    await expect.poll(async () => (await legOnly(page)) === before).toBe(false);
+    await page.evaluate('graphics.restoreContext()');
+    await expect.poll(async () => (await legOnly(page)) === before).toBe(true);
+    // And then nobody asks for a frame any more.
+    expect(await moves(page)).toBe(false);
+  });
+
+  test('is left out where the browser cannot draw it', async ({ page }) => {
+    await page.addInitScript('HTMLCanvasElement.prototype.getContext = () => null');
+    await start(page);
+    await expect(page.locator('.figure canvas')).toBeHidden();
+    await advance(page, 10);
+    await expect(button(page, 'Mix Next')).toBeEnabled();
+  });
 
   test('is in nobody’s way', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -397,7 +505,7 @@ test.describe('the leg behind the page', () => {
     const touched = await page.evaluate(`(() => {
       for (let x = 0.025; x < 1; x += 0.05)
         for (let y = 0.025; y < 1; y += 0.05)
-          if (document.elementFromPoint(x * innerWidth, y * innerHeight).closest('.figure svg')) return true;
+          if (document.elementFromPoint(x * innerWidth, y * innerHeight).closest('.figure canvas')) return true;
       return false;
     })()`);
     expect(touched).toBe(false);
@@ -410,9 +518,11 @@ test.describe('the leg behind the page', () => {
     test(`lets every word in front of it be read, at ${width}x${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await start(page);
+      const { x, y, width: across, height: down } = await ink(page);
+      const leg = JSON.stringify({ left: x, right: x + across, bottom: y + down });
       // Words have a fade or a ground of their own, and the wires and plugs a rim.
       const { bare, seen } = (await page.evaluate(`(() => {
-        const leg = document.querySelector('.figure g').getBoundingClientRect();
+        const leg = ${leg};
         const main = document.querySelector('main');
         const words = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
         const bare = [];

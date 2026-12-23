@@ -1,5 +1,6 @@
 // What a song is like: measured in the sound itself, and heard by the listening model.
 import { ANALYSIS_RATE } from '../analysis.ts';
+import { dbToPower } from '../lib/decibels.ts';
 import { asShare } from '../lib/share.ts';
 import { PowerSpectrum } from '../lib/fft.ts';
 import { quantile, roundTo } from '../lib/stats.ts';
@@ -92,7 +93,7 @@ export function energyOf(mono: Float32Array): number {
   const loud = quantile(Array.from(power), 0.9);
   if (!(loud > 0)) return 0;
 
-  const quiet = loud / 10 ** (QUIET_DB / 10);
+  const quiet = loud / dbToPower(QUIET_DB);
   let even = 0;
   let rises = 0;
   let count = 0;

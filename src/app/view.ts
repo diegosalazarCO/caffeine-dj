@@ -9,6 +9,7 @@ import {
 } from '../core/deck.ts';
 import { averageBpm } from '../core/grid.ts';
 import { indexOfValue } from '../core/lib/series.ts';
+import { asShare } from '../core/lib/share.ts';
 import type { Mood } from '../core/mood.ts';
 import type { Mix, PlanStyle } from '../core/plan.ts';
 import type { Crate, Track } from '../core/ports.ts';
@@ -40,11 +41,19 @@ export interface SessionView {
   readonly section: SectionView | null;
   /** How many songs fit the wish. */
   readonly songs: number;
+  /** The mix that runs or is about to, or null. */
+  readonly mix: MixView | null;
   /** The live song and what comes after it, soonest first. For the demo, all its songs: those that
    * fit the wish first. */
   readonly tracks: readonly Track[];
   /** Why a track was skipped, by track id. */
   readonly problems: ReadonlyMap<string, string>;
+}
+
+export interface MixView {
+  /** How much of it is over, from 0 to 1. The songs cannot tell: in a bridge the first one ends long before the mix. */
+  readonly share: number;
+  readonly lengthS: number;
 }
 
 /** The songs for one occasion, which can be played alone. */
@@ -141,6 +150,10 @@ export function describeSession(
     next: arriving ? view(arriving) : upcoming && waiting(upcoming, state),
     bpm: live && beatHeard(live, mix, nowS).bpm,
     locked: mix?.plan.beatMatched ?? false,
+    mix: mix && {
+      share: asShare((nowS - mix.startS) / (mix.endS - mix.startS)),
+      lengthS: mix.endS - mix.startS,
+    },
     message: describeMoment(state, { ...shown, offline, canPlay, nothingPlays }, nowS),
     canStart: state.phase === 'IDLE' && canPlay,
     canMixNext: state.phase === 'CRUISING' || state.phase === 'HOLD_LOOP',

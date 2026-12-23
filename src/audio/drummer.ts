@@ -9,15 +9,17 @@ const NOTE_EDGE_S = 0.008;
 /** Plays our own band, through a strip like the ones of the decks, so that it is as late as they are. */
 export class Drummer {
   private readonly ctx: BaseAudioContext;
+  /** What the band plays, after its fader. */
+  readonly output: AudioNode;
   private readonly strip: DeckStrip;
   /** Made when a bridge first needs them: all of them together take 10 MB. */
   private readonly sounds = new Map<Instrument, AudioBuffer>();
 
   /** Needs `loadWorklets` first. */
-  constructor(ctx: BaseAudioContext, output: AudioNode) {
+  constructor(ctx: BaseAudioContext) {
     this.ctx = ctx;
     this.strip = new DeckStrip(ctx);
-    this.strip.output.connect(output);
+    this.output = this.strip.output;
   }
 
   /** Schedules all of it. The drums of the bridge before have to be over. */

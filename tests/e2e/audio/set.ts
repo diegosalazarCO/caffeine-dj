@@ -60,6 +60,8 @@ export interface SetMix {
 export interface SetReport {
   readonly mixes: readonly SetMix[];
   readonly commands: readonly SoundCommand[];
+  /** What the interface hears of each deck at each tick, as the power of a tone: 1 for a full-scale one. */
+  readonly heard: readonly { readonly atS: number; readonly A: number; readonly B: number }[];
   /** Why tracks were skipped, by id. */
   readonly problems: Readonly<Record<string, string>>;
   readonly analysed: readonly { sampleRate: number; seconds: number; peak: number }[];
@@ -87,6 +89,8 @@ class Watched implements Mixer {
   fadeOut = (deck: DeckId) => this.mixer.fadeOut(deck);
   movePad = (x: number, y: number) => this.mixer.movePad(x, y);
   releasePad = (neutralAtS: number) => this.mixer.releasePad(neutralAtS);
+  hear = (deck: DeckId) => this.mixer.hear(deck);
+  lagS = () => this.mixer.lagS();
 
   load(deck: DeckId, file: ArrayBuffer, wantsMono: boolean): Promise<MonoAudio | null> {
     this.onDeck.set(deck, file);
@@ -224,6 +228,9 @@ export async function renderSet(
     channels.connect(ctx.destination);
   }
 
+  const heard: SetReport['heard'][number][] = [];
+  const powerOf = (deck: DeckId) =>
+    [...(mixer.hear(deck) ?? [])].reduce((sum, power) => sum + power, 0);
   const due = gestures.toSorted((a, b) => a.atS - b.atS);
   const moments = Array.from({ length: Math.ceil(durationS / TICK_S) }, (_, i) => i * TICK_S);
   // Gestures happen when they happen, not on a tick.
@@ -234,6 +241,7 @@ export async function renderSet(
       deliver();
       while (due[0] && due[0].atS <= atS + 1e-6) obey(session, due.shift()!);
       session.tick();
+      heard.push({ atS, A: powerOf('A'), B: powerOf('B') });
       await mixer.settled();
       await ctx.resume();
     });
@@ -243,6 +251,7 @@ export async function renderSet(
     report: {
       mixes: mixer.mixes,
       commands: mixer.commands,
+      heard,
       problems: Object.fromEntries(session.view().problems),
       analysed,
       renderS: (performance.now() - startedAt) / 1000,

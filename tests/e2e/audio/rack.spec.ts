@@ -1,4 +1,5 @@
-import { gainToDb } from '../../../src/core/lib/decibels.ts';
+import { bandEdgeHz } from '../../../src/core/dsp/bands.ts';
+import { gainToDb, powerToDb } from '../../../src/core/lib/decibels.ts';
 import { expect, RATE, report, steady, test, track, type Lab } from './lab.ts';
 import { attackIn, difference, largestJump, peakOf, rms } from './measure.ts';
 
@@ -162,4 +163,42 @@ test.describe('the pad', () => {
         expect(leftOver).toBeLessThan(0.02);
       }
     });
+});
+
+test('the interface hears each deck for itself, and the pad, Build and our band on both', async ({
+  page,
+  lab: _,
+}, info) => {
+  const hear = async (held: { x: number; y: number } | 'build' | 'band') => {
+    const { A, B } = await page.evaluate(
+      (what) => globalThis.harness.ears({ A: 60, B: 4000 }, what),
+      held,
+    );
+    const loudest = (powers: number[]) => {
+      const band = powers.indexOf(Math.max(...powers));
+      return { hz: bandEdgeHz(band), db: powerToDb(powers[band]!) };
+    };
+    return { A: loudest(A), B: loudest(B) };
+  };
+  const [open, muffled] = [await hear({ x: 0, y: 0 }), await hear({ x: -1, y: 0 })];
+  const repeated = await hear('build');
+  const band = await hear('band');
+  report(info, { open, muffled, repeated, band });
+  // So deep down the bands are narrower than what the browser can tell apart.
+  expect(open.A.hz).toBeGreaterThan(50);
+  expect(open.A.hz).toBeLessThan(65);
+  expect(open.B.hz).toBeGreaterThan(3300);
+  expect(open.B.hz).toBeLessThan(4001);
+  // Both tones play with a quarter of the highest amplitude.
+  expect(open.B.db).toBeCloseTo(gainToDb(0.25), 1);
+  expect(Math.abs(muffled.A.db - open.A.db)).toBeLessThan(1);
+  expect(muffled.B.db - open.B.db).toBeLessThan(-20);
+  // Both decks are silent, and what moves with either of them moves with the band.
+  for (const heard of [band.A, band.B]) {
+    expect(heard.hz).toBeGreaterThan(800);
+    expect(heard.hz).toBeLessThan(1001);
+    expect(heard.db).toBeCloseTo(gainToDb(0.25), 1);
+  }
+  // The decks are nearly silent at that moment, and what everybody hears is the roll.
+  expect(Math.abs(repeated.B.db - open.B.db)).toBeLessThan(1);
 });

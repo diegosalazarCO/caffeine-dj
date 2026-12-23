@@ -1,6 +1,7 @@
 // Runs the real sound engine in a page and hands the samples to the tests. Built by the vite.config.ts
 // next to this file, so it is never part of the site.
 import { encodeWav } from '../../../shared/wav.ts';
+import { Ears } from '../../../src/audio/ears.ts';
 import { loadWorklets } from '../../../src/audio/engine.ts';
 import { createIsolator } from '../../../src/audio/isolator.ts';
 import { MasterRack } from '../../../src/audio/master-rack.ts';
@@ -171,6 +172,43 @@ const harness = {
       during(ctx, pad.releaseAtS, () => rack.pad.release(ctx.currentTime, pad.neutralAtS));
     }
     return render(ctx);
+  },
+
+  /**
+   * What the interface hears of a tone on each deck after half a second, while the pad is held. Or while Build is
+   * held: then the tones are 60 dB quieter from 0.4 s on, and it repeats the loud ones. Or while our own band plays a
+   * tone of 1 kHz and both decks are silent.
+   */
+  async ears(tonesHz: { A: number; B: number }, held: { x: number; y: number } | 'build' | 'band') {
+    const ctx = offline(1);
+    await loadWorklets(ctx);
+    const rack = new MasterRack(ctx);
+    rack.output.connect(ctx.destination);
+    // Stereo as from a real deck, and quiet enough for the limiter to leave both tones alone.
+    const deck = (gain = held === 'band' ? 0 : 0.5) =>
+      new GainNode(ctx, { gain, channelCount: 2, channelCountMode: 'explicit' });
+    const decks = { A: deck(), B: deck() };
+    for (const id of ['A', 'B'] as const) {
+      decks[id].connect(rack.input);
+      play(ctx, { toneHz: tonesHz[id], durationS: 1 }, decks[id]);
+      if (held === 'build') decks[id].gain.setValueAtTime(0.0005, 0.4);
+    }
+    const ears = new Ears(ctx, decks, rack.output);
+    if (held === 'band') {
+      const band = deck(0.5);
+      band.connect(rack.input);
+      play(ctx, { toneHz: 1000, durationS: 1 }, band);
+      ears.addBand(band);
+    } else if (held === 'build') {
+      const beatTimesS = [0.15, 0.4, 0.65, 0.9];
+      rack.build.start({ startS: 0.15, endS: 0.9, beatTimesS, lanes: { roll: [[0, 1, 'step']] } });
+    } else during(ctx, 0.1, () => rack.pad.move(held.x, held.y, ctx.currentTime));
+    let heard = { A: [] as number[], B: [] as number[] };
+    during(ctx, 0.5, () => {
+      heard = { A: [...ears.hear('A')], B: [...ears.hear('B')] };
+    });
+    await render(ctx);
+    return heard;
   },
 
   async isolator(source: Source, bands: { low: number; mid: number; high: number }) {

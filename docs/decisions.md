@@ -38,14 +38,14 @@ owner's Mac, and hosting costs nothing.
 | **Follow human drummers**                     | Those genres are played by people, and a fixed tempo grid is 85 to 219 ms off on them. We track every beat and bend the next song to it.                                                                                                                                                                                           |
 | **Shorter solos in the demo**                 | A portfolio visitor should hear a mix after about a minute, not four. In the studio, tracks play in full.                                                                                                                                                                                                                          |
 | **Numbers instead of ears**                   | Agents cannot hear. `scripts/listen.ts` measures loudness, peaks, gaps and beat timing, and draws a picture, so quality can be checked.                                                                                                                                                                                            |
-| **A figure made of cables**                   | The owner's idea for the look: a leg and foot drawn as audio cables, with jack plugs for toes, waving to the beat. See below.                                                                                                                                                                                                      |
+| **A figure made of cables**                   | The owner's idea for the look: a leg and foot drawn as audio cables, with jack plugs for toes. It dances to the beat and plays the music. See below.                                                                                                                                                                               |
 
 ## The look
 
 The owner's idea, sent as a picture on 2026-12-22. It replaces the black interface in the brief.
 
 - A leg and foot drawn as a bundle of audio cables, thick and hair-thin, with jack plugs for toes. Waves
-  run through the cables to the beat.
+  run through the cables to the beat, and the cables play the music that is heard.
 - One flat blue on an empty, warm off-white page. No outlines, no shading.
 - The current song on the left, the next one on the right, and few controls.
 
@@ -53,11 +53,22 @@ The picture is a reference and may be somebody else's work, so it is not in this
 is drawn from scratch. The owner asked for it before the launch, on 2026-12-23. Out of three versions they chose
 the leg that stands on the ball of its foot, with thinner lines, and suggested that it turns.
 
-- **It is a body, not a picture.** `src/ui/lib/leg.ts` holds a leg in centimetres, seen by a camera. That is what
+- **It is a body, not a picture.** `src/ui/leg/body.ts` holds a leg in centimetres, seen by a camera. That is what
   lets it bend, tap and turn without one drawing for each position.
-- **Lines are 0.45 to 1.9 pixels wide**, in every room. At every height a stronger cable lies on each edge
-  that the camera sees, because 30 to 60 even hairs look like a stocking and not like a leg. Two cables take turns on
-  each edge.
+- **It plays the music.** Later that day the owner asked for "a much cooler animation", "maybe adapted to music or
+  frequencies", with more beautiful cables, and to keep the movement: "the movement of the leg i like, we should keep that,
+  it should not be still". So the turn, the tapping foot and the waves are the same as before, and the sound comes on top
+  of them. This overrules the first plan, in which the browser did not listen to the sound.
+- **Each kind of cable has its part of the sound.** A sound runs from the thigh to the toes in half a second. The kick opens
+  the strong cables into fine lines, voices and guitars take the ropes apart, cymbals lift the hair-thin wires off the skin,
+  and the toes are five keys from bass to treble. A strong cable opens and never gets fat, because the owner chose thin
+  lines. Three complete versions were built and judged first, and this one takes the best of each.
+- **Loud and calm.** What counts is how loud a passage is against the loudest of the same song, or a quiet piano piece would
+  never move and a loud song always.
+- **A mix is a plug that is pulled out and one that is plugged in.** They run down one cable after another, and what is
+  behind them moves to the next song. That can be read in a still picture too.
+- **Few strong lines and many fine ones.** On each side one strong cable lies on the edge that the camera sees and is
+  never broken, because even hairs look like a stocking and not like a leg. A phone gets fewer cables inside.
 - **Each song has a wave of its own**, worked out from its id, and comes in half a crest away from the one that plays.
   In a mix both songs are on the same beat, so with the same wave nobody could see one cable after the other go over.
 - **It has the whole page.** At first it stood in the area of the pad, small and lying down on a Mac. The owner
@@ -68,12 +79,17 @@ the leg that stands on the ball of its foot, with thinner lines, and suggested t
 - **What is in front of it stays readable.** The cables fade out around words, and keep a small distance from the
   wires and plugs. A box behind each word, as before, cut holes into the leg. Only the hint in the corner of the pad
   keeps one.
-- **It is SVG, in a layer of its own.** With the processor slowed 4 times a frame takes about 2 ms on the size of a phone
-  and about 2.5 ms on that of a Mac. The same lines on a 2D canvas took 19 to 22 ms in the first design.
+- **It is WebGL2, in one drawing call.** SVG cannot draw ropes, sleeves and cables that open for every frame. With the
+  processor slowed 4 times a frame takes 1 to 2 ms on the size of a phone and of a Mac, half as long as the simpler
+  leg in SVG did, and the graphics chip of a Mac needs less than 1 ms. Points are worked out in plain code, so that tests can look
+  at each of them.
+- **No graphics chip, no leg.** Drawn by the processor it took about 60 ms for each picture, and the buttons waited with it for
+  more than a second. The page is whole without it, and the music comes first.
 - **The words of the pad moved** into the corner that the leg leaves free, and "Echo" and "Swirl" to the left of
   their cable.
-- **Not corrected:** the delay of Bluetooth speakers, where the leg moves a little before the beat is heard, and the
-  slowing down in a brake cut, where it goes on at full speed for that one bar.
+- **The leg waits for slow speakers.** Bluetooth can be 0.2 s behind, and the leg moves when the sound is heard, as far as
+  the browser knows that delay. Safari may not say it, and then the leg is a little early.
+- **Not corrected:** the slowing down in a brake cut, where its dance goes on at full speed for that one bar.
 
 ## Latina
 

@@ -178,7 +178,7 @@
   {:else}
     <!-- The start page does not cover the header, where the figure would show too early. -->
     <div class="figure" in:fade={motion(HANDOVER)}>
-      <Leg {view} {audible} pad={padHeight} />
+      <Leg {view} {audible} pad={padHeight} hear={() => session.hear()} />
     </div>
     <div class="songs">
       <Songs {view} {playing} message={view.message ?? (offline ? LOST : null)} />
