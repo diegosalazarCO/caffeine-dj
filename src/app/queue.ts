@@ -166,7 +166,6 @@ export class Queue {
       while (left.length && this.plan.length < PLANNED) {
         const next = this.choose(this.rested(left));
         left.splice(left.indexOf(next), 1);
-        this.artists.drop(next);
         this.plan = [...this.plan, next];
       }
     }
