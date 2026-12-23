@@ -101,11 +101,11 @@
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    padding: calc(var(--wide) * 0.07);
+    padding: min(var(--wide) * 0.07, var(--high) * 0.14);
     background: var(--tile);
     color: var(--ink);
     /* The longest name just fits. */
-    font-size: calc(var(--wide) * 0.15);
+    font-size: min(var(--wide) * 0.15, var(--high) * 0.28);
     font-weight: 700;
     line-height: 1;
     letter-spacing: -0.03em;

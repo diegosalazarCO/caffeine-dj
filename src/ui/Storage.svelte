@@ -14,7 +14,7 @@
   </p>
   <Meter share={status.usedBytes / status.limitBytes} />
   {#if isNearlyFull(status)}
-    <p>To make room, delete songs from the DJ-Crates folder on your Mac.</p>
+    <p>To make room, delete songs from the <span>DJ-Crates</span> folder on your Mac.</p>
   {/if}
 </div>
 
@@ -28,5 +28,8 @@
     border-radius: 4px;
     background: var(--ink);
     color: var(--page);
+  }
+  span {
+    white-space: nowrap;
   }
 </style>

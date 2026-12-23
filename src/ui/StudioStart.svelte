@@ -106,7 +106,6 @@
     flex-wrap: wrap;
     place-content: start;
     align-items: baseline;
-    column-gap: 16px;
     height: 40px;
     margin-top: -10px;
     text-wrap: balance;
@@ -114,7 +113,7 @@
 
   /* As high as a thumb needs, and still on the line of the words. */
   .kept .link {
-    margin-block: -14px;
+    margin: -14px 0 -14px 16px;
   }
 
   /* The cables of the moods and the plug of Start Set go into one panel along the edge. */
@@ -143,7 +142,7 @@
     width: var(--rail);
     background: var(--blue);
   }
-  .bay:has(:disabled)::after {
+  .bay:has(:global(:disabled))::after {
     background: var(--pale);
   }
   .pads {

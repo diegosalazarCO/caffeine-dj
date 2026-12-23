@@ -89,7 +89,7 @@ export function playlist(name: string, count: number, analysed = count): Crate {
     tracks: Array.from({ length: count }, (_, i) => {
       const round = Math.floor(i / TITLES.length);
       const title = TITLES[i % TITLES.length]! + (round ? `, part ${round + 1}` : '');
-      const artist = ARTISTS[(i * 3) % ARTISTS.length]!;
+      const artist = ARTISTS[(i * 3 + name.charCodeAt(name.length - 1)) % ARTISTS.length]!;
       if (i >= analysed) return { id: `${id}-${i}`, title, artist };
       return soundsLike(song(`${id}-${i}`, title, artist, 112 + ((i * 7) % 20)), i);
     }),
