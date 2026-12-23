@@ -58,6 +58,8 @@ export class FakeMac {
   /** Adds a program, as the body of a shell script. */
   install(name: string, body: string): void {
     const file = path.join(this.bin, name);
+    // Writing through a link from `link` would overwrite the developer's own program.
+    rmSync(file, { force: true });
     writeFileSync(file, `#!/bin/sh\n${body}\n`);
     chmodSync(file, 0o755);
   }
