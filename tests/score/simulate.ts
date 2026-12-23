@@ -80,9 +80,9 @@ class NotingMixer extends FakeMixer {
   readonly fileOn = new Map<DeckId, ArrayBuffer>();
   onCommand: (command: SoundCommand) => void = () => {};
 
-  override load(deck: DeckId, file: ArrayBuffer, wantsMono: boolean) {
+  override load(deck: DeckId, file: ArrayBuffer) {
     this.fileOn.set(deck, file);
-    return super.load(deck, file, wantsMono);
+    return super.load(deck, file);
   }
 
   override run(command: SoundCommand) {
@@ -111,11 +111,7 @@ export async function playSet(
       return { audio, analysis: song.analysis };
     },
   };
-  const analyser = { analyse: () => Promise.reject(new Error('Every song has been analysed')) };
-  const session = new Session(
-    { mixer, source, analyser },
-    { ...options, seed, random: seededRandom(seed) },
-  );
+  const session = new Session({ mixer, source }, { ...options, seed, random: seededRandom(seed) });
 
   const mixes: PlayedMix[] = [];
   const playing = new Map<DeckId, { deck: Deck; song: Song; aloneFromS: number }>();

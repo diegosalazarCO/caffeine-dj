@@ -12,11 +12,10 @@ export interface Mixer {
   /** Fades out before it stops the clock. */
   pause(): Promise<void>;
   /**
-   * Decodes a file onto a free deck and resolves once it can start, with a mono copy for the analyser
-   * if asked for one, else null. Rejects with a message the listener can read, or with
-   * SourceUnreachable or SoundNotStarted when the file is not to blame.
+   * Decodes a file onto a free deck and resolves once it can start. Rejects with a message the listener
+   * can read, or with SourceUnreachable or SoundNotStarted when the file is not to blame.
    */
-  load(deck: DeckId, file: ArrayBuffer, wantsMono: boolean): Promise<MonoAudio | null>;
+  load(deck: DeckId, file: ArrayBuffer): Promise<void>;
   /** Resolves when the memory is free. Harmless on an empty deck, and never rejects. */
   unload(deck: DeckId): Promise<void>;
   /** Resolves when the deck is silent. */
@@ -37,7 +36,7 @@ export interface Mixer {
   lagS(): number;
 }
 
-/** Where tracks come from: the demo set, dropped files or the owner's Mac. Implemented by `src/sources`. */
+/** Where tracks come from: the demo set or the owner's Mac. Implemented by `src/sources`. */
 export interface TrackSource {
   crates(): Promise<readonly Crate[]>;
   /**
@@ -50,8 +49,7 @@ export interface TrackSource {
 export interface TrackFile {
   /** Encoded. Decoding empties it, so every call hands out another one. */
   readonly audio: ArrayBuffer;
-  /** Missing for a file nobody has analysed. */
-  readonly analysis?: TrackAnalysis;
+  readonly analysis: TrackAnalysis;
 }
 
 /** The Mac that holds the owner's music. The demo has none. Implemented by `src/sources`. */
@@ -60,16 +58,6 @@ export interface Studio {
   status(): Promise<StudioStatus>;
   /** Starts a download on the Mac. Rejects with a sentence to show when the Mac refuses. */
   startSync(request: SyncRequest): Promise<void>;
-}
-
-/** Finds the beat, key and loudness of a track nobody has analysed yet. Runs `src/core/analysis.ts`. */
-export interface TrackAnalyser {
-  analyse(audio: MonoAudio): Promise<TrackAnalysis>;
-}
-
-export interface MonoAudio {
-  readonly samples: Float32Array<ArrayBuffer>;
-  readonly sampleRate: number;
 }
 
 export interface Crate {

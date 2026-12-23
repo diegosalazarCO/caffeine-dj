@@ -49,8 +49,7 @@ async function studio(crates: Crate[], options?: SessionOptions) {
     analysis: analyses.get(id)!,
   }));
   const list = vi.fn(async (): Promise<Crate[]> => []);
-  const analyser = { analyse: () => Promise.reject(new Error('the Mac has it all')) };
-  const session = new Session({ mixer, source: { crates: list, read }, analyser }, options);
+  const session = new Session({ mixer, source: { crates: list, read } }, options);
   /** Every answer of the Mac is a new copy. */
   const refresh = async (...now: Crate[]) => {
     list.mockResolvedValue(JSON.parse(JSON.stringify(now)));
@@ -510,8 +509,7 @@ describe('the section', () => {
     const before = await studio(all);
     toggle(before);
     const ports = { mixer: new FakeMixer(), source: { crates: before.list, read: before.read } };
-    const analyser = { analyse: () => Promise.reject(new Error('the Mac has it all')) };
-    const session = new Session({ ...ports, analyser }, before.session.choices);
+    const session = new Session(ports, before.session.choices);
     expect(session.view().section).toEqual({ on: true, songs: 0 });
     await session.refresh();
     expect(session.view()).toMatchObject({ songs: 3, section: { on: true, songs: 3 } });

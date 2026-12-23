@@ -54,8 +54,7 @@ async function play(
     crates: async () => [crate],
     read: async (id: string) => ({ audio: new ArrayBuffer(4), analysis: analysisOf(id) }),
   };
-  const analyser = { analyse: () => Promise.reject(new Error('the manifest has it all')) };
-  const session = new Session({ mixer, source, analyser }, DEMO_OPTIONS);
+  const session = new Session({ mixer, source }, DEMO_OPTIONS);
   const settle = async () => {
     for (let turn = 0; turn < 30; turn++) await null;
   };

@@ -16,10 +16,9 @@ import {
   type Crate,
   type Mixer,
   type Track,
-  type TrackAnalyser,
   type TrackSource,
 } from '../core/ports.ts';
-import { profileOf, type TrackAnalysis } from '../core/track.ts';
+import { profileOf } from '../core/track.ts';
 import type { LoadedTrack, Preset } from '../core/transition.ts';
 import type { Wish } from '../core/wish.ts';
 import { Library } from './library.ts';
@@ -30,7 +29,6 @@ import { describeSession, WRONG_BROWSER, type SessionView } from './view.ts';
 export interface SessionPorts {
   readonly mixer: Mixer;
   readonly source: TrackSource;
-  readonly analyser: TrackAnalyser;
 }
 
 export interface SessionOptions extends SetOptions {
@@ -82,8 +80,6 @@ export class Session {
   private readonly library: Library;
   private readonly queue: Queue;
   private readonly listeners = new Set<(view: SessionView) => void>();
-  /** For files that come without one. */
-  private readonly analyses = new Map<string, TrackAnalysis>();
   private readonly problems = new Map<string, string>();
   /** How often the library answered after a song had not come, by track id. */
   private readonly answers = new Map<string, number>();
@@ -445,18 +441,14 @@ export class Session {
     else this.answers.delete(id);
   }
 
-  /** Download, decode, analyse. Returns the reason when it does not work. */
+  /** Download and decode. Returns the reason when it does not work. */
   private async fetch(track: Track, load: number): Promise<LoadedTrack | Error> {
     try {
-      const file = await this.ports.source.read(track.id);
+      const { audio, analysis } = await this.ports.source.read(track.id);
       this.offline = false;
       this.answers.delete(track.id);
-      const known = file.analysis ?? this.analyses.get(track.id);
-      const { deck, mono } = await this.fillDeck(track, load, file.audio, !known);
-      const analysis = known ?? (mono && (await this.ports.analyser.analyse(mono)));
-      if (!analysis) throw new Error('This file could not be analysed');
+      const deck = await this.fillDeck(track, load, audio);
       if (!track.profile) {
-        this.analyses.set(track.id, analysis);
         this.library.learn(track, profileOf(analysis));
         this.offerSongs();
       }
@@ -468,13 +460,14 @@ export class Session {
     }
   }
 
-  private fillDeck(track: Track, load: number, file: ArrayBuffer, wantsMono: boolean) {
+  private fillDeck(track: Track, load: number, file: ArrayBuffer) {
     return this.inTurn(async () => {
       if (load !== this.load) throw new Error('No longer wanted');
       const deck = DECKS.find((id) => !this.decks.has(id));
       if (!deck) throw new Error('Both decks are in use');
       this.decks.set(deck, { track, load });
-      return { deck, mono: await this.ports.mixer.load(deck, file, wantsMono) };
+      await this.ports.mixer.load(deck, file);
+      return deck;
     });
   }
 

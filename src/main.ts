@@ -39,7 +39,6 @@ const mixer = new WebMixer(
   ctx,
   createPlaybackGuard(ctx, (now) => interrupted.set(now)),
 );
-const analyser = { analyse: () => Promise.reject(new Error('This song has not been analysed')) };
 const looking = setTimeout(() => say('Looking for your Mac…'), LOOKING_MS);
 const publicUrl = document.querySelector<HTMLLinkElement>('link[rel=canonical]')!.href;
 const status = await findStudio(document.baseURI, publicUrl);
@@ -62,7 +61,7 @@ setInterval(() => {
 
 function openDemo() {
   const source = new DemoSource(new URL('demo-manifest.json', document.baseURI).href);
-  return { session: new Session({ mixer, source, analyser }, DEMO_OPTIONS), studio: null };
+  return { session: new Session({ mixer, source }, DEMO_OPTIONS), studio: null };
 }
 
 function openStudio(status: StudioStatus) {
@@ -70,7 +69,7 @@ function openStudio(status: StudioStatus) {
   const settings = createSettings();
   const seed = Math.floor(Math.random() * 2 ** 32);
   const options = { ...STUDIO_OPTIONS, ...settings.load(), random: Math.random, seed };
-  const session = new Session({ mixer, source, analyser }, options);
+  const session = new Session({ mixer, source }, options);
   session.subscribe(() => settings.save(session.choices));
   const studio = new StudioWatch(
     source,

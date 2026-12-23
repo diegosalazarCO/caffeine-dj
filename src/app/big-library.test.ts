@@ -68,7 +68,6 @@ beforeAll(async () => {
         crates: async () => (answers.length > 1 ? answers.shift()! : answers[0]!),
         read: async () => ({ audio: new ArrayBuffer(4), analysis: steadyTrack(120) }),
       },
-      analyser: { analyse: () => Promise.reject(new Error('the Mac has it all')) },
     },
     { random },
   );

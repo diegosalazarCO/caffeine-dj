@@ -13,10 +13,10 @@ import { Session, type SessionOptions } from './session.ts';
 import { WRONG_BROWSER } from './view.ts';
 
 /** What the source knows about each song, by id. */
-const known = new Map<string, TrackAnalysis | undefined>();
-const song = (id: string, analysis?: TrackAnalysis): Track => {
+const known = new Map<string, TrackAnalysis>();
+const song = (id: string, analysis: TrackAnalysis): Track => {
   known.set(id, analysis);
-  return { id, title: `Song ${id}`, ...(analysis && { profile: analysis }) };
+  return { id, title: `Song ${id}`, profile: analysis };
 };
 const at120 = steadyTrack(120, { bars: 40 });
 const crateOf = (tracks: Track[]): Crate => ({ id: 'c', name: 'Crate', keepOrder: true, tracks });
@@ -34,16 +34,14 @@ async function studio(tracks: Track[], options?: SessionOptions) {
     if (!files.has(id)) files.set(id, new ArrayBuffer(4));
     return files.get(id)!;
   });
-  const analyse = vi.fn(async () => at120);
   const crates = vi.fn(async (): Promise<Crate[]> => [crateOf(tracks)]);
   const source = {
     crates,
     async read(id: string): Promise<TrackFile> {
-      const [audio, analysis] = [await read(id), known.get(id)];
-      return { audio, ...(analysis && { analysis }) };
+      return { audio: await read(id), analysis: known.get(id)! };
     },
   };
-  const session = new Session({ mixer, source, analyser: { analyse } }, options);
+  const session = new Session({ mixer, source }, options);
   await session.refresh();
   const wait = async (seconds: number) => {
     const untilS = mixer.timeS + seconds;
@@ -57,7 +55,7 @@ async function studio(tracks: Track[], options?: SessionOptions) {
     session.start();
     await settle();
   };
-  return { session, mixer, resume, pause, crates, read, analyse, files, wait, start };
+  return { session, mixer, resume, pause, crates, read, files, wait, start };
 }
 
 /** Keeps some downloads waiting until they are delivered by hand. */
@@ -125,17 +123,6 @@ describe('a set', () => {
     await wait(60);
     const mix = mixer.commands.find((command) => command.type === 'mix');
     expect(mix?.mix.startS).toBeCloseTo(64.2, 6);
-  });
-});
-
-describe('a track without analysis', () => {
-  it('is analysed once from the mono copy of the decoder', async () => {
-    const { analyse, wait, start } = await studio([song('new')]);
-    await start();
-    expect(analyse).toHaveBeenCalledTimes(1);
-    expect(analyse).toHaveBeenCalledWith({ samples: new Float32Array(1), sampleRate: 22050 });
-    await wait(100);
-    expect(analyse).toHaveBeenCalledTimes(1);
   });
 });
 
