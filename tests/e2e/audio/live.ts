@@ -28,6 +28,8 @@ export interface LiveReport {
 export async function liveSet(options: LiveOptions): Promise<LiveReport> {
   const { durationS, mixNextAtS, pauseAtS, breakAtS, refusedForS } = options;
   const ctx = new AudioContext({ sampleRate: RATE });
+  // Playwright's `evaluate` counts as a tap, so the sound is already unlocked and would run by itself.
+  await ctx.suspend();
   const recorder = await createRecorder(ctx);
   // Whatever goes to the speakers passes here first, and into the recorder too.
   const tap = new GainNode(ctx);

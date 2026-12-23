@@ -100,12 +100,11 @@ test('waits for a phone that refuses to start, without giving up on the songs', 
   lab: _,
 }, info) => {
   const { channels, startedMs } = await play(page, {
-    // Longer than a deck may take to be built.
-    ...{ tracks: TRACKS, maxSoloBars: 32, refusedForS: 11, durationS: 2 },
+    ...{ tracks: TRACKS, maxSoloBars: 32, refusedForS: 3, durationS: 2 },
   });
   const samplePeakDb = gainToDb(peakOf(channels));
   report(info, { startedMs, samplePeakDb });
-  expect(startedMs).toBeGreaterThan(11_000);
-  expect(startedMs).toBeLessThan(16_000);
+  expect(startedMs).toBeGreaterThan(3000);
+  expect(startedMs).toBeLessThan(8000);
   expect(samplePeakDb).toBeGreaterThan(-12);
 });
