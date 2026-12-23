@@ -69,16 +69,19 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 
 - Key the cache by crate and file name in Unicode NFC, and re-analyse when size, modification time or the
   analyser's `version` changes. macOS stores accented names in a different form from the one people type.
-- Every sync writes `.playlist.json` before the first download. The owner's first twelve crates are from before that
-  file. `chooseCrate` knows such a crate by its title or its archive: an ordinary playlist by most of its tracks, a
-  Mix by the song it was made from, which its link ends with and which was downloaded first.
+- Every sync of a playlist writes `.playlist.json` before the first download. The owner's first twelve crates are from
+  before that file. `chooseCrate` knows such a crate by its title or its archive: an ordinary playlist by most of its
+  tracks, a Mix by the song it was made from, which its link ends with and which was downloaded first.
 - **Mixes are the normal case**: 11 of those 12. A Mix shows others each time, so never recognise it by its tracks.
   `isMix` goes out with its crate, because "get new songs" always finds up to 50 there.
 - A song the owner threw away stays away, whichever playlist shows it. `readOwned` therefore reads the archives of all
   crates and not only their files. A deleted crate folder takes its archive along, and its songs may come back.
 - The way back for one song is its own link (`Playlist.isTrack`). Then `readOwned` counts nothing as removed,
-  `chooseCrate` suggests the crate the song was in, and that crate keeps the address of its playlist. An archive is
-  never rewritten: the first line of an old one tells which Mix fills the crate.
+  `chooseCrate` suggests the crate the song was in, and that crate keeps the address of its playlist. Only a new
+  crate takes the song's address, or it would pass for an old crate of the song's Mix. An archive is never rewritten:
+  the first line of an old one tells which Mix fills the crate.
+- Go by the address and not only by the answer: yt-dlp gives one video for `watch?v=…&list=…` when YouTube does not
+  show it the list, and that is nobody asking for the song.
 - The order of a playlist is not kept: the owner picks moods and not playlists. A crate lists its tracks by name.
 - The `[id]` in a file name is what the site calls the song, and goes out as `songId`, so that the app knows a song
   that is in two playlists. YouTube's ids have 11 characters and those of SoundCloud and Bandcamp are plain numbers,

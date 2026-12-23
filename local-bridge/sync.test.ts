@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { summarise } from './account.ts';
+import { chooseCrate } from './crate.ts';
 import { Measurer } from './measure.ts';
 import { hasRoom } from './quota.ts';
 import { readPlaylistUrl } from './saved-playlist.ts';
@@ -149,12 +150,29 @@ describe('syncPlaylist', () => {
       expect(summarise(tracks)).toBe('0 added, 1 in another crate, 1 removed by you');
     });
 
+    it('stays deleted when a Mix shows nothing but the song it was made from', async () => {
+      const mix = 'https://www.youtube.com/watch?v=1&list=RD1';
+      mac.playlist({ title: 'Mix', tracks: [track('1'), track('2')], onlyFirst: true });
+      const { tracks } = await sync({ url: mix, playlist: await listPlaylist(mix, never) });
+      expect(summarise(tracks)).toBe('0 added, 1 removed by you');
+    });
+
     it('stays deleted when it cannot be downloaded any more', async () => {
       const gone = [track('1', { fate: 'private' }), track('2')];
       mac.playlist({ title: 'House', tracks: gone });
       expect(summarise((await syncTrack()).tracks)).toBe('0 added, 1 failed');
       expect(summarise((await sync()).tracks)).toBe('0 added, 1 already there, 1 removed by you');
     });
+  });
+
+  it('does not take the new crate of a single song for the crate of its Mix', async () => {
+    const id = 'abcdefghijk';
+    const url = `https://www.youtube.com/watch?v=${id}`;
+    mac.playlist({ title: 'x', tracks: [track(id, { title: 'The Song' })] });
+    await sync({ url, playlist: await listPlaylist(url, never), crate: 'The Song' });
+    const mix = `https://www.youtube.com/playlist?list=RD${id}`;
+    const chosen = await chooseCrate(mac.library, mix, { title: 'Mix', entries: [{ id }] });
+    expect(chosen.name).toBe('Mix');
   });
 
   it('brings a deleted track back from a site that is asked by address too', async () => {

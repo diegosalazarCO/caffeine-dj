@@ -29,6 +29,8 @@ export interface Scenario {
   tracks: FakeTrack[];
   /** How long each download takes, unless the track says otherwise. */
   downloadMs?: number;
+  /** Answers the address of a list with its first track, as when YouTube's page shows no list. */
+  onlyFirst?: boolean;
   /** Makes the list itself fail with this message. */
   listError?: string;
   /** Ends the download run with this code before the first track. */
@@ -90,7 +92,7 @@ function list(): void {
     duration: track.hideLength ? null : track.durationS,
   }));
   // The address of one track answers with that track.
-  const [one] = links.length ? entries : [];
+  const [one] = links.length || scenario.onlyFirst ? entries : [];
   console.log(
     JSON.stringify(one ? { ...one, _type: 'video' } : { _type: 'playlist', title, entries }),
   );

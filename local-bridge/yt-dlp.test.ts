@@ -107,11 +107,10 @@ describe('readPlaylist', () => {
     });
   });
 
-  it('tells the address of a single track from a list of one', () => {
-    const track = { id: 'a', title: 'A', duration: 60 };
-    const entries = [{ id: 'a', title: 'A', durationS: 60 }];
-    expect(readPlaylist(track)).toEqual({ title: 'A', entries, isTrack: true });
-    expect(readPlaylist({ title: 'List', entries: [track] })).toEqual({ title: 'List', entries });
+  it('takes the address of a single track as a list of one', () => {
+    expect(readPlaylist({ id: 'a', title: 'A', duration: 60 }).entries).toEqual([
+      { id: 'a', title: 'A', durationS: 60 },
+    ]);
   });
 
   it('refuses a page of playlists, and an empty one', () => {

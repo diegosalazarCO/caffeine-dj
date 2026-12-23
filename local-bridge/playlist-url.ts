@@ -25,6 +25,10 @@ export const isYouTube = (url: string): boolean =>
 export const isMix = (url: string): boolean =>
   isYouTube(url) && /^RD(?!CLAK)/.test(new URL(url).searchParams.get('list') ?? '');
 
+/** Whether an address on YouTube names a list, also when it opens on one of its videos. */
+export const namesList = (url: string): boolean =>
+  isYouTube(url) && new URL(url).searchParams.has('list');
+
 /** Returns the address to download, or throws a Problem that says what to use instead. */
 export function checkPlaylistUrl(raw: string): string {
   const url = URL.parse(raw.trim());

@@ -9,7 +9,7 @@ import { isOwned, readOwned } from './owned.ts';
 import { isYouTube } from './playlist-url.ts';
 import { eachLine, startProgram } from './programs.ts';
 import { hasRoom, measureRoom, type Room } from './quota.ts';
-import { readArchive, savePlaylistUrl } from './saved-playlist.ts';
+import { readArchive, readPlaylistUrl, savePlaylistUrl } from './saved-playlist.ts';
 import {
   incomingPath,
   readSyncLine,
@@ -62,13 +62,14 @@ export async function syncPlaylist(job: SyncJob): Promise<SyncReport> {
   const { library, url, playlist, measurer, signal } = job;
   const crate = await openCrate(library, job.crate);
   const titles = new Map(playlist.entries.map((entry) => [entry.id, entry.title]));
-  // A single track does not become the crate's playlist. A disk that is full or gone is the
-  // download's to report.
-  if (!playlist.isTrack) await savePlaylistUrl(crate.dir, url).catch(() => {});
+  const archived = await readArchive(crate.dir);
+  const isNew = !archived.size && !(await readPlaylistUrl(crate.dir));
+  // A single track does not take the place of the playlist that fills a crate. A disk that is full or
+  // gone is the download's to report.
+  if (!playlist.isTrack || isNew) await savePlaylistUrl(crate.dir, url).catch(() => {});
   const owned = await readOwned(library, url, crate.name, playlist);
   const wanted = playlist.entries.filter((entry) => !isOwned(entry, owned) && !isTooLong(entry));
   // Only a track the owner threw away and now wants back is in the archive and still wanted.
-  const archived = await readArchive(crate.dir);
   const evenArchived = wanted.some(({ id }) => archived.has(id));
   // The listed tracks themselves, because a Mix has others by the time it is opened again.
   const linksTo = (entries: readonly Entry[]) =>

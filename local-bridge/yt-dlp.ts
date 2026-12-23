@@ -1,6 +1,6 @@
 // The only file that knows how yt-dlp is called and what it prints.
 import path from 'node:path';
-import { isMix } from './playlist-url.ts';
+import { isMix, namesList } from './playlist-url.ts';
 import { Problem, printable } from './problem.ts';
 import { runProgram } from './programs.ts';
 
@@ -69,7 +69,7 @@ export interface Playlist {
   entries: Entry[];
   /** Whether it shows other tracks each time it is opened. */
   isMix?: boolean;
-  /** Whether it is no list, but one track at an address of its own. */
+  /** Whether the address is that of one track, and names no list. */
   isTrack?: boolean;
 }
 
@@ -173,7 +173,9 @@ export async function listPlaylist(url: string, signal: AbortSignal): Promise<Pl
   }
   const json = parseItem(stdout);
   if (!json) throw new Problem('yt-dlp gave no answer. Paste: brew upgrade yt-dlp');
-  return { ...readPlaylist(json), isMix: isMix(url) };
+  // yt-dlp also answers with one track when YouTube does not show it the list.
+  const isTrack = !json.entries && !namesList(url);
+  return { ...readPlaylist(json), isMix: isMix(url), isTrack };
 }
 
 export function readPlaylist(json: RawItem): Playlist {
@@ -185,6 +187,5 @@ export function readPlaylist(json: RawItem): Playlist {
     );
   const entries = list.map(readEntry).filter((entry) => entry !== null);
   if (!entries.length) throw new Problem('That playlist has no tracks in it.');
-  const title = printable(json.title ?? '') || 'Playlist';
-  return { title, entries, ...(!json.entries && { isTrack: true }) };
+  return { title: printable(json.title ?? '') || 'Playlist', entries };
 }
