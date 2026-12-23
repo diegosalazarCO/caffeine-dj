@@ -1,6 +1,16 @@
-import { timeOfBeat, type BarLine, type Deck, type DeckId, type Segment } from './deck.ts';
+import { aloneBeatsS, barsWith, bridge, BRIDGE_BEATS_PER_BAR } from './bridge.ts';
+import {
+  timeOfBar,
+  timeOfBeat,
+  type BarLine,
+  type Deck,
+  type DeckId,
+  type Handover,
+  type Segment,
+} from './deck.ts';
+import { genreOf, type Genre } from './genre.ts';
 import { averageBpm, PHRASE_BARS, sourceAtBeat, wholeBars } from './grid.ts';
-import { keysClash } from './key.ts';
+import { keysClash, rootOf } from './key.ts';
 import { trimDb } from './loudness.ts';
 import type { DeckStart, Mix, Plan } from './plan.ts';
 import { blend, brakeCut, dropCut, glitch, safeFade, SAFE_FADE_ENTRY_S, sweep } from './plans.ts';
@@ -23,6 +33,8 @@ export interface MixRequest {
   readonly preset: Preset;
   /** Longest mix wanted. It gets shorter when either track has too little music left. */
   readonly maxBars: 8 | 16;
+  /** A band of our own leads from one genre to another, and to a song that cannot overlap. */
+  readonly hasBand?: boolean;
   /** Swap the tracks at once: Build was released with Mix Next pending. */
   readonly drop?: boolean;
 }
@@ -44,17 +56,55 @@ export function planMix(live: Deck, next: LoadedTrack, request: MixRequest): Pla
   const { beatsPerBar } = live.analysis.grid;
   if (request.drop) return planCut(live, next, line, dropCut);
   if (!bothHaveBeats(live, next)) return planFade(live, next, line);
-  return planOverlap(live, next, request) ?? planCut(live, next, line, brakeCut(beatsPerBar));
+  const inOwnGenre = wantsBand(live, next, request) ? null : planOverlap(live, next, request);
+  return (
+    inOwnGenre ??
+    planBridge(live, next, request) ??
+    planOverlap(live, next, request) ??
+    planCut(live, next, line, brakeCut(beatsPerBar))
+  );
 }
 
-/** Whether both tracks can be heard together from this line on. */
+/** Whether both tracks should be heard together from this line on, and can. */
 export function canOverlap(live: Deck, next: LoadedTrack, request: MixRequest): boolean {
-  return bothHaveBeats(live, next) && planOverlap(live, next, request) !== null;
+  if (!bothHaveBeats(live, next) || wantsBand(live, next, request)) return false;
+  return planOverlap(live, next, request) !== null;
 }
 
-/** How long it takes to leave for a track that cannot overlap, if that is more than the one bar of a cut. */
-export function handoverS(live: Deck, next: LoadedTrack): number {
-  return bothHaveBeats(live, next) ? 0 : safeFade.beats;
+/** From one genre to another even two songs that fit together get a bridge, if there can be one. */
+function wantsBand(
+  live: Deck,
+  next: LoadedTrack,
+  { hasBand }: Pick<MixRequest, 'hasBand'>,
+): boolean {
+  const [from, to] = [genreOf(live.analysis), genreOf(next.analysis)];
+  return !!hasBand && !!from && !!to && from !== to && bridgeEntry(live, next) !== null;
+}
+
+/** How the live track leaves for one that it does not overlap. */
+export function handover(live: Deck, next: LoadedTrack, hasBand: boolean): Handover {
+  if (!bothHaveBeats(live, next)) return { handoverS: safeFade.beats, overBars: 0 };
+  if (!hasBand || bridgeEntry(live, next) === null) return { handoverS: 0, overBars: 0 };
+  const overBars = barsWith(live.analysis.grid.bpm);
+  const end = wholeBars(live.analysis);
+  return { handoverS: timeOfBar(live, end) - timeOfBar(live, end - overBars), overBars };
+}
+
+/** The band leads to the drop of a song, but not if most of the song would be skipped for it. */
+const LATEST_DROP_BAR = 32;
+
+/** Bar of the next track where it comes in under the band, or null when the two cannot have a bridge. */
+function bridgeEntry(live: Deck, next: LoadedTrack): number | null {
+  if (!bothInFour(live, next) || !(genreOf(live.analysis) ?? genreOf(next.analysis))) return null;
+  const under = barsWith(next.analysis.grid.bpm);
+  const drop = barBeforeDrop(next.analysis, under);
+  const isSoon = drop !== undefined && drop <= LATEST_DROP_BAR;
+  const entryBar = isSoon ? drop : (usableCue(next.analysis, 'mixInBar') ?? 0);
+  return wholeBars(next.analysis) - entryBar < under + 2 * PHRASE_BARS ? null : entryBar;
+}
+
+function bothInFour(live: Deck, next: LoadedTrack): boolean {
+  return [live, next].every(({ analysis }) => analysis.grid.beatsPerBar === BRIDGE_BEATS_PER_BAR);
 }
 
 function bothHaveBeats(live: Deck, next: LoadedTrack): boolean {
@@ -106,6 +156,55 @@ function presetPlan(preset: Preset, bars: 8 | 16, { beatsPerBar, feel }: BeatGri
     case 'glitch':
       return glitch(bars, beatsPerBar, feel);
   }
+}
+
+/** Our own band between the two, or null when there is no room for it. The drop of the next track lands on T1. */
+function planBridge(
+  live: Deck,
+  next: LoadedTrack,
+  { line, hasBand }: MixRequest,
+): PlannedMix | null {
+  const [over, under] = [barsWith(live.analysis.grid.bpm), barsWith(next.analysis.grid.bpm)];
+  const entryBar = hasBand ? bridgeEntry(live, next) : null;
+  if (entryBar === null || line.bar + over > wholeBars(live.analysis)) return null;
+
+  const { grid } = next.analysis;
+  const [liveBeat, nextBeat] = [line.bar, entryBar].map((bar) => bar * BRIDGE_BEATS_PER_BAR) as [
+    number,
+    number,
+  ];
+  const beatTimesS = Array.from({ length: over * BRIDGE_BEATS_PER_BAR + 1 }, (_, beat) =>
+    timeOfBeat(live, liveBeat + beat),
+  );
+  const fromBpm = heardBpm(live, liveBeat, over * BRIDGE_BEATS_PER_BAR);
+  const toBpm = averageBpm(grid, nextBeat, nextBeat + under * BRIDGE_BEATS_PER_BAR);
+  for (const beatS of aloneBeatsS(
+    [fromBpm, toBpm],
+    [over * BRIDGE_BEATS_PER_BAR, under * BRIDGE_BEATS_PER_BAR],
+  ))
+    beatTimesS.push(beatTimesS.at(-1)! + beatS);
+
+  // From here on the band follows the next track, which plays at its own speed.
+  const segment = { atS: beatTimesS.at(-1)!, sourceS: sourceAtBeat(grid, nextBeat), rate: 1 };
+  for (let beat = 1; beat <= under * BRIDGE_BEATS_PER_BAR; beat++)
+    beatTimesS.push(segment.atS + sourceAtBeat(grid, nextBeat + beat) - segment.sourceS);
+
+  const genres = [genreOf(live.analysis), genreOf(next.analysis)] as const;
+  const endOf = ({ key, grid }: TrackAnalysis, genre: Genre | null, bpm: number) => ({
+    genre: genre ?? (genres[0] ?? genres[1])!,
+    bpm,
+    bars: barsWith(grid.bpm),
+    root: rootOf(key),
+    isTriplet: grid.feel === 'triplet',
+  });
+  const plan = bridge(
+    endOf(live.analysis, genres[0], fromBpm),
+    endOf(next.analysis, genres[1], toBpm),
+  );
+  return assemble(live, next, plan, beatTimesS, {
+    segments: [segment],
+    entryBar: entryBar + under,
+  });
 }
 
 /** One track after the other. The next one starts on the downbeat where the live one ends. */
@@ -170,9 +269,13 @@ function liveBeatTimes(live: Deck, line: BarLine, { beats }: Plan): number[] {
 
 /** Where the next track comes in. Sweep and Glitch place its drop on T1. */
 function entryBarFor(next: TrackAnalysis, preset: Preset, barsTogether: number): number {
+  const early = preset === 'blend' ? undefined : barBeforeDrop(next, barsTogether);
+  return early ?? usableCue(next, 'mixInBar') ?? 0;
+}
+
+function barBeforeDrop(next: TrackAnalysis, bars: number): number | undefined {
   const drop = usableCue(next, 'dropBar');
-  if (preset !== 'blend' && drop !== undefined) return Math.max(0, drop - barsTogether);
-  return usableCue(next, 'mixInBar') ?? 0;
+  return drop === undefined ? undefined : Math.max(0, drop - bars);
 }
 
 /** A cue, unless it leaves less than two phrases of music. */

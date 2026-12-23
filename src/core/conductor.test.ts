@@ -9,7 +9,7 @@ import {
 } from './conductor.ts';
 import type { Leaving } from './deck.ts';
 import { FakeMixer } from './fake-mixer.ts';
-import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
+import { playedTrack, seededRandom, SOUNDS, steadyTrack } from './fake-tracks.ts';
 import type { TrackAnalysis } from './track.ts';
 
 type Script = [atS: number, event: Happening][];
@@ -22,6 +22,7 @@ interface Options {
   untilS: number;
   maxSoloBars?: number;
   leaving?: Leaving;
+  hasBand?: boolean;
 }
 
 /** Plays a set in tenths of a second. The first track starts at 0.2 s, so 120 BPM bars fall on 0.2 + 2n. */
@@ -113,6 +114,41 @@ describe('a song that cannot overlap the next one', () => {
     const { mixes } = play(cooling, { next: at100, untilS: 270, leaving: 'cooldown' });
     expect(mixes[0]).toMatchObject({ plan: { style: 'brakeCut' } });
     expect(mixes[0]!.startS).toBeCloseTo(122.2, 9);
+  });
+
+  it('has the band over its last four bars, or over the four before it has cooled down', () => {
+    const [live, next] = [
+      { ...cooling, sound: SOUNDS.rock },
+      { ...at100, sound: SOUNDS.jazz },
+    ];
+    const options = { next, untilS: 290, hasBand: true };
+    const atItsEnd = play(live, options);
+    expect(atItsEnd.mixes[0]!.plan.style).toBe('bridge');
+    expect(atItsEnd.mixes[0]!.startS).toBeCloseTo(248.2, 9);
+    expect(atItsEnd.phases.slice(-3)).toEqual(['TRANSITIONING', 'DECK_SWAP', 'CRUISING']);
+    const cooled = play(live, { ...options, leaving: 'cooldown' });
+    expect(cooled.mixes[0]!.startS).toBeCloseTo(114.2, 9);
+  });
+
+  it('gets no band if the two overlap after all, and mixes at the usual moment', () => {
+    const live = { ...cooling, sound: SOUNDS.rock };
+    const next = steadyTrack(126, { sound: SOUNDS.rock });
+    const options = { next, untilS: 270, leaving: 'cooldown' } as const;
+    const { mixes } = play(live, { ...options, hasBand: true });
+    expect(mixes[0]).toEqual(play(live, options).mixes[0]);
+    expect(mixes[0]!.plan.style).toBe('blend');
+  });
+
+  it('has the band before a song of another genre, though the two would fit together', () => {
+    const live = steadyTrack(120, { sound: SOUNDS.rock });
+    const next = steadyTrack(126, { sound: SOUNDS.house });
+    const { mixes } = play(live, { next, untilS: 290, hasBand: true });
+    expect(mixes[0]!.plan.style).toBe('bridge');
+    // At its end and not where a blend would have begun, because nothing plays over it for long.
+    expect(mixes[0]!.startS).toBeCloseTo(248.2, 9);
+    const asked = play(live, { next, untilS: 100, hasBand: true, script: [[40, mixNext]] });
+    expect(asked.mixes[0]!.plan.style).toBe('bridge');
+    expect(asked.mixes[0]!.startS).toBeLessThan(50);
   });
 
   it('follows a change of mind while it plays on', () => {

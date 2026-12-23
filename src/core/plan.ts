@@ -1,4 +1,5 @@
 import type { DeckId, Segment } from './deck.ts';
+import type { Instrument } from './dsp/kit.ts';
 
 /** How a lane travels from the previous point to this one. `cosine` and `sine` keep equal power. */
 export type Curve = 'step' | 'linear' | 'exponential' | 'cosine' | 'sine';
@@ -12,7 +13,8 @@ export type Point = readonly [beat: number, value: number, curve: Curve];
 export type Lane = 'fader' | 'low' | 'mid' | 'high' | 'hpf' | 'flDepth' | 'flFb' | 'roll' | 'brake';
 export type Lanes = Partial<Record<Lane, readonly Point[]>>;
 
-export type PlanStyle = 'blend' | 'sweep' | 'glitch' | 'brakeCut' | 'dropCut' | 'safeFade';
+export type PlanStyle =
+  'blend' | 'sweep' | 'glitch' | 'bridge' | 'brakeCut' | 'dropCut' | 'safeFade';
 
 /** A transition as pure data. Lanes that are not listed stay neutral. */
 export interface Plan {
@@ -23,6 +25,27 @@ export interface Plan {
   readonly beatMatched: boolean;
   readonly outgoing: Lanes;
   readonly incoming: Lanes;
+  /** What our own band plays between the two songs. */
+  readonly drums?: DrumPart;
+}
+
+/** Drums and bass of our own. The lanes are those of a strip like the one that each deck has. */
+export interface DrumPart {
+  /** From and to which beat no song is heard. */
+  readonly aloneBeats: readonly [number, number];
+  /** In order of time. */
+  readonly hits: readonly Hit[];
+  readonly lanes: Lanes;
+}
+
+export interface Hit {
+  readonly drum: Instrument;
+  /** Beat of the plan. */
+  readonly beat: number;
+  /** A full stroke is 1. */
+  readonly gain: number;
+  /** For the bass, which holds a note for so many beats. */
+  readonly note?: { readonly hz: number; readonly beats: number };
 }
 
 /** A plan with its place in time. Sent whole, so that nothing has to be on time afterwards. */
@@ -33,8 +56,8 @@ export interface Mix {
   /** T1, where the incoming track stands alone. */
   readonly endS: number;
   /**
-   * Audio time of every beat of the plan, first and last included. People do not play them evenly;
-   * between two of them time runs evenly.
+   * Audio time of every beat of the plan, first and last included. People do not play them evenly, and a
+   * bridge moves from one tempo to another; between two of them time runs evenly.
    */
   readonly beatTimesS: readonly number[];
   readonly outgoing: DeckId;

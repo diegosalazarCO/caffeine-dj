@@ -9,7 +9,8 @@ import {
 import type { SoundCommand } from './conductor/state.ts';
 import type { DeckId } from './deck.ts';
 import { FakeMixer } from './fake-mixer.ts';
-import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
+import { playedTrack, seededRandom, SOUNDS, steadyTrack } from './fake-tracks.ts';
+import { indexOfValue } from './lib/series.ts';
 import type { Mix } from './plan.ts';
 import type { TrackAnalysis } from './track.ts';
 
@@ -30,6 +31,7 @@ const FOLLOWS: Record<ConductorState['phase'], ConductorState['phase'][]> = {
 
 interface Report {
   mixes: number;
+  bridges: number;
   overlaps: number;
   playedOverlaps: number;
   worstPairMs: number;
@@ -37,7 +39,13 @@ interface Report {
 
 /** An hour of random tracks, late loads, broken files, late timers and button mashing. */
 class RandomSet {
-  readonly report: Report = { mixes: 0, overlaps: 0, playedOverlaps: 0, worstPairMs: 0 };
+  readonly report: Report = {
+    mixes: 0,
+    bridges: 0,
+    overlaps: 0,
+    playedOverlaps: 0,
+    worstPairMs: 0,
+  };
   private readonly seed: number;
   private readonly random: () => number;
   private readonly mixer = new FakeMixer();
@@ -51,7 +59,10 @@ class RandomSet {
   constructor(seed: number) {
     this.seed = seed;
     this.random = seededRandom(seed);
-    this.state = initialState({ maxSoloBars: seed % 3 ? Infinity : 32 });
+    this.state = initialState({
+      maxSoloBars: seed % 3 ? Infinity : 32,
+      hasBand: seed % 2 === 1,
+    });
   }
 
   run() {
@@ -160,8 +171,16 @@ class RandomSet {
     const music = heard.filter(
       ({ deck, sourceS }) => sourceS <= this.tracks.get(deck)!.analysis.musicEndS + 1e-6,
     );
-    if (!music.length)
+    if (!music.length && !this.bandPlaysAlone(this.mixer.timeS))
       throw new Error(`${this.where()}: silence in ${this.state.phase} ${JSON.stringify(heard)}`);
+  }
+
+  /** Our own band is the music between the two songs of a bridge. */
+  private bandPlaysAlone(timeS: number): boolean {
+    const { lastMix } = this;
+    if (!lastMix?.plan.drums) return false;
+    const [from, to] = lastMix.plan.drums.aloneBeats.map((beat) => lastMix.beatTimesS[beat]!);
+    return timeS >= from! && timeS < to!;
   }
 
   /** Build starts on a beat and ends on a downbeat of the track that leads. */
@@ -174,6 +193,12 @@ class RandomSet {
       const mix = this.lastMix;
       // A plain fade has no beat to keep, not even where it ends.
       if (mix?.plan.style === 'safeFade' && atS >= mix.startS && atS <= mix.endS) continue;
+      if (mix?.plan.drums && atS > mix.startS && atS < mix.endS - 1e-6) {
+        const beat = indexOfValue(mix.beatTimesS, atS) / (onDownbeat ? 4 : 1);
+        if (Math.abs(beat - Math.round(beat)) > 1e-3)
+          throw new Error(`${this.where()}: a build meets the band on ${beat}`);
+        continue;
+      }
       this.mixer.timeS = atS;
       const heard = this.mixer.heard();
       this.mixer.timeS = timeS;
@@ -203,7 +228,9 @@ class RandomSet {
     if (incoming.segments.some(({ rate }) => rate < 0.9 - 1e-9 || rate > 1.1 + 1e-9))
       throw new Error(`${this.where()}: stretched too far`);
     if (!plan.beatMatched) {
-      const startsAt = plan.style === 'safeFade' ? startS + 1 : endS;
+      if (plan.style === 'bridge') this.report.bridges++;
+      const bandUntilS = plan.drums && mix.beatTimesS[plan.drums.aloneBeats[1]]!;
+      const startsAt = plan.style === 'safeFade' ? startS + 1 : (bandUntilS ?? endS);
       if (Math.abs(incoming.segments[0]!.atS - startsAt) > 1e-9)
         throw new Error(`${this.where()}: ${plan.style} overlaps`);
       return;
@@ -248,6 +275,7 @@ class RandomSet {
       firstDownbeatS: this.between(0, 1.5),
       confidence: this.chance(0.1) ? 0.2 : 0.9,
       feel: this.chance(0.1) ? 'triplet' : 'straight',
+      sound: this.chance(0.9) ? Object.values(SOUNDS)[Math.floor(3 * this.random())] : undefined,
       cues: this.chance(0.3) ? { dropBar: 32, mixOutBar: this.chance(0.5) ? 61 : undefined } : {},
     } as const;
     if (this.chance(0.7)) return steadyTrack(bpm, options as Parameters<typeof steadyTrack>[1]);
@@ -281,15 +309,17 @@ function beatIn({ grid }: TrackAnalysis, sourceS: number): number {
 }
 
 it(`survives ${SETS} random sets of an hour`, { timeout: 120_000 }, () => {
-  const total: Report = { mixes: 0, overlaps: 0, playedOverlaps: 0, worstPairMs: 0 };
+  const total: Report = { mixes: 0, bridges: 0, overlaps: 0, playedOverlaps: 0, worstPairMs: 0 };
   for (let seed = 1; seed <= SETS; seed++) {
-    const { mixes, overlaps, playedOverlaps, worstPairMs } = new RandomSet(seed).run();
+    const { mixes, bridges, overlaps, playedOverlaps, worstPairMs } = new RandomSet(seed).run();
     total.mixes += mixes;
+    total.bridges += bridges;
     total.overlaps += overlaps;
     total.playedOverlaps += playedOverlaps;
     total.worstPairMs = Math.max(total.worstPairMs, worstPairMs);
   }
   expect(total.mixes).toBeGreaterThan(50 * SETS);
+  expect(total.bridges).toBeGreaterThan(5 * SETS);
   expect(total.playedOverlaps).toBeGreaterThan(5 * SETS);
   expect(total.worstPairMs).toBeLessThan(5);
 });

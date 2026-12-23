@@ -60,7 +60,8 @@ Evaluated when the mix locks; the first match wins:
 
 1. Build released with Mix Next pending: `dropCut`
 2. Either grid confidence below 0.5: `safeFade`
-3. No tempo match, different metres, or not enough bars left on either side: `brakeCut`
+3. No tempo match, different metres, or not enough bars left on either side: `brakeCut`. With `hasBand`, a `bridge`
+   instead, and also between two songs of different genres that would fit together
 4. Otherwise the chosen preset. Automatic mixes last 16 bars for Blend and 8 for Sweep and Glitch.
    Mix Next always takes 8, at the next 4-bar line at least half a second away.
 
@@ -69,6 +70,20 @@ well the beats align, and it is the mistake a non-DJ hears first. If both keys h
 are not neighbours on the Camelot wheel (same number, one step either side, or the same number with the
 other letter), shorten Blend to 8 bars. Sweep and Glitch only ever tease the next track's highs, so they
 need no change. At 0.5 the analyser is as often right as wrong about a clash. Otherwise only the order of the tracks depends on key.
+
+**Bridge** (a prototype: `hasBand` is false everywhere but in tests and `render-set --band`). A band of our own plays, in
+the genre of the live song and then of the next: over the live song, alone, alone, under the next song. Each of the four
+parts lasts 4 bars, or 2 below 110 BPM. The two songs are never heard together. It needs two clear beats in 4 and a song
+that has been listened to.
+
+- `genre.ts` chooses the beat from `Sound`, and from whether people or a machine keep the beat, which tells cumbia from
+  reggaeton. Its comment has the scores. Songs of a new library can be scored in the same way: by artists you know.
+- `grooves.ts` has the layers of each genre as text, one letter for each sixteenth. The kick waits until the live song has
+  gone. A groove is played at half speed over a song that is much faster than its home tempo.
+- The tempo moves in the first part alone, so the next genre begins at its own tempo. If half or double is nearer it goes
+  there, and only the counting changes.
+- The bass plays only roots, fifths and octaves, and never under a song whose key is a guess.
+- A bridge starts before the usual moment for a mix, so `cruise.ts` has to ask early whether the two can overlap.
 
 ## Two sets of controls
 

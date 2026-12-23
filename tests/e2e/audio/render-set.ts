@@ -1,6 +1,7 @@
 // Renders the beginning of a set to a WAV file, exactly as the app would play it, faster than real time.
 //
 //   npm run render-set -- /tmp/demo.wav --minutes 6 --preset sweep
+//   npm run render-set -- /tmp/demo.wav --band
 //
 // It plays public/demo-manifest.json. `--folder` names another folder with a demo-manifest.json.
 import { spawn } from 'node:child_process';
@@ -22,6 +23,8 @@ const { values, positionals } = parseArgs({
   options: {
     minutes: { type: 'string', default: '6' },
     preset: { type: 'string', default: 'blend' },
+    /** Our own band leads from one genre to another. */
+    band: { type: 'boolean', default: false },
     folder: { type: 'string', default: 'public' },
     port: { type: 'string', default: '4180' },
   },
@@ -29,7 +32,9 @@ const { values, positionals } = parseArgs({
 const [out] = positionals;
 const preset = PRESETS.find((name) => name === values.preset);
 if (!out || !preset)
-  throw new Error('Use: npm run render-set -- out.wav [--minutes 6] [--preset blend|sweep|glitch]');
+  throw new Error(
+    'Use: npm run render-set -- out.wav [--minutes 6] [--preset blend|sweep|glitch] [--band]',
+  );
 
 const address = `http://127.0.0.1:${values.port}/caffeine-dj`;
 const server = spawn(
@@ -44,7 +49,12 @@ try {
   await waitForServer(`${address}/harness.html`);
   await page.goto(`${address}/harness.html`);
   await page.waitForFunction(() => 'harness' in globalThis);
-  const options = { ...DEMO_OPTIONS, preset, minutes: Number(values.minutes) };
+  const options = {
+    ...DEMO_OPTIONS,
+    preset,
+    hasBand: values.band,
+    minutes: Number(values.minutes),
+  };
   const [arrival, report] = await Promise.all([
     page.waitForEvent('download', { timeout: 0 }),
     page.evaluate((o) => globalThis.harness.manifest('set.wav', 'demo-manifest.json', o), options),

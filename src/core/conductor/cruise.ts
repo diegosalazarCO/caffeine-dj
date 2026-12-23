@@ -10,7 +10,7 @@ import {
 } from '../deck.ts';
 import { PHRASE_BARS, wholeBars } from '../grid.ts';
 import { glideHome } from '../tempo.ts';
-import { automaticMixBars, canOverlap, handoverS } from '../transition.ts';
+import { automaticMixBars, canOverlap, handover } from '../transition.ts';
 import { startHold } from './hold.ts';
 import { lockMix } from './lock.ts';
 import { COMMIT_BARS, LEAD_S, MIN_LEAD_S, type Cruising, type Step } from './state.ts';
@@ -52,18 +52,21 @@ function mixOnRequest(state: Cruising, nowS: number): Step | null {
 }
 
 function mixOnSchedule(state: Cruising, nowS: number): Step | null {
-  const { live, next, preset, maxSoloBars, leaving } = state;
+  const { live, next, preset, maxSoloBars, leaving, hasBand } = state;
   if (next.status !== 'ready') return null;
   const maxBars = automaticMixBars(preset, live.analysis, next.analysis);
-  const line = dueLine(live, automaticBar(live, maxBars, maxSoloBars), nowS);
-  if (!line) return null;
-  if (canOverlap(live, next, { line, preset, maxBars }))
+  const mixBar = automaticBar(live, maxBars, maxSoloBars);
+  const line = dueLine(live, mixBar, nowS);
+  if (line && canOverlap(live, next, { line, preset, maxBars, hasBand }))
     return lockMix(state, next, { line, maxBars });
 
   // Nothing has to fit under the next track, so this one may play on.
-  const options = { leaving, maxSoloBars, handoverS: handoverS(live, next) };
+  const options = { leaving, maxSoloBars, ...handover(live, next, hasBand) };
   const lastLine = dueLine(live, finalBar(live, options), nowS);
   if (!lastLine) return null;
+  // A bridge begins before the moment for a mix, so nobody has asked yet whether there will be one.
+  const mixLine = { bar: mixBar, timeS: timeOfBar(live, mixBar) };
+  if (!line && canOverlap(live, next, { line: mixLine, preset, maxBars, hasBand })) return null;
   // The music is over, because the page was frozen. Anything is better than silence.
   const drop = lastLine.bar >= wholeBars(live.analysis);
   return lockMix(state, next, { line: lastLine, maxBars, drop });

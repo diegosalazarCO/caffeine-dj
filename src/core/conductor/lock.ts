@@ -6,9 +6,10 @@ import { playing, type Cruising, type Holding, type Step } from './state.ts';
 export function lockMix(
   state: Cruising | Holding,
   next: LoadedTrack,
-  request: Omit<MixRequest, 'preset'>,
+  request: Omit<MixRequest, 'preset' | 'hasBand'>,
 ): Step {
-  const { mix, arriving } = planMix(state.live, next, { ...request, preset: state.preset });
+  const { live, preset, hasBand } = state;
+  const { mix, arriving } = planMix(live, next, { ...request, preset, hasBand });
   const [build, endBuild] = cutBuild(state.build, mix.endS);
   return [
     { ...playing(state), phase: 'PHASE_LOCKING', mix, arriving, mixRequested: false, build },

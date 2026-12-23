@@ -28,6 +28,8 @@ export interface Memory {
   /** The demo hands over after this many bars alone; the studio plays tracks in full. */
   readonly maxSoloBars: number;
   readonly leaving: Leaving;
+  /** A band of our own leads from one genre to another, and between two songs that cannot overlap. */
+  readonly hasBand: boolean;
 }
 
 /** What it also remembers while music is playing. */
@@ -139,12 +141,13 @@ export function initialState({
   preset = 'blend',
   maxSoloBars = Infinity,
   leaving = 'end',
+  hasBand = false,
 }: SetOptions = {}): Idle {
-  return { phase: 'IDLE', reason: 'new', preset, maxSoloBars, leaving };
+  return { phase: 'IDLE', reason: 'new', preset, maxSoloBars, leaving, hasBand };
 }
 
-export function memory({ preset, maxSoloBars, leaving }: Memory): Memory {
-  return { preset, maxSoloBars, leaving };
+export function memory({ preset, maxSoloBars, leaving, hasBand }: Memory): Memory {
+  return { preset, maxSoloBars, leaving, hasBand };
 }
 
 /** What carries over between two phases in which music plays. */

@@ -1,6 +1,6 @@
 // Whole sets, played by the real Session through the real mixer.
 import { listen } from '../../../scripts/listen.ts';
-import { playedTrack, seededRandom } from '../../../src/core/fake-tracks.ts';
+import { playedTrack, seededRandom, SOUNDS } from '../../../src/core/fake-tracks.ts';
 import { gainToDb } from '../../../src/core/lib/decibels.ts';
 import type { Mix } from '../../../src/core/plan.ts';
 import { expect, RATE, report, steady, test, track, type Lab } from './lab.ts';
@@ -299,4 +299,48 @@ test('analyses an unknown track, and skips a broken file with a plain message', 
   expect(mono!.sampleRate).toBe(22_050);
   expect(mono!.seconds).toBeCloseTo(unknown.music.analysis.musicEndS + 0.1, 3);
   expect(mono!.peak).toBeGreaterThan(0.5);
+});
+
+test('leads from rock to house with a band of its own, on every beat and without a hole', async ({
+  lab,
+}, info) => {
+  const songLike = (genre: 'rock' | 'house', bpm: number, camelot: string) => ({
+    ...steady(bpm),
+    ...{ key: { camelot, confidence: 1 }, sound: SOUNDS[genre] },
+  });
+  const tracks = [
+    track('140', songLike('rock', 140, '8A'), { hats: false }),
+    track('100', songLike('house', 100, '7A'), { hats: false }),
+  ];
+  const options = { tracks, durationS: 100, maxSoloBars: 16, hasBand: true } as const;
+  const set = await lab.set('bridge', options);
+  const [mix] = mixesOf(set);
+  expect(mix!.plan.style).toBe('bridge');
+  const { beatTimesS, startS, endS, plan } = mix!;
+
+  const samplePeakDb = gainToDb(peakOf(set.channels));
+  const around = listen(set.file, { from: startS - 10, to: endS + 10 });
+  report(info, { samplePeakDb, around, mixes: set.mixes });
+  expect(samplePeakDb).toBeLessThanOrEqual(-1);
+  expect(around.silences).toEqual([]);
+
+  // Snares and claps have the treble that nothing else here has. The strip and the limiter are always late by the same.
+  const [aloneS, underS] = plan.drums!.aloneBeats.map((beat) => beatTimesS[beat]!);
+  const strokes = plan.drums!.hits.filter(({ drum }) => drum === 'rockSnare' || drum === 'clap');
+  const snares = strokes
+    .filter(({ gain, beat }) => gain > 0.4 && beat % 2 === 1)
+    .map(({ beat }) => beatTimesS[beat]!)
+    .filter((atS) => atS > aloneS! && atS < underS!);
+  expect(snares.length).toBeGreaterThanOrEqual(10);
+  // The hiss of a snare can be strongest a little later, so this looks for where it begins.
+  const lateMs = snares.map((atS) => {
+    const peaks = treblePeaks(seconds(set.channels[0]!, atS - 0.03, atS + 0.03), 0.0005);
+    return peaks.findIndex((peak) => peak > Math.max(...peaks) / 2) / 2 - 30;
+  });
+  const { mean } = meanAndWorst(lateMs);
+  const { worst } = meanAndWorst(lateMs.map((ms) => ms - mean));
+  report(info, { lateMs, mean, worst });
+  expect(mean).toBeGreaterThan(1000 * LIMITER_S - 1);
+  expect(mean).toBeLessThan(1000 * LIMITER_S + 4);
+  expect(Math.abs(worst)).toBeLessThan(2);
 });
