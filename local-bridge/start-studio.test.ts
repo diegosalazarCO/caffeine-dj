@@ -2,7 +2,6 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import path from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { StudioStatus } from '../src/core/bridge-api.ts';
 import { FakeMac, isRunning, renderTone } from './testing/fake-mac.ts';
@@ -154,14 +153,24 @@ it.each([
 });
 
 it('opens the studio that was started while this one still prepared the app', async () => {
-  mac.install('npm', 'sleep 1.5');
-  const first = launch();
-  await sleep(700);
-  const second = await launch().finished;
-  expect(second.code).toBe(0);
-  expect(second.text).toBe(`The studio is already running: http://localhost:${mac.port}/\n`);
-  first.ctrlC();
-  await first.finished;
+  const [preparing, prepared] = ['preparing', 'prepared'].map((name) => path.join(mac.root, name));
+  mac.link('mkdir');
+  // Only the first one to prepare the app takes long: until the other one runs.
+  mac.install(
+    'npm',
+    `mkdir "${preparing}" 2>/dev/null || exit 0
+while [ ! -e "${prepared}" ]; do sleep 0.1; done`,
+  );
+  const late = launch();
+  await vi.waitFor(() => expect(existsSync(preparing!)).toBe(true), 10_000);
+  const studio = launch();
+  await studio.sees(/Leave this window open/);
+  writeFileSync(prepared!, '');
+  const { code, text } = await late.finished;
+  expect(code).toBe(0);
+  expect(text).toBe(`The studio is already running: http://localhost:${mac.port}/\n`);
+  studio.ctrlC();
+  await studio.finished;
 });
 
 it('says what to paste when ffmpeg is there and does not start', async () => {

@@ -35,6 +35,7 @@ export class FakeMac {
   readonly tone = path.join(this.root, 'tone.webm');
   readonly port: number;
   #scenario = path.join(this.root, 'scenario.json');
+  readonly #started: number[] = [];
 
   constructor() {
     // The bridge uses this port, the two below it are its locks, and test files run at the same time.
@@ -115,6 +116,7 @@ export class FakeMac {
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: true, // a group of its own, like a command in a terminal
     });
+    this.#started.push(child.pid!);
     let text = '';
     const waiting = new Set<() => void>();
     for (const stream of [child.stdout, child.stderr])
@@ -144,7 +146,15 @@ export class FakeMac {
     return this.start(script, ...args).finished;
   }
 
+  /** Also ends what a failed test left running: without this folder it would go on for ever. */
   destroy(): void {
+    for (const group of this.#started) {
+      try {
+        process.kill(-group, 'SIGKILL');
+      } catch {
+        // It has ended by itself.
+      }
+    }
     rmSync(this.root, { recursive: true, force: true });
   }
 }
