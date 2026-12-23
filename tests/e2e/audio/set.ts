@@ -148,7 +148,7 @@ export async function read({ music, url }: SetTrack): Promise<ArrayBuffer> {
 export async function openSession(
   ctx: BaseAudioContext,
   playback: { start(): Promise<void>; pause(): Promise<void> },
-  { tracks, maxSoloBars, leaving, seed, preset = 'blend' }: Omit<SetOptions, 'durationS'>,
+  { tracks, maxSoloBars, leaving, seed, played, preset = 'blend' }: Omit<SetOptions, 'durationS'>,
 ) {
   const mixer = new Watched(new WebMixer(ctx, playback));
   const analysed: { sampleRate: number; seconds: number; peak: number }[] = [];
@@ -178,7 +178,7 @@ export async function openSession(
         },
       },
     },
-    { maxSoloBars, preset, seed, ...(leaving && { leaving }) },
+    { maxSoloBars, preset, seed, ...(leaving && { leaving }), ...(played && { played }) },
   );
   await session.refresh();
   /** Hands over the files that arrive by now. */

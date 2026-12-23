@@ -7,5 +7,5 @@
     "types": ["node"]
   },
   "include": ["local-bridge", "shared", "scripts", "tests", "*.config.ts"],
-  "exclude": ["tests/e2e/audio", "tests/e2e/dist"]
+  "exclude": ["tests/e2e/audio", "tests/e2e/dist", "tests/score"]
 }

@@ -22,6 +22,8 @@
     "e2e": "playwright test --trace off",
     "render-set": "npm run build:harness && node tests/e2e/audio/render-set.ts",
     "score-analyser": "node scripts/score-analyser.ts",
+    "score-set": "node tests/score/score-set.ts",
+    "score-mixes": "npm run build:harness && node tests/score/score-mixes.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run check:site && vitest run local-bridge",
