@@ -485,6 +485,8 @@ test('at its public address it is the demo, and nobody asks for a Mac', async ({
   await page.goto(`${PUBLIC}/caffeine-dj/`);
   await expect(page.getByText(/^First up: /)).toBeVisible();
   expect(asked.filter((url) => url.includes('/api/'))).toEqual([]);
+  // The first song is still on its way, and would fail this test or the next one.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('it warns before the Mac is full', async ({ page }) => {
