@@ -33,6 +33,7 @@ it.each([
   ['A, B & C', ['a', 'b', 'c']],
   ['Beyoncé feat. Jay-Z', ['beyonce', 'jay z']],
   ['A ft B / C', ['a', 'b', 'c']],
+  ['A FEAT. B', ['a', 'b']],
   ['Skrillex x Diplo', ['skrillex', 'diplo']],
   ['Malcolm X', ['malcolm x']],
   ['Andy Stott', ['andy stott']],

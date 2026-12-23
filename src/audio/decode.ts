@@ -1,8 +1,8 @@
+import { ANALYSIS_RATE } from '../core/analysis.ts';
 import type { MonoAudio } from '../core/ports.ts';
 
 /** Ten minutes of decoded stereo is already 230 MB. */
 const MAX_TRACK_S = 600;
-const ANALYSIS_RATE = 22_050;
 
 /** Rejects with a message the listener can read. `file` cannot be used again afterwards. */
 export async function decode(ctx: BaseAudioContext, file: ArrayBuffer): Promise<AudioBuffer> {

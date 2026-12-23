@@ -223,7 +223,7 @@ describe('the plan', () => {
 
   it('spreads three artists with 40 % of the songs over the whole night', () => {
     const together: number[] = [];
-    const inTheEnd: number[] = [];
+    const bigInTheEnd: number[] = [];
     for (let seed = 0; seed < 5; seed++) {
       const random = seededRandom(seed);
       const songs = library(300, random).map((track, i) => ({
@@ -236,14 +236,16 @@ describe('the plan', () => {
       }));
       const { queue } = queueOf(songs, { inOrder: false, random });
       const played = songs.map(() => queue.take()!.track.artist!.split(/ &|,/)[0]!);
-      const isTogether = gapsIn(played).map((gap) => (gap === 0 ? 1 : 0));
-      together.push(...isTogether);
-      inTheEnd.push(...isTogether.slice(200));
+      together.push(...gapsIn(played).map((gap) => (gap === 0 ? 1 : 0)));
+      bigInTheEnd.push(
+        ...played.slice(200).map((artist) => (artist.startsWith('The Big') ? 1 : 0)),
+      );
     }
     const mean = (values: number[]) => values.reduce((a, b) => a + b) / values.length;
-    // By chance it would be 0.05, and with a rest alone the last third would be nothing but these three.
+    // By chance it would be 0.05.
     expect(mean(together)).toBeLessThan(0.025);
-    expect(mean(inTheEnd)).toBeLessThan(0.06);
+    // With a rest alone they pile up at the end, to 0.53.
+    expect(mean(bigInTheEnd)).toBeLessThan(0.48);
   });
 
   it('is no harder on a library of a single artist', () => {

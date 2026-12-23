@@ -1,6 +1,6 @@
 import type { MusicalKey } from './track.ts';
 
-/** Our choice: key detection is not validated yet, so a weak guess changes nothing. */
+/** At this confidence a key is as likely to clash as not, so a weaker guess changes nothing. */
 const MIN_KEY_CONFIDENCE = 0.5;
 
 /**

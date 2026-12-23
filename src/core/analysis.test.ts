@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import { analyseMusic, ANALYSIS_RATE, type MusicFacts } from './analysis.ts';
+import {
+  renderSong,
+  renderSpeech,
+  steadyBeats,
+  STYLES,
+  type FakeSong,
+  type Style,
+} from './analysis/fake-songs.ts';
+import { playedTrack, seededRandom } from './fake-tracks.ts';
+import { sourceAtBeat } from './grid.ts';
+import { quantile } from './lib/stats.ts';
+import { hasClearBeat, type BeatGrid } from './track.ts';
+
+type StyleName = keyof typeof STYLES;
+
+function analyse(style: StyleName, beatsS: readonly number[], song: Partial<FakeSong> = {}) {
+  const { beatsPerBar = 4 }: Style = STYLES[style];
+  const sections = [{ bars: (beatsS.length - 1) / beatsPerBar }];
+  return analyseMusic(
+    renderSong({ style: STYLES[style], beatsS, sections, tonic: 9, minor: true, ...song }),
+  );
+}
+
+/** Seconds from every found beat to the nearest true one. */
+function errorsS({ grid, musicEndS }: MusicFacts, beatsS: readonly number[]): number[] {
+  const errors: number[] = [];
+  for (let beat = 0, near = 0; sourceAtBeat(grid, beat) < musicEndS - 1; beat++) {
+    const atS = sourceAtBeat(grid, beat);
+    if (atS < beatsS[0]! - 0.1) continue;
+    while (Math.abs(beatsS[near + 1]! - atS) < Math.abs(beatsS[near]! - atS)) near++;
+    errors.push(Math.abs(atS - beatsS[near]!));
+  }
+  return errors;
+}
+
+/** Whole bars from a true bar line to the first downbeat found. */
+function barsAway(grid: BeatGrid, firstS: number, bpm: number): number {
+  return ((grid.firstDownbeatS - firstS) * bpm) / 60 / grid.beatsPerBar;
+}
+
+describe('music made by a machine', () => {
+  it.each<[StyleName, number]>([
+    ['hipHop', 87],
+    ['reggaeton', 95],
+    ['house', 124],
+    ['trap', 140],
+    ['drumAndBass', 174],
+  ])('finds the tempo, the beat and the bar of %s at %i BPM', (style, bpm) => {
+    const beatsS = steadyBeats(bpm, Math.round(bpm / 6), { from: 0.8 });
+    const facts = analyse(style, beatsS);
+    const { grid } = facts;
+    const times = grid.bpm / bpm;
+    expect([0.5, 1, 2].some((octave) => Math.abs(times - octave) * bpm < 0.02)).toBe(true);
+    expect(Math.max(...errorsS(facts, beatsS))).toBeLessThan(0.005);
+    if (times === 1) expect(barsAway(grid, 0.8, bpm) % 1).toBeCloseTo(0, 2);
+    expect(grid).toMatchObject({ beatsPerBar: 4, feel: 'straight' });
+    expect(grid.beatsS).toBeUndefined();
+    expect(hasClearBeat(facts)).toBe(true);
+  });
+
+  it('keeps a tempo that is not a whole number', () => {
+    const { grid } = analyse('house', steadyBeats(121.37, 24));
+    expect(Math.abs(grid.bpm - 121.37)).toBeLessThan(0.02);
+  });
+
+  it('counts a waltz in three', () => {
+    const beatsS = steadyBeats(132, 32, { beatsPerBar: 3 });
+    const { grid } = analyse('waltz', beatsS);
+    expect(grid.beatsPerBar).toBe(3);
+    expect(Math.abs(barsAway(grid, 0.5, 132) % 1)).toBeCloseTo(0, 2);
+  });
+
+  it.each<[StyleName, number]>([
+    ['sixEight', 64],
+    ['shuffle', 112],
+  ])('hears that the beats of %s are split in three', (style, bpm) => {
+    const { grid } = analyse(style, steadyBeats(bpm, 16));
+    expect(Math.abs(grid.bpm - bpm)).toBeLessThan(0.02);
+    expect(grid).toMatchObject({ beatsPerBar: 4, feel: 'triplet' });
+  });
+
+  it('starts counting in the quiet intro, before the drums', () => {
+    const beatsS = steadyBeats(120, 24, { from: 1.1 });
+    const sections = [{ bars: 8, drums: false, bass: false }, { bars: 16 }];
+    const { grid } = analyse('pop', beatsS, { sections });
+    expect(grid.firstDownbeatS).toBeCloseTo(1.1, 2);
+  });
+
+  it('is not fooled by notes before the first bar', () => {
+    const beatsS = steadyBeats(110, 20, { from: 2 });
+    const { grid } = analyse('rock', beatsS, { pickupBeats: 1 });
+    expect(barsAway(grid, 2, 110) % 1).toBeCloseTo(0, 2);
+  });
+
+  it('takes the first beat for the one when nothing else tells', () => {
+    const clicks = new Float32Array(30 * ANALYSIS_RATE);
+    for (let atS = 0.25; atS < 29; atS += 0.5) clicks[Math.round(atS * ANALYSIS_RATE)] = 0.8;
+    const { grid } = analyseMusic(clicks);
+    expect(grid.bpm).toBe(120);
+    expect(Math.abs(grid.firstDownbeatS - 0.25)).toBeLessThan(0.005);
+  });
+
+  it('keeps the grid through a break without drums', () => {
+    const beatsS = steadyBeats(128, 32);
+    const sections = [{ bars: 12 }, { bars: 8, drums: false, gain: 0.5 }, { bars: 12 }];
+    const facts = analyse('house', beatsS, { sections });
+    expect(facts.grid.bpm).toBe(128);
+    expect(Math.max(...errorsS(facts, beatsS))).toBeLessThan(0.005);
+  });
+});
+
+describe('music played by people', () => {
+  it.each<[StyleName, number, number]>([
+    ['rock', 118, 0.02],
+    ['swing', 140, 0.01],
+    ['ballad', 77, 0.015],
+    ['guitarAndVoice', 96, 0.01],
+  ])('maps every beat of %s at about %i BPM', (style, bpm, wander) => {
+    const drummer = { wander, looseS: 0.005, bars: Math.round(bpm / 5), firstDownbeatS: 0.9 };
+    const beatsS = playedTrack(bpm, seededRandom(bpm), drummer).grid.beatsS!;
+    const facts = analyse(style, beatsS);
+    const map = facts.grid.beatsS!;
+    expect(map[0]).toBe(facts.grid.firstDownbeatS);
+    expect(map.every((atS, i) => i === 0 || atS > map[i - 1]!)).toBe(true);
+    expect(map.every((atS) => Math.abs(atS * 1000 - Math.round(atS * 1000)) < 1e-6)).toBe(true);
+    expect(facts.musicEndS - map.at(-1)!).toBeLessThan(1);
+    expect(map.at(-1)).toBeLessThanOrEqual(facts.musicEndS);
+    const averageBpm = (60 * (map.length - 1)) / (map.at(-1)! - map[0]!);
+    expect(facts.grid.bpm).toBeCloseTo(averageBpm, 9);
+    const errors = errorsS(facts, beatsS);
+    expect(quantile(errors, 0.5)).toBeLessThan(0.008);
+    expect(quantile(errors, 0.9)).toBeLessThan(0.025);
+    expect(hasClearBeat(facts)).toBe(true);
+  });
+
+  it('follows a band into a faster second half', () => {
+    const slow = steadyBeats(100, 12);
+    const beatsS = [...slow, ...steadyBeats(108, 12, { from: slow.at(-1)! }).slice(1)];
+    const facts = analyse('motown', beatsS);
+    expect(facts.grid.beatsS).toBeDefined();
+    expect(quantile(errorsS(facts, beatsS), 0.9)).toBeLessThan(0.02);
+  });
+});
+
+describe('what has no beat', () => {
+  const random = seededRandom(5);
+  const lengthS = 30;
+  const noise = Float32Array.from({ length: lengthS * ANALYSIS_RATE }, () => 0.2 * random() - 0.1);
+
+  it('admits it for noise, and names no key', () => {
+    const facts = analyseMusic(noise);
+    expect(hasClearBeat(facts)).toBe(false);
+    expect(facts.key).toBeUndefined();
+  });
+
+  it('admits it for speech', () => {
+    expect(hasClearBeat(analyseMusic(renderSpeech(lengthS, random)))).toBe(false);
+  });
+
+  it('admits it for a piano that takes its time', () => {
+    const beatsS = [0.5];
+    while (beatsS.length < 49) beatsS.push(beatsS.at(-1)! + 0.35 + 0.6 * random());
+    expect(hasClearBeat(analyse('pianoAndVoice', beatsS))).toBe(false);
+  });
+
+  it.each([0, 1000, 20 * ANALYSIS_RATE])('takes %i samples of silence', (length) => {
+    expect(analyseMusic(new Float32Array(length))).toEqual({
+      musicEndS: 0,
+      grid: { bpm: 120, firstDownbeatS: 0, confidence: 0, beatsPerBar: 4, feel: 'straight' },
+    });
+  });
+});
+
+describe('everything else', () => {
+  const beatsS = steadyBeats(130, 40, { from: 0.3 });
+  const sections = [
+    { bars: 8, drums: false, bass: false, gain: 0.5 },
+    { bars: 24 },
+    { bars: 8, drums: false, bass: false, gain: 0.3 },
+  ];
+  const facts = analyse('house', beatsS, { sections, chords: [0, 3, 4, 0], silenceAfterS: 5 });
+
+  it('marks where the beat comes in, the drop, and where to leave before the end thins out', () => {
+    expect(facts.cues).toEqual({ mixInBar: 8, dropBar: 8, mixOutBar: 24 });
+  });
+
+  it('ends the music before the silence', () => {
+    expect(facts.musicEndS).toBeGreaterThan(beatsS.at(-1)! - 0.5);
+    expect(facts.musicEndS).toBeLessThan(beatsS.at(-1)! + 0.5);
+  });
+
+  it('names the key', () => {
+    expect(facts.key!.camelot).toBe('8A'); // A minor
+    expect(facts.key!.confidence).toBeGreaterThan(0.5);
+  });
+});

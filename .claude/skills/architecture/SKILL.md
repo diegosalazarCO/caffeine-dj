@@ -22,7 +22,7 @@ exact numbers, and the same beat analyser can run in a browser worker and on the
 | `src/main.ts`   | Composition root: builds adapters, connects them. No logic                                              | everything in `src/`                 |
 | `shared/`       | Node helpers used by both the bridge and the scripts                                                    | `src/core`, Node, packages           |
 | `local-bridge/` | Mac-only server and playlist sync                                                                       | `src/core`, `shared`, Node, packages |
-| `scripts/`      | Developer tools: guardrails, listening, demo set                                                        | `src/core`, `shared`, Node, packages |
+| `scripts/`      | Developer tools: guardrails, listening, demo set, scoring the analyser                                  | `src/core`, `shared`, Node, packages |
 
 `npm run lint:arch` enforces the imports (`.dependency-cruiser.cjs`). `src/core/tsconfig.json` compiles
 `src/core` and `src/app` without DOM or Node types, so `window`, `AudioContext`, `fetch`, `process` and `setTimeout` are
@@ -50,11 +50,11 @@ in `src/audio` around `src/core/analysis/`; `SourceAdapter.ts` is a port in `src
 The owner's rule: common tools and helpers live in one place and get reused. Before writing a helper,
 search these three homes, and extend what is there:
 
-| Home            | For                                                 | Already there                                                                                                                                                                                                 |
-| --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/core/lib/` | Pure maths and signal processing, usable everywhere | `stats.ts`: `quantile`, `roundTo`. `decibels.ts`: `dbToGain`, `gainToDb`. `series.ts`: `valueAtIndex`, `indexOfValue`. `same.ts`: `isSame` compares plain data                                                |
-| `shared/`       | Node-only helpers                                   | `ffmpeg.ts`: `ffmpeg`, `probe`, `filterLog`, `decodeMono`, `audioInput`. `loudness.ts`: ffmpeg's loudness and peak. `programs.ts`: a clean environment for other programs. `wav.ts`: `encodeWav`, `decodeWav` |
-| `src/ui/lib/`   | Svelte actions and small shared components          | `hold.ts`, `keys.ts`, `moods.ts`, `motion.ts`, `pad.ts`, `time.ts`, `words.ts`, and the drawing of cables in `wire.ts` and `plug.ts`                                                                          |
+| Home            | For                                                 | Already there                                                                                                                                                                                                                                                 |
+| --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/lib/` | Pure maths and signal processing, usable everywhere | `stats.ts`: `quantile`, `mean`, `roundTo`. `fft.ts`: `PowerSpectrum`. `signal.ts`: `autocorrelation`, `movingMean`, `peakOffset`. `decibels.ts`: `dbToGain`, `gainToDb`. `series.ts`: `valueAtIndex`, `indexOfValue`. `same.ts`: `isSame` compares plain data |
+| `shared/`       | Node-only helpers                                   | `ffmpeg.ts`: `ffmpeg`, `probe`, `filterLog`, `decodeMono`, `audioInput`. `loudness.ts`: ffmpeg's loudness and peak. `programs.ts`: a clean environment for other programs. `wav.ts`: `encodeWav`, `decodeWav`                                                 |
+| `src/ui/lib/`   | Svelte actions and small shared components          | `hold.ts`, `keys.ts`, `moods.ts`, `motion.ts`, `pad.ts`, `time.ts`, `words.ts`, and the drawing of cables in `wire.ts` and `plug.ts`                                                                                                                          |
 
 - A helper for one layer stays in that layer: `src/sources/download.ts` is how every source fetches. It gives up
   after 20 seconds of silence, never on a slow line, and tells "try again later" from a refusal.
