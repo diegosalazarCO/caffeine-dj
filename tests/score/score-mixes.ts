@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { filterLog, ffmpeg } from '../../shared/ffmpeg.ts';
+import { audioInput, ffmpeg, filterLog } from '../../shared/ffmpeg.ts';
 import { loudnessFilter } from '../../shared/loudness.ts';
 import { decodeWav, encodeWav } from '../../shared/wav.ts';
 import { STUDIO_OPTIONS } from '../../src/app/studio.ts';
@@ -15,8 +15,8 @@ import { PHRASE_BARS, sourceAtBeat } from '../../src/core/grid.ts';
 import { mean, quantile, roundTo } from '../../src/core/lib/stats.ts';
 import type { Mix, PlanStyle } from '../../src/core/plan.ts';
 import type { Cues, TrackAnalysis } from '../../src/core/track.ts';
-import { openHarness } from '../e2e/audio/open-harness.ts';
-import type { SetOptions, SetReport } from '../e2e/audio/set.ts';
+import { openHarness, type OpenHarness } from '../e2e/audio/open-harness.ts';
+import type { SetOptions } from '../e2e/audio/set.ts';
 import { flamOf } from './flam.ts';
 import { playSet, readLibrary, type Song } from './simulate.ts';
 
@@ -135,6 +135,52 @@ async function choosePairs(songs: readonly Song[], count: number): Promise<Pair[
   return pairs;
 }
 
+interface Render extends Omit<Pair, 'from' | 'to'> {
+  readonly first: Song;
+  readonly second: Song;
+  readonly folder: string;
+  readonly out: string;
+  readonly name: string;
+}
+
+/** Plays the end of one song and the beginning of the other, as the app would. */
+async function renderPair(
+  { page, save }: OpenHarness,
+  { first, second, startBar, seed, played, folder, out, name }: Render,
+): Promise<MixScore> {
+  // A whole number of phrases, so that the bars keep their places in them.
+  const bar = PHRASE_BARS * Math.max(0, Math.floor((startBar - LEAD_BARS) / PHRASE_BARS));
+  const { grid } = first.analysis;
+  const cutS = Math.max(0, sourceAtBeat(grid, bar * grid.beatsPerBar) - 0.2);
+  const live = cutAt(first.analysis, bar, cutS);
+  const copy = (file: string, name: string, from = 0) =>
+    ffmpeg([
+      ...audioInput(file, { from }),
+      ...['-map', '0:a:0', '-t', '240', '-ar', String(RATE), '-y', join(folder, name)],
+    ]);
+  copy(first.file, 'from.flac', cutS);
+  copy(second.file, 'to.flac');
+  const request: SetOptions = {
+    tracks: [
+      { id: 'from', title: 'from', analysis: live, url: 'from.flac' },
+      { id: 'to', title: 'to', analysis: second.analysis, url: 'to.flac' },
+    ],
+    durationS: Math.min(220, live.musicEndS + 45),
+    ...{ ...STUDIO_OPTIONS, maxSoloBars: Infinity, preset: 'auto', seed, played },
+    bareDecks: true,
+  };
+  const raw = join(folder, 'raw.wav');
+  const { commands, problems } = await save(raw, () =>
+    page.evaluate((o) => globalThis.harness.set('mix.wav', o), request),
+  );
+  const command = commands.find(({ type }) => type === 'mix');
+  if (command?.type !== 'mix') throw new Error(`no mix ${JSON.stringify(problems)}`);
+  const wav = decodeWav(readFileSync(raw));
+  const file = join(out, `${name}-${command.mix.plan.style}.wav`);
+  writeFileSync(file, encodeWav(wav.slice(0, 2), RATE));
+  return scoreMix(name, file, command.mix, wav);
+}
+
 async function main(
   cache: string,
   out: string,
@@ -153,70 +199,29 @@ async function main(
   const work = async (_: unknown, job: number) => {
     const folder = resolve(out, `job-${job}`);
     mkdirSync(folder, { recursive: true });
-    const { page, save, close } = await openHarness(folder, 4300 + job);
+    const harness = await openHarness(folder, 4300 + job);
     try {
       while (next < pairs.length) {
         const index = next++;
-        const pair = pairs[index]!;
-        const [from, to] = [songs.get(pair.from), songs.get(pair.to)];
-        if (!from || !to || !existsSync(from.file) || !existsSync(to.file)) continue;
-        const bar =
-          PHRASE_BARS * Math.max(0, Math.floor((pair.startBar - LEAD_BARS) / PHRASE_BARS));
-        const { grid } = from.analysis;
-        const cutS = Math.max(0, sourceAtBeat(grid, bar * grid.beatsPerBar) - 0.2);
-        ffmpeg([
-          '-ss',
-          String(cutS),
-          '-i',
-          from.file,
-          '-map',
-          '0:a:0',
-          '-ar',
-          String(RATE),
-          '-y',
-          join(folder, 'from.flac'),
-        ]);
-        ffmpeg([
-          '-i',
-          to.file,
-          '-map',
-          '0:a:0',
-          '-t',
-          '240',
-          '-ar',
-          String(RATE),
-          '-y',
-          join(folder, 'to.flac'),
-        ]);
-        const live = cutAt(from.analysis, bar, cutS);
-        const request: SetOptions = {
-          tracks: [
-            { id: 'from', title: 'from', analysis: live, url: 'from.flac' },
-            { id: 'to', title: 'to', analysis: to.analysis, url: 'to.flac' },
-          ],
-          durationS: Math.min(220, live.musicEndS + 45),
-          ...{ ...STUDIO_OPTIONS, preset: 'auto', seed: pair.seed, played: pair.played },
-          ...{ maxSoloBars: Infinity, bareDecks: true },
-        };
+        const { from, to, ...rest } = pairs[index]!;
+        const [first, second] = [songs.get(from), songs.get(to)];
+        if (!first || !second || !existsSync(first.file) || !existsSync(second.file)) continue;
         const name = String(index).padStart(3, '0');
-        const raw = join(folder, 'raw.wav');
-        const report: SetReport = await save(raw, () =>
-          page.evaluate((o) => globalThis.harness.set('mix.wav', o), request),
-        );
-        const command = report.commands.find(({ type }) => type === 'mix');
-        if (command?.type !== 'mix') {
-          console.error(`${name}: no mix`, report.problems);
-          continue;
-        }
-        const wav = decodeWav(readFileSync(raw));
-        const file = join(out, `${name}-${command.mix.plan.style}.wav`);
-        writeFileSync(file, encodeWav(wav.slice(0, 2), RATE));
-        scores[index] = scoreMix(name, file, command.mix, wav);
-        rmSync(raw);
-        console.error(JSON.stringify(scores[index]));
+        // One pair that fails says nothing about the others.
+        const score = await renderPair(harness, {
+          folder,
+          out,
+          name,
+          first,
+          second,
+          ...rest,
+        }).catch((error: Error) => console.error(`${name}: ${error.message}`));
+        if (!score) continue;
+        scores[index] = score;
+        console.error(JSON.stringify(score));
       }
     } finally {
-      await close();
+      await harness.close();
       rmSync(folder, { recursive: true, force: true });
     }
   };

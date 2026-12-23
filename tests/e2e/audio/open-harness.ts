@@ -6,7 +6,7 @@ import { browserOptions } from '../browser.ts';
 
 export interface OpenHarness {
   readonly page: Page;
-  /** Runs something in the page that ends in a download, and saves that. */
+  /** Runs something in a fresh page that ends in a download, and saves that. A used page holds on to its files. */
   save<T>(out: string, work: () => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
@@ -29,9 +29,9 @@ export async function openHarness(folder: string, port: number): Promise<OpenHar
     await waitForServer(address);
     const page = await browser.newPage();
     page.on('pageerror', (error) => console.error(error.message));
-    await page.goto(address);
-    await page.waitForFunction(() => 'harness' in globalThis);
     const save = async <T>(out: string, work: () => Promise<T>) => {
+      await page.goto(address);
+      await page.waitForFunction(() => 'harness' in globalThis);
       const [arrival, result] = await Promise.all([
         page.waitForEvent('download', { timeout: 0 }),
         work(),
