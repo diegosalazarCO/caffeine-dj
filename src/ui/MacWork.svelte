@@ -26,13 +26,17 @@
   const measuring = $derived(mac.status.measuring);
   const download = $derived(describeDownload(mac, downloads.asking));
   const busy = $derived(download?.step === 'opening' || download?.step === 'running');
-  const refused = $derived(mac.refusal !== null && downloads.link !== '');
+  /** The Mac refused what was typed. It is still in the field, or was until somebody began to change it. */
+  const refusedLink = $derived(
+    mac.refusal !== null && !!downloads.latest && !downloads.latest.crate,
+  );
+  const refused = $derived(refusedLink && downloads.link.trim() === downloads.latest?.url);
   /**
    * What to ask for once more, unless somebody has opened the form to ask for something else. After a reload
    * only the playlist itself knows its address.
    */
   const again = $derived.by(() => {
-    if (download?.step !== 'failed' || refused || unfolded) return null;
+    if (download?.step !== 'failed' || refusedLink || unfolded) return null;
     const crate = crates.find(({ name }) => name === download.crate);
     return (
       downloads.latest ??

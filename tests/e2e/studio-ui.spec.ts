@@ -374,6 +374,23 @@ test('typing a link after a failed download moves nothing', async ({ page }) => 
   await typeOne();
 });
 
+test('correcting a refused link moves nothing, and marks nothing as wrong', async ({ page }) => {
+  await open(page, 'mac&library=small');
+  await page.evaluate("stage.studio.refuse('This is not a playlist.')");
+  await play(page);
+  await openPage(page, 'Playlists');
+  const field = page.getByLabel('Paste a YouTube Music playlist link');
+  await field.fill('not a playlist');
+  await field.press('Enter');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  const { y } = await middleOf(field);
+  for (const text of ['', 'h', 'https://']) {
+    await field.fill(text);
+    await expect(field).toHaveAttribute('aria-invalid', 'false');
+    expect((await middleOf(field)).y).toBe(y);
+  }
+});
+
 test('the phone shows what the Mac does, and starts nothing on it', async ({ page }) => {
   await open(page, 'phone&library=empty');
   await expect(page.getByText('Add a playlist on your Mac, and it shows up here.')).toBeVisible();
