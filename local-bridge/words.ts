@@ -1,5 +1,6 @@
 // The sentences the owner reads in the terminal.
 import { isTooLong, summarise, type Outcome, type TrackOutcome } from './account.ts';
+import type { Unreadable } from './measure.ts';
 import { isOwned, type Owned } from './owned.ts';
 import { printable } from './problem.ts';
 import { usableBytes, type Room } from './quota.ts';
@@ -107,7 +108,7 @@ const DETAILS: readonly [Outcome, string][] = [
 export const STOPPED = {
   interrupted:
     'Stopped. Everything finished so far is safe; the same command carries on from here.',
-  full: 'Stopped, because there is no room for more. Delete music you no longer want from the library folder, then run it again.',
+  full: "Stopped, because there is no room for more. If your Mac's disk is full, free some space on it and empty the Trash. If the library is at its limit, delete music you no longer want. Then run it again.",
   blocked:
     'Stopped, because the site wants a pause. Everything finished so far is safe. Start it again in an hour or two, and it carries on from here.',
   'yt-dlp':
@@ -138,11 +139,11 @@ export function describeReport(report: SyncReport): string {
 export const MORE_FROM_MIX = `Want more? A Mix shows other songs each time: run the same link again for up to ${MIX_TRACKS} new ones.`;
 
 /** Empty when every song could be measured. */
-export function describeUnmeasured(files: readonly string[]): string {
-  if (!files.length) return '';
+export function describeUnmeasured(songs: readonly Unreadable[]): string {
+  if (!songs.length) return '';
   const heading =
-    'Your Mac could not read these. The files may be damaged. The studio tries them again:';
-  return [heading, ...list(files.map(printable))].join('\n');
+    'Your Mac could not read these, so they are left out. If it is only a few, their files are damaged and you can delete them:';
+  return [heading, ...list(songs.map(({ file }) => printable(file)))].join('\n');
 }
 
 export const describeUnsaved = ({ message }: Error): string =>
@@ -150,7 +151,8 @@ export const describeUnsaved = ({ message }: Error): string =>
 
 const withReason = ({ title, reason }: TrackOutcome) => (reason ? `${title}: ${reason}` : title);
 
-/** Not one track of the playlist is here, which is rarely the fault of the tracks. */
-export const nothingWorked = (tracks: readonly TrackOutcome[]): boolean =>
-  tracks.some(({ outcome }) => outcome === 'failed') &&
-  !tracks.some(({ outcome }) => outcome === 'added' || outcome === 'already there');
+/** Nothing came and most of what there was to do failed, which is rarely the fault of the tracks. */
+export function nothingWorked(tracks: readonly TrackOutcome[]): boolean {
+  const n = (...some: Outcome[]) => tracks.filter(({ outcome }) => some.includes(outcome)).length;
+  return !n('added') && n('failed') > n('already there', 'in another crate', 'removed by you');
+}

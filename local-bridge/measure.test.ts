@@ -13,14 +13,14 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { steadyTrack } from '../src/core/fake-tracks.ts';
 import type { AnalysedFile } from './analysis.ts';
-import { Measurer, workersFor } from './measure.ts';
+import { measureAndReport, Measurer, workersFor } from './measure.ts';
 import { storedTracks } from './testing/fake-mac.ts';
 
 let library: string;
 let stopping: AbortController;
 /** The songs whose measuring began, in order. */
 let started: string[];
-let running: Map<string, { finish(): void; fail(): void }>;
+let running: Map<string, { finish(): void; fail(message?: string): void }>;
 
 beforeEach(() => {
   library = mkdtempSync(path.join(tmpdir(), 'measure-'));
@@ -43,7 +43,7 @@ function analyse(file: string, signal: AbortSignal): Promise<AnalysedFile> {
     signal.addEventListener('abort', () => reject(signal.reason));
     running.set(name, {
       finish: end(() => resolve({ analysis: steadyTrack(120), title: `Real ${name}` })),
-      fail: end(() => reject(new Error('damaged'))),
+      fail: (message = 'damaged') => end(() => reject(new Error(message)))(),
     });
   });
 }
@@ -74,7 +74,7 @@ it('measures a few songs at the same time, and says how far it is', async () => 
   await sees('1', '2', '3', '4');
   running.get('3')!.finish();
   running.get('4')!.fail();
-  expect(await pass).toEqual(['4.webm']);
+  expect(await pass).toEqual([{ file: '4.webm', reason: 'damaged' }]);
   expect(measurer.progress).toBeNull();
   expect(storedTracks(library).size).toBe(3);
 });
@@ -164,6 +164,20 @@ it('goes on when nothing can be stored, says so in the end, and stores it the ne
   expect(await measurer.measureUnknown()).toEqual([]);
   expect(storedTracks(library).size).toBe(2);
   expect(started).toHaveLength(2);
+});
+
+it('says how many songs have to be measured, and why one could not be', async () => {
+  songs('1', '2');
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const found = vi.fn();
+  const pass = measureAndReport(measurerWith(2), undefined, found);
+  await sees('1', '2');
+  expect(found.mock.calls).toEqual([[2]]);
+  running.get('1')!.finish();
+  running.get('2')!.fail('ffprobe failed:\nmoov atom not found\n2.webm: Invalid data\n');
+  await pass;
+  expect(errors.mock.calls).toEqual([['Could not measure 2.webm: 2.webm: Invalid data']]);
+  errors.mockRestore();
 });
 
 it('stops at once, blames no file, and keeps what was finished', async () => {

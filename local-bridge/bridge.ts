@@ -124,10 +124,11 @@ export function createBridge(options: BridgeOptions): Server {
     // Another site could otherwise show this one in an invisible frame and borrow a click.
     res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
     answer(req, res).catch((error: NodeJS.ErrnoException) => {
+      const known = error instanceof Problem;
       // A phone that hangs up in the middle of a song is normal.
-      if (error.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(error);
+      if (!known && error.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(error);
       if (res.headersSent) res.destroy();
-      else refuse(res, 500, 'Something went wrong on the Mac.');
+      else refuse(res, 500, known ? error.message : 'Something went wrong on the Mac.');
     });
   });
 }

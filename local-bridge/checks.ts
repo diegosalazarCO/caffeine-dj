@@ -2,17 +2,17 @@
 import { existsSync } from 'node:fs';
 import { access, constants } from 'node:fs/promises';
 import { libraryPath, openLibrary } from './config.ts';
-import { findProgram, runProgram } from './programs.ts';
+import { findProgram, firstLine } from './programs.ts';
 import { hasRoom, measureRoom, usableBytes } from './quota.ts';
 import { describeRoom, describeSpace } from './words.ts';
 
 export interface Check {
   name: string;
   /** `later` is worth knowing and stops nothing. */
-  state: 'ready' | 'missing' | 'later';
+  state: 'ready' | 'missing' | 'broken' | 'later';
   says: string;
-  /** Homebrew name of what to install. */
-  install?: string;
+  /** What Homebrew calls it, when Homebrew can put it right. */
+  formula?: string;
 }
 
 const STALE_DAYS = 60;
@@ -25,44 +25,40 @@ export function ytDlpAgeDays(version: string, now: Date): number | null {
   return Math.floor((now.getTime() - Date.UTC(+year, +month! - 1, +day!)) / DAY_MS);
 }
 
-/** First line a program prints about its version. Null when it is missing or does not start. */
-async function versionOf(program: string, flag: string, signal: AbortSignal) {
-  if (!(await findProgram(program))) return null;
-  const { code, stdout } = await runProgram(program, [flag], signal);
-  return code === 0 ? (stdout.split('\n')[0] ?? '') : null;
+/** `word` is where the version stands in the first line that a program prints about it. */
+async function checkProgram(
+  { name, formula, flag = '--version', word = 0 }: ProgramFacts,
+  signal: AbortSignal,
+  program = formula,
+): Promise<Check> {
+  if (!(await findProgram(program)))
+    return { name, formula, state: 'missing', says: 'not installed' };
+  const line = await firstLine(program, flag, signal);
+  return line === null
+    ? { name, formula, state: 'broken', says: 'it is on your Mac but does not start' }
+    : { name, state: 'ready', says: line.split(' ')[word] ?? 'installed' };
+}
+
+interface ProgramFacts {
+  name: string;
+  formula: string;
+  flag?: string;
+  word?: number;
 }
 
 async function checkYtDlp(signal: AbortSignal): Promise<Check> {
-  const name = 'yt-dlp, which downloads';
-  const version = await versionOf('yt-dlp', '--version', signal);
-  if (version === null) return { name, state: 'missing', says: 'not installed', install: 'yt-dlp' };
-  const age = ytDlpAgeDays(version, new Date());
-  return age !== null && age > STALE_DAYS
-    ? {
-        name,
-        state: 'later',
-        says: `${version} is ${age} days old. If downloads fail, paste: brew upgrade yt-dlp`,
-      }
-    : { name, state: 'ready', says: version };
+  const check = await checkProgram({ name: 'yt-dlp, which downloads', formula: 'yt-dlp' }, signal);
+  const age = check.state === 'ready' ? ytDlpAgeDays(check.says, new Date()) : null;
+  if (age === null || age <= STALE_DAYS) return check;
+  const says = `${check.says} is ${age} days old. If downloads fail, paste: brew upgrade yt-dlp`;
+  return { ...check, state: 'later', says };
 }
 
 async function checkFfmpeg(signal: AbortSignal): Promise<Check> {
   const name = 'ffmpeg, which reads the audio';
-  const [ffmpeg, ffprobe] = await Promise.all(
-    ['ffmpeg', 'ffprobe'].map((program) => versionOf(program, '-version', signal)),
-  );
-  return ffmpeg && ffprobe
-    ? { name, state: 'ready', says: ffmpeg.split(' ')[2] ?? 'installed' }
-    : { name, state: 'missing', says: 'not installed', install: 'ffmpeg' };
-}
-
-/** yt-dlp needs it for YouTube only. Homebrew installs the two together. */
-async function checkDeno(signal: AbortSignal): Promise<Check> {
-  const name = 'deno, which YouTube needs';
-  const version = await versionOf('deno', '--version', signal);
-  return version === null
-    ? { name, state: 'missing', says: 'not installed', install: 'deno' }
-    : { name, state: 'ready', says: version.split(' ')[1] ?? 'installed' };
+  const facts = { name, formula: 'ffmpeg', flag: '-version', word: 2 };
+  const ffmpeg = await checkProgram(facts, signal);
+  return ffmpeg.state === 'ready' ? checkProgram(facts, signal, 'ffprobe') : ffmpeg;
 }
 
 async function checkLibrary(): Promise<Check> {
@@ -97,7 +93,8 @@ export async function checkMac(signal: AbortSignal): Promise<Check[]> {
   return Promise.all([
     { name: 'Node, which runs this', state: 'ready', says: process.versions.node },
     checkYtDlp(signal),
-    checkDeno(signal),
+    // yt-dlp needs it for YouTube only. Homebrew installs the two together.
+    checkProgram({ name: 'deno, which YouTube needs', formula: 'deno', word: 1 }, signal),
     checkFfmpeg(signal),
     checkLibrary(),
     checkTailscale(),

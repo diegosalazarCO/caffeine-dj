@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chooseCrate, normalizeCrateName, openCrate, suggestCrateName } from './crate.ts';
+import { Problem } from './problem.ts';
 import { savePlaylistUrl } from './saved-playlist.ts';
 
 const HOSTILE = [
@@ -44,13 +45,37 @@ describe('openCrate', () => {
     expect(await openCrate(library, 'AN\u0303OS 80')).toEqual(first);
   });
 
-  it('refuses a link to somewhere else, and a file', async () => {
-    mkdirSync(path.join(library, 'real'));
+  it.each(['Metal!', '#1 Rock', 'Guns N’ Roses', '¡Fuerte! 🤘', '90s : 00s', ' Metal '])(
+    'finds the folder the owner called %j in Finder',
+    async (name) => {
+      const dir = path.join(library, name);
+      mkdirSync(dir);
+      expect(await openCrate(library, name)).toEqual({ name, dir });
+      expect(await openCrate(library, name.toUpperCase())).toEqual({ name, dir });
+    },
+  );
+
+  it('refuses a link to somewhere else, a file, and what is hidden', async () => {
+    mkdirSync(path.join(library, '.Trashes'));
+    await expect(openCrate(library, '.Trashes')).rejects.toThrow(/does not work/);
     symlinkSync('/etc', path.join(library, 'Linked'));
     writeFileSync(path.join(library, 'File'), '');
     await expect(openCrate(library, 'Linked')).rejects.toThrow(/not a folder/);
-    await expect(openCrate(library, 'File')).rejects.toThrow(/not a folder/);
+    await expect(openCrate(library, 'File')).rejects.toThrow(
+      new Problem('"File" is not a folder. Choose another crate name.'),
+    );
     await expect(openCrate(library, '../x')).rejects.toThrow(/does not work/);
+  });
+
+  it('says so when the music folder is gone or cannot be written, without its path', async () => {
+    const gone = path.join(library, 'gone');
+    await expect(openCrate(gone, 'New')).rejects.toThrow(
+      new Problem('Cannot open the music folder. Was it moved, or is its disk not connected?'),
+    );
+    // A folder that opens and takes nothing, not even from root.
+    await expect(openCrate('/dev/fd', 'New')).rejects.toThrow(
+      new Problem('Cannot write to the music folder. Is its disk connected?'),
+    );
   });
 });
 

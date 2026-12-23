@@ -259,7 +259,7 @@ describe('the repair pass', () => {
     writeFileSync(file('._Song 1 [1].webm'), 'a Finder leftover');
     writeFileSync(file('broken.mp3'), 'not audio');
 
-    expect(await measureUnknown()).toEqual(['broken.mp3']);
+    expect(await measureUnknown()).toMatchObject([{ file: 'broken.mp3' }]);
     const cache = storedTracks(mac.library);
     expect(Math.round(cache.get('House/Song 1 [1].webm')!.analysis.musicEndS)).toBe(5);
     expect(Math.round(cache.get('House/A\u00f1o.webm')!.analysis.musicEndS)).toBe(2);

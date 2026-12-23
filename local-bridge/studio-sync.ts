@@ -1,6 +1,6 @@
 import type { SyncRequest, SyncStatus } from '../src/core/bridge-api.ts';
 import { summarise } from './account.ts';
-import { chooseCrate, findCrate, normalizeCrateName } from './crate.ts';
+import { chooseCrate, findCrate } from './crate.ts';
 import { acquireLock, SYNC_LOCK } from './lock.ts';
 import { measureAndReport, type Measurer } from './measure.ts';
 import { checkPlaylistUrl } from './playlist-url.ts';
@@ -31,9 +31,8 @@ export class StudioSync {
    */
   async start(request: SyncRequest): Promise<boolean> {
     const url = checkPlaylistUrl(request.url);
-    const crate = request.crate === undefined ? null : normalizeCrateName(request.crate);
-    if (request.crate !== undefined && !crate)
-      throw new Problem('That crate name does not work. Use letters and numbers.');
+    const crate =
+      request.crate === undefined ? null : (await findCrate(this.#library, request.crate)).name;
     const release = await acquireLock(this.#lockPort);
     if (!release) return false;
     this.#running = this.#run(url, crate).finally(release);
@@ -53,7 +52,7 @@ export class StudioSync {
     };
     this.status = status;
     try {
-      await requireDownloadTools();
+      await requireDownloadTools(signal);
       const playlist = await listPlaylist(url, signal);
       const { name: crate } = named
         ? await findCrate(this.#library, named)

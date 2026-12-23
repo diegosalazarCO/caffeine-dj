@@ -1,7 +1,8 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import type { Outcome } from './account.ts';
 import { LIMIT_BYTES } from './config.ts';
 import { owned } from './testing/owned.ts';
-import { describePlan, describeReport, describeRoom } from './words.ts';
+import { describePlan, describeReport, describeRoom, nothingWorked } from './words.ts';
 
 const GB = 1e9;
 const room = (usedBytes: number, leftBytes = LIMIT_BYTES - usedBytes) => ({
@@ -56,10 +57,33 @@ it('says that a Mix shows other songs each time', () => {
   expect(plan(false)).not.toContain('A Mix');
 });
 
-it('does not blame yt-dlp when one lasting failure is all that is left', () => {
-  const report = { crate: 'House', unmeasured: [], stopped: null, room: room(GB) };
-  const failed = { title: 'Gone', outcome: 'failed', reason: 'it is private' } as const;
-  const there = { title: 'Fine', outcome: 'already there' } as const;
-  expect(describeReport({ ...report, tracks: [there, failed] })).not.toContain('brew upgrade');
-  expect(describeReport({ ...report, tracks: [failed] })).toContain('brew upgrade yt-dlp');
+describe('nothingWorked', () => {
+  const outcomes = (counts: Partial<Record<Outcome, number>>) =>
+    Object.entries(counts).flatMap(([outcome, n]) =>
+      Array.from({ length: n }, () => ({ title: 'Song', outcome: outcome as Outcome })),
+    );
+
+  it.each<Partial<Record<Outcome, number>>>([
+    ...[{ failed: 1 }, { failed: 6, 'in another crate': 1 }, { failed: 45, 'already there': 5 }],
+    ...[
+      { failed: 2, 'removed by you': 1 },
+      { failed: 1, 'too long': 9 },
+    ],
+  ])('blames yt-dlp for %o', (counts) => expect(nothingWorked(outcomes(counts))).toBe(true));
+
+  it.each<Partial<Record<Outcome, number>>>([
+    ...[
+      { failed: 1, 'already there': 1 },
+      { failed: 1, 'in another crate': 3 },
+    ],
+    ...[{ failed: 1, 'removed by you': 1 }, { failed: 40, added: 1 }, { 'too long': 2 }, {}],
+  ])('does not for %o', (counts) => expect(nothingWorked(outcomes(counts))).toBe(false));
+
+  it('comes with what to paste', () => {
+    const report = { crate: 'House', stopped: null, room: room(GB) };
+    const advice = 'brew upgrade yt-dlp';
+    expect(describeReport({ ...report, tracks: outcomes({ failed: 1 }) })).toContain(advice);
+    const known = outcomes({ failed: 1, 'in another crate': 3 });
+    expect(describeReport({ ...report, tracks: known })).not.toContain(advice);
+  });
 });

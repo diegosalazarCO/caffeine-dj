@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir } from 'node:fs/promises';
+import { lstat, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { listCrates } from './audio-files.ts';
 import { isMix, isSamePlaylist } from './playlist-url.ts';
@@ -34,17 +34,18 @@ export interface CrateFolder {
 }
 
 /** A Mac takes "friday night" and "Friday Night" for the same folder. The cache would not. */
-const isSameName = (a: string, b: string): boolean =>
-  a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
+const isSameName = (a: string, b: string): boolean => plain(a) === plain(b);
+const plain = (name: string) => name.normalize('NFC').trim().toLowerCase();
 
 /** Where a crate is, or would be. `library` must be a real path. */
 export async function findCrate(library: string, rawName: string): Promise<CrateFolder> {
-  const wanted = normalizeCrateName(rawName);
-  if (!wanted)
+  // Only a new name has to follow the rules: Finder lets the owner call a folder nearly anything.
+  const known = (await listCrates(library)).find((name) => isSameName(name, rawName));
+  const name = known ?? normalizeCrateName(rawName);
+  if (!name)
     throw new Problem(
       'That crate name does not work. Use up to 64 letters, numbers, spaces and simple punctuation, starting with a letter or number.',
     );
-  const name = (await readdir(library)).find((entry) => isSameName(entry, wanted)) ?? wanted;
   const dir = path.join(library, name);
   if (path.dirname(dir) !== library) throw new Problem('That crate name does not work.');
   return { name, dir };
@@ -53,11 +54,12 @@ export async function findCrate(library: string, rawName: string): Promise<Crate
 /** Finds a crate, or creates it. */
 export async function openCrate(library: string, rawName: string): Promise<CrateFolder> {
   const crate = await findCrate(library, rawName);
-  await mkdir(crate.dir).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'EEXIST') throw error;
+  await mkdir(crate.dir).catch((cause: NodeJS.ErrnoException) => {
+    if (cause.code !== 'EEXIST')
+      throw new Problem('Cannot write to the music folder. Is its disk connected?', { cause });
   });
   if (!(await lstat(crate.dir)).isDirectory())
-    throw new Problem(`"${crate.name}" in ${library} is not a folder. Choose another crate name.`);
+    throw new Problem(`"${crate.name}" is not a folder. Choose another crate name.`);
   return crate;
 }
 

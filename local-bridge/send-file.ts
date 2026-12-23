@@ -1,19 +1,22 @@
+import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pipeline } from 'node:stream/promises';
 import { parseRange } from './ranges.ts';
 
-/** Sends a file, or the piece a player asked for. A missing file is a 404. */
+/** Sends a file, or the piece a player asked for. A missing file is a 404, and so is a link. */
 export async function sendFile(
   req: IncomingMessage,
   res: ServerResponse,
   path: string,
   type: string,
 ): Promise<void> {
-  const file = await open(path, 'r').catch((error: NodeJS.ErrnoException) => {
-    if (['ENOENT', 'ENOTDIR', 'ENAMETOOLONG'].includes(error.code!)) return null;
-    throw error;
-  });
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP'].includes(error.code!)) return null;
+      throw error;
+    },
+  );
   if (!file) return void res.writeHead(404).end();
   let ours = true;
   try {
