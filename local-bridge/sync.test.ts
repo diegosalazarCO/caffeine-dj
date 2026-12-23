@@ -108,6 +108,32 @@ describe('syncPlaylist', () => {
     expect(mac.downloads()).toBe(2);
   });
 
+  it('brings no track back that the owner removed from another crate', async () => {
+    mac.playlist({ title: 'House', tracks: [track('1'), track('2')] });
+    await sync();
+    rmSync(path.join(mac.library, 'House', 'Song 1 [1].webm'));
+    mac.playlist({ title: 'Techno', tracks: [track('1'), track('2'), track('3')] });
+    const { tracks } = await sync({ crate: 'Techno' });
+    expect(summarise(tracks)).toBe('1 added, 1 in another crate, 1 removed by you');
+    expect(asked()).toEqual(['https://www.youtube.com/watch?v=3']);
+  });
+
+  it('tries what failed once more at the end, before it calls it failed', async () => {
+    const tracks = [track('1', { fate: 'shaky' }), track('2', { fate: 'private' }), track('3')];
+    mac.playlist({ title: 'House', tracks });
+    const report = await sync();
+    expect(report.tracks.map(({ outcome }) => outcome)).toEqual(['added', 'failed', 'added']);
+    expect(asked()).toEqual([1, 2].map((id) => `https://www.youtube.com/watch?v=${id}`));
+    expect(mac.downloads()).toBe(2);
+    // Another site is asked for the whole list again, and skips what is there.
+    const more = [track('4', { fate: 'shaky' }), track('5', { fate: 'unnamed' }), track('6')];
+    mac.playlist({ title: 'Night', tracks: more });
+    const url = 'https://soundcloud.com/someone/sets/night';
+    const night = await sync({ url, crate: 'Night' });
+    expect(night.tracks.map(({ outcome }) => outcome)).toEqual(['added', 'failed', 'added']);
+    expect(night.tracks[1]!.reason).toBe('it is private');
+  });
+
   it('asks YouTube for the tracks it listed, and other sites for the whole list', async () => {
     const playlist = { title: 'Mix', entries: [{ id: '2' }, { id: '1' }, { id: '2' }] };
     mac.playlist({ title: 'Mix', tracks: ['1', '2', '3'].map((id) => track(id)) });
@@ -171,7 +197,7 @@ describe('syncPlaylist', () => {
   });
 
   it('carries on in a playlist of thousands where it was stopped', async () => {
-    const tracks = Array.from({ length: 5000 }, (_, i) => track(`id${i}`));
+    const tracks = Array.from({ length: 5000 }, (_, i) => track(`${10_000 + i}`));
     const slow = { ...tracks[4993]!, downloadMs: 60_000 };
     mac.playlist({ title: 'House', tracks: tracks.with(4993, slow) });
     const dir = path.join(mac.library, 'House');
@@ -202,7 +228,7 @@ describe('syncPlaylist', () => {
   it('does not take a yt-dlp that crashed half way for tracks that failed', async () => {
     mac.playlist({ title: 'House', tracks: [track('1'), track('2')] });
     const list = '{"title":"House","entries":[{"id":"1","title":"A"},{"id":"2","title":"B"}]}';
-    const crash = `echo 'S|{"id":"1","title":"A"}'; echo 'Traceback (most recent call last):' >&2`;
+    const crash = `echo 'Traceback (most recent call last):' >&2; echo 'S|{"id":"1","title":"A"}'`;
     mac.install('yt-dlp', `case "$*" in *-J*) echo '${list}' ;; *) ${crash}; exit 1 ;; esac`);
     const report = await sync();
     expect(report.stopped).toBe('yt-dlp');

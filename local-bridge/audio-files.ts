@@ -18,10 +18,13 @@ export async function listCrates(library: string): Promise<string[]> {
   return found.filter((entry) => entry.isDirectory() && !isHidden(entry.name)).map((e) => e.name);
 }
 
+/** Eleven characters on YouTube, a number on the other sites. Not a year: "Song [1999].mp3". */
+const DOWNLOAD = /^(.+) \[([\w-]{11}|(?!(?:19|20)\d\d\])\d+)\]$/;
+
 /** Downloads are called "Title [id].webm". A file from elsewhere has no id. */
 export function readName(file: string): { title: string; id?: string } {
   const { name } = path.parse(file);
-  const [, title, id] = /^(.+) \[([^\]]+)\]$/.exec(name) ?? [];
+  const [, title, id] = DOWNLOAD.exec(name) ?? [];
   return title && id ? { title, id } : { title: name };
 }
 
@@ -47,15 +50,6 @@ export async function listCrateFiles(library: string, crate: string): Promise<Cr
     covers: new Set(names.filter((name) => name.endsWith('.jpg'))),
     ...(playlistUrl && { playlistUrl }),
   };
-}
-
-/** Ids of the tracks in every crate, or in every crate but one. */
-export async function listTrackIds(library: string, except?: string): Promise<Set<string>> {
-  const crates = (await listCrates(library)).filter((crate) => crate !== except);
-  const files = await Promise.all(crates.map((crate) => listCrateFiles(library, crate)));
-  return new Set(
-    files.flatMap(({ tracks }) => tracks.flatMap((track) => readName(track).id ?? [])),
-  );
 }
 
 export const coverOf = (track: string): string => `${path.parse(track).name}.jpg`;

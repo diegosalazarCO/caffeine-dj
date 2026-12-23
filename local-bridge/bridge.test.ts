@@ -13,6 +13,7 @@ import { profileOf, type TrackAnalysis } from '../src/core/track.ts';
 import { createBridge } from './bridge.ts';
 import { acquireLock } from './lock.ts';
 import { Measurer } from './measure.ts';
+import { savePlaylistUrl } from './saved-playlist.ts';
 import { StudioSync } from './studio-sync.ts';
 import { FakeMac, renderTone, track } from './testing/fake-mac.ts';
 
@@ -113,6 +114,23 @@ describe('reading', () => {
     expect(after).toMatchObject({ artist: 'Someone', profile: { grid: { confidence: 0 } } });
     expect(after!.profile!.integratedLufs).toBeCloseTo(-18.8, 0);
     expect(JSON.stringify(await crates())).not.toContain(mac.root);
+  });
+
+  it('gives songs a clean name, and tells a Mix from a playlist', async () => {
+    const save = (crate: string, url: string) => {
+      mkdirSync(path.join(mac.library, crate));
+      return savePlaylistUrl(path.join(mac.library, crate), url);
+    };
+    await save('Mix', 'https://www.youtube.com/watch?v=abcdefghijk&list=RDabcdefghijk');
+    await save('Own', LINK);
+    writeFileSync(
+      path.join(mac.library, 'Own', 'The Band - The Song (Official Video) [2].webm'),
+      '',
+    );
+    const [, mix, own] = await crates();
+    expect(mix).toMatchObject({ name: 'Mix', isMix: true });
+    expect(own).not.toHaveProperty('isMix');
+    expect(own!.tracks[0]).toMatchObject({ title: 'The Song', artist: 'The Band' });
   });
 
   it('measures a song on the spot when somebody wants to hear it, and only once', async () => {

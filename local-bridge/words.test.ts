@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { LIMIT_BYTES } from './config.ts';
+import { owned } from './testing/owned.ts';
 import { describePlan, describeReport, describeRoom } from './words.ts';
 
 const GB = 1e9;
@@ -18,33 +19,41 @@ it('plans only what is new and short enough', () => {
     ...[{ id: '1', durationS: 300 }, { id: '1' }, { id: '2', title: 'Mix', durationS: 3600 }],
     ...[{ id: '3' }, { id: '4', durationS: 120 }],
   ];
-  const plan = describePlan({ title: 'House', entries }, room(20 * GB), { have: new Set(['4']) });
+  const plan = describePlan({ title: 'House', entries }, room(20 * GB), owned({ here: ['4'] }));
   expect(plan.newTracks).toBe(2);
-  expect(plan.text).toContain('House: 4 tracks\n1 already there\n2 to download: about 10 MB');
+  expect(plan.text).toContain('House: 4 tracks\n1 already there\n2 to download: about 9 MB');
   expect(plan.text).toContain('1 left out, 10 minutes or longer:\n  Mix');
 });
 
 it('says plainly whether thousands of songs fit, on the disk too', () => {
   const entries = Array.from({ length: 5000 }, (_, i) => ({ id: String(i), durationS: 240 }));
-  const plan = (left?: number) => describePlan({ title: 'All', entries }, room(2 * GB, left)).text;
-  expect(plan()).toContain('All: 5,000 tracks\n5,000 to download: about 24.0 GB and 20 h 50 min');
+  const plan = (left?: number) =>
+    describePlan({ title: 'All', entries }, room(2 * GB, left), owned()).text;
+  expect(plan()).toContain('All: 5,000 tracks\n5,000 to download: about 20.0 GB and 21 h 32 min');
   expect(plan()).toMatch(/This playlist fits\.$/);
   expect(plan(12 * GB)).toMatch(
-    /disk has only 12\.0 GB free\.\nIt does not all fit\. It will stop after about 2,400 of these songs\.$/,
+    /disk has only 12\.0 GB free\.\nIt does not all fit\. It will stop after about 2,900 of these songs\.$/,
   );
   expect(plan(0.1 * GB)).toMatch(/It does not fit\. There is no room for more\.$/);
-  const nothingNew = describePlan({ title: 'All', entries: [{ id: '1' }] }, room(39.9 * GB), {
-    have: new Set('1'),
-  });
-  expect(nothingNew.text).not.toContain('fit');
+  const had = owned({ here: entries.map(({ id }) => id) });
+  expect(describePlan({ title: 'All', entries }, room(39.9 * GB), had).text).not.toContain('fit');
 });
 
-it('leaves out what another crate has', () => {
-  const entries = [{ id: '1' }, { id: '2' }, { id: '3' }];
-  const owned = { have: new Set(['1']), elsewhere: new Set(['1', '2']) };
-  const plan = describePlan({ title: 'House', entries }, room(0), owned);
+it('leaves out what another crate has, and what the owner removed', () => {
+  const entries = ['1', '2', '3', '4'].map((id) => ({ id }));
+  const had = owned({ here: ['1'], elsewhere: ['2'], removed: ['3'] });
+  const plan = describePlan({ title: 'House', entries }, room(0), had);
   expect(plan.newTracks).toBe(1);
-  expect(plan.text).toContain('1 already there\n1 already in another crate\n1 to download');
+  expect(plan.text).toContain(
+    '1 already there\n1 already in another crate\n1 removed by you, and left out\n1 to download',
+  );
+});
+
+it('says that a Mix shows other songs each time', () => {
+  const plan = (isMix: boolean) =>
+    describePlan({ title: 'Mix', entries: [{ id: '1' }], isMix }, room(0), owned()).text;
+  expect(plan(true)).toContain('Mix: 1 track\nA Mix shows other songs each time.');
+  expect(plan(false)).not.toContain('A Mix');
 });
 
 it('does not blame yt-dlp when one lasting failure is all that is left', () => {

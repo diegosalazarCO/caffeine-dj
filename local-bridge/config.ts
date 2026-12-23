@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { Problem } from './problem.ts';
 
-/** About 8,000 songs. */
+/** About 9,000 songs. */
 export const LIMIT_BYTES = 40_000_000_000;
 
 /** The server's port. */

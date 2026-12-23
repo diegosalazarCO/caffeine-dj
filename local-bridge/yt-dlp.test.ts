@@ -6,6 +6,7 @@ import {
   readSyncLine,
   syncArgs,
   WANTS_PAUSE,
+  youTubeLink,
 } from './yt-dlp.ts';
 
 const URL = 'https://music.youtube.com/playlist?list=PL1';
@@ -27,6 +28,11 @@ describe('arguments', () => {
     expect(Number(args[args.indexOf('--sleep-interval') + 1])).toBeGreaterThanOrEqual(5);
     expect(Number(args[args.indexOf('--sleep-requests') + 1])).toBeGreaterThan(0);
   });
+});
+
+it('stays far below the million bytes a Mac allows, for the longest playlist of YouTube', () => {
+  const links = Array.from({ length: 5000 }, () => youTubeLink('abcdefghijk'));
+  expect(Buffer.byteLength(syncArgs('/crate', links).join(' '))).toBeLessThan(250_000);
 });
 
 it('takes only the start of a Mix, which has no end', () => {

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { accountFor, summarise, type Evidence } from './account.ts';
+import { owned } from './testing/owned.ts';
 import type { Entry, SyncLine } from './yt-dlp.ts';
 
 const entry = (id: string, more: Partial<Entry> = {}): Entry => ({ id, title: id, ...more });
@@ -16,12 +17,8 @@ const error = (reason: string, id?: string): SyncLine => ({
 
 function outcomes(evidence: Partial<Evidence>): Record<string, string> {
   const none = {
-    listed: [],
-    archived: new Set(''),
-    onDisk: new Set(''),
-    elsewhere: new Set(''),
-    lines: [],
-    complete: true,
+    ...{ listed: [], lines: [], complete: true },
+    owned: owned(),
   };
   const tracks = accountFor({ ...none, ...evidence });
   return Object.fromEntries(
@@ -39,8 +36,8 @@ it('accounts for every track, also the ones yt-dlp says nothing about', () => {
     ...[opened('forbidden'), error('403')],
     ...[opened('hidden mix', { durationS: 600 }), opened('live', { isLive: true }), opened('huge')],
   ];
-  const [archived, onDisk] = [new Set(['old', 'deleted']), new Set(['old'])];
-  expect(outcomes({ listed, lines, archived, onDisk })).toEqual({
+  const had = owned({ here: ['old'], removed: ['deleted'] });
+  expect(outcomes({ listed, lines, owned: had })).toEqual({
     new: 'added',
     old: 'already there',
     deleted: 'removed by you',
@@ -55,11 +52,17 @@ it('accounts for every track, also the ones yt-dlp says nothing about', () => {
 
 it('says when another crate has a track, also when this one had it first', () => {
   const listed = [entry('there'), entry('both')];
-  const both = new Set(['both']);
-  const elsewhere = new Set(['there', 'both']);
-  expect(outcomes({ listed, archived: both, onDisk: both, elsewhere })).toEqual({
+  const had = owned({ here: ['both'], elsewhere: ['there', 'both'] });
+  expect(outcomes({ listed, owned: had })).toEqual({
     there: 'in another crate',
     both: 'already there',
+  });
+});
+
+it('says when a track came as something the app cannot play', () => {
+  const lines = [opened('1'), { ...saved('1'), file: '/1.ogg' } as SyncLine];
+  expect(outcomes({ listed: [entry('1')], lines })).toEqual({
+    1: 'failed: it came as a .ogg file, which the app cannot play',
   });
 });
 
@@ -99,7 +102,7 @@ it('counts a track listed twice once, and one the list did not have', () => {
   const lines = [opened('a'), saved('a'), opened('b'), saved('b')];
   const tracks = accountFor({
     ...{ listed: [entry('a'), entry('a')], lines, complete: true },
-    ...{ archived: new Set<string>(), onDisk: new Set<string>(), elsewhere: new Set<string>() },
+    owned: owned(),
   });
   expect(summarise(tracks)).toBe('2 added, 1 already there');
 });

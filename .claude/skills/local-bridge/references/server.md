@@ -7,15 +7,15 @@ Ran on Node 22.24 with curl and Chromium 159. Twenty-five downloads aborted midw
 
 ## Routes
 
-| Route                         | Answers                                                                                                                                |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET api/status.json`         | `StudioStatus`: space, the last sync, how far the measuring is, and whether this browser may sync. On GitHub Pages it is a static file |
-| `GET api/crates`              | Every crate with its tracks and their profile, without paths. Read from the disk each time, so a new song is there at once             |
-| `GET api/tracks/:id`          | The audio, with range support                                                                                                          |
-| `GET api/tracks/:id/cover`    | The `.jpg`, or 404                                                                                                                     |
-| `GET api/tracks/:id/analysis` | The complete `TrackAnalysis`, measured on the spot if need be, which takes seconds. 422 with a sentence for a file that cannot be read |
-| `POST api/sync`               | `{ url, crate? }`. 202 started, 409 already running, 400 with a sentence to show                                                       |
-| anything else, `GET`          | The built site from `dist/`                                                                                                            |
+| Route                         | Answers                                                                                                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET api/status.json`         | `StudioStatus`: space, the last sync, how far the measuring is, and whether this browser may sync. On GitHub Pages it is a static file                                    |
+| `GET api/crates`              | Every crate with its tracks and their profile, without paths. `isMix` marks a crate filled by a YouTube Mix. Read from the disk each time, so a new song is there at once |
+| `GET api/tracks/:id`          | The audio, with range support                                                                                                                                             |
+| `GET api/tracks/:id/cover`    | The `.jpg`, or 404                                                                                                                                                        |
+| `GET api/tracks/:id/analysis` | The complete `TrackAnalysis`, measured on the spot if need be, which takes seconds. 422 with a sentence for a file that cannot be read                                    |
+| `POST api/sync`               | `{ url, crate? }`. 202 started, 409 already running, 400 with a sentence to show                                                                                          |
+| anything else, `GET`          | The built site from `dist/`                                                                                                                                               |
 
 `POST api/sync` answers before the playlist is opened. `sync.crate` in the status is null until its title is known, and
 a playlist that does not open ends there as `failed`, with the sentence.

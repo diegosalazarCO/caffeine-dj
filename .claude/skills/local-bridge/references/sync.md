@@ -3,8 +3,9 @@
 Contents: [arguments](#arguments) · [output](#output) · [running it](#running-it) · [long playlists](#long-playlists) · [measuring](#measuring) ·
 [quota and lock](#quota-and-lock) · [preview](#preview) · [testing without a music service](#testing-without-a-music-service)
 
-Ran with yt-dlp 2026.12.12 and ffmpeg 6.1 on Linux against synthetic files. Not yet run on a Mac or against
-a real playlist.
+Ran with yt-dlp 2026.12.12 and ffmpeg 6.1 on Linux against synthetic files. The first real run on the owner's Mac was
+on 2026-12-22, with version 1: 440 songs in 114 minutes, 4.3 MB each, nearly all of them WebM. The second try, the
+stop when a site refuses and the long list are from later and have only met the stand-in.
 
 ## Arguments
 
@@ -43,9 +44,9 @@ export const syncArgs = (dir: string, urls: readonly string[]): string[] => [
 - For YouTube, `urls` are the links of the listed tracks that are wanted, never the playlist's own. A Mix
   (`list=RD…`) has no end and changes: on 2026-12-22, two looks at one shared 16 of 50 tracks, so downloading
   by the playlist's link fetched other tracks than the preview showed. `listArgs` takes its first 50.
-- That is also how tracks another crate holds are left out: each crate has its own archive, so yt-dlp cannot
-  know. Other sites still get the playlist's link, and can put one track in two crates.
-
+- That is also how `readOwned` leaves out tracks that another crate has or that the owner threw away: each crate has its
+  own archive, so yt-dlp cannot know. Other sites still get the playlist's link, and can put one track in two crates.
+- 5,000 links are 220 kB. macOS allows 1 MB of arguments and environment together, so they need no batch file.
 - `--embed-thumbnail` fails on WebM. Keep the `.jpg` beside the track.
 - `%(title).150B` cuts at 150 bytes without breaking a character. macOS allows 255 bytes per name.
 - YouTube needs a JavaScript runtime. Homebrew's `yt-dlp` installs one (`deno`); `ffmpeg` is separate.
@@ -91,10 +92,12 @@ download is. Only the command in the terminal then waits for the measuring, beca
 
 ## Long playlists
 
-The owner wants 5,000 songs, which is also the most a YouTube playlist holds. At 15 seconds a track that is 21 hours,
-an estimate nobody has timed on the Mac yet. Do not go faster: that is 240 an hour, and yt-dlp's
-wiki, as remembered and not checked here, puts YouTube's limit for a visitor without an account near 300.
+The owner wants 5,000 songs, which is also the most a YouTube playlist holds. At the measured 15.5 seconds a track that
+is 22 hours and 22 GB. Do not go faster: it is 230 an hour, and yt-dlp's wiki, as remembered and not checked here, puts
+YouTube's limit for a visitor without an account near 300.
 
+- What failed gets one more try at the end of the same sync. In the first real run 5 of 575 failed, and all 5 worked in
+  a second run. Seven others were no longer on YouTube.
 - When a site refuses, every further request makes it worse. After three refusals with no track in between, the sync
   stops as `blocked` and says to wait. YouTube's refusal can start with `Video unavailable`, which must not be read as
   a deleted video. Its wording in the tests is from memory: correct it after the first real one.
@@ -155,7 +158,7 @@ two writers on different ports lost half the cache.
 ## Preview
 
 `yt-dlp --ignore-config --flat-playlist -J -- "$URL"` lists `.title` and `.entries[]` with `id`, `title` and
-`duration` in one request, without downloading. Show the count and an estimate (about 1.2 MB a minute)
+`duration` in one request, without downloading. Show the count and an estimate (1 MB a minute, measured)
 against the space left before starting.
 
 ## Testing without a music service

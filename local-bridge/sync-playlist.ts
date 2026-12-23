@@ -4,18 +4,19 @@ import { openLibrary } from './config.ts';
 import { chooseCrate, findCrate, normalizeCrateName } from './crate.ts';
 import { acquireLock, SYNC_LOCK } from './lock.ts';
 import { Measurer } from './measure.ts';
+import { readOwned } from './owned.ts';
 import { checkPlaylistUrl } from './playlist-url.ts';
 import { Problem } from './problem.ts';
 import { requireDownloadTools } from './programs.ts';
 import { measureRoom } from './quota.ts';
-import { readArchive } from './saved-playlist.ts';
-import { readElsewhere, syncPlaylist, type SyncProgress } from './sync.ts';
+import { syncPlaylist, type SyncProgress } from './sync.ts';
 import { ask, runCommand, stayAwake } from './terminal.ts';
 import {
   describePlan,
   describeReport,
   describeUnmeasured,
   describeUnsaved,
+  MORE_FROM_MIX,
   nothingWorked,
 } from './words.ts';
 import { listPlaylist } from './yt-dlp.ts';
@@ -85,10 +86,8 @@ await runCommand(async (signal) => {
       library,
       namedCrate || (await askCrate((await chooseCrate(library, url, playlist)).name, signal)),
     );
-    const plan = describePlan(playlist, await measureRoom(library), {
-      have: await readArchive(crate.dir),
-      elsewhere: await readElsewhere(library, url, crate.name),
-    });
+    const owned = await readOwned(library, url, crate.name);
+    const plan = describePlan(playlist, await measureRoom(library), owned);
     console.log(`\n${plan.text}\n`);
     if (!namedCrate && plan.newTracks) {
       const answer = await ask('Start? Enter for yes, n for no', signal);
@@ -106,6 +105,7 @@ await runCommand(async (signal) => {
     const unmeasured = await finishMeasuring(measurer, report.crate);
     if (unmeasured) console.log(`\n${unmeasured}`);
     if (report.stopped || nothingWorked(report.tracks)) return 1;
+    if (playlist.isMix) console.log(`\n${MORE_FROM_MIX}`);
     console.log('\nTo play it: npm run studio');
     return 0;
   } finally {

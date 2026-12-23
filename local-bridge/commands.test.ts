@@ -138,12 +138,26 @@ describe('npm run playlist', () => {
     const { code, text } = await mac.run('show-playlist.ts', LINK);
     expect(code).toBe(0);
     expect(text).toContain('[2J../../$(touch pwned)`touch pwned`: 2 tracks');
-    expect(text).toContain('1 to download: about 4 MB');
+    expect(text).toContain('1 to download: about 3 MB');
     expect(text).toContain('1 left out, 10 minutes or longer:');
     expect(text).toContain('This playlist fits.');
     expect(text).not.toContain('\u001b');
     expect([readdirSync(mac.library), mac.downloads()]).toEqual([[], 0]);
     expect(existsSync(path.join(mac.root, 'pwned')) || existsSync('pwned')).toBe(false);
+  });
+
+  it('tells where to get more, when it is a Mix', async () => {
+    mac.playlist({ title: 'Mix - The Band', tracks: [track('1')] });
+    const mix = 'https://www.youtube.com/watch?v=abcdefghijk&list=RDabcdefghijk';
+    const first = await mac.run('sync-playlist.ts', mix, 'Mix');
+    expect(first.text).toContain('A Mix shows other songs each time. These are the ones it shows');
+    expect(first.text).toContain('run the same link again for up to 50 new ones.');
+    mac.playlist({ title: 'Mix - The Band', tracks: [track('1'), track('2')] });
+    // The crate that got this link, although it has another name.
+    expect((await mac.run('show-playlist.ts', mix)).text).toContain(
+      '1 already there\n1 to download',
+    );
+    expect((await mac.run('sync-playlist.ts', LINK, 'House')).text).not.toContain('A Mix');
   });
 });
 

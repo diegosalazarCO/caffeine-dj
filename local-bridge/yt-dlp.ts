@@ -45,7 +45,7 @@ export const listArgs = (url: string): string[] => [
   ...['--', url],
 ];
 
-export const youTubeLink = ({ id }: Entry): string => `https://www.youtube.com/watch?v=${id}`;
+export const youTubeLink = (id: string): string => `https://www.youtube.com/watch?v=${id}`;
 
 /** Ids already fetched, so that a second run downloads nothing. */
 export const archivePath = (dir: string): string => path.join(dir, '.download-archive.txt');
@@ -63,6 +63,8 @@ export interface Entry {
 export interface Playlist {
   title: string;
   entries: Entry[];
+  /** Whether it shows other tracks each time it is opened. */
+  isMix?: boolean;
 }
 
 export type SyncLine =
@@ -165,7 +167,7 @@ export async function listPlaylist(url: string, signal: AbortSignal): Promise<Pl
   }
   const json = parseItem(stdout);
   if (!json) throw new Problem('yt-dlp gave no answer. Paste: brew upgrade yt-dlp');
-  return readPlaylist(json);
+  return { ...readPlaylist(json), isMix: isMix(url) };
 }
 
 export function readPlaylist(json: RawItem): Playlist {

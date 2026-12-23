@@ -68,12 +68,19 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 
 - Key the cache by crate and file name in Unicode NFC, and re-analyse when size, modification time or the
   analyser's `version` changes. macOS stores accented names in a different form from the one people type.
-- Every sync writes `.playlist.json` before the first download. Crates from before that file exist, and `chooseCrate`
-  knows them by their archive.
+- Every sync writes `.playlist.json` before the first download. The owner's first twelve crates are from before that
+  file. `chooseCrate` knows such a crate by its title or its archive: an ordinary playlist by most of its tracks, a
+  Mix by the song it was made from, which its link ends with and which was downloaded first.
+- **Mixes are the normal case**: 11 of those 12. A Mix shows others each time, so never recognise it by its tracks.
+  `isMix` goes out with its crate, because "get new songs" always finds up to 50 there.
+- A song the owner threw away stays away, whichever playlist shows it. `readOwned` therefore reads the archives of all
+  crates and not only their files. A deleted crate folder takes its archive along, and its songs may come back.
 - The order of a playlist is not kept: the owner picks moods and not playlists. A crate lists its tracks by name.
 - The `[id]` in a file name is what the site calls the song, and goes out as `songId`, so that the app knows a song
   that is in two playlists. YouTube's ids have 11 characters and those of SoundCloud and Bandcamp are plain numbers,
-  so nothing is added to keep the sites apart.
+  so nothing is added to keep the sites apart. Only `readName` decides what an id is: "Song [Live].mp3" has none.
+- `cleanSongName` makes the names for the site. The cache keeps the tags as they are and the files are never renamed, so
+  a better rule needs no new measuring.
 - Write a whole file with `replaceFile`: a temporary file, then a rename.
 - Ignore names starting with a dot (`.DS_Store`, `._Title.webm`) and symbolic links.
 - The analysis is the core's, run on `decodeMono` from `shared/ffmpeg.ts`, with loudness from ffmpeg's

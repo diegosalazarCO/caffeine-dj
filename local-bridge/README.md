@@ -53,8 +53,8 @@ Open Terminal and go to the folder with `cd caffeine-dj`. Then:
 
 ### How long a download takes
 
-It is slow on purpose, so that the site does not block you: about 25 minutes for each 100 songs. That is
-two hours for 500 songs, and most of a day for 5,000.
+It is slow on purpose, so that the site does not block you. The first real download took 26 minutes for each
+100 songs. That is two hours for 500 songs, and 22 hours for 5,000.
 
 - Your Mac has to stay awake all that time. It does not fall asleep by itself while it downloads, but it
   does when you close the lid. Leave it open and plugged in.
@@ -110,23 +110,29 @@ Tracks of 10 minutes or more are left out, because the app keeps a whole track i
 
 A YouTube track that is already in another crate is left out too, so nothing is downloaded twice.
 
-A YouTube **Mix** (its link has `list=RD`) never ends, and changes each time it is opened. Sync takes the
-first 50 tracks it shows. Run it again and you get up to 50 more.
+A YouTube **Mix** (its link has `list=RD`) never ends, and shows other songs each time it is opened. Sync
+takes the first 50. Run the same link again and you get up to 50 new ones in the same crate, which is an
+easy way to a big library.
+
+What fails gets a second try at the end. If it fails again, the reason is in the list at the end.
+
+The app shows clean names: "The Band - The Song (Official Video)" becomes "The Song" by "The Band". The
+files keep their own.
 
 ## Your library
 
 Your music is in the `DJ-Crates` folder of your home folder, one folder per playlist. It stops at 40 GB,
-which is about 7,000 to 8,000 songs, or earlier when your Mac's own disk is full. `npm run doctor` says how
+which is about 9,000 songs, or earlier when your Mac's own disk is full. `npm run doctor` says how
 much still fits, and `npm run playlist` says whether a playlist does.
 
-Nothing here ever deletes your music. You can delete any track yourself, and it will not come back. To
-get everything in a crate again, delete its whole folder and sync once more.
+Nothing here ever deletes your music. You can delete any track yourself, and it will not come back, not even
+when another playlist has it too. To get everything in a crate again, delete its whole folder and sync once
+more.
 
 ## When something goes wrong
 
-At the end, every track that failed is listed with the reason. A few private or deleted ones are normal
-in any playlist. If many fail, or a playlist will not open although it plays in your browser, yt-dlp is
-out of date, because the sites change often:
+A few private or deleted songs are normal in any playlist. If many fail, or a playlist will not open although
+it plays in your browser, yt-dlp is out of date, because the sites change often:
 
 ```bash
 brew upgrade yt-dlp

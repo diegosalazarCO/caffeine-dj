@@ -1,13 +1,15 @@
 // The sentences the owner reads in the terminal.
 import { isTooLong, summarise, type Outcome, type TrackOutcome } from './account.ts';
+import { isOwned, type Owned } from './owned.ts';
 import { printable } from './problem.ts';
 import { usableBytes, type Room } from './quota.ts';
 import type { SyncReport } from './sync.ts';
-import type { Playlist } from './yt-dlp.ts';
+import { MIX_TRACKS, type Playlist } from './yt-dlp.ts';
 
-const MB_PER_MINUTE = 1.2;
-const TYPICAL_MINUTES = 4;
-const SECONDS_PER_TRACK = 15; // most of it is the pause that keeps the site from blocking us
+// Measured on the owner's Mac with 558 songs from YouTube.
+const MB_PER_MINUTE = 1;
+const TYPICAL_MINUTES = 4.4;
+const SECONDS_PER_TRACK = 15.5; // most of it is the pause that keeps the site from blocking us
 const LISTED = 10;
 /** The library is nearly full from here on. */
 const WARN_SHARE = 0.9;
@@ -53,32 +55,28 @@ export interface Plan {
   newTracks: number;
 }
 
-export interface Owned {
-  /** Ids already in the crate. */
-  have?: ReadonlySet<string>;
-  /** Ids in the other crates. */
-  elsewhere?: ReadonlySet<string>;
-}
-
 /** What a playlist holds and what downloading it would do. */
-export function describePlan(playlist: Playlist, room: Room, owned: Owned = {}): Plan {
-  const { have = new Set(), elsewhere = new Set() } = owned;
+export function describePlan(playlist: Playlist, room: Room, owned: Owned): Plan {
   const entries = [...new Map(playlist.entries.map((entry) => [entry.id, entry])).values()];
   const tooLong = entries.filter(isTooLong);
-  const fresh = entries.filter(
-    (entry) => !have.has(entry.id) && !elsewhere.has(entry.id) && !isTooLong(entry),
-  );
+  const fresh = entries.filter((entry) => !isOwned(entry, owned) && !isTooLong(entry));
   const minutes = fresh.reduce(
     (sum, { durationS }) => sum + (durationS ? durationS / 60 : TYPICAL_MINUTES),
     0,
   );
   const bytes = minutes * MB_PER_MINUTE * 1e6;
-  const already = entries.filter((entry) => have.has(entry.id)).length;
-  const inOthers = entries.filter(({ id }) => !have.has(id) && elsewhere.has(id)).length;
+  const known = (ids: ReadonlySet<string>, what: string) => {
+    const n = entries.filter(({ id }) => ids.has(id)).length;
+    return n ? [`${count(n)} ${what}`] : [];
+  };
   const lines = [
     `${playlist.title}: ${plural(entries.length, 'track')}`,
-    ...(already ? [`${count(already)} already there`] : []),
-    ...(inOthers ? [`${count(inOthers)} already in another crate`] : []),
+    ...(playlist.isMix
+      ? ['A Mix shows other songs each time. These are the ones it shows now.']
+      : []),
+    ...known(owned.here, 'already there'),
+    ...known(owned.elsewhere, 'already in another crate'),
+    ...known(owned.removed, 'removed by you, and left out'),
     fresh.length
       ? `${count(fresh.length)} to download: about ${size(bytes)} and ${duration((fresh.length * SECONDS_PER_TRACK) / 60)}`
       : 'Nothing new to download.',
@@ -136,6 +134,8 @@ export function describeReport(report: SyncReport): string {
     describeRoom(room),
   ].join('\n');
 }
+
+export const MORE_FROM_MIX = `Want more? A Mix shows other songs each time: run the same link again for up to ${MIX_TRACKS} new ones.`;
 
 /** Empty when every song could be measured. */
 export function describeUnmeasured(files: readonly string[]): string {

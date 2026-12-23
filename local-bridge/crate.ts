@@ -1,7 +1,7 @@
 import { lstat, mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { listCrates } from './audio-files.ts';
-import { isSamePlaylist } from './playlist-url.ts';
+import { isMix, isSamePlaylist } from './playlist-url.ts';
 import { Problem } from './problem.ts';
 import { readArchive, readPlaylistUrl } from './saved-playlist.ts';
 import type { Playlist } from './yt-dlp.ts';
@@ -86,11 +86,18 @@ export async function chooseCrate(
   }
 }
 
-/** Crates from before addresses were saved are recognised by having most of their tracks in common. */
+/** Crates from before addresses were saved are recognised by what was downloaded into them. */
 async function isFilledBy(dir: string, url: string, { entries }: Playlist): Promise<boolean> {
   const saved = await readPlaylistUrl(dir);
   if (saved) return isSamePlaylist(saved, url);
   const archived = await readArchive(dir);
+  // The address of a Mix ends with the song it was made from, which is also the first it shows. The
+  // others change each time, and two Mixes can have many in common.
+  if (isMix(url)) {
+    const [first] = archived;
+    return first !== undefined && new URL(url).searchParams.get('list')!.endsWith(first);
+  }
+  // An ordinary playlist has most of its tracks in common with its crate.
   const shared = entries.filter(({ id }) => archived.has(id)).length;
   return shared > Math.max(entries.length, archived.size) / 2;
 }

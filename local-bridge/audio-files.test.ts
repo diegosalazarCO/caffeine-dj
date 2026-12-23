@@ -7,7 +7,13 @@ it('takes a crate that was deleted a moment ago for an empty one', async () => {
 });
 
 it('reads the title and the id from the name of a download', () => {
-  expect(readName('Song [Live] [a-b_c].webm')).toEqual({ title: 'Song [Live]', id: 'a-b_c' });
-  expect(readName('Song. By hand.mp3')).toEqual({ title: 'Song. By hand' });
-  expect(readName('[1].webm')).toEqual({ title: '[1]' });
+  const youTube = { title: 'Song [Live]', id: 'a-b_c123456' };
+  expect(readName('Song [Live] [a-b_c123456].webm')).toEqual(youTube);
+  expect(readName('Song [1234567].m4a')).toEqual({ title: 'Song', id: '1234567' });
 });
+
+// Two of these with the same id would be one song to the app, and only one of them would be played.
+it.each(['Song. By hand.mp3', 'Song [Live].mp3', 'Song [1999].mp3', '[1].webm'])(
+  'takes nothing in %j for an id',
+  (file) => expect(readName(file)).toEqual({ title: file.slice(0, file.lastIndexOf('.')) }),
+);
