@@ -19,7 +19,7 @@ const KEYS = Array.from({ length: 24 }, (_, i) => {
   const home = i % NOTES;
   // Each hour on the wheel is a fifth up. A minor key shares its place with the major key three
   // semitones above it.
-  const hour = ((((minor ? home + 3 : home) * 7) % NOTES) + 7) % NOTES;
+  const hour = ((minor ? home + 3 : home) * 7 + 7) % NOTES;
   const profile = standardised(minor ? MINOR : MAJOR);
   return {
     hour,

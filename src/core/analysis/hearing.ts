@@ -64,6 +64,12 @@ export function secondsAt(frame: number): number {
   return frame / FRAMES_PER_S + FRAME_CENTRE_S;
 }
 
+/** When the first sound is heard that is not much softer than the song. */
+export function startOfMusic({ power }: Hearing): number {
+  const clear = quantile(power, 0.9) * 1e-3;
+  return secondsAt(power.findIndex((value) => value > clear));
+}
+
 /** Where the music ends: from there on it stays 40 dB below the loud parts. 0 for silence. */
 export function endOfMusic({ power }: Hearing, lengthS: number): number {
   const audible = quantile(power, 0.9) * 1e-4;

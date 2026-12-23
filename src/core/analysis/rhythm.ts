@@ -3,7 +3,7 @@ import { mean, roundTo } from '../lib/stats.ts';
 import type { BeatsPerBar, Feel } from '../track.ts';
 import { findBars, halfBeatsOf, metreOf, repetition, type HalfBeats, type Senses } from './bars.ts';
 import { trackBeats } from './beats.ts';
-import { frameAt } from './hearing.ts';
+import { frameAt, startOfMusic } from './hearing.ts';
 import { findPulse, offBeatsOf, type BeatTracker, type FixedTempo, type Pulse } from './pulse.ts';
 import { tempoCurves } from './tempo.ts';
 
@@ -26,7 +26,7 @@ export function findRhythm(senses: Senses, attacks: Float32Array, endS: number):
   const reading = bestReading(senses, attacks, endS);
   if (!reading) return null;
   const { half, support, beatsPerBar } = reading;
-  const { offset, onBeat } = findBars(half, beatsPerBar);
+  const { offset, onBeat } = findBars(half, beatsPerBar, startOfMusic(senses.heard));
   const pulse = offset % 2 ? offBeatsOf(reading.pulse, attacks, endS) : reading.pulse;
   const oneS = half.timesS[offset]!;
   const one = pulse.beatsS.findIndex((atS, i) => nearer(oneS, atS, pulse.beatsS[i + 1]));
@@ -59,8 +59,9 @@ function bestReading(senses: Senses, attacks: Float32Array, endS: number): Readi
   let toBeat = -Infinity;
   for (const { bpmAt, support, appeal } of tempoCurves(onsets.all)) {
     if (appeal + 0.5 < toBeat) continue; // not even with perfect bars
-    if ((endS / 60) * bpmAt(0) < FEWEST_BEATS) continue;
-    const pulse = findPulse(attacks, track, bpmAt, endS);
+    const roughS = track(bpmAt);
+    if (roughS.length < FEWEST_BEATS) continue;
+    const pulse = findPulse(attacks, roughS, track, endS);
     const half = halfBeatsOf(pulse.beatsS, senses);
     const beatsPerBar = metreOf(half);
     const value = appeal + 0.5 * repetition(half, 2 * beatsPerBar);

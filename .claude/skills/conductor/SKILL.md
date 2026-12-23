@@ -68,8 +68,7 @@ Evaluated when the mix locks; the first match wins:
 well the beats align, and it is the mistake a non-DJ hears first. If both keys have confidence 0.5 or more and
 are not neighbours on the Camelot wheel (same number, one step either side, or the same number with the
 other letter), shorten Blend to 8 bars. Sweep and Glitch only ever tease the next track's highs, so they
-need no change. The 0.5 only means something if the analyser reports how often it is right: the correlation the
-prototype calls `keyConf` passes 0.5 on six of ten random inputs. Nothing else depends on key, because key detection is still unvalidated.
+need no change. At 0.5 the analyser is as often right as wrong about a clash. Otherwise only the order of the tracks depends on key.
 
 ## Two sets of controls
 

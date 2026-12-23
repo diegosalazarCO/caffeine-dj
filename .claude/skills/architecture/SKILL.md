@@ -50,11 +50,11 @@ in `src/audio` around `src/core/analysis/`; `SourceAdapter.ts` is a port in `src
 The owner's rule: common tools and helpers live in one place and get reused. Before writing a helper,
 search these three homes, and extend what is there:
 
-| Home            | For                                                 | Already there                                                                                                                                                                                                 |
-| --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/core/lib/` | Pure maths and signal processing, usable everywhere | `stats.ts`: `quantile`, `roundTo`. `decibels.ts`: `dbToGain`, `gainToDb`. `series.ts`: `valueAtIndex`, `indexOfValue`                                                                                         |
-| `shared/`       | Node-only helpers                                   | `ffmpeg.ts`: `ffmpeg`, `probe`, `filterLog`, `decodeMono`, `audioInput`. `loudness.ts`: ffmpeg's loudness and peak. `programs.ts`: a clean environment for other programs. `wav.ts`: `encodeWav`, `decodeWav` |
-| `src/ui/lib/`   | Svelte actions and small shared components          | `hold.ts`, `keys.ts`, `motion.ts`, `pad.ts`, `time.ts`, and the drawing of cables in `wire.ts` and `plug.ts`                                                                                                  |
+| Home            | For                                                 | Already there                                                                                                                                                                                                        |
+| --------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/lib/` | Pure maths and signal processing, usable everywhere | `stats.ts`: `quantile`, `mean`, `roundTo`. `fft.ts`: `PowerSpectrum`. `signal.ts`: `autocorrelation`, `movingMean`, `peakOffset`. `decibels.ts`: `dbToGain`, `gainToDb`. `series.ts`: `valueAtIndex`, `indexOfValue` |
+| `shared/`       | Node-only helpers                                   | `ffmpeg.ts`: `ffmpeg`, `probe`, `filterLog`, `decodeMono`, `audioInput`. `loudness.ts`: ffmpeg's loudness and peak. `programs.ts`: a clean environment for other programs. `wav.ts`: `encodeWav`, `decodeWav`        |
+| `src/ui/lib/`   | Svelte actions and small shared components          | `hold.ts`, `keys.ts`, `motion.ts`, `pad.ts`, `time.ts`, and the drawing of cables in `wire.ts` and `plug.ts`                                                                                                         |
 
 - Nothing else in the repo starts ffmpeg, computes a decibel or runs an FFT its own way. Two versions
   of the same measurement drift apart, and then the browser and the Mac disagree about a track.

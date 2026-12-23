@@ -94,6 +94,14 @@ describe('music made by a machine', () => {
     expect(barsAway(grid, 2, 110) % 1).toBeCloseTo(0, 2);
   });
 
+  it('takes the first beat for the one when nothing else tells', () => {
+    const clicks = new Float32Array(30 * ANALYSIS_RATE);
+    for (let atS = 0.25; atS < 29; atS += 0.5) clicks[Math.round(atS * ANALYSIS_RATE)] = 0.8;
+    const { grid } = analyseMusic(clicks);
+    expect(grid.bpm).toBe(120);
+    expect(Math.abs(grid.firstDownbeatS - 0.25)).toBeLessThan(0.005);
+  });
+
   it('keeps the grid through a break without drums', () => {
     const beatsS = steadyBeats(128, 32);
     const sections = [{ bars: 12 }, { bars: 8, drums: false, gain: 0.5 }, { bars: 12 }];

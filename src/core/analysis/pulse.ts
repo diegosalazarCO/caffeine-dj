@@ -23,14 +23,14 @@ const BEFORE_FILE_S = 0.005;
 /** Finds the rough beats at some tempo, in seconds. */
 export type BeatTracker = (bpmAt: (atS: number) => number) => number[];
 
-/** The pulse at about some tempo, from the start of the file to `endS`. */
+/** The pulse near some rough beats, from the start of the file to `endS`. */
 export function findPulse(
   attacks: Float32Array,
+  roughS: readonly number[],
   track: BeatTracker,
-  bpmAt: (atS: number) => number,
   endS: number,
 ): Pulse {
-  const settled = settle(attacks, track(bpmAt));
+  const settled = settle(attacks, roughS);
   const fixed = fixedTempoOf(settled);
   // A hair off the tempo, beats drift through a passage without drums. Knowing it exactly, they do not.
   const again = settle(

@@ -86,16 +86,23 @@ export interface Bars {
   readonly onBeat: number;
 }
 
-/** Judges every place where the bar could start by the clues that fall there. */
-export function findBars({ clues }: HalfBeats, beatsPerBar: BeatsPerBar): Bars {
+/** A sound this close to a beat is on it. */
+const NEAR_S = 0.06;
+
+/** Judges every place where the bar could start by the clues that fall there. `startS`: first sound. */
+export function findBars(
+  { clues, timesS }: HalfBeats,
+  beatsPerBar: BeatsPerBar,
+  startS: number,
+): Bars {
   const places = Array.from({ length: 2 * beatsPerBar }, (_, i) => i);
   // Each clue as a share above or below its average, for each place in the bar.
   const profile = (clue: Float64Array, almostNothing: number) => {
-    const averages = places.map((place) =>
+    const perPlace = places.map((place) =>
       mean(clue.filter((_, i) => i % places.length === place)),
     );
-    const usual = mean(averages);
-    return (place: number) => (averages[place % places.length]! - usual) / (usual + almostNothing);
+    const usual = mean(perPlace);
+    return (place: number) => (perPlace[place % places.length]! - usual) / (usual + almostNothing);
   };
   const kick = profile(clues.kick, 0.05);
   const snare = profile(clues.snare, 0.05);
@@ -106,6 +113,9 @@ export function findBars({ clues }: HalfBeats, beatsPerBar: BeatsPerBar): Bars {
   const change = profile(clues.change, 0.001);
   const entry = profile(clues.entry, 0.001);
 
+  // Most songs begin on the first beat of a bar.
+  const nearStart = timesS.findIndex((atS) => Math.abs(atS - startS) < NEAR_S);
+  const begins = (one: number) => (nearStart >= 0 && nearStart % places.length === one ? 1 : 0);
   const onBeats = (clue: (place: number) => number, one: number) =>
     places.reduce((sum, i) => sum + (i % 2 ? -1 : 1) * clue(one + i), 0) / beatsPerBar;
   const backbeat = (one: number) =>
@@ -118,6 +128,7 @@ export function findBars({ clues }: HalfBeats, beatsPerBar: BeatsPerBar): Bars {
       quickChord(one) +
       bass(one) +
       change(one) +
+      begins(one) +
       onBeats(kick, one) +
       onBeats(any, one) +
       0.5 * (backbeat(one) + entry(one)),
