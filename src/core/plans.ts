@@ -183,11 +183,11 @@ export function sweep(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
         [0, 1, 'step'],
         [end, 0, 'step'],
       ],
-      // No higher than 500 Hz: at 1.5 kHz it sounded as if the music had stopped.
+      // No higher: many real songs live below that, and at 500 Hz nothing was left of them.
       hpf: [
         [0, HPF_OFF_HZ, 'step'],
         [middle, 100, 'exponential'],
-        [end, 500, 'exponential'],
+        [end, 250, 'exponential'],
       ],
       flDepth: [
         [0, 0, 'step'],

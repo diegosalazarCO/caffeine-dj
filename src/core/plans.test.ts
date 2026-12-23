@@ -79,10 +79,10 @@ describe('sweep, bar by bar', () => {
       45,
       67,
       100,
-      150,
-      224,
-      334,
-      500,
+      126,
+      158,
+      199,
+      250,
     ]);
     expect(row(plan, 'outgoing', 'fader')).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 0]);
     expect(row(plan, 'outgoing', 'flDepth')).toEqual(
