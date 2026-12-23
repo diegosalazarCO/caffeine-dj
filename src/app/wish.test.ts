@@ -459,6 +459,68 @@ describe('a song that does not come', () => {
   });
 });
 
+describe('a set that turns at once', () => {
+  const crates = [
+    crate('x', at(120), at(121), at(122, inMood(ONE)), at(123, inMood(ONE)), at(124)),
+  ];
+  const turning: SessionOptions = { turnsAtOnce: true };
+  const play = async () => {
+    const set = await studio(crates, turning);
+    await set.start();
+    await set.wait(20);
+    return set;
+  };
+  const live = ({ session }: Awaited<ReturnType<typeof play>>) => session.view().live!.track;
+
+  it('mixes into a song of the new mood within seconds, and then takes its time again', async () => {
+    const set = await play();
+    set.session.setWish({ moods: [ONE] });
+    await set.wait(30);
+    const first = live(set);
+    expect(first.title).toContain(ONE);
+    await set.wait(15);
+    expect(live(set)).toEqual(first);
+  });
+
+  it('leaves the live song alone when it fits already, and when the last mood is let go', async () => {
+    const set = await play();
+    set.session.setWish({ moods: [ONE] });
+    await set.wait(30);
+    const first = live(set);
+    set.session.setWish({ moods: [ONE, TWO] });
+    set.session.setWish({ moods: [] });
+    await set.wait(15);
+    expect(live(set)).toEqual(first);
+  });
+
+  it('does not hurry a song away that was tapped', async () => {
+    const set = await play();
+    set.session.queueNext(crates[0]!.tracks[4]!);
+    set.session.setWish({ moods: [ONE] });
+    await set.wait(5);
+    set.session.mixNext();
+    await set.wait(30);
+    expect(live(set).id).toBe('124');
+    await set.wait(15);
+    expect(live(set).id).toBe('124');
+  });
+
+  it('does not rush through the other songs when none of the mood will play', async () => {
+    const set = await studio(crates, turning);
+    set.read.mockImplementation(async (id: string) => {
+      const audio = new ArrayBuffer(4);
+      if (id === '122' || id === '123') set.mixer.brokenFiles.add(audio);
+      return { audio, analysis: analyses.get(id)! };
+    });
+    await set.start();
+    await set.wait(20);
+    const before = live(set);
+    set.session.setWish({ moods: [ONE] });
+    await set.wait(30);
+    expect(live(set)).toEqual(before);
+  });
+});
+
 it('makes do with songs that are not left out, when the mood has only broken ones', async () => {
   const broken = at(100, inMood(ONE));
   const fine = [at(102, inMood(TWO)), at(104, inMood(TWO))];

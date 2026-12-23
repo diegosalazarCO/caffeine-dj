@@ -77,13 +77,13 @@ Traps that cost time, so do not walk into them again:
 Measured with throwaway scripts in December 2026, on the songs it was built with, so expect less on others.
 "Sure" is a confidence of 0.5 or more.
 
-| Measured on                                                                | Tempo                               | On the beat | First beat of the bar | Right ones that are sure | Wrong ones that are sure |
-| -------------------------------------------------------------------------- | ----------------------------------- | ----------- | --------------------- | ------------------------ | ------------------------ |
-| 52 songs with a published tempo, corrected, and the 5 demo songs           | 54 exact, 3 half or double, 0 wrong | 53 of 56    | 48 of 56              | 53 of 53                 | 2 of 3                   |
-| 448 pieces of 30 and 60 s out of them                                      | 3 wrong                             | 420         | 345                   | 406 of 420               | 13 of 28                 |
-| 120 synthesised songs in 20 styles, 79 of them with a wandering tempo      | 93 exact, 27 half or double         | 117         | 111                   | 114 of 117               | 2 of 3                   |
-| 226 of both, under speech, echo or a loose piano, or with a wobbling tempo | 16 wrong                            | 190         | 144                   | 145 of 190               | 2 of 36                  |
-| 108 pieces of noise, speech, drones and free piano                         | none to find                        |             |                       |                          | 0 of 108                 |
+| Measured on                                                                   | Tempo                               | On the beat | First beat of the bar | Right ones that are sure | Wrong ones that are sure |
+| ----------------------------------------------------------------------------- | ----------------------------------- | ----------- | --------------------- | ------------------------ | ------------------------ |
+| 52 songs with a published tempo, corrected, and the 5 songs of the first demo | 54 exact, 3 half or double, 0 wrong | 53 of 56    | 48 of 56              | 53 of 53                 | 2 of 3                   |
+| 448 pieces of 30 and 60 s out of them                                         | 3 wrong                             | 420         | 345                   | 406 of 420               | 13 of 28                 |
+| 120 synthesised songs in 20 styles, 79 of them with a wandering tempo         | 93 exact, 27 half or double         | 117         | 111                   | 114 of 117               | 2 of 3                   |
+| 226 of both, under speech, echo or a loose piano, or with a wobbling tempo    | 16 wrong                            | 190         | 144                   | 145 of 190               | 2 of 36                  |
+| 108 pieces of noise, speech, drones and free piano                            | none to find                        |             |                       |                          | 0 of 108                 |
 
 Made-up metal and rock around real strokes from the Groove MIDI dataset, held to 95 % of the beats within 25 ms:
 
@@ -108,10 +108,10 @@ of, 10 have a few beats 25 to 50 ms off and 4 are wrong: three with three agains
 
 One song has no known beat, hence 56. What is wrong and sure is half a beat off, all but a few times.
 
-- Beat position: within 3 ms on steady synthesised songs and the 4 steady demo songs. With a wandering tempo,
+- Beat position: within 3 ms on steady synthesised songs and 4 steady songs of the first demo. With a wandering tempo,
   typically 8 ms, and more than 27 ms in one song of ten. _Hall of the Metal King_ strays a little from a fixed
   tempo and gets one all the same: 6 ms off typically, 14 ms for one beat in twenty.
-- Key: right on 4 demo songs, and the relative minor on the fifth. On the synthesised songs 85 of 120 right and
+- Key: right on 4 of the 5 songs of the first demo, and the relative minor on the fifth. On the synthesised songs 85 of 120 right and
   115 right or a neighbour. Of the 116 it was sure of, 3 would clash.
 - Speed on one cloud core: 1.3 s for 4 minutes of music, 4 s for 10, in a process of 300 MB.
 - The 57 real songs of the first table are electronic or programmed. Singing, drummers, swing and waltzes were only
@@ -138,15 +138,16 @@ One song has no known beat, hence 56. What is wrong and sure is half a beat off,
 
 Tempo and loudness do not say whether a song is techno or folk. So the Mac also listens to each song with musicnn, a
 small open network that guesses which of 50 tags people would give a song, such as "electronic", "indie" or "sad":
-`hear(mono, weights)` in `src/core/analysis/ears.ts`. The browser never does this, and the weights must stay out of
+`hear(mono, weights)` in `src/core/analysis/ears.ts`. The browser never does this: the demo's songs were heard when its files were
+built, and the numbers are in the manifest. The weights must stay out of
 the site's build.
 
-| Part                                          | Does                                                          |
-| --------------------------------------------- | ------------------------------------------------------------- |
-| `src/core/analysis/ears.ts`                   | Picks 5 moments of 3 seconds and averages their scores        |
-| `ears/resample.ts`, `ears/picture.ts`         | 16 kHz, then 187 frames by 96 mel bands, as librosa drew them |
-| `ears/layer.ts`, `ears/musicnn.ts`            | The network. It has one kind of layer, `look`                 |
-| `ears/model.ts`, `scripts/convert-musicnn.py` | Read and write `local-bridge/ears/musicnn.bin`, 0.86 MB       |
+| Part                                          | Does                                                                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `src/core/analysis/ears.ts`                   | Picks 5 moments of 3 seconds and averages their scores. For the short cuts of the demo it takes one every 3 s |
+| `ears/resample.ts`, `ears/picture.ts`         | 16 kHz, then 187 frames by 96 mel bands, as librosa drew them                                                 |
+| `ears/layer.ts`, `ears/musicnn.ts`            | The network. It has one kind of layer, `look`                                                                 |
+| `ears/model.ts`, `scripts/convert-musicnn.py` | Read and write `shared/ears/musicnn.bin`, 0.86 MB                                                             |
 
 - **Compare songs with each other.** The scores are not shares and have no fixed threshold: silence gets "rock" 0.20.
 - **The input has to be like the training's**, or the scores move. Mono is the mean of left and right. Sound that is
@@ -170,6 +171,7 @@ Two steps, both pure:
 2. `sortByMood(songs)` in `src/core/mood.ts` sorts the library, on the phone. Each mood has a recipe of one to four of those
    numbers. It plays the 15 % of the library that fit best, but nothing that fits less than 0.65. A song
    is in one to three moods, and one that is good enough for none goes where it fits best, so a tile can hold more.
+   A set that somebody chose for its moods (`CHOSEN_SET`, the demo) has no share and no maximum: every song is in all the moods that it fits.
 
 Rules to keep:
 

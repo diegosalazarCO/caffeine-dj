@@ -1,141 +1,17 @@
 {
   "tracks": [
     {
-      "id": "rising-sun",
-      "file": "demo-tracks/rising-sun.webm",
-      "title": "House of the Rising Sun",
-      "artist": "HoliznaCC0",
-      "genre": "Blues rock",
-      "license": "CC0-1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "sourceUrl": "https://freemusicarchive.org/music/holiznacc0/house-of-the-rising-sun/house-of-the-rising-sun/",
+      "id": "discipline",
+      "file": "demo-tracks/discipline.webm",
+      "title": "Discipline",
+      "artist": "Nine Inch Nails",
+      "genre": "Industrial rock",
+      "license": "CC-BY-NC-SA-3.0-US",
+      "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/us/",
+      "sourceUrl": "https://freemusicarchive.org/music/Nine_Inch_Nails/The_Slip/Discipline/",
       "analysis": {
         "version": 1,
-        "musicEndS": 99.23,
-        "grid": {
-          "bpm": 150,
-          "firstDownbeatS": 0.03,
-          "confidence": 1,
-          "beatsPerBar": 4,
-          "feel": "straight"
-        },
-        "key": { "camelot": "8A", "confidence": 0.9 },
-        "integratedLufs": -14,
-        "samplePeakDb": -3.4,
-        "cues": { "mixInBar": 16, "dropBar": 1, "mixOutBar": 24 }
-      }
-    },
-    {
-      "id": "ode-to-joy",
-      "file": "demo-tracks/ode-to-joy.webm",
-      "title": "Ode to Joy",
-      "artist": "Ondrosik",
-      "genre": "Electronic",
-      "license": "CC0-1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "sourceUrl": "https://freemusicarchive.org/music/Ondrosik/back-to-the-roots/l-v-beethoven-symphony-no-9-ode-to-joy-electronic-cover/",
-      "analysis": {
-        "version": 1,
-        "musicEndS": 117.4037,
-        "grid": {
-          "bpm": 137.0003401360544,
-          "firstDownbeatS": 0.0318,
-          "confidence": 1,
-          "beatsPerBar": 4,
-          "feel": "straight"
-        },
-        "key": { "camelot": "8B", "confidence": 0.9 },
-        "integratedLufs": -14,
-        "samplePeakDb": -1.2,
-        "cues": { "mixInBar": 0, "dropBar": 16, "mixOutBar": 41 }
-      }
-    },
-    {
-      "id": "swan-lake",
-      "file": "demo-tracks/swan-lake.webm",
-      "title": "Swan Lake Dub",
-      "artist": "DuBoLoGy",
-      "genre": "Dub",
-      "license": "CC-BY-3.0",
-      "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-      "sourceUrl": "https://archive.org/details/adr-002",
-      "analysis": {
-        "version": 1,
-        "musicEndS": 112.9712,
-        "grid": {
-          "bpm": 136,
-          "firstDownbeatS": 0.03,
-          "confidence": 1,
-          "beatsPerBar": 4,
-          "feel": "straight"
-        },
-        "key": { "camelot": "10A", "confidence": 0.9 },
-        "integratedLufs": -14.8,
-        "samplePeakDb": -1.6,
-        "cues": { "mixInBar": 0, "dropBar": 4, "mixOutBar": 32 }
-      }
-    },
-    {
-      "id": "mountain-king",
-      "file": "demo-tracks/mountain-king.webm",
-      "title": "Hall of the Metal King",
-      "artist": "Alexander Nakarada",
-      "genre": "Metal",
-      "license": "CC-BY-4.0",
-      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "sourceUrl": "https://creatorchords.com/music/hall-of-the-metal-king/",
-      "analysis": {
-        "version": 1,
-        "musicEndS": 115.199,
-        "grid": {
-          "bpm": 125.0336462068786,
-          "firstDownbeatS": 0.03,
-          "confidence": 1,
-          "beatsS": [
-            0.03, 0.51, 0.99, 1.47, 1.95, 2.43, 2.91, 3.39, 3.87, 4.35, 4.83, 5.31, 5.79, 6.27,
-            6.75, 7.23, 7.71, 8.19, 8.67, 9.15, 9.63, 10.11, 10.59, 11.07, 11.55, 12.03, 12.51,
-            12.99, 13.47, 13.95, 14.43, 14.91, 15.39, 15.87, 16.35, 16.83, 17.31, 17.79, 18.27,
-            18.75, 19.23, 19.71, 20.19, 20.67, 21.15, 21.63, 22.11, 22.59, 23.07, 23.55, 24.03,
-            24.51, 24.99, 25.47, 25.95, 26.43, 26.91, 27.39, 27.87, 28.35, 28.83, 29.31, 29.79,
-            30.27, 30.75, 31.23, 31.71, 32.19, 32.67, 33.15, 33.63, 34.11, 34.59, 35.07, 35.55,
-            36.03, 36.51, 36.99, 37.47, 37.95, 38.43, 38.91, 39.39, 39.87, 40.35, 40.83, 41.31,
-            41.79, 42.27, 42.75, 43.23, 43.71, 44.19, 44.67, 45.15, 45.63, 46.11, 46.59, 47.07,
-            47.55, 48.03, 48.51, 48.99, 49.47, 49.95, 50.43, 50.91, 51.39, 51.87, 52.35, 52.83,
-            53.31, 53.79, 54.27, 54.75, 55.23, 55.71, 56.19, 56.67, 57.15, 57.63, 58.11, 58.59,
-            59.07, 59.55, 60.03, 60.51, 60.99, 61.47, 61.9461, 62.4222, 62.8984, 63.3745, 63.8506,
-            64.3267, 64.8029, 65.279, 65.759, 66.239, 66.719, 67.199, 67.679, 68.159, 68.639,
-            69.119, 69.599, 70.079, 70.559, 71.039, 71.519, 71.999, 72.479, 72.959, 73.439, 73.919,
-            74.399, 74.879, 75.359, 75.839, 76.319, 76.799, 77.279, 77.759, 78.239, 78.719, 79.199,
-            79.679, 80.159, 80.639, 81.119, 81.599, 82.079, 82.559, 83.039, 83.519, 83.999, 84.479,
-            84.959, 85.439, 85.919, 86.399, 86.879, 87.359, 87.839, 88.319, 88.799, 89.279, 89.759,
-            90.239, 90.719, 91.199, 91.679, 92.159, 92.639, 93.119, 93.599, 94.079, 94.559, 95.039,
-            95.519, 95.999, 96.479, 96.959, 97.439, 97.919, 98.399, 98.879, 99.359, 99.839, 100.319,
-            100.799, 101.279, 101.759, 102.239, 102.719, 103.199, 103.679, 104.159, 104.639,
-            105.119, 105.599, 106.079, 106.559, 107.039, 107.519, 107.999, 108.479, 108.959,
-            109.439, 109.919, 110.399, 110.879, 111.359, 111.839, 112.319, 112.799, 113.279,
-            113.759, 114.239, 114.719, 115.199
-          ],
-          "beatsPerBar": 4,
-          "feel": "straight"
-        },
-        "key": { "camelot": "7A", "confidence": 0.9 },
-        "integratedLufs": -14,
-        "samplePeakDb": -1.8,
-        "cues": { "mixInBar": 0, "dropBar": 8, "mixOutBar": 32 }
-      }
-    },
-    {
-      "id": "drunken-sailor",
-      "file": "demo-tracks/drunken-sailor.webm",
-      "title": "Drunken Sailor",
-      "artist": "Alexander Nakarada",
-      "genre": "Folk rock",
-      "license": "CC-BY-4.0",
-      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "sourceUrl": "https://creatorchords.com/music/drunken-sailor/",
-      "analysis": {
-        "version": 1,
-        "musicEndS": 114.1284,
+        "musicEndS": 94.45622950819673,
         "grid": {
           "bpm": 122,
           "firstDownbeatS": 0.03,
@@ -143,10 +19,405 @@
           "beatsPerBar": 4,
           "feel": "straight"
         },
-        "key": { "camelot": "7A", "confidence": 0.9 },
-        "integratedLufs": -14,
-        "samplePeakDb": -3.5,
-        "cues": { "mixInBar": 0, "dropBar": 4, "mixOutBar": 40 }
+        "key": { "camelot": "2A", "confidence": 0.523 },
+        "integratedLufs": -12.6,
+        "samplePeakDb": -1.5,
+        "cues": { "mixInBar": 0, "dropBar": 20, "mixOutBar": 28 },
+        "sound": {
+          "energy": 0.76,
+          "glad": 0.54,
+          "electronic": 0.5,
+          "hypnotic": 0.14,
+          "heavy": 0.97,
+          "mellow": 0.19,
+          "soulful": 0.11,
+          "indie": 0.55
+        }
+      }
+    },
+    {
+      "id": "night-owl",
+      "file": "demo-tracks/night-owl.webm",
+      "title": "Night Owl",
+      "artist": "Broke For Free",
+      "genre": "Chillwave",
+      "license": "CC-BY-3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+      "sourceUrl": "https://freemusicarchive.org/music/Broke_For_Free/Directionless_EP/Broke_For_Free_-_Directionless_EP_-_01_Night_Owl/",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 85.6113953488372,
+        "grid": {
+          "bpm": 129,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "10B", "confidence": 0.899 },
+        "integratedLufs": -14.2,
+        "samplePeakDb": -2.3,
+        "cues": { "mixInBar": 0, "dropBar": 4, "mixOutBar": 28 },
+        "sound": {
+          "energy": 0.66,
+          "glad": 0.8,
+          "electronic": 0.92,
+          "hypnotic": 0.7,
+          "heavy": 0.19,
+          "mellow": 0.34,
+          "soulful": 0.73,
+          "indie": 0.32
+        }
+      }
+    },
+    {
+      "id": "34-ghosts",
+      "file": "demo-tracks/34-ghosts.webm",
+      "title": "34 Ghosts IV",
+      "artist": "Nine Inch Nails",
+      "genre": "Instrumental",
+      "license": "CC-BY-NC-SA-3.0-US",
+      "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/us/",
+      "sourceUrl": "https://freemusicarchive.org/music/Nine_Inch_Nails/Ghosts_I-IV/",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 105.03,
+        "grid": {
+          "bpm": 128,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "6A", "confidence": 0.883 },
+        "integratedLufs": -16.6,
+        "samplePeakDb": -1.5,
+        "cues": { "mixInBar": 0, "dropBar": 16, "mixOutBar": 28 },
+        "sound": {
+          "energy": 0,
+          "glad": 0.14,
+          "electronic": 0.03,
+          "hypnotic": 0.28,
+          "heavy": 0.35,
+          "mellow": 0.9,
+          "soulful": 0.74,
+          "indie": 0.82
+        }
+      }
+    },
+    {
+      "id": "clay-heart",
+      "file": "demo-tracks/clay-heart.webm",
+      "title": "Clay Heart",
+      "artist": "Nihilore",
+      "genre": "Post-rock",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://www.nihilore.com/license",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 99.45857142857143,
+        "grid": {
+          "bpm": 140,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "8B", "confidence": 0.864 },
+        "integratedLufs": -11.1,
+        "samplePeakDb": -1.5,
+        "cues": { "mixInBar": 0, "dropBar": 8, "mixOutBar": 40 },
+        "sound": {
+          "energy": 0.23,
+          "glad": 0.11,
+          "electronic": 0.14,
+          "hypnotic": 0.25,
+          "heavy": 0.27,
+          "mellow": 0.9,
+          "soulful": 0.35,
+          "indie": 0.95
+        }
+      }
+    },
+    {
+      "id": "politicold",
+      "file": "demo-tracks/politicold.webm",
+      "title": "Politicold",
+      "artist": "Severed Fifth",
+      "genre": "Thrash metal",
+      "license": "CC-BY-NC-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-nc/4.0/",
+      "sourceUrl": "https://freemusicarchive.org/music/Severed_Fifth/single/severedfifth-liberate-politicold/",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 90.03,
+        "grid": {
+          "bpm": 176,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "8B", "confidence": 0.03 },
+        "integratedLufs": -10.9,
+        "samplePeakDb": -1.3,
+        "cues": { "mixInBar": 0, "dropBar": 16, "mixOutBar": 48 },
+        "sound": {
+          "energy": 0.83,
+          "glad": 0.46,
+          "electronic": 0.36,
+          "hypnotic": 0.14,
+          "heavy": 1,
+          "mellow": 0.09,
+          "soulful": 0.01,
+          "indie": 0.06
+        }
+      }
+    },
+    {
+      "id": "used",
+      "file": "demo-tracks/used.webm",
+      "title": "Used",
+      "artist": "Nihilore",
+      "genre": "Metal",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://www.nihilore.com/license",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 90.54428571428572,
+        "grid": {
+          "bpm": 175,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "2A", "confidence": 0.747 },
+        "integratedLufs": -13.4,
+        "samplePeakDb": -1.5,
+        "cues": { "mixInBar": 0, "dropBar": 16, "mixOutBar": 48 },
+        "sound": {
+          "energy": 0.8,
+          "glad": 0.71,
+          "electronic": 0.53,
+          "hypnotic": 0.41,
+          "heavy": 0.98,
+          "mellow": 0.14,
+          "soulful": 0.2,
+          "indie": 0.22
+        }
+      }
+    },
+    {
+      "id": "fearful",
+      "file": "demo-tracks/fearful.webm",
+      "title": "Fearful",
+      "artist": "Hungry Lucy",
+      "genre": "Electropop",
+      "license": "CC-BY-NC-SA-3.0-US",
+      "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/us/",
+      "sourceUrl": "https://archive.org/details/HungryLucy_Glo",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 80.67,
+        "grid": {
+          "bpm": 125,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "7A", "confidence": 0.871 },
+        "integratedLufs": -12,
+        "samplePeakDb": -1.2,
+        "cues": { "mixInBar": 0, "dropBar": 8, "mixOutBar": 24 },
+        "sound": {
+          "energy": 0.72,
+          "glad": 0.71,
+          "electronic": 0.81,
+          "hypnotic": 0.59,
+          "heavy": 0.29,
+          "mellow": 0.42,
+          "soulful": 0.53,
+          "indie": 0.38
+        }
+      }
+    },
+    {
+      "id": "13-ghosts",
+      "file": "demo-tracks/13-ghosts.webm",
+      "title": "13 Ghosts II",
+      "artist": "Nine Inch Nails",
+      "genre": "Dark ambient",
+      "license": "CC-BY-NC-SA-3.0-US",
+      "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/us/",
+      "sourceUrl": "https://freemusicarchive.org/music/Nine_Inch_Nails/Ghosts_I-IV/",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 117.99610169491525,
+        "grid": {
+          "bpm": 118,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "9B", "confidence": 0.958 },
+        "integratedLufs": -16.8,
+        "samplePeakDb": -1.2,
+        "cues": { "mixInBar": 0, "dropBar": 16, "mixOutBar": 40 },
+        "sound": {
+          "energy": 0,
+          "glad": 0.14,
+          "electronic": 0.38,
+          "hypnotic": 0.8,
+          "heavy": 0.37,
+          "mellow": 0.82,
+          "soulful": 0.48,
+          "indie": 0.52
+        }
+      }
+    },
+    {
+      "id": "bust-this",
+      "file": "demo-tracks/bust-this.webm",
+      "title": "Bust This Bust That",
+      "artist": "Professor Kliq",
+      "genre": "Big beat",
+      "license": "CC-BY-NC-SA-3.0-US",
+      "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/us/",
+      "sourceUrl": "https://freemusicarchive.org/music/Professor_Kliq/Bust_This_Bust_That/Bust_This_Bust_That/",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 121.07347826086956,
+        "grid": {
+          "bpm": 115,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "8A", "confidence": 0.455 },
+        "integratedLufs": -12.6,
+        "samplePeakDb": -1.2,
+        "cues": { "mixInBar": 0, "dropBar": 24, "mixOutBar": 40 },
+        "sound": {
+          "energy": 0.98,
+          "glad": 0.87,
+          "electronic": 0.9,
+          "hypnotic": 0.36,
+          "heavy": 0.97,
+          "mellow": 0.05,
+          "soulful": 0.16,
+          "indie": 0.24
+        }
+      }
+    },
+    {
+      "id": "bad-sign",
+      "file": "demo-tracks/bad-sign.webm",
+      "title": "Bad Sign",
+      "artist": "Brad Sucks",
+      "genre": "Indie rock",
+      "license": "CC-BY-SA-3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "sourceUrl": "https://freemusicarchive.org/music/Brad_Sucks/Out_Of_It/Bad_Sign/",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 122.21181818181819,
+        "grid": {
+          "bpm": 110,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "5B", "confidence": 0.892 },
+        "integratedLufs": -10.8,
+        "samplePeakDb": -1.2,
+        "cues": { "mixInBar": 0, "dropBar": 16, "mixOutBar": 36 },
+        "sound": {
+          "energy": 0.59,
+          "glad": 0.38,
+          "electronic": 0.03,
+          "hypnotic": 0.04,
+          "heavy": 0.46,
+          "mellow": 0.88,
+          "soulful": 0.47,
+          "indie": 0.98
+        }
+      }
+    },
+    {
+      "id": "consequences",
+      "file": "demo-tracks/consequences.webm",
+      "title": "Consequences",
+      "artist": "Nihilore",
+      "genre": "Dark electronic",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://www.nihilore.com/license",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 122.13526315789474,
+        "grid": {
+          "bpm": 114,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "4B", "confidence": 0.602 },
+        "integratedLufs": -15,
+        "samplePeakDb": -1.7,
+        "cues": { "mixInBar": 0, "dropBar": 24, "mixOutBar": 40 },
+        "sound": {
+          "energy": 0.55,
+          "glad": 0.36,
+          "electronic": 0.92,
+          "hypnotic": 0.88,
+          "heavy": 0.53,
+          "mellow": 0.39,
+          "soulful": 0.2,
+          "indie": 0.21
+        }
+      }
+    },
+    {
+      "id": "her-song",
+      "file": "demo-tracks/her-song.webm",
+      "title": "Her Song",
+      "artist": "Hungry Lucy",
+      "genre": "Trip hop",
+      "license": "CC-BY-NC-SA-3.0-US",
+      "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/us/",
+      "sourceUrl": "https://archive.org/details/HungryLucy_Glo",
+      "analysis": {
+        "version": 1,
+        "musicEndS": 112.03,
+        "grid": {
+          "bpm": 120,
+          "firstDownbeatS": 0.03,
+          "confidence": 1,
+          "beatsPerBar": 4,
+          "feel": "straight"
+        },
+        "key": { "camelot": "6B", "confidence": 0.951 },
+        "integratedLufs": -11.2,
+        "samplePeakDb": -1.3,
+        "cues": { "mixInBar": 0, "dropBar": 16, "mixOutBar": 28 },
+        "sound": {
+          "energy": 0.4,
+          "glad": 0.39,
+          "electronic": 0.39,
+          "hypnotic": 0.42,
+          "heavy": 0.16,
+          "mellow": 0.79,
+          "soulful": 0.63,
+          "indie": 0.61
+        }
       }
     }
   ]

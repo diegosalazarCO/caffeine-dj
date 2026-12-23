@@ -16,6 +16,8 @@ import {
 
 useStage();
 
+const pads = (page: Page) => page.getByRole('group', { name: 'Moods' });
+const pad = (page: Page, mood: string) => pads(page).getByRole('button', { name: mood });
 const commands = (page: Page) => page.evaluate('stage.commands()') as Promise<string[]>;
 
 test('one tap plays a song, and a minute later it mixes itself into the next', async ({ page }) => {
@@ -37,14 +39,6 @@ test('one tap plays a song, and a minute later it mixes itself into the next', a
   await until(page, 'CRUISING');
   await expect(playing).toHaveText('Toccata and Fugue in D minor');
   await expect(next).toHaveText('When the Saints Go Marching In');
-});
-
-test('the first tap may land anywhere on the screen', async ({ page }) => {
-  await page.goto(address);
-  await expect(button(page, 'Start Set')).toBeEnabled();
-  await page.touchscreen.tap(200, 200);
-  await advance(page, 1);
-  await expect(button(page, 'Pause')).toBeVisible();
 });
 
 test('Mix Next answers at once', async ({ page }) => {
@@ -168,10 +162,10 @@ test('the keyboard does everything that a thumb does', async ({ page }) => {
   expect(await commands(page)).toContain('startBuild');
   await page.keyboard.up('Enter');
 
-  await button(page, 'Songs').press('Enter');
+  await button(page, 'Moods').press('Enter');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(button(page, 'Songs')).toBeFocused();
+  await expect(button(page, 'Moods')).toBeFocused();
 
   await advance(page, 5);
   await page.keyboard.press('n');
@@ -194,7 +188,7 @@ test('Space presses the button that has the focus', async ({ page }) => {
   await advance(page, 0.1);
   expect(await commands(page)).toContain('endBuild');
 
-  await button(page, 'Songs').press('Space');
+  await button(page, 'Moods').press('Space');
   await button(page, /^Greensleeves/).press('Space');
   await expect(songs(page).getByRole('heading').last()).toHaveText('Greensleeves');
   await button(page, 'Close').press('Space');
@@ -214,7 +208,7 @@ test('Space pauses after a click, and once however long it is held', async ({ pa
 
   await page.getByText('Sweep').click();
   await expect(page.getByRole('radio', { name: 'Sweep' })).toBeChecked();
-  await button(page, 'Songs').click();
+  await button(page, 'Moods').click();
   await button(page, 'Close').click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.keyboard.press('Space');
@@ -223,9 +217,9 @@ test('Space pauses after a click, and once however long it is held', async ({ pa
 
 test('a tapped song plays next, and every song shows its licence and source', async ({ page }) => {
   await start(page, '?broken=saints');
-  await button(page, 'Songs').tap();
-  const list = page.getByRole('dialog', { name: 'Songs' });
-  for (const name of ['CC BY 4.0', 'Source of Greensleeves'])
+  await button(page, 'Moods').tap();
+  const list = page.getByRole('dialog', { name: 'Moods' });
+  for (const name of ['CC BY-NC-SA', 'Source of Greensleeves'])
     await expect(list.getByRole('link', { name }).first()).toHaveAttribute('href', /^https:/);
   await expect(list.getByRole('listitem')).toHaveCount(5);
 
@@ -249,7 +243,7 @@ test('a song that will not play says so in the list, and the set goes on', async
   await expect(songs(page).getByRole('heading').last()).toHaveText(
     'When the Saints Go Marching In',
   );
-  await button(page, 'Songs').tap();
+  await button(page, 'Moods').tap();
   const row = button(page, /^Toccata/);
   await expect(row).toContainText('This file will not play');
 
@@ -279,7 +273,9 @@ test('without a connection it offers another try', async ({ page }) => {
   await page.goto(`${address}?offline`);
   await expect(page.getByRole('status')).toContainText('The songs did not arrive');
   await page.evaluate('stage.goOnline()');
-  await button(page, 'Try again').tap();
+  // Anywhere on the screen.
+  await expect(button(page, 'Try again')).toBeEnabled();
+  await page.touchscreen.tap(200, 200);
   await expect(button(page, 'Start Set')).toBeEnabled();
 });
 
@@ -300,13 +296,82 @@ test('nothing moves by itself for those who asked for less movement', async ({ p
   await start(page);
   const moving = () => page.evaluate('document.getAnimations().length');
   expect(await moving()).toBe(0);
-  await button(page, 'Songs').tap();
+  await button(page, 'Moods').tap();
   expect(await moving()).toBe(0);
   await button(page, 'Close').tap();
   await until(page, 'TRANSITIONING');
   await until(page, 'CRUISING');
   expect(await moving()).toBe(0);
 });
+
+test('a visitor picks a mood first, and the set begins with it', async ({ page }) => {
+  await page.goto(address);
+  await expect(page.getByText(/^First up/)).toHaveText(/House of the Rising Sun/);
+  await expect(pads(page).getByRole('button')).toHaveCount(9);
+  await expect(pads(page).getByRole('button', { disabled: true })).toHaveCount(0);
+  await pad(page, 'Heavy').tap();
+  await expect(page.getByText(/^First up/)).toHaveText(/Toccata and Fugue/);
+  await expect(button(page, 'Start Set')).toContainText('2 songs');
+  await button(page, 'Start Set').tap();
+  await advance(page, 1);
+  await expect(songs(page).getByRole('heading').first()).toHaveText(/^Toccata/);
+  await expect(songs(page).getByRole('heading').last()).toHaveText(/Mountain King$/);
+});
+
+test('a mood that is tapped in the middle of a song is heard within seconds', async ({ page }) => {
+  await start(page);
+  await advance(page, 10);
+  await button(page, 'Moods').tap();
+  await pad(page, 'Hacker').tap();
+  await advance(page, 0.4);
+  await expect(songs(page).getByRole('status')).toHaveText(/^Mixing in \d bars?$/);
+  await expect(songs(page).getByRole('heading').last()).toHaveText(/^Toccata/);
+  // The songs that fit are on top, and the others can still be had.
+  const rows = page.getByRole('dialog').getByRole('listitem');
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first()).toContainText('Toccata');
+  await expect(rows.nth(1)).toContainText('Mountain King');
+  await button(page, 'Close').tap();
+  await expect(button(page, 'Moods, Hacker')).toBeVisible();
+  await advance(page, 25);
+  await expect(songs(page).getByRole('heading').first()).toHaveText(/^Toccata/);
+});
+
+test('with room for them, the moods stay beside the pad', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await start(page);
+  await expect(pads(page).getByRole('button')).toHaveCount(9);
+  await pad(page, 'Party').click();
+  await advance(page, 0.4);
+  await expect(songs(page).getByRole('heading').last()).toHaveText(/^When the Saints/);
+  await button(page, /^Songs$/).click();
+  await expect(page.getByRole('dialog', { name: 'Songs' })).toBeVisible();
+  await expect(pads(page)).toHaveCount(1);
+});
+
+for (const [width, height] of [
+  [390, 844],
+  [390, 664],
+  [320, 568],
+  [667, 375],
+  [844, 390],
+  [820, 1180],
+  [1440, 900],
+] as const)
+  for (const library of ['famous', 'long'])
+    test(`the start page has its place at ${width}x${height} with ${library} titles`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(`${address}?library=${library}`);
+      await expect(button(page, 'Start Set')).toBeInViewport({ ratio: 1 });
+      await expect(button(page, 'Start Set')).toBeEnabled();
+      await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+      const before = await middleOf(pad(page, 'Chill'));
+      await pad(page, 'Heavy').tap();
+      await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+      expect(await middleOf(pad(page, 'Chill'))).toEqual(before);
+    });
 
 for (const [width, height] of [
   [390, 844],

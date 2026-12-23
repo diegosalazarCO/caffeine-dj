@@ -33,40 +33,48 @@ const RECIPES: Record<Mood, Recipe> = {
 };
 const WISHES = MOODS.map((mood) => Object.entries(RECIPES[mood]) as [keyof Sound, 0 | 1][]);
 
-/** A mood plays the best of the library for it, about this share, so that metal does not fill a metal library. */
-const SHARE = 0.15;
+/** How a set of songs is shared out between the moods. */
+export interface Sharing {
+  /** A mood plays the best of the songs for it, about this share, so that metal does not fill a metal library. */
+  readonly share: number;
+  readonly mostMoods: number;
+}
+/** For whatever somebody has collected. */
+const LIBRARY: Sharing = { share: 0.15, mostMoods: 3 };
+/** For a few songs that were chosen for their moods. Of so few no song may be missing where it fits. */
+export const CHOSEN_SET: Sharing = { share: 1, mostMoods: MOODS.length };
 /** Nothing that fits less well, unless it fits nowhere better: a small Sunny is better than a wrong one. */
 const GOOD_FIT = 0.65;
-const MOST_MOODS = 3;
 
 /**
- * The songs of each mood, in the order given. A song is in one to three moods: a song that is good enough for none
- * goes where it fits best. Songs without a sound yet are in none.
+ * The songs of each mood, in the order given. A song is in one to `mostMoods` moods: a song that is good enough for
+ * none goes where it fits best. Songs without a sound yet are in none.
  */
 export function sortByMood<T extends { readonly profile?: TrackProfile }>(
   songs: readonly T[],
+  { share, mostMoods }: Sharing = LIBRARY,
 ): ReadonlyMap<Mood, readonly T[]> {
   const known = songs.filter(({ profile }) => profile?.sound);
   const fits = known.map(({ profile }) => MOODS.map((_, mood) => fitOf(profile!.sound!, mood)));
   const bars = MOODS.map((_, mood) => {
     const best = quantile(
       fits.map((of) => of[mood]!),
-      1 - SHARE,
+      1 - share,
     );
     return Math.max(GOOD_FIT, best);
   });
   const tiles = MOODS.map((): T[] => []);
   known.forEach((song, i) => {
-    for (const mood of moodsOf(fits[i]!, bars)) tiles[mood]!.push(song);
+    for (const mood of moodsOf(fits[i]!, bars, mostMoods)) tiles[mood]!.push(song);
   });
   return new Map(MOODS.map((mood, i) => [mood, tiles[i]!]));
 }
 
 /** The best moods for one song, by number. Of two that fit equally well, the first in MOODS. */
-function moodsOf(fits: readonly number[], bars: readonly number[]): number[] {
+function moodsOf(fits: readonly number[], bars: readonly number[], most: number): number[] {
   const best = fits.map((_, mood) => mood).sort((a, b) => fits[b]! - fits[a]!);
   const good = best.filter((mood) => fits[mood]! >= bars[mood]!);
-  return good.length ? good.slice(0, MOST_MOODS) : best.slice(0, 1);
+  return good.length ? good.slice(0, most) : best.slice(0, 1);
 }
 
 /** How near a song is to the perfect one for a mood: 1 is perfect, 0 the opposite. */

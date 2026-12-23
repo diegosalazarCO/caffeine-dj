@@ -3,6 +3,7 @@
   import type { SessionView } from '../app/view.ts';
   import { isSame } from '../core/lib/same.ts';
   import type { Track } from '../core/ports.ts';
+  import { licenceName } from './lib/words.ts';
   import Row from './Row.svelte';
 
   interface Props {
@@ -51,7 +52,7 @@
     >
       {#if track.credit}
         <a href={track.credit.licenseUrl} target="_blank" rel="noopener license">
-          {track.credit.license.replaceAll('-', ' ')}
+          {licenceName(track.credit.license)}
         </a>
         <a
           href={track.credit.sourceUrl}

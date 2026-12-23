@@ -1,4 +1,18 @@
-import type { SetOptions } from '../core/conductor.ts';
+import { MOODS, type Mood } from '../core/mood.ts';
+import type { SessionOptions } from './session.ts';
 
-/** The public demo: a visitor hears a mix after about a minute, and every song leaves at its cue. */
-export const DEMO_OPTIONS: SetOptions = { maxSoloBars: 32, leaving: 'cooldown' };
+/**
+ * The public demo: a visitor hears a mix after about a minute, and every song leaves at its cue. Somebody who only
+ * looks in does not wait for a song to end, so a new mood is heard within seconds.
+ */
+export const DEMO_OPTIONS: SessionOptions = {
+  maxSoloBars: 32,
+  leaving: 'cooldown',
+  turnsAtOnce: true,
+};
+
+/**
+ * The moods that the songs of the demo have. Known before the songs arrive, so that no tile comes or goes under a
+ * finger. Nothing bright and carefree is among them.
+ */
+export const DEMO_MOODS: readonly Mood[] = MOODS.filter((mood) => mood !== 'sunny');

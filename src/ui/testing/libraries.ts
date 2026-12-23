@@ -18,38 +18,58 @@ const song = (id: string, title: string, artist: string, bpm: number): Track => 
   artist,
   profile: profileFor(bpm),
 });
-const freeSong = (...facts: Parameters<typeof song>): Track => ({
-  ...song(...facts),
-  credit: {
-    license: facts[0] === 'toccata' ? 'CC0-1.0' : 'CC-BY-4.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
-    sourceUrl: `https://example.org/${facts[0]}`,
+/** Calm and sad, dark and loud, or bright and busy. Between them they fill every tile of the demo. */
+const SOUNDS = {
+  calm: {
+    ...{ energy: 0.1, glad: 0.1, electronic: 0.2, hypnotic: 0.5 },
+    ...{ heavy: 0.1, mellow: 0.9, soulful: 0.6, indie: 0.9 },
   },
-});
+  dark: {
+    ...{ energy: 0.9, glad: 0.1, electronic: 0.9, hypnotic: 0.8 },
+    ...{ heavy: 0.9, mellow: 0.1, soulful: 0.1, indie: 0.1 },
+  },
+  bright: {
+    ...{ energy: 0.9, glad: 0.9, electronic: 0.5, hypnotic: 0.9 },
+    ...{ heavy: 0.2, mellow: 0.4, soulful: 0.5, indie: 0.4 },
+  },
+};
+const freeSong = (sound: keyof typeof SOUNDS, ...facts: Parameters<typeof song>): Track => {
+  const track = song(...facts);
+  return {
+    ...track,
+    profile: { ...track.profile!, sound: SOUNDS[sound] },
+    credit: {
+      license: track.id === 'toccata' ? 'CC0-1.0' : 'CC-BY-NC-SA-3.0-US',
+      licenseUrl: 'https://creativecommons.org/licenses/by-nc-sa/3.0/us/',
+      sourceUrl: `https://example.org/${track.id}`,
+    },
+  };
+};
 
 export const DEMO: Record<string, Track[]> = {
   famous: [
-    freeSong('rising-sun', 'House of the Rising Sun', 'The Porch Players', 118),
-    freeSong('toccata', 'Toccata and Fugue in D minor', 'Elena Marsh', 122),
-    freeSong('saints', 'When the Saints Go Marching In', 'Harbour Street Brass', 124.6),
-    freeSong('mountain-king', 'In the Hall of the Mountain King', 'Kelvin Row', 126),
-    freeSong('greensleeves', 'Greensleeves', 'Ana Duarte Trio', 121),
+    freeSong('calm', 'rising-sun', 'House of the Rising Sun', 'The Porch Players', 118),
+    freeSong('dark', 'toccata', 'Toccata and Fugue in D minor', 'Elena Marsh', 122),
+    freeSong('bright', 'saints', 'When the Saints Go Marching In', 'Harbour Street Brass', 124.6),
+    freeSong('dark', 'mountain-king', 'In the Hall of the Mountain King', 'Kelvin Row', 126),
+    freeSong('calm', 'greensleeves', 'Greensleeves', 'Ana Duarte Trio', 121),
   ],
   long: [
     freeSong(
+      'calm',
       'long-1',
       'Sometimes I Feel Like a Motherless Child, a Long Way from Home (Extended Midnight Version)',
       'The Very Reverend Bartholomew Featherstonehaugh and His Orchestra',
       118,
     ),
     freeSong(
+      'dark',
       'long-2',
       'Donaudampfschifffahrtsgesellschaftskapitänswalzer in seventeen movements, opus 314',
       'Österreichisch-Ungarisches Kammerorchester der Vereinigten Bühnen',
       122,
     ),
   ],
-  empty: [],
 };
 
 const TITLES = [

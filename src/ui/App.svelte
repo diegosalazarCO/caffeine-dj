@@ -2,6 +2,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import type { Readable } from 'svelte/store';
   import { fly } from 'svelte/transition';
+  import { DEMO_MOODS } from '../app/demo.ts';
   import type { Session } from '../app/session.ts';
   import type { StudioWatch } from '../app/studio.ts';
   import type { Wish } from '../app/view.ts';
@@ -164,24 +165,24 @@
     />
   {:else if idle}
     <Start
-      first={view.tracks[0] ?? null}
-      problem={view.message}
-      canStart={view.canStart}
+      {view}
       {opening}
-      failed={!opening && view.crates.length === 0}
+      {lost}
+      onwish={wish}
       onstart={() => session.start()}
       onretry={openLibrary}
     />
   {:else}
     <div class="songs">
       <Songs {view} {playing} message={view.message ?? (offline ? LOST : null)} />
-      {#if mac && roomy.current}
+      {#if roomy.current}
         <div class="moods" inert={$interrupted}>
           <MoodPads
             inOneRow
+            moods={mac ? undefined : DEMO_MOODS}
             chosen={view.wish.moods}
             counts={view.moods}
-            listening={mac.status.measuring !== null}
+            listening={mac !== null && mac.status.measuring !== null}
             onchoose={(moods) => wish({ moods })}
           />
         </div>
@@ -206,7 +207,7 @@
         canBuild={audible}
         {canMixNext}
         preset={view.preset}
-        moods={mac && !roomy.current ? view.wish.moods : null}
+        moods={roomy.current ? null : view.wish.moods}
         onplay={togglePlay}
         onbuild={build}
         onmixnext={mixNext}
@@ -235,7 +236,14 @@
             onclose={() => (showsCrates = false)}
           />
         {:else}
-          <Crates {view} {queued} onqueue={queue} onclose={() => (showsCrates = false)} />
+          <Crates
+            {view}
+            {queued}
+            onqueue={queue}
+            hasPads={!roomy.current}
+            onwish={wish}
+            onclose={() => (showsCrates = false)}
+          />
         {/if}
       </div>
     {/if}

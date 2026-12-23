@@ -5,10 +5,11 @@
 // of those in libraries.ts, and `leftout` the ids of playlists.
 import { mount } from 'svelte';
 import { writable } from 'svelte/store';
+import { DEMO_OPTIONS } from '../../app/demo.ts';
 import { Session } from '../../app/session.ts';
 import { WRONG_SONGS } from '../../app/view.ts';
 import { FakeMixer } from '../../core/fake-mixer.ts';
-import { MOODS, sortByMood } from '../../core/mood.ts';
+import { CHOSEN_SET, MOODS, sortByMood } from '../../core/mood.ts';
 import { SourceUnreachable, type Crate, type Mixer } from '../../core/ports.ts';
 import App from '../App.svelte';
 import { FakeStudio } from './fake-studio.ts';
@@ -58,9 +59,8 @@ const analyser = { analyse: () => Promise.reject(new Error('Every song here is a
 
 const leftOut = wants.get('leftout')?.split(',') ?? [];
 const options = {
-  maxSoloBars: 32,
+  ...(studio ? { maxSoloBars: 32, nothingPlays: WRONG_SONGS } : DEMO_OPTIONS),
   wish: { moods: [], leftOut },
-  ...(studio && { nothingPlays: WRONG_SONGS }),
 };
 const session = new Session({ mixer, source, analyser }, options);
 (mixer as Mixer).movePad = (x, y) => void calls.push(['movePad', x, y]);
@@ -120,7 +120,10 @@ const stage = {
   },
   studio,
   moodsOf(id: string) {
-    const moods = sortByMood(session.view().crates.flatMap(({ tracks }) => tracks));
+    const moods = sortByMood(
+      session.view().crates.flatMap(({ tracks }) => tracks),
+      studio ? undefined : CHOSEN_SET,
+    );
     return MOODS.filter((mood) => moods.get(mood)?.some((track) => track.id === id));
   },
   /** A download has brought songs. */

@@ -3,10 +3,11 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { LICENSES } from './licenses.ts';
 
 const DEMO_DIR = 'public/demo-tracks/';
-const DEMO_LIMIT_BYTES = 15_000_000;
-const LICENSES = ['CC0-1.0', 'CC-BY-3.0', 'CC-BY-4.0'];
+/** Git keeps every version of a song for ever. A visitor loads one song at a time, so for them only the first one counts. */
+const DEMO_LIMIT_BYTES = 20_000_000;
 const AUDIO = /\.(mp3|ogg|oga|opus|m4a|m4b|aac|wav|aiff?|flac|webm|wma)$/i;
 const PRIVATE =
   /(^|\/)(local-crates|DJ-Crates)\/|(^|\/)(bpm-cache\.jsonl?|\.playlist\.json|\.download-archive\.txt|\.env[^/]*)$/;
@@ -46,7 +47,9 @@ export function checkGuardrails(root: string): string[] {
   const demo = files.filter((path) => path.startsWith(DEMO_DIR) && AUDIO.test(path));
   const bytes = demo.reduce((sum, path) => sum + statSync(join(root, path)).size, 0);
   if (bytes > DEMO_LIMIT_BYTES)
-    problems.push(`${DEMO_DIR}: ${(bytes / 1e6).toFixed(1)} MB is over the 15 MB limit`);
+    problems.push(
+      `${DEMO_DIR}: ${(bytes / 1e6).toFixed(1)} MB is over the ${DEMO_LIMIT_BYTES / 1e6} MB limit`,
+    );
 
   if (demo.length) {
     const manifestPath = 'public/demo-manifest.json';
@@ -60,8 +63,10 @@ export function checkGuardrails(root: string): string[] {
         problems.push(`${path}: not listed in ${manifestPath}`);
         continue;
       }
-      if (!LICENSES.includes(track.license))
-        problems.push(`${path}: license "${track.license}" is not one of ${LICENSES.join(', ')}`);
+      if (!Object.hasOwn(LICENSES, track.license))
+        problems.push(
+          `${path}: license "${track.license}" is not one of ${Object.keys(LICENSES).join(', ')}`,
+        );
       if (!track.sourceUrl || !credits.includes(track.sourceUrl))
         problems.push(`${path}: its sourceUrl is missing from CREDITS.md`);
     }

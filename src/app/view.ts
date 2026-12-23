@@ -44,7 +44,8 @@ export interface SessionView {
   readonly moods: ReadonlyMap<Mood, number>;
   /** How many songs fit the wish. */
   readonly songs: number;
-  /** The live song and what comes after it, soonest first. For the demo, all its songs in their order. */
+  /** The live song and what comes after it, soonest first. For the demo, all its songs: those that
+   * fit the wish first. */
   readonly tracks: readonly Track[];
   /** Why a track was skipped, by track id. */
   readonly problems: ReadonlyMap<string, string>;

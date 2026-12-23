@@ -9,12 +9,15 @@ const RATE = 48_000;
 const HOP = RATE / 1000;
 /** An attack is a rise in energy from the last 16 ms to the next. Soft strings need that long. */
 const REACH = 16;
-/** The strongest attacks of a stretch count, two for every beat. */
-const PER_BEAT = 2;
+/**
+ * The strongest attacks of a stretch count, four for every beat: where hats play sixteenths, those between the beats
+ * are as sharp as those on them. So a grid that is off by a whole sixteenth passes.
+ */
+const PER_BEAT = 4;
 
 export interface BeatError {
   readonly fromS: number;
-  /** Median distance from a beat to the nearest strong attack. A grid that is wrong reads 50 or more. */
+  /** Median distance from a beat to the nearest strong attack. A grid that is 30 ms off reads 20 or more. */
   readonly medianMs: number;
 }
 

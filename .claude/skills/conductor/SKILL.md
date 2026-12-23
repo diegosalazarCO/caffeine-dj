@@ -80,7 +80,8 @@ only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, 
 
 ## The order of a set
 
-A crate with `keepOrder` (the demo, always alone) plays in its order and starts again. Everything else is one
+A crate with `keepOrder` (the demo, always alone) plays in its order and starts again, until a mood is chosen. Then the next song is
+chosen as in a library, because the order was made for all of its songs. Everything else is one
 library: the listener wishes for moods, and playlists only bring songs in. `src/app/` splits the work:
 
 - `library.ts` holds all songs and finds the pool: every crate that is not left out, and of those the songs of any
@@ -123,5 +124,8 @@ songs are compared, so a new wish takes about 25 ms with 5,000 songs in Node her
   `Math.random` in the core; `npm run guard` rejects them.
 - Pause is not a state. The app fades out, suspends the context and later resumes it. The audio clock
   stops too, so every scheduled moment is still right.
+- Demo mode passes `turnsAtOnce`: after a new mood the session itself presses Mix Next as soon as a song that fits is ready, until one
+  is live. It never does so for a song that does not fit, or a mood whose songs are all broken would rush through the others, and it
+  stops when a song goes live that somebody tapped. In the studio a new mood waits for the live song to end.
 - Demo mode passes `maxSoloBars = 32`, so a visitor hears the first mix after about a minute instead of
   four. The studio passes `Infinity` (`STUDIO_OPTIONS`), and there every song leaves at its end.

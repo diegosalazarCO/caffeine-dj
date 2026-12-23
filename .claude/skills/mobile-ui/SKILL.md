@@ -17,7 +17,7 @@ page, `#E9E8E0`, with much empty space. Later a leg and foot made of audio cable
 middle is one component of its own and nothing else depends on what is in it. The blue has a contrast of
 only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.5, controls 3.
 
-- **Before the first tap**: a full-screen Start Set button over everything. It unlocks the sound.
+- **Before the first tap**: the moods and Start Set (`StartBay.svelte`), in the demo and in the studio. Start Set unlocks the sound.
 - **Left and right**: the current song on the left, the next one on the right, on a phone too. Each with title,
   artist and progress that shows the coming mix window. No "Deck A" or "Deck B": they swap after every mix.
 - **Small, at the edge**: play or pause, tempo and lock state (`Beats locked 124.0 BPM`). Neither the
@@ -101,6 +101,8 @@ The listener picks moods, and the app mixes from everything there is. Playlists 
   keyboard covers the lower half.
 - **What the Mac does** (`MacWork.svelte`): the form is only there when `maySync` is true. The status region says each step and not
   each song. The Mac's own sentences are shown as they come.
+- **In the demo** the same pads show only `DEMO_MOODS`, the moods that its songs have. They are known before the songs arrive, so no tile
+  comes or goes. The sheet (`Crates.svelte`) lists all songs with their credits, those that fit the mood first.
 - Lists never have more than 50 songs. The view is new ten times a second, so rows read `$state` that is set only
   when it changes, not `$derived`: with 500 rows that took 0.4 to 1.5 ms per update in place of 6.
 

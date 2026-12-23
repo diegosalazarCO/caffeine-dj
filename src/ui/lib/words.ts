@@ -12,3 +12,8 @@ export function songs(count: number): string {
 export function gigabytes(bytes: number): string {
   return (bytes / 1e9).toFixed(1).replace('.0', '');
 }
+
+/** `CC BY-NC-SA` for `CC-BY-NC-SA-3.0-US`. The version is on the page that the link leads to. */
+export function licenceName(license: string): string {
+  return license.replace(/-\d.*$/, '').replace('CC-', 'CC ');
+}

@@ -1,48 +1,73 @@
 <script lang="ts">
-  import type { Track } from '../core/ports.ts';
+  import { DEMO_MOODS } from '../app/demo.ts';
+  import type { SessionView, Wish } from '../app/view.ts';
   import Plug from './Plug.svelte';
+  import StartBay from './StartBay.svelte';
   import StartPage from './StartPage.svelte';
 
   interface Props {
-    first: Track | null;
-    /** Why the last set ended. */
-    problem: string | null;
-    canStart: boolean;
+    view: SessionView;
     opening: boolean;
-    failed: boolean;
+    /** The songs cannot be had right now. */
+    lost: boolean;
+    onwish: (change: Partial<Wish>) => void;
     onstart: () => void;
     onretry: () => void;
   }
-  const { first, problem, canStart, opening, failed, onstart, onretry }: Props = $props();
+  const { view, opening, lost, onwish, onstart, onretry }: Props = $props();
+
+  const failed = $derived(view.crates.length === 0 && (lost || !opening));
+  const first = $derived(view.tracks[0]);
 </script>
 
-<StartPage
-  promise="Hear a song you know. About a minute later, hear it mix itself into the next one."
->
+<StartPage promise="Pick a mood. The DJ does the rest.">
   {#snippet note()}
     <p role="status">
       {#if failed}
         The songs did not arrive. Check your connection.
-      {:else if !opening && problem}
-        {problem}
+      {:else if !opening && view.message}
+        {view.message}
       {:else if first}
         First up: {first.title}{first.artist ? `, ${first.artist}` : ''}
       {/if}
     </p>
   {/snippet}
-  <div>
-    <Plug everywhere goesIn disabled={!canStart && !failed} onclick={failed ? onretry : onstart}>
-      <span>{failed ? 'Try again' : 'Start Set'}</span>
-    </Plug>
-  </div>
+  {#if failed}
+    <div>
+      <Plug everywhere goesIn={false} disabled={opening} onclick={onretry}>
+        {opening ? 'Trying…' : 'Try again'}
+      </Plug>
+    </div>
+  {:else}
+    <StartBay
+      {view}
+      moods={DEMO_MOODS}
+      {opening}
+      onchoose={(moods) => onwish({ moods })}
+      {onstart}
+    />
+  {/if}
 </StartPage>
 
 <style>
+  /* Room for two lines and no more, or the pads would move under the finger when another song is first. */
+  p {
+    display: -webkit-box;
+    overflow: hidden;
+    height: 40px;
+    margin-top: -10px;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  @media (min-width: 700px), (orientation: landscape) {
+    p {
+      height: 20px;
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+    }
+  }
   div {
     margin-bottom: max(12vh, env(safe-area-inset-bottom));
-  }
-  span {
-    line-height: 104px;
-    white-space: nowrap;
   }
 </style>

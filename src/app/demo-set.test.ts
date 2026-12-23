@@ -2,25 +2,39 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import manifest from '../../public/demo-manifest.json';
 import { FakeMixer } from '../core/fake-mixer.ts';
 import { beatAtSource } from '../core/grid.ts';
+import { CHOSEN_SET, MOODS, sortByMood, type Mood } from '../core/mood.ts';
 import type { Mix } from '../core/plan.ts';
 import type { Track } from '../core/ports.ts';
 import type { TrackAnalysis } from '../core/track.ts';
 import type { Preset } from '../core/transition.ts';
-import { DEMO_OPTIONS } from './demo.ts';
+import { DEMO_MOODS, DEMO_OPTIONS } from './demo.ts';
 import { Session } from './session.ts';
 
 const songs = manifest.tracks as readonly (Track & { readonly analysis: TrackAnalysis })[];
 const tracks = songs.map((song): Track => ({ ...song, profile: song.analysis }));
 const analysisOf = (id: string) => songs.find((song) => song.id === id)!.analysis;
 
-/** Bars that hold the tune everybody knows. They have to be heard with nothing else on top. */
-const FAMOUS: Record<string, readonly [fromBar: number, toBar: number]> = {
-  'rising-sun': [2, 16],
-  'ode-to-joy': [16, 32],
-  'swan-lake': [8, 16],
-  'mountain-king': [8, 32],
-  'drunken-sailor': [36, 40],
+/** The bars for which a song is in the set. They have to be heard with nothing else on top. */
+const HOOK: Record<string, readonly [fromBar: number, toBar: number]> = {
+  discipline: [20, 28],
+  'night-owl': [8, 28],
+  '34-ghosts': [16, 28],
+  'clay-heart': [32, 40],
+  politicold: [16, 48],
+  used: [16, 48],
+  fearful: [8, 16],
+  '13-ghosts': [16, 40],
+  'bust-this': [24, 40],
+  'bad-sign': [28, 36],
+  consequences: [24, 40],
+  'her-song': [16, 28],
 };
+
+interface WishAt {
+  /** 0 for before Start Set. */
+  readonly atS: number;
+  readonly moods: readonly Mood[];
+}
 
 interface Played {
   /** Every mix, and the ids of the two songs in it. */
@@ -32,7 +46,7 @@ interface Played {
 /** Plays the demo as a visitor hears it. The mixer refuses every order that comes too late. */
 async function play(
   count: number,
-  { preset = 'blend' as Preset, tapsS = [] as number[] } = {},
+  { preset = 'blend' as Preset, tapsS = [] as number[], wishes = [] as WishAt[] } = {},
 ): Promise<Played> {
   const mixer = new FakeMixer();
   const crate = { id: 'demo', name: 'Songs', keepOrder: true, tracks };
@@ -47,6 +61,8 @@ async function play(
   };
   await session.refresh();
   session.setPreset(preset);
+  const waiting = [...wishes];
+  if (waiting[0]?.atS === 0) session.setWish({ moods: waiting.shift()!.moods });
   session.start();
   await settle();
 
@@ -58,6 +74,8 @@ async function play(
       taps.shift();
       session.mixNext();
     }
+    if (mixer.timeS >= (waiting[0]?.atS ?? Infinity))
+      session.setWish({ moods: waiting.shift()!.moods });
     session.tick();
     await settle();
     const { live, next } = session.view();
@@ -78,43 +96,45 @@ async function play(
 }
 
 describe('the demo set', () => {
+  const { length } = tracks;
   let played: Played;
   beforeAll(async () => {
-    played = await play(10);
+    played = await play(length + 2);
   });
 
   it('mixes by itself within a minute, and stands on the second song soon after', () => {
     const [first] = played.mixes;
-    expect(first).toMatchObject({ from: 'rising-sun', to: 'ode-to-joy' });
-    expect(first!.startS).toBeLessThan(45);
-    expect(first!.endS).toBeLessThan(70);
+    expect(first).toMatchObject({ from: 'discipline', to: 'night-owl' });
+    expect(first!.startS).toBeLessThan(60);
+    expect(first!.endS).toBeLessThan(75);
   });
 
-  it('lets the famous part of every song be heard alone', () => {
+  it('plays every song in its order, and then starts over', () => {
+    const ids = tracks.map(({ id }) => id);
+    expect(played.mixes.map(({ from }) => from)).toEqual([...ids, ...ids.slice(0, 2)]);
+  });
+
+  it('lets the best part of every song be heard alone', () => {
     // The last one has only just begun.
-    for (const { id, fromBar, toBar } of played.alone.slice(0, 10)) {
-      const [from, to] = FAMOUS[id]!;
-      expect(fromBar, `${id} comes in`).toBeLessThan(from + 0.1);
-      expect(toBar, `${id} leaves`).toBeGreaterThan(to - 0.1);
+    for (const { id, fromBar, toBar } of played.alone.slice(0, length)) {
+      const [from, to] = HOOK[id]!;
+      expect(fromBar, `${id} comes in`).toBeLessThan(from + 0.2);
+      expect(toBar, `${id} leaves`).toBeGreaterThan(to - 0.2);
     }
   });
 
-  it('beat-matches four mixes in every round, and starts over with a cut', () => {
-    const styles = played.mixes.map(({ plan }) => plan.style);
-    const round = ['blend', 'blend', 'blend', 'blend', 'brakeCut'];
-    expect(styles).toEqual([...round, ...round]);
-    expect(played.mixes[5]).toMatchObject({ from: 'rising-sun', to: 'ode-to-joy' });
-  });
-
-  it('takes the long blend where two songs share a key', () => {
-    const bars = played.mixes.slice(0, 4).map(({ plan }) => plan.beats / 4);
-    expect(bars).toEqual([16, 8, 8, 16]);
-  });
-});
-
-it.each(['sweep', 'glitch'] as const)('keeps four beat-matched mixes in %s', async (preset) => {
-  const { mixes } = await play(5, { preset });
-  expect(mixes.map(({ plan }) => plan.style)).toEqual([...Array(4).fill(preset), 'brakeCut']);
+  it.each(['blend', 'sweep', 'glitch'] as const)(
+    'cuts only around the two fast metal songs in %s, and beat-matches the rest',
+    async (preset) => {
+      const { mixes } = await play(length, { preset });
+      const cuts = mixes.filter(({ plan }) => !plan.beatMatched);
+      expect(cuts.map(({ from, to }) => `${from} > ${to}`)).toEqual([
+        'clay-heart > politicold',
+        'used > fearful',
+      ]);
+      expect(cuts.map(({ plan }) => plan.style)).toEqual(['brakeCut', 'brakeCut']);
+    },
+  );
 });
 
 it.each(['blend', 'sweep', 'glitch'] as const)(
@@ -123,12 +143,55 @@ it.each(['blend', 'sweep', 'glitch'] as const)(
     const { mixes } = await play(1, { preset, tapsS: [5] });
     expect(mixes[0]).toMatchObject({ plan: { style: preset, beatMatched: true } });
     // The next line of four bars.
-    expect(mixes[0]!.startS).toBeLessThan(5 + 0.5 + 4 * 1.6);
+    expect(mixes[0]!.startS).toBeLessThan(5 + 0.5 + 4 * 2);
   },
 );
 
 it('survives a visitor who cannot stop tapping Mix Next', async () => {
-  const tapsS = Array.from({ length: 200 }, (_, tap) => 2 + tap);
-  const { mixes } = await play(10, { tapsS });
-  expect(mixes.map(({ from }) => from).slice(0, 5)).toEqual(tracks.map(({ id }) => id));
+  const tapsS = Array.from({ length: 300 }, (_, tap) => 2 + tap);
+  const { mixes } = await play(tracks.length, { tapsS });
+  const ids = tracks.map(({ id }) => id);
+  expect(mixes.map(({ from }) => from).slice(0, ids.length)).toEqual(ids);
+});
+
+describe('the moods of the demo', () => {
+  const tiles = sortByMood(tracks, CHOSEN_SET);
+  const idsOf = (mood: Mood) => tiles.get(mood)!.map(({ id }) => id);
+  const filled = MOODS.filter((mood) => idsOf(mood).length);
+
+  it('has a second song for every mood that can be tapped, or one would follow itself', () => {
+    for (const mood of filled) expect(idsOf(mood).length, mood).toBeGreaterThanOrEqual(2);
+    expect(filled).toEqual(DEMO_MOODS);
+  });
+
+  it.each(filled)('begins with %s and stays there', async (mood) => {
+    const { mixes } = await play(6, { wishes: [{ atS: 0, moods: [mood] }] });
+    const heard = [mixes[0]!.from, ...mixes.map(({ to }) => to)];
+    for (const id of heard) expect(idsOf(mood)).toContain(id);
+    // All of them, before one comes again.
+    const round = heard.slice(0, idsOf(mood).length);
+    expect(new Set(round).size).toBe(round.length);
+  });
+
+  it.each(filled)('turns to %s within half a minute of a tap', async (mood) => {
+    // Night Owl has just been mixed in by then, and fits few of them.
+    const { mixes, alone } = await play(4, { wishes: [{ atS: 80, moods: [mood] }] });
+    const isLive = (id: string) => idsOf(mood).includes(id);
+    const turn = mixes.findIndex(({ endS }) => endS > 80);
+    if (!isLive(mixes[turn]!.from)) expect(mixes[turn]!.startS).toBeLessThan(80 + 10);
+    if (!isLive(mixes[turn]!.from)) expect(mixes[turn]!.endS).toBeLessThan(80 + 30);
+    for (const { to } of mixes.slice(turn)) expect(isLive(to), to).toBe(true);
+    expect(alone.length).toBeGreaterThan(turn + 1);
+  });
+
+  it('goes back to its order when the last mood is let go', async () => {
+    const wishes = [
+      { atS: 20, moods: ['melancholic'] as const },
+      { atS: 60, moods: [] },
+    ];
+    const { mixes } = await play(4, { wishes });
+    const rest = mixes.slice(1).map(({ to }) => to);
+    const places = rest.map((id) => tracks.findIndex((track) => track.id === id));
+    expect(places).toEqual(places.toSorted((a, b) => a - b));
+  });
 });

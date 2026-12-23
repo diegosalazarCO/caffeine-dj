@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seededRandom, soundTrack } from './fake-tracks.ts';
-import { MOODS, sortByMood, type Mood } from './mood.ts';
+import { CHOSEN_SET, MOODS, sortByMood, type Mood } from './mood.ts';
 import type { Sound, TrackProfile } from './track.ts';
 
 interface Song {
@@ -122,4 +122,14 @@ describe('a library sorted into moods', () => {
     const moved = old.filter(({ name }) => `${before.get(name)}` !== `${after.get(name)}`);
     expect(moved.length).toBeLessThan(0.05 * old.length);
   });
+});
+
+it('puts every song of a chosen set in all the moods that it fits', () => {
+  const calm = { energy: 0.1, mellow: 0.9, heavy: 0.1, glad: 0.1, soulful: 0.2, indie: 0.9 };
+  const songs = [song('a', calm), song('b', calm), song('c', { heavy: 1, mellow: 0 })];
+  const tiles = sortByMood(songs, CHOSEN_SET);
+  for (const mood of ['indie', 'melancholic', 'chill'] as const)
+    expect(tiles.get(mood)!.map(({ name }) => name)).toEqual(['a', 'b']);
+  expect(tiles.get('heavy')!.map(({ name }) => name)).toEqual(['c']);
+  expect(tiles.get('party')).toEqual([]);
 });

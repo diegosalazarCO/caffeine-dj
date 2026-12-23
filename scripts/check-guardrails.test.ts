@@ -52,20 +52,23 @@ describe('checkGuardrails', () => {
     expect(checkGuardrails(root).join()).toContain('audio outside');
   });
 
-  it('rejects a licence that forbids remixing', () => {
-    writeDemo('CC-BY-ND-4.0');
-    expect(checkGuardrails(root).join()).toContain('license');
-  });
+  it.each(['CC-BY-ND-4.0', 'CC-BY-NC-ND-3.0', 'All rights reserved', 'toString'])(
+    'rejects %s, which does not let us remix',
+    (license) => {
+      writeDemo(license);
+      expect(checkGuardrails(root).join()).toContain('license');
+    },
+  );
 
   it('rejects a demo track without a credit', () => {
     writeDemo('CC-BY-4.0', 'nothing here');
     expect(checkGuardrails(root).join()).toContain('CREDITS.md');
   });
 
-  it('rejects a demo set over 15 MB', () => {
+  it('rejects a demo set over 20 MB', () => {
     writeDemo('CC0-1.0');
-    write('public/demo-tracks/a.webm', new Uint8Array(15_000_001));
-    expect(checkGuardrails(root).join()).toContain('over the 15 MB limit');
+    write('public/demo-tracks/a.webm', new Uint8Array(20_000_001));
+    expect(checkGuardrails(root).join()).toContain('over the 20 MB limit');
   });
 
   it('rejects a clock or dice inside the pure layers, but not in their tests', () => {

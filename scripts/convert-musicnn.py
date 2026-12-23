@@ -1,12 +1,12 @@
 """Turns musicnn into the one small file that src/core/analysis/ears.ts listens with.
 
-A developer runs this once, never the owner's Mac. The result is in git as local-bridge/ears/musicnn.bin.
+A developer runs this once, never the owner's Mac. The result is in git as shared/ears/musicnn.bin.
 musicnn (https://github.com/jordipons/musicnn, ISC licence) comes with its weights:
 
     python3 -m venv /tmp/musicnn && /tmp/musicnn/bin/pip install tensorflow-cpu
     /tmp/musicnn/bin/pip download --no-deps -d /tmp/musicnn musicnn==0.1.0
     unzip -d /tmp/musicnn /tmp/musicnn/musicnn-0.1.0-py3-none-any.whl
-    /tmp/musicnn/bin/python scripts/convert-musicnn.py /tmp/musicnn/musicnn local-bridge/ears/musicnn.bin
+    /tmp/musicnn/bin/python scripts/convert-musicnn.py /tmp/musicnn/musicnn shared/ears/musicnn.bin
 
 What changes, without moving a score by more than 0.00001:
 

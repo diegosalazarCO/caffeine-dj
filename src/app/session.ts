@@ -38,6 +38,8 @@ export interface SessionOptions extends SetOptions {
   readonly random?: () => number;
   /** What to say when no song will play. */
   readonly nothingPlays?: string;
+  /** A song that does not fit a new mood makes way as soon as one that does is ready, instead of playing on. */
+  readonly turnsAtOnce?: boolean;
 }
 
 /** What the listener chose, in the form in which the next session takes it. */
@@ -58,6 +60,7 @@ const ENOUGH_ANSWERS = 2;
 export class Session {
   private readonly ports: SessionPorts;
   private readonly nothingPlays: string;
+  private readonly turnsAtOnce: boolean;
   private readonly library: Library;
   private readonly queue: Queue;
   private readonly listeners = new Set<(view: SessionView) => void>();
@@ -71,6 +74,8 @@ export class Session {
   private state: ConductorState;
   /** No song that fits the wish will play, so the set goes on with others. */
   private isMakingDo = false;
+  /** On the way to a song that fits the new mood. */
+  private isTurning = false;
   private listed: readonly Track[] = [];
   private paused = false;
   private offline = false;
@@ -92,6 +97,7 @@ export class Session {
       wish = { moods: [], leftOut: [] },
       random,
       nothingPlays = WRONG_BROWSER,
+      turnsAtOnce = false,
       ...options
     }: SessionOptions = {},
   ) {
@@ -99,6 +105,7 @@ export class Session {
     this.library = new Library(wish);
     this.queue = new Queue(random);
     this.nothingPlays = nothingPlays;
+    this.turnsAtOnce = turnsAtOnce;
     this.state = initialState(options);
   }
 
@@ -154,11 +161,12 @@ export class Session {
     return this.nextListing;
   }
 
-  /** The live song goes on, and the next one is chosen anew. */
+  /** The next song is chosen anew. The live one goes on, unless the set turns at once. */
   setWish(change: Partial<Wish>) {
     const { wish } = this.library;
     if (isSame({ ...wish, ...change }, wish)) return;
     this.library.setWish({ ...wish, ...change });
+    this.isTurning = this.turnsAtOnce && this.library.wish.moods.length > 0;
     this.offerSongs(true);
   }
 
@@ -195,6 +203,7 @@ export class Session {
     if (nowS >= this.retryAtS) void this.loadNext();
     if (nowS >= this.relistAtS) void this.refresh();
     this.send({ type: 'tick' });
+    if (this.isTurning) this.turn();
   }
 
   mixNext() {
@@ -223,6 +232,18 @@ export class Session {
     mixer.releasePad(padHomeS(this.state, mixer.nowS()));
   }
 
+  /** Asks for the next song as soon as it is there, until one that fits the mood is live. */
+  private turn() {
+    const { state, upcoming } = this;
+    // What is being mixed in was chosen before, and may have to make way as well.
+    if (state.phase !== 'CRUISING' && state.phase !== 'HOLD_LOOP') return;
+    const live = this.decks.get(state.live.id)?.track;
+    if (live && this.library.fits(live)) this.isTurning = false;
+    // Without a song that fits, the set makes do with others, and there is nothing to hurry to.
+    else if (!upcoming || !this.library.fits(upcoming.track)) return;
+    else if (state.next.status === 'ready' && !state.mixRequested) this.mixNext();
+  }
+
   private send(happening: Happening) {
     const [state, commands] = step(this.state, { ...happening, now: this.ports.mixer.nowS() });
     this.state = state;
@@ -249,6 +270,8 @@ export class Session {
         return void this.freeDeck(command.deck);
       case 'play':
       case 'mix':
+        // The listener asked for this very song, so it stays.
+        if (this.upcoming?.tapped) this.isTurning = false;
         this.upcoming = null;
     }
     this.ports.mixer.run(command);
@@ -276,13 +299,13 @@ export class Session {
    * of them will play, the set goes on with the songs from before.
    */
   private offerSongs(isNewWish = false) {
-    const { fitting, isInOrder } = this.library;
+    const { fitting, keepsOrder } = this.library;
     const find = (track: Track) => this.library.find(track);
     const wasMakingDo = this.isMakingDo;
     this.isMakingDo = !this.canPlay && 'live' in this.state;
     const isOtherChoice = isNewWish || wasMakingDo || !this.queue.songs.length;
     if (isOtherChoice && !this.isMakingDo)
-      return this.changeQueue(() => this.queue.open(fitting, isInOrder));
+      return this.changeQueue(() => this.queue.open(fitting, keepsOrder));
     const songs = this.isMakingDo ? this.queue.songs.flatMap((song) => find(song) ?? []) : fitting;
     const update = () => this.queue.update(songs, find);
     // With nothing on its way, one of the new tracks may be what is missing.
@@ -435,7 +458,7 @@ export class Session {
 
   /** The same array for as long as nothing in it changes, so that nobody draws it again. */
   private listTracks(): readonly Track[] {
-    if (this.library.isInOrder) return this.queue.songs;
+    if (this.library.isInOrder) return this.library.sorted;
     const { state, listed } = this;
     const live = 'live' in state ? this.decks.get(state.live.id)?.track : undefined;
     const next =

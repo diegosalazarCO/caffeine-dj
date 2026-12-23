@@ -1,16 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { ANALYSIS_RATE } from '../src/core/analysis.ts';
-import { hear } from '../src/core/analysis/ears.ts';
 import { kickAndOrgan } from '../src/core/analysis/ears/fake-sound.ts';
-
-// Copied, because Node may hand out a file as a piece of a larger buffer.
-const weights = new Uint8Array(readFileSync(new URL('./ears/musicnn.bin', import.meta.url))).buffer;
-
-const hearing = (sound: Float32Array) => hear(sound, weights);
+import { heardIn } from './ears.ts';
 
 test('hears what the original musicnn hears', () => {
-  const heard = hearing(kickAndOrgan(12, ANALYSIS_RATE));
+  const heard = heardIn(kickAndOrgan(12, ANALYSIS_RATE));
 
   // From musicnn 0.1.0 under TensorFlow 2.22, with librosa's picture and the resampler of its time.
   const original = {
@@ -33,9 +27,9 @@ test('hears what the original musicnn hears', () => {
 });
 
 test('takes a sound of any length', () => {
-  const silence = hearing(new Float32Array(20 * ANALYSIS_RATE));
-  expect(hearing(new Float32Array(0)).get('electronic')).toBeCloseTo(silence.get('electronic')!, 9);
-  const short = hearing(kickAndOrgan(0.4, ANALYSIS_RATE));
+  const silence = heardIn(new Float32Array(20 * ANALYSIS_RATE));
+  expect(heardIn(new Float32Array(0)).get('electronic')).toBeCloseTo(silence.get('electronic')!, 9);
+  const short = heardIn(kickAndOrgan(0.4, ANALYSIS_RATE));
   expect(short.get('electronic')).toBeGreaterThan(2 * silence.get('electronic')!);
   expect([...short.values()].every((score) => score > 0 && score < 1)).toBe(true);
 });

@@ -1,34 +1,60 @@
 <script lang="ts">
-  import type { SessionView } from '../app/view.ts';
+  import { DEMO_MOODS } from '../app/demo.ts';
+  import type { SessionView, Wish } from '../app/view.ts';
   import type { Track } from '../core/ports.ts';
   import Help from './Help.svelte';
+  import MoodPads from './MoodPads.svelte';
   import Sheet from './Sheet.svelte';
   import SongList from './SongList.svelte';
 
   interface Props {
     view: SessionView;
     queued: readonly string[];
+    /** They are not on the main screen. */
+    hasPads: boolean;
+    onwish: (change: Partial<Wish>) => void;
     onqueue: (track: Track) => void;
     onclose: () => void;
   }
-  const { view, queued, onqueue, onclose }: Props = $props();
+  const { view, queued, hasPads, onwish, onqueue, onclose }: Props = $props();
 
   const CREDITS = 'https://github.com/diegosalazarCO/caffeine-dj/blob/main/CREDITS.md';
 </script>
 
-<Sheet label="Songs" {onclose}>
+<Sheet label={hasPads ? 'Moods' : 'Songs'} {onclose}>
   {#snippet header()}
     <p>Tap a song to hear it next.</p>
   {/snippet}
+  {#if hasPads}
+    <div class="pads">
+      <MoodPads
+        moods={DEMO_MOODS}
+        chosen={view.wish.moods}
+        counts={view.moods}
+        onchoose={(moods) => onwish({ moods })}
+      />
+    </div>
+  {/if}
   <SongList {view} {queued} {onqueue} />
   <p>
-    Every song here is free to share. We shortened and re-encoded them, and the app mixes them.
+    The artists share these songs under the licence beside each. We shortened and re-encoded them,
+    and the app mixes them.
     <a href={CREDITS} target="_blank" rel="noopener">All credits</a>
   </p>
   <Help />
 </Sheet>
 
 <style>
+  .pads {
+    --across: 100vw - var(--left) - var(--right);
+    --down: 242px;
+    margin: 4px 0 16px;
+  }
+  @media (min-width: 700px), (orientation: landscape) {
+    .pads {
+      --down: 118px;
+    }
+  }
   @media (min-width: 700px) and (min-height: 600px) {
     p {
       font-size: 17px;

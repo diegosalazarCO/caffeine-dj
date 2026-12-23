@@ -1,18 +1,19 @@
 # caffeine-dj
 
-A DJ in a web page. It plays songs you know and mixes them by itself, on the beat, for people who have
+A DJ in a web page. Pick a mood, and it mixes the songs for it by itself, on the beat, for people who have
 never touched DJ gear.
 
 **[Play the demo](https://diegosalazarco.github.io/caffeine-dj/)**
 
-Press Start and the first song begins. About a minute later the next one comes in on the beat and the first
-one leaves. You can also bend the sound with the pad, hold a button to build up to a drop, or press Mix Next.
+Pick a mood, such as Heavy, Hacker or Melancholic, or just press Start. About a minute later the next song comes in
+on the beat and the first one leaves. Tap another mood at any time, and the set turns that way within seconds. You can
+also bend the sound with the pad, hold a button to build up to a drop, or press Mix Next.
 
 It needs an up-to-date browser, and on an iPhone iOS 18.4 or later.
 
 ## Your own music
 
-The demo plays five free songs. On a Mac, one command downloads a playlist to a folder of yours and another
+The demo has twelve songs. On a Mac, one command downloads a playlist to a folder of yours and another
 opens the app with it, also on your phone. The Mac listens to every song and sorts it into moods, such as Heavy,
 Training or Melancholic. Pick one or more, press Start, and it mixes from all your playlists at once.
 
@@ -50,5 +51,4 @@ returns a plan as data. The sound engine plays the plan, and the interface shows
 
 ## Music
 
-Every song in the demo is under CC0 or CC BY. The performers are credited in the app and in
-[CREDITS.md](CREDITS.md).
+[CREDITS.md](CREDITS.md) lists the songs of the demo and who made them.

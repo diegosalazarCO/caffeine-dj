@@ -1,18 +1,20 @@
 // Makes the demo's audio files and its manifest from the original downloads:
 //
-//   node scripts/demo-tracks.ts <folder with rising-sun.mp3, ode-to-joy.mp3 and the others>
+//   node scripts/demo-tracks.ts <folder with discipline.mp3, bust-this.mp3 and the others>
 //
 // The originals never enter the repo. If one is missing, the error says where to download it.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { format, resolveConfig } from 'prettier';
-import { ffmpeg, filterLog } from '../shared/ffmpeg.ts';
+import { soundOf } from '../shared/ears.ts';
+import { decodeMono, ffmpeg, filterLog } from '../shared/ffmpeg.ts';
 import { loudnessFilter, readLoudness } from '../shared/loudness.ts';
-import { roundTo } from '../src/core/lib/stats.ts';
-import type { BeatGrid, TrackAnalysis } from '../src/core/track.ts';
+import { analyseMusic, ANALYSIS_RATE } from '../src/core/analysis.ts';
+import type { TrackAnalysis } from '../src/core/track.ts';
 import { demoSet, type DemoTrack, type Recipe } from './demo-set.ts';
 import { beatErrors } from './grid-check.ts';
+import { LICENSES } from './licenses.ts';
 
 const PUBLIC = join(import.meta.dirname, '../public');
 /** Raise it when the numbers of an unchanged file would come out different. */
@@ -20,68 +22,30 @@ const ANALYSIS_VERSION = 1;
 const BEATS_PER_BAR = 4;
 /** Highest peak between samples of an encoded file. */
 const CEILING_DBTP = -1;
-/** Checked by hand against chords, bass, drums and the famous tune, so the DJ may trust them. */
-const CONFIDENCE = { grid: 1, key: 0.9 };
+/** The ears hear all of a demo song: in one this short, five moments are too few to agree on its moods. */
+const MOMENT_S = 3;
+/** Checked by hand against drums, bass and where the parts of the song begin, so the DJ may trust it. */
+const GRID_CONFIDENCE = 1;
 
 /** The file starts this long before its first beat, so that the attack is whole. */
 const LEAD_IN_S = 0.03;
 const FADE_IN_S = 0.01;
 /** The music fades out in the second after its last bar. */
 const FADE_OUT_S = 1;
-/** Two parts are joined this long before the beat, whose attack hides the seam. */
-const JOIN_LEAD_S = 0.006;
-const JOIN_S = 0.004;
-
-/** Everything about a song that follows from its recipe. Times are seconds in the encoded file. */
-function timing({ bpm, bars, retune, drift }: Recipe) {
-  const speed = retune ? retune.toHz / retune.fromHz : 1;
-  const beatS = 60 / (bpm * speed);
-  const beatsS = Array.from({ length: bars * BEATS_PER_BAR + 1 }, (_, beat) => {
-    if (!drift) return LEAD_IN_S / speed + beat * beatS;
-    const share = (beat / BEATS_PER_BAR - drift.fromBar) / (drift.toBar - drift.fromBar);
-    return LEAD_IN_S + beat * beatS + Math.min(1, Math.max(0, share)) * drift.byS;
-  });
-  return { speed, beatsS, musicEndS: beatsS.at(-1)! };
-}
-
-function gridOf(recipe: Recipe): BeatGrid {
-  const { beatsS, speed } = timing(recipe);
-  const first = beatsS[0]!;
-  const averageBpm = ((beatsS.length - 1) * 60) / (beatsS.at(-1)! - first);
-  return {
-    bpm: recipe.drift ? averageBpm : recipe.bpm * speed,
-    firstDownbeatS: roundTo(first, 4),
-    confidence: CONFIDENCE.grid,
-    ...(recipe.drift && { beatsS: beatsS.map((beatS) => roundTo(beatS, 4)) }),
-    beatsPerBar: BEATS_PER_BAR,
-    feel: 'straight',
-  };
-}
+/** Where the last bar ends in the encoded file. */
+const musicEndS = ({ bpm, bars }: Recipe) => LEAD_IN_S + (bars * BEATS_PER_BAR * 60) / bpm;
 
 function encode(recipe: Recipe, original: string, output: string) {
-  const { bpm, downbeatS, skip, retune, gainDb, limit } = recipe;
-  const { speed, musicEndS } = timing(recipe);
-  const skippedS = skip ? (skip.beats * 60) / bpm : 0;
+  const { downbeatS, gainDb } = recipe;
+  const endS = musicEndS(recipe);
   const startS = downbeatS - LEAD_IN_S;
-  const endS = startS + (musicEndS + FADE_OUT_S) * speed + skippedS;
-  const cut = (fromS: number, toS: number) => `[0:a:0]atrim=${fromS}:${toS},asetpts=PTS-STARTPTS`;
-
-  let source = cut(startS, endS);
-  if (skip) {
-    const joinS = downbeatS + (skip.beforeBar * BEATS_PER_BAR * 60) / bpm - JOIN_LEAD_S;
-    source =
-      `${cut(startS, joinS + JOIN_S)}[before];${cut(joinS + skippedS, endS)}[after];` +
-      `[before][after]acrossfade=d=${JOIN_S}`;
-  }
   const chain = [
-    source,
-    ...(retune ? [`asetrate=${retune.toHz}`] : []),
+    `[0:a:0]atrim=${startS}:${startS + endS + FADE_OUT_S}`,
+    'asetpts=PTS-STARTPTS',
     `volume=${gainDb}dB`,
-    // At four times the rate it also catches peaks between samples.
-    ...(limit ? ['aresample=192000', `alimiter=limit=-2dB:level=0:latency=1`] : []),
     'aresample=48000',
     `afade=t=in:d=${FADE_IN_S}`,
-    `afade=t=out:st=${musicEndS}:d=${FADE_OUT_S}`,
+    `afade=t=out:st=${endS}:d=${FADE_OUT_S}`,
   ];
   ffmpeg([
     ...['-i', original, '-filter_complex', `${chain.join(',')}[out]`, '-map', '[out]'],
@@ -93,14 +57,24 @@ function encode(recipe: Recipe, original: string, output: string) {
 
 function analyse(recipe: Recipe, file: string): TrackAnalysis {
   const { integratedLufs, peakDb } = readLoudness(filterLog(file, loudnessFilter('sample')));
+  const mono = decodeMono(file, ANALYSIS_RATE);
+  const { key } = analyseMusic(mono);
   return {
     version: ANALYSIS_VERSION,
-    musicEndS: roundTo(timing(recipe).musicEndS, 4),
-    grid: gridOf(recipe),
-    key: { camelot: recipe.camelot, confidence: CONFIDENCE.key },
+    // Not rounded: ending a hair earlier would cost the whole last bar.
+    musicEndS: musicEndS(recipe),
+    grid: {
+      bpm: recipe.bpm,
+      firstDownbeatS: LEAD_IN_S,
+      confidence: GRID_CONFIDENCE,
+      beatsPerBar: BEATS_PER_BAR,
+      feel: 'straight',
+    },
+    ...(key && { key }),
     integratedLufs,
     samplePeakDb: peakDb,
     cues: recipe.cues,
+    sound: soundOf(mono, mono.length / ANALYSIS_RATE / MOMENT_S),
   };
 }
 
@@ -114,7 +88,7 @@ function findOriginal(folder: string, { id, original }: Recipe): string {
 }
 
 function makeTrack(recipe: Recipe, original: string): DemoTrack {
-  const { id, title, artist, genre, license, licenseUrl, sourceUrl } = recipe;
+  const { id, title, artist, genre, license, sourceUrl } = recipe;
   const file = `demo-tracks/${id}.webm`;
   const output = join(PUBLIC, file);
   encode(recipe, original, output);
@@ -126,6 +100,7 @@ function makeTrack(recipe: Recipe, original: string): DemoTrack {
     `${id}: ${statSync(output).size} bytes, ${analysis.integratedLufs} LUFS, ${peakDb} dBTP, ` +
       `beats off by ${beatErrors(output, analysis).map(({ medianMs }) => medianMs)} ms per 30 s`,
   );
+  const licenseUrl = LICENSES[license];
   return { id, file, title, artist, genre, license, licenseUrl, sourceUrl, analysis };
 }
 

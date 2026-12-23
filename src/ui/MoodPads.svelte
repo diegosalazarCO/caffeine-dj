@@ -5,26 +5,35 @@
   import { grouped, songs } from './lib/words.ts';
 
   interface Props {
+    /** The tiles there are. */
+    moods?: readonly Mood[];
     chosen: readonly Mood[];
     /** How many songs each mood has. Null until the library is there. */
     counts: ReadonlyMap<Mood, number> | null;
     /** The Mac has not heard every song yet, so a mood without songs may still get some. */
-    listening: boolean;
+    listening?: boolean;
     /** All of them beside each other. */
     inOneRow?: boolean;
     onchoose: (moods: Mood[]) => void;
   }
-  const { chosen, counts, listening, inOneRow = false, onchoose }: Props = $props();
+  const {
+    moods = MOODS,
+    chosen,
+    counts,
+    listening = false,
+    inOneRow = false,
+    onchoose,
+  }: Props = $props();
 
   /** Under a finger. A phone shows `:active` late, or not at all. */
   let held = $state<Mood | null>(null);
   const letGo = () => (held = null);
 
   /** Three columns on a phone held upright, and two rows where there is more room. */
-  const blanks = [
-    { threes: MOODS.length % 3 > 0, twos: MOODS.length % 2 > 0 },
-    { threes: MOODS.length % 3 === 1 },
-  ];
+  const blanks = $derived([
+    { threes: moods.length % 3 > 0, twos: moods.length % 2 > 0 },
+    { threes: moods.length % 3 === 1 },
+  ]);
 </script>
 
 <svelte:window onpointerup={letGo} onpointercancel={letGo} />
@@ -33,9 +42,9 @@
   class={['pads', { choosing: chosen.length, row: inOneRow }]}
   role="group"
   aria-label="Moods"
-  style:--count={MOODS.length}
+  style:--count={moods.length}
 >
-  {#each MOODS as mood, i (mood)}
+  {#each moods as mood, i (mood)}
     {const { label, colour, dark } = TILES[mood]}
     {const count = $derived(counts?.get(mood) ?? 0)}
     {const on = $derived(chosen.includes(mood))}

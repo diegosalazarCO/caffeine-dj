@@ -1,4 +1,4 @@
-import { MOODS, sortByMood, type Mood } from '../core/mood.ts';
+import { CHOSEN_SET, MOODS, sortByMood, type Mood } from '../core/mood.ts';
 import type { Crate, Track } from '../core/ports.ts';
 import type { TrackProfile } from '../core/track.ts';
 import { nameOf } from './names.ts';
@@ -22,6 +22,8 @@ export class Library {
   counts: ReadonlyMap<Mood, number> = new Map();
   /** The songs that fit the wish. */
   fitting: readonly Track[] = [];
+  /** Every song that is not left out. Those that fit the wish come first. */
+  sorted: readonly Track[] = [];
   /** One file of every video in any crate. A song can have several. */
   versions: readonly Track[] = [];
   private files: readonly File[] = [];
@@ -40,6 +42,15 @@ export class Library {
   /** Somebody chose the order of the songs, as for the demo. */
   get isInOrder(): boolean {
     return this.crates.length > 0 && this.crates.every(({ keepOrder }) => keepOrder);
+  }
+
+  /** The order was made for all of the songs. Between those of one mood it would leave gaps. */
+  get keepsOrder(): boolean {
+    return this.isInOrder && !this.wish.moods.length;
+  }
+
+  fits(track: Track): boolean {
+    return this.fitting.some((song) => songKey(song) === songKey(track));
   }
 
   /** Every song that is not left out, whatever its mood. */
@@ -103,7 +114,7 @@ export class Library {
     this.versions = [...versions.values()];
     this.present = present;
     // Songs are compared with each other, so this needs all of them, whatever the listener wishes for.
-    this.moods = sortByMood(this.takingPart);
+    this.moods = sortByMood(this.takingPart, this.isInOrder ? CHOSEN_SET : undefined);
     this.counts = new Map(MOODS.map((mood) => [mood, this.moods.get(mood)?.length ?? 0]));
     this.select();
   }
@@ -113,5 +124,7 @@ export class Library {
     const songs = this.takingPart;
     const chosen = new Set(moods.flatMap((mood) => this.moods.get(mood) ?? []));
     this.fitting = moods.length ? songs.filter((song) => chosen.has(song)) : songs;
+    const others = moods.length ? songs.filter((song) => !chosen.has(song)) : [];
+    this.sorted = [...this.fitting, ...others];
   }
 }
