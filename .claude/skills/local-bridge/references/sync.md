@@ -117,6 +117,7 @@ the listener who opens a song.
 - Up to four files at a time, and two cores left free. A song somebody wants to hear goes first
   and may use one of the free cores. Otherwise it first waits for another song to be through, about as long again.
 - A file is in line only once. Whoever asks for it again gets the same promise.
+- The studio's window says how many songs are to be measured, when that is done, and why one could not be.
 - One bad file must not end the pass. yt-dlp never visits an archived track again, so each sync and each studio start
   also measures every file the cache does not know, or knows from an older `ANALYSER_VERSION`.
 - The cache grows by one line for each result, which takes under a millisecond. With 5,000 beat maps it has some 50 to

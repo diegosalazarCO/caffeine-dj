@@ -23,7 +23,7 @@ ffmpeg, served from `127.0.0.1`, and a stand-in for `yt-dlp`. The project's clou
 
 | Command                                  | Does                                                                                                                                       |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run doctor`                         | Checks Node, yt-dlp, ffmpeg, disk space and Tailscale, and says how to fix each one                                                        |
+| `npm run doctor`                         | Checks that Node, yt-dlp, deno and ffmpeg are there and start, the disk space and Tailscale, and says how to fix each one                  |
 | `npm run sync -- <playlist-url> <crate>` | Downloads what is new, analyses it, reports added, already there and failed                                                                |
 | `npm run studio`                         | Keeps the Mac awake, serves the app and library, opens it in the browser, prints the phone's address. Run twice, it only opens the browser |
 
@@ -51,7 +51,8 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 - **Who may sync.** The Mac only, until the owner says the phone may too. `StudioStatus.maySync` tells the site.
 - **Which crate.** A playlist without a crate name goes to the crate it already fills, whatever that is called, and
   otherwise to one with its title, numbered if another playlist has it. `chooseCrate` decides, also for what
-  `npm run sync` suggests.
+  `npm run sync` suggests. The owner may give a folder any name in Finder, so the rules for names hold only for new
+  crates: `findCrate` looks among the folders first.
 
 ## Library on disk
 
@@ -82,7 +83,7 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 - `cleanSongName` makes the names for the site. The cache keeps the tags as they are and the files are never renamed, so
   a better rule needs no new measuring.
 - Write a whole file with `replaceFile`: a temporary file, then a rename.
-- Ignore names starting with a dot (`.DS_Store`, `._Title.webm`) and symbolic links.
+- Ignore names starting with a dot (`.DS_Store`, `._Title.webm`) and symbolic links. `sendFile` opens none either.
 - The analysis is the core's, run on the samples of `decodeMonoWithLog` from `shared/ffmpeg.ts`, with loudness from ffmpeg's
   `ebur128=peak=true:dualmono=true` (without `dualmono`, mono files read 3 LU too quiet). Digital silence measures
   minus infinity, which JSON turns into `null`. The browser and the Mac must
@@ -99,8 +100,9 @@ default,-generic`, or yt-dlp will fetch any address it is given, including ones 
 3. Check the `Host` header against a short list. That stops a hostile website from reaching the bridge
    through DNS tricks.
 4. Every write needs an allowed `Origin` and `Content-Type: application/json`.
-5. Never take a file path from a request. Tracks have opaque ids; crate names pass `normalizeCrateName`. An
-   address read back from `.playlist.json` passes `checkPlaylistUrl` again.
+5. Never take a file path from a request. Tracks have opaque ids. A crate name is that of a folder `listCrates` has
+   found, or passes `normalizeCrateName`. An address read back from `.playlist.json` passes `checkPlaylistUrl` again.
+   No answer contains a path of the Mac either, so a `Problem` that the page can show names none.
 6. Never use Tailscale Funnel, which would publish the library to the internet. Refuse to start if it is
    on, and refuse any request that carries `Tailscale-Funnel-Request`.
 
