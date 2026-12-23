@@ -1,0 +1,140 @@
+import type { ConductorState } from '../core/conductor.ts';
+import { beatAt, lastSegment, sourceAt, type Deck, type DeckId } from '../core/deck.ts';
+import { averageBpm } from '../core/grid.ts';
+import type { Mix } from '../core/plan.ts';
+import type { Crate, Track } from '../core/ports.ts';
+import { hasClearBeat } from '../core/track.ts';
+import type { Preset } from '../core/transition.ts';
+
+/** Everything the interface shows. */
+export interface SessionView {
+  readonly phase: ConductorState['phase'];
+  readonly paused: boolean;
+  readonly live: DeckView | null;
+  readonly next: DeckView | null;
+  /** Tempo that is heard now, or null when we do not trust our own guess. */
+  readonly bpm: number | null;
+  /** Both tracks are on the same beat. */
+  readonly locked: boolean;
+  /** One line about what comes next, or what went wrong. */
+  readonly message: string | null;
+  readonly canStart: boolean;
+  readonly canMixNext: boolean;
+  readonly preset: Preset;
+  readonly crates: readonly Crate[];
+  readonly crateId: string | null;
+  /** The open crate in playing order. */
+  readonly tracks: readonly Track[];
+  readonly inMixOrder: boolean;
+  /** Why a track was skipped, by track id. */
+  readonly problems: ReadonlyMap<string, string>;
+}
+
+export interface DeckView {
+  readonly track: Track;
+  readonly ready: boolean;
+  /** Seconds in the file. */
+  readonly positionS: number;
+  /** Zero until the track has been analysed. */
+  readonly lengthS: number;
+  /** The part of this track that is mixed, once the mix is settled. */
+  readonly mixWindow: { readonly fromS: number; readonly toS: number } | null;
+}
+
+/** What the session knows and the conductor does not. */
+export interface SessionFacts extends Pick<
+  SessionView,
+  'paused' | 'crates' | 'crateId' | 'tracks' | 'inMixOrder' | 'problems'
+> {
+  readonly offline: boolean;
+  /** The next track while it loads or waits. */
+  readonly upcoming: Track | null;
+  readonly trackOn: (deck: DeckId) => Track | undefined;
+}
+
+export function describeSession(
+  state: ConductorState,
+  { offline, upcoming, trackOn, ...shown }: SessionFacts,
+  nowS: number,
+): SessionView {
+  const live = 'live' in state ? state.live : null;
+  const mix = 'mix' in state ? state.mix : null;
+  const arriving = 'arriving' in state ? state.arriving : null;
+  const view = (deck: Deck): DeckView | null => {
+    const track = trackOn(deck.id);
+    return track ? deckView(track, deck, mix, nowS) : null;
+  };
+  return {
+    ...shown,
+    phase: state.phase,
+    preset: state.preset,
+    live: live && view(live),
+    next: arriving ? view(arriving) : upcoming && waiting(upcoming, state),
+    bpm: live && heardBpm(live, nowS),
+    locked: mix?.plan.beatMatched ?? false,
+    message: describeMoment(state, shown.tracks, offline, nowS),
+    canStart: state.phase === 'IDLE' && shown.tracks.length > 0,
+    canMixNext: state.phase === 'CRUISING' || state.phase === 'HOLD_LOOP',
+  };
+}
+
+function deckView(track: Track, deck: Deck, mix: Mix | null, nowS: number): DeckView {
+  const lengthS = deck.analysis.musicEndS;
+  const inFile = (timeS: number) => Math.min(lengthS, Math.max(0, sourceAt(deck, timeS)));
+  // The incoming deck has a position only once it starts; until then it waits at its entry.
+  const startS = deck.segments[0].atS;
+  return {
+    track,
+    ready: true,
+    positionS: inFile(Math.max(nowS, startS)),
+    lengthS,
+    mixWindow: mix && { fromS: inFile(Math.max(mix.startS, startS)), toS: inFile(mix.endS) },
+  };
+}
+
+function waiting(track: Track, state: ConductorState): DeckView {
+  const ready = 'next' in state && state.next.status === 'ready' ? state.next : null;
+  const lengthS = ready?.analysis.musicEndS ?? track.analysis?.musicEndS ?? 0;
+  return { track, ready: ready !== null, positionS: 0, lengthS, mixWindow: null };
+}
+
+/** The average over the bar around the playhead, so the number does not flicker with each beat. */
+function heardBpm(deck: Deck, nowS: number): number | null {
+  if (!hasClearBeat(deck.analysis)) return null;
+  const beat = beatAt(deck, nowS);
+  return averageBpm(deck.analysis.grid, beat - 2, beat + 2) * lastSegment(deck).rate;
+}
+
+function describeMoment(
+  state: ConductorState,
+  tracks: readonly Track[],
+  offline: boolean,
+  nowS: number,
+): string | null {
+  if (state.phase === 'PHASE_LOCKING') return countdown(state.live, state.mix, nowS);
+  if (state.phase === 'TRANSITIONING') return 'Mixing';
+  if (offline) return 'Lost the library';
+  switch (state.phase) {
+    case 'IDLE':
+      if (!tracks.length) return 'This crate is empty';
+      return {
+        new: null,
+        starved: 'The next track never arrived',
+        error: 'These files will not play',
+      }[state.reason];
+    case 'ANALYZING':
+      return 'Loading…';
+    case 'CRUISING':
+      return state.mixRequested && state.next.status === 'loading' ? 'Loading next…' : null;
+    case 'HOLD_LOOP':
+      return 'Loading next…';
+    case 'DECK_SWAP':
+      return null;
+  }
+}
+
+function countdown(live: Deck, { startS }: Mix, nowS: number): string {
+  const { beatsPerBar } = live.analysis.grid;
+  const bars = Math.ceil((beatAt(live, startS) - beatAt(live, nowS)) / beatsPerBar - 1e-6);
+  return `Mixing in ${bars} ${bars === 1 ? 'bar' : 'bars'}`;
+}

@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+import type { Deck, DeckId } from './deck.ts';
+import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
+import { laneAt } from './plan.ts';
+import type { TrackAnalysis } from './track.ts';
+import { automaticMixBars, planMix, type MixRequest } from './transition.ts';
+
+const START_S = 10;
+
+const onDeck = (analysis: TrackAnalysis, rate = 1): Deck => ({
+  id: 'A',
+  analysis,
+  segments: [{ atS: START_S, sourceS: 0, rate }],
+  entryBar: 0,
+});
+
+/** Plans a mix from bar 64 of the live track. */
+function mixInto(live: TrackAnalysis, next: TrackAnalysis, request: Partial<MixRequest> = {}) {
+  const { bpm, beatsPerBar } = live.grid;
+  const line = { bar: 64, timeS: START_S + (64 * beatsPerBar * 60) / bpm };
+  const deck: DeckId = 'B';
+  return planMix(
+    onDeck(live),
+    { deck, analysis: next },
+    { line, preset: 'blend', maxBars: 16, ...request },
+  );
+}
+
+const styleOf = (...args: Parameters<typeof mixInto>) => {
+  const { style, beats } = mixInto(...args).mix.plan;
+  return [style, beats];
+};
+
+describe('the first rule that fits decides', () => {
+  const unsure = steadyTrack(120, { confidence: 0.4 });
+
+  it('drops when Build was released with Mix Next pending, whatever the beats are', () => {
+    expect(styleOf(steadyTrack(120), unsure, { drop: true })).toEqual(['dropCut', 0]);
+  });
+
+  it('fades plainly when either beat is a guess', () => {
+    expect(styleOf(steadyTrack(120), unsure)).toEqual(['safeFade', 4]);
+    expect(styleOf(unsure, steadyTrack(90))).toEqual(['safeFade', 4]);
+  });
+
+  it('cuts when no tempo ratio fits', () => {
+    expect(styleOf(steadyTrack(120), steadyTrack(100))).toEqual(['brakeCut', 4]);
+  });
+
+  it.each(['blend', 'sweep', 'glitch'] as const)('otherwise plays %s', (preset) => {
+    expect(styleOf(steadyTrack(120), steadyTrack(126), { preset, maxBars: 8 })).toEqual([
+      preset,
+      32,
+    ]);
+  });
+});
+
+describe('room for the mix', () => {
+  it('halves it when the live track has under 16 bars left, and cuts under 8', () => {
+    expect(styleOf(steadyTrack(120, { bars: 80 }), steadyTrack(120))).toEqual(['blend', 64]);
+    expect(styleOf(steadyTrack(120, { bars: 79 }), steadyTrack(120))).toEqual(['blend', 32]);
+    expect(styleOf(steadyTrack(120, { bars: 71 }), steadyTrack(120))).toEqual(['brakeCut', 4]);
+  });
+
+  it('leaves the next track a phrase alone before it has to mix out', () => {
+    const next = (bars: number) => steadyTrack(120, { bars });
+    expect(styleOf(steadyTrack(120), next(40))).toEqual(['blend', 64]);
+    expect(styleOf(steadyTrack(120), next(39))).toEqual(['blend', 32]);
+    expect(styleOf(steadyTrack(120), next(23))).toEqual(['brakeCut', 4]);
+  });
+
+  it('counts the bars of a half-time track, which pass half as fast', () => {
+    // 8 bars of 140 BPM are 4 bars of 70 BPM: 4 to come in, 8 alone, 8 to leave.
+    expect(styleOf(steadyTrack(140), steadyTrack(70, { bars: 20 }))).toEqual(['blend', 32]);
+    expect(styleOf(steadyTrack(140), steadyTrack(70, { bars: 19 }))).toEqual(['brakeCut', 4]);
+  });
+});
+
+describe('the next track', () => {
+  const cues = { mixInBar: 8, dropBar: 32 };
+
+  it('comes in at its cue, on T0, at the tempo of the live one', () => {
+    const { mix, arriving } = mixInto(
+      steadyTrack(120),
+      steadyTrack(126, { cues, firstDownbeatS: 0.5 }),
+    );
+    expect(mix.startS).toBe(START_S + 128);
+    expect(mix.endS).toBe(START_S + 128 + 32);
+    expect(mix.incoming.segments).toEqual([
+      { atS: mix.startS, sourceS: 0.5 + (32 * 60) / 126, rate: expect.closeTo(120 / 126, 9) },
+    ]);
+    expect(arriving.entryBar).toBe(8 + 16);
+  });
+
+  it.each([
+    [120, 24],
+    [240, 16],
+    [60, 28],
+  ])('lands its drop on T1 in a sweep, also at %i BPM', (bpm, entryBar) => {
+    const { mix, arriving } = mixInto(steadyTrack(120), steadyTrack(bpm, { cues }), {
+      preset: 'sweep',
+      maxBars: 8,
+    });
+    expect(mix.incoming.segments[0]!.sourceS).toBeCloseTo((entryBar * 240) / bpm, 9);
+    expect(arriving.entryBar).toBe(32);
+  });
+
+  it('starts at its drop and at its own speed after a brake', () => {
+    const { mix } = mixInto(steadyTrack(120), steadyTrack(100, { cues }));
+    expect(mix.endS).toBe(mix.startS + 2);
+    expect(mix.incoming.segments).toEqual([{ atS: mix.endS, sourceS: 32 * 2.4, rate: 1 }]);
+    const short = mixInto(steadyTrack(120), steadyTrack(126, { bars: 20 })).mix;
+    expect(short.plan.style).toBe('brakeCut');
+    expect(short.incoming.segments[0]!.rate).toBe(1);
+  });
+
+  it('keeps the tempo of the build in a drop, if it can', () => {
+    const rateInto = (bpm: number) =>
+      mixInto(steadyTrack(120), steadyTrack(bpm), { drop: true }).mix.incoming.segments[0]!.rate;
+    expect(rateInto(126)).toBeCloseTo(120 / 126, 9);
+    expect(rateInto(100)).toBe(1);
+  });
+
+  it('starts one second into a plain fade, at its own speed', () => {
+    const { mix } = mixInto(steadyTrack(120), steadyTrack(123, { confidence: 0 }));
+    expect(mix.beatTimesS.map((beatS) => beatS - mix.startS)).toEqual([0, 1, 2, 3, 4]);
+    expect(mix.incoming.segments).toEqual([{ atS: mix.startS + 1, sourceS: 0, rate: 1 }]);
+  });
+
+  it('ignores a cue that leaves less than two phrases', () => {
+    const { mix } = mixInto(
+      steadyTrack(120),
+      steadyTrack(100, { bars: 47, cues: { dropBar: 32 } }),
+    );
+    expect(mix.incoming.segments[0]!.sourceS).toBe(0);
+  });
+
+  it('is brought to the common loudness', () => {
+    const { mix } = mixInto(steadyTrack(120), steadyTrack(120, { integratedLufs: -9 }));
+    expect(mix.incoming.trimDb).toBe(-5);
+  });
+});
+
+describe('key', () => {
+  const inKey = (camelot: string) => steadyTrack(120, { key: { camelot, confidence: 1 } });
+
+  it('shortens a blend of clashing keys, and nothing else', () => {
+    expect(automaticMixBars('blend', inKey('8A'), inKey('9A'))).toBe(16);
+    expect(automaticMixBars('blend', inKey('8A'), inKey('2A'))).toBe(8);
+    expect(automaticMixBars('blend', inKey('8A'), undefined)).toBe(16);
+    expect(automaticMixBars('sweep', inKey('8A'), inKey('9A'))).toBe(8);
+  });
+});
+
+describe('music played by people', () => {
+  it('sends the time of every beat, because they are not even', () => {
+    const live = playedTrack(118, seededRandom(7));
+    const { mix } = planMix(
+      onDeck(live),
+      { deck: 'B', analysis: steadyTrack(120) },
+      {
+        line: { bar: 64, timeS: START_S + live.grid.beatsS![256]! },
+        preset: 'blend',
+        maxBars: 8,
+      },
+    );
+    expect(mix.beatTimesS).toHaveLength(33);
+    for (const [beat, beatS] of mix.beatTimesS.entries())
+      expect(beatS).toBeCloseTo(START_S + live.grid.beatsS![256 + beat]!, 9);
+    expect(mix.incoming.segments.length).toBeGreaterThan(30);
+  });
+
+  it('compares the tempo where they meet, not the average of the song', () => {
+    // A song that speeds up from 95 to 125 BPM. Its average, 109, is far from 128.
+    const beatsS = [0];
+    for (let beat = 1; beat <= 512; beat++) beatsS.push(beatsS.at(-1)! + 60 / (95 + beat / 17));
+    const live = steadyTrack(109, { beatsS, musicEndS: beatsS.at(-1)! });
+    const at = (bar: number) => ({ bar, timeS: START_S + beatsS[bar * 4]! });
+    const styleFrom = (bar: number) =>
+      mixInto(live, steadyTrack(128), { line: at(bar) }).mix.plan.style;
+    expect(styleFrom(8)).toBe('brakeCut');
+    expect(styleFrom(108)).toBe('blend');
+  });
+
+  it('never overlaps a waltz with four to the floor', () => {
+    const waltz = steadyTrack(120, { beatsPerBar: 3 });
+    expect(styleOf(steadyTrack(120), waltz)).toEqual(['brakeCut', 4]);
+    expect(styleOf(waltz, steadyTrack(120))).toEqual(['brakeCut', 3]);
+  });
+
+  it('mixes two waltzes in bars of three', () => {
+    const waltz = steadyTrack(120, { beatsPerBar: 3 });
+    expect(styleOf(waltz, waltz)).toEqual(['blend', 48]);
+    expect(laneAt(mixInto(waltz, waltz).mix.plan, 'incoming', 'low', 24)).toBe(0);
+  });
+
+  it('lets a triplet feel ride over a straight beat, and rolls in thirds', () => {
+    const triplet = steadyTrack(77, { feel: 'triplet' });
+    const rollOf = (live: TrackAnalysis, next: TrackAnalysis) => {
+      const { plan } = mixInto(live, next, { preset: 'glitch', maxBars: 8 }).mix;
+      return laneAt(plan, 'outgoing', 'roll', 28);
+    };
+    expect(rollOf(triplet, steadyTrack(80))).toBe(1 / 3);
+    expect(rollOf(steadyTrack(80), triplet)).toBe(1 / 2);
+  });
+});

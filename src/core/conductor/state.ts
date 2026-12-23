@@ -1,0 +1,143 @@
+import type { Deck, DeckId, Segment } from '../deck.ts';
+import type { DeckStart, Lanes, Mix } from '../plan.ts';
+import type { LoadedTrack, Preset } from '../transition.ts';
+
+/** The half second is lead time for the stretch deck and for a timer that fires late. */
+export const LEAD_S = 0.5;
+/** Least warning a deck needs before it starts, jumps or changes tempo. */
+export const MIN_LEAD_S = 0.2;
+/** Least warning an effect needs. */
+export const EFFECT_LEAD_S = 0.05;
+/** A mix is sent this long before it starts, and Mix Next waits for a line of this many bars. */
+export const COMMIT_BARS = 4;
+
+export type NextTrack =
+  { readonly status: 'loading' } | ({ readonly status: 'ready' } & LoadedTrack);
+
+/** A build roll that is sounding, or about to. */
+export interface RunningBuild {
+  readonly startS: number;
+  /** A downbeat. The listener can bring it forward by letting go. */
+  readonly endS: number;
+  readonly released: boolean;
+}
+
+/** What a set remembers in every phase. */
+export interface Memory {
+  readonly preset: Preset;
+  /** The demo hands over after this many bars alone; the studio plays tracks in full. */
+  readonly maxSoloBars: number;
+}
+
+/** What it also remembers while music is playing. */
+interface Playing extends Memory {
+  readonly live: Deck;
+  readonly build: RunningBuild | null;
+  readonly mixRequested: boolean;
+}
+
+export interface Idle extends Memory {
+  readonly phase: 'IDLE';
+  readonly reason: 'new' | 'starved' | 'error';
+}
+
+export interface Analyzing extends Memory {
+  readonly phase: 'ANALYZING';
+  readonly failedLoads: number;
+}
+
+export interface Cruising extends Playing {
+  readonly phase: 'CRUISING';
+  readonly next: NextTrack;
+}
+
+/** The mix is sent and cannot change any more. */
+export interface Mixing extends Playing {
+  readonly phase: 'PHASE_LOCKING' | 'TRANSITIONING';
+  readonly mix: Mix;
+  readonly arriving: Deck;
+}
+
+/** Waiting for the old deck to free its memory, so that the third track can load. */
+export interface Swapping extends Playing {
+  readonly phase: 'DECK_SWAP';
+}
+
+/** The next track is late, so a phrase of the live one repeats. */
+export interface Holding extends Playing {
+  readonly phase: 'HOLD_LOOP';
+  readonly next: NextTrack;
+  readonly loop: { readonly startBar: number; readonly endBar: number; readonly jumps: number };
+}
+
+export type OnAir = Cruising | Mixing | Swapping | Holding;
+export type ConductorState = Idle | Analyzing | OnAir;
+
+/** Something the conductor has to know about. */
+export type Happening =
+  | { readonly type: 'start' }
+  | { readonly type: 'tick' }
+  | ({ readonly type: 'loaded' } & LoadedTrack)
+  | { readonly type: 'loadFailed' }
+  | { readonly type: 'deckReleased' }
+  | { readonly type: 'queueChanged' }
+  | { readonly type: 'mixNext' }
+  | { readonly type: 'setPreset'; readonly preset: Preset }
+  | { readonly type: 'buildDown' }
+  | { readonly type: 'buildUp' };
+
+/** `now` is audio time. The core never reads a clock. */
+export type ConductorEvent = Happening & { readonly now: number };
+
+/** The master roll and high-pass while Build is held, for the whole time it may last. */
+export interface BuildPlan {
+  readonly startS: number;
+  /** Everything is neutral again from here, unless `endBuild` brings it forward. */
+  readonly endS: number;
+  /** Audio time of every beat from the start on. */
+  readonly beatTimesS: readonly number[];
+  readonly lanes: Pick<Lanes, 'roll' | 'hpf'>;
+}
+
+/** What the mixer has to do. Every time in it is audio time and still to come. */
+export type SoundCommand =
+  | { readonly type: 'play'; readonly start: DeckStart }
+  | { readonly type: 'mix'; readonly mix: Mix }
+  | { readonly type: 'changeTempo'; readonly deck: DeckId; readonly segment: Segment }
+  /** From `segment.atS` on, jump back to `fromSourceS` whenever `toSourceS` is reached. */
+  | {
+      readonly type: 'loop';
+      readonly deck: DeckId;
+      readonly segment: Segment;
+      readonly fromSourceS: number;
+      readonly toSourceS: number;
+    }
+  /** Play on past the end of the loop. */
+  | { readonly type: 'endLoop'; readonly deck: DeckId; readonly segment: Segment }
+  | { readonly type: 'startBuild'; readonly build: BuildPlan }
+  | { readonly type: 'endBuild'; readonly atS: number };
+
+export type Command =
+  | SoundCommand
+  | { readonly type: 'loadNext' }
+  /** Forget the next track, loaded or not, and free its deck. */
+  | { readonly type: 'evictNext' }
+  /** The deck is silent: free its memory and answer with `deckReleased`. */
+  | { readonly type: 'release'; readonly deck: DeckId }
+  /** Fade the deck out, then free its memory. */
+  | { readonly type: 'stop'; readonly deck: DeckId };
+
+export type Step = readonly [ConductorState, readonly Command[]];
+
+export function initialState(maxSoloBars = Infinity): Idle {
+  return { phase: 'IDLE', reason: 'new', preset: 'blend', maxSoloBars };
+}
+
+export function memory({ preset, maxSoloBars }: Memory): Memory {
+  return { preset, maxSoloBars };
+}
+
+/** What carries over between two phases in which music plays. */
+export function playing({ live, build, mixRequested, ...rest }: OnAir): Playing {
+  return { ...memory(rest), live, build, mixRequested };
+}

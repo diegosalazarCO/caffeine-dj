@@ -1,7 +1,7 @@
 # Transition plans
 
 A plan is data: per deck, per lane, points of `[beat after T0, value, curve from the previous point]`. The
-exact data is in `prototype/plan.ts`. `K` is killed (gain 0). Lanes not listed stay neutral. Values are at
+exact data is in `src/core/plans.ts`. `K` is killed (gain 0). Lanes not listed stay neutral. Values are at
 the **start** of each bar; the last column is T1, where the next track stands alone.
 
 ## Blend: long, both tracks together
@@ -17,7 +17,8 @@ next mid  -12   -9   -6   -3    0    0    0    0   | 0
 next high -12   -6    0    0    0    0    0    0   | 0
 ```
 
-The 16-bar version is the same shape at half the pace, with the bass swap on bar 9.
+The 16-bar version is the same shape at half the pace, with the bass swap on bar 9. In 3/4 the bars have 3 beats
+and nothing else changes.
 
 **To try:** the bass band could bypass the fader and swap at full gain, because during the crossfade a
 single bass line dips by 3 dB just as the mix should feel strongest. Render both and compare the low band.
@@ -53,8 +54,8 @@ In the 16-bar version the roll takes the last 4 bars.
   quarter beat, then the next track at full level and its own speed.
 - **`dropCut`**, 0 bars: hard swap on a downbeat, from Build plus Mix Next.
 - **`safeFade`**, 4 seconds, in seconds because there is no beat to trust: the live bass goes in the first
-  quarter second, the live track fades out, the next one fades in from second 1 to 4 with its bass at
-  second 2. Both at rate 1.
+  quarter second, the live track fades out over all 4, the next one fades in from second 1 to 4 with its bass at
+  second 2. Equal power, both at rate 1. In the data one second counts as one beat.
 
 ## Measured
 

@@ -42,7 +42,7 @@ effect out to an adapter and pass its result in. Do not loosen the rule.
   the processor in `src/audio/worklets/` a thin shell around it. Worklets import only core and each other.
 
 Create a folder with its first file, not before. The PRD's file names map like this:
-`AutoDJConductor.ts` is `src/core/conductor.ts`, `plan.ts` and `grid.ts`; `BeatAnalyzer.worker.ts` is a shell
+`AutoDJConductor.ts` is `src/core/conductor.ts` with its folder, `transition.ts`, `plans.ts` and `grid.ts`; `BeatAnalyzer.worker.ts` is a shell
 in `src/audio` around `src/core/analysis/`; `SourceAdapter.ts` is a port in `src/core/ports.ts`.
 
 ## Reuse before you write
@@ -69,7 +69,9 @@ search these three homes, and extend what is there:
 A port is a TypeScript interface in `src/core/ports.ts`, named for what the core or UI needs, not for
 the technology behind it (`TrackSource`, not `BridgeClient`). The bridge's request and response types, with
 their validators, are in `src/core/bridge-api.ts`, because the site may not import `local-bridge/`. Create one when a second implementation
-or a test double actually needs it. One implementation and no test double means no port yet.
+or a test double actually needs it. One implementation and no test double means no port yet. Test doubles sit beside what they stand in for and are
+called `fake-*.ts`: `fake-mixer.ts` checks every order it gets, `fake-tracks.ts` makes steady and human tracks.
+Only tests import them.
 
 The transition plan is the most important boundary. The conductor returns **data** (which parameter,
 from what value, to what value, at which beat, along which curve) and `src/audio` plays that data. The
@@ -78,7 +80,7 @@ core never holds an audio node, and the audio layer never decides when to mix.
 ## Conventions
 
 - `src/core/tempo.ts` and `tempo.test.ts` show the house style: small pure functions, units in the
-  names (`deckABpm`, `startS`, `gainDb`), doc comments that give the reason, tests beside the code.
+  names (`liveBpm`, `startS`, `gainDb`), doc comments that give the reason, tests beside the code.
 - Import with the `.ts` extension. Node runs the bridge and scripts directly from TypeScript, so
   avoid syntax that needs compiling: no `enum`, no `namespace`, no constructor parameter properties.
 - Every component starts with `<script lang="ts">`, even an empty one. Without it `svelte-check`

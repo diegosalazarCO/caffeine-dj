@@ -9,12 +9,10 @@ The listener has never touched DJ gear and will press buttons at the wrong momen
 every one of those moments sound intended. It is a pure function, `step(state, event) -> [state,
 commands]`, so each promise below is a test with exact numbers and no sound card.
 
-**Start from the prototype.** `references/prototype/` holds a working conductor, grid and plans with 24
-tests, including 400 simulated hours of random tracks, late loads, failures and button mashing (23,304
-mixes, no silence, never three tracks loaded). It is dense research code, so port it into `src/core/` in
-the house style, keep its tests as the bar, and delete the folder when the port passes them. Run it with
-`node --test .claude/skills/conductor/references/prototype/*.test.ts`. `src/core/tempo.ts` already
-replaces its `matchTempo`.
+It is built: `src/core/conductor.ts` and its folder decide when, `src/core/transition.ts` chooses the mix
+and `src/core/plans.ts` holds the curves. `conductor.fuzz.test.ts` plays 100 random hours of late loads,
+failures and button mashing, and fails on silence, a third loaded track, a late order or two beats more than
+5 ms apart. Set its `SETS` to 1000 after changing the conductor; that takes under a minute.
 
 | Read                                                 | For                                                            |
 | ---------------------------------------------------- | -------------------------------------------------------------- |
@@ -27,7 +25,7 @@ replaces its `matchTempo`.
 - **live** and **next** are roles. After the first mix the live track sits on physical deck B, so never
   write "Deck A" for "the one playing".
 - **Beat** is the unit for every length inside an effect or plan. The PRD's 1, 1/2, 1/4, 1/8 are beats.
-- **Bar** is 4 beats. **Phrase** is 8 bars, counted from the track's first downbeat.
+- **Bar** is `grid.beatsPerBar` beats, 4 or 3. **Phrase** is 8 bars, counted from the track's first downbeat.
 - **T0** is where a transition starts and **T1** where the incoming track stands alone. Both are downbeats
   of the live track.
 - **Rate** is source seconds per second heard: 1 is native speed.
@@ -36,7 +34,8 @@ replaces its `matchTempo`.
 
 1. **Never clamp a tempo.** If neither the plain, half nor double ratio lands within ±10 %, the tracks do
    not match, and forcing them drifts audibly within a bar. Use `brakeCut`: the live track stops like a
-   record and the next one starts on the following downbeat at its own speed. Two unmatched tracks are
+   record and the next one starts on the following downbeat at its own speed, rate 1. A `dropCut` has no such
+   pause, so it keeps the live tempo when the two match. Two unmatched tracks are
    never audible together.
 2. **Follow the drummer.** Rock, metal, jazz and pop drift. When a track has a beat map, warp the next track onto
    the live one beat by beat. See "Tracks played by people" in `references/states.md`.
@@ -49,8 +48,9 @@ replaces its `matchTempo`.
    no beat-matching. A plain fade is fine; a mix on the wrong beat is not.
 6. **Commit early.** Send the whole plan 4 bars before T0. Mobile timers can fire a second late, and after
    that nothing has to be on time.
-7. **Never run out of music.** If the next track is not ready 2 seconds before the mix point, loop the
-   last phrase until it is, for up to 64 bars, then fade.
+7. **Never run out of music.** If the next track is not ready 2 seconds before the live one has to leave, loop
+   the last phrase until it is, for up to 64 bars, then fade. Passing the demo's `maxSoloBars` is no reason to
+   loop: the track simply plays on.
 8. **Plan the next track first.** Load it the moment the live one starts, not 30 seconds before the end,
    or Mix Next does nothing for most of the song.
 
@@ -60,28 +60,31 @@ Evaluated when the mix locks; the first match wins:
 
 1. Build released with Mix Next pending: `dropCut`
 2. Either grid confidence below 0.5: `safeFade`
-3. No tempo match, or not enough bars left on either side: `brakeCut`
+3. No tempo match, different metres, or not enough bars left on either side: `brakeCut`
 4. Otherwise the chosen preset. Automatic mixes last 16 bars for Blend and 8 for Sweep and Glitch.
    Mix Next always takes 8, at the next 4-bar line at least half a second away.
 
 **Key** (our addition; the PRD never mentions it). A long blend of two clashing keys sounds sour however
-well the beats align, and it is the mistake a non-DJ hears first. If both keys are known with confidence
-and are not neighbours on the Camelot wheel (same number, one step either side, or the same number with the
+well the beats align, and it is the mistake a non-DJ hears first. If both keys have confidence 0.5 or more and
+are not neighbours on the Camelot wheel (same number, one step either side, or the same number with the
 other letter), shorten Blend to 8 bars. Sweep and Glitch only ever tease the next track's highs, so they
 need no change. Nothing else depends on key, because key detection is still unvalidated.
 
 ## Two sets of controls
 
 The conductor owns the **deck strips** and the listener owns the **master rack**. They never write the
-same parameter, so holding Build or dragging the pad during a mix needs no special case. A plan names
+same parameter, so dragging the pad during a mix needs no special case. Build needs two, because it is timed in
+beats: it ends where the music under it changes course (T1, or the jump back of a hold loop), and the tempo
+does not glide while it lasts. A plan names
 only deck-strip lanes: `fader`, `low`, `mid`, `high`, `hpf`, `flDepth`, `flFb`, `roll`, `brake`.
 
 ## The order of a set
 
 `src/app/` owns the queue. "Queue Next" taps play first, in tap order; then the crate, wrapping round.
-When the crate order is free (dropped files, or a crate the owner has not ordered), sort by a greedy walk:
+When the crate order is free (`keepOrder` is false), `src/core/set-order.ts` sorts by a greedy walk:
 from the current track choose the unplayed one with the lowest cost, where tempo distance counts most,
-then key, then the jump in energy. In a random pile only about a third of pairs can be beat-matched, so
+then key, then the jump in loudness, which stands in for energy because the analysis has no such number. A
+dropped file has no analysis until it has been loaded once. Tracks without one keep their order at the end. In a random pile only about a third of pairs can be beat-matched, so
 ordering does more for the sound than any effect. Never reorder a playlist without showing it, and keep
 its original order one tap away.
 

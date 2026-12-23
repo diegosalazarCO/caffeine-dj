@@ -75,7 +75,8 @@ So measure how steady the track is, and choose:
 
 - **Steady** (the fixed grid stays within 10 ms in every 30-second stretch): `bpm` and `firstDownbeatS`.
 - **Human**: also a beat map, one time per beat, from `trackBeats` and `smoothBeats` in
-  `references/beat-map.ts`. The stretch deck then follows it beat by beat during a mix.
+  `references/beat-map.ts`. Cut off the beats before the first downbeat: the conductor takes entry 0 as beat 0.
+  The stretch deck then follows the map beat by beat during a mix.
 
 Error of the beat map on the same synthetic drummers, given the right tempo and after removing a constant offset:
 

@@ -1,0 +1,453 @@
+import { describe, expect, it } from 'vitest';
+import {
+  initialState,
+  padHomeS,
+  step,
+  type Command,
+  type ConductorState,
+  type Happening,
+} from './conductor.ts';
+import { FakeMixer } from './fake-mixer.ts';
+import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
+import type { TrackAnalysis } from './track.ts';
+
+type Script = [atS: number, event: Happening][];
+type Of<T extends Command['type']> = Extract<Command, { type: T }>;
+
+interface Options {
+  /** The track after the first. Null never arrives. */
+  next?: TrackAnalysis | null;
+  script?: Script;
+  untilS: number;
+  maxSoloBars?: number;
+}
+
+/** Plays a set in tenths of a second. The first track starts at 0.2 s, so 120 BPM bars fall on 0.2 + 2n. */
+function play(first: TrackAnalysis, { next = null, script = [], untilS, maxSoloBars }: Options) {
+  const mixer = new FakeMixer();
+  let state = initialState(maxSoloBars) as ConductorState;
+  const log: { atS: number; command: Command }[] = [];
+  const phases: string[] = [];
+  const send = (event: Happening) => {
+    const [after, commands] = step(state, { ...event, now: mixer.timeS });
+    if (after.phase !== state.phase) phases.push(after.phase);
+    state = after;
+    for (const command of commands) {
+      log.push({ atS: mixer.timeS, command });
+      if (!['loadNext', 'evictNext', 'release', 'stop'].includes(command.type))
+        mixer.run(command as Parameters<FakeMixer['run']>[0]);
+    }
+  };
+  send({ type: 'start' });
+  send({ type: 'loaded', deck: 'A', analysis: first });
+  if (next) send({ type: 'loaded', deck: 'B', analysis: next });
+  const rest = [...script];
+  for (let tenth = 1; tenth <= untilS * 10; tenth++) {
+    mixer.timeS = tenth / 10;
+    while (rest[0] && rest[0][0] <= mixer.timeS) send(rest.shift()![1]);
+    send({ type: 'tick' });
+    if (state.phase === 'DECK_SWAP') send({ type: 'deckReleased' });
+  }
+  const all = <T extends Command['type']>(type: T) =>
+    log.filter(({ command }) => command.type === type) as { atS: number; command: Of<T> }[];
+  return { state, phases, all, mixes: all('mix').map(({ command }) => command.mix) };
+}
+
+const at120 = steadyTrack(120);
+const mixNext: Happening = { type: 'mixNext' };
+const loaded = (analysis: TrackAnalysis): Happening => ({ type: 'loaded', deck: 'B', analysis });
+
+describe('an automatic mix', () => {
+  it('runs a whole set of phases by itself', () => {
+    const { phases, mixes } = play(at120, { next: steadyTrack(126), untilS: 260 });
+    expect(mixes).toHaveLength(1);
+    expect(mixes[0]!.plan).toMatchObject({ style: 'blend', beats: 64 });
+    expect(mixes[0]!.startS).toBeCloseTo(224.2, 9);
+    expect(phases).toEqual([
+      'ANALYZING',
+      'CRUISING',
+      'PHASE_LOCKING',
+      'TRANSITIONING',
+      'DECK_SWAP',
+      'CRUISING',
+    ]);
+  });
+
+  it('is sent 4 bars before it starts', () => {
+    const [sent] = play(at120, { next: at120, untilS: 230 }).all('mix');
+    expect(sent!.atS).toBeCloseTo(216.2, 9);
+  });
+
+  it('asks for the third track only when the first has left its deck', () => {
+    const { all } = play(at120, { next: at120, untilS: 260 });
+    expect(all('release')).toEqual([{ atS: 256.2, command: { type: 'release', deck: 'A' } }]);
+    expect(all('loadNext').map(({ atS }) => atS)).toEqual([0, 0, 256.2]);
+  });
+
+  it('comes after 32 bars alone in the demo', () => {
+    const { mixes } = play(at120, { next: at120, untilS: 120, maxSoloBars: 32 });
+    expect(mixes[0]!.startS).toBeCloseTo(64.2, 9);
+  });
+
+  it('is 8 bars long and a phrase later when the keys clash', () => {
+    const inKey = (camelot: string) => steadyTrack(120, { key: { camelot, confidence: 1 } });
+    const { mixes } = play(inKey('8A'), { next: inKey('2A'), untilS: 260 });
+    expect(mixes[0]!.plan.beats).toBe(32);
+    expect(mixes[0]!.startS).toBeCloseTo(240.2, 9);
+  });
+});
+
+describe('Mix Next', () => {
+  it('starts 8 bars on the next 4-bar line', () => {
+    const { mixes } = play(at120, { next: at120, untilS: 60, script: [[20, mixNext]] });
+    expect(mixes[0]!.plan.beats).toBe(32);
+    expect(mixes[0]!.startS).toBeCloseTo(24.2, 9);
+  });
+
+  it('counts once, however often it is tapped', () => {
+    const taps: Script = Array.from({ length: 10 }, (_, i) => [20 + i / 5, mixNext]);
+    const { mixes } = play(at120, {
+      next: at120,
+      untilS: 100,
+      script: [...taps, [30, mixNext]],
+    });
+    expect(mixes).toHaveLength(1);
+  });
+
+  it('leaves half a second of lead time', () => {
+    const startOf = (tapS: number) =>
+      play(at120, { next: at120, untilS: 40, script: [[tapS, mixNext]] }).mixes[0]!.startS;
+    expect(startOf(23.7)).toBeCloseTo(24.2, 9);
+    expect(startOf(23.8)).toBeCloseTo(32.2, 9);
+  });
+
+  it('is remembered while the next track loads', () => {
+    const { mixes } = play(at120, {
+      untilS: 60,
+      script: [
+        [20, mixNext],
+        [33, loaded(at120)],
+      ],
+    });
+    expect(mixes[0]!.startS).toBeCloseTo(40.2, 9);
+  });
+
+  it('works on every tenth of a second of two phrases', () => {
+    for (let tenth = 40; tenth < 200; tenth++) {
+      const tapS = tenth / 10;
+      const { mixes } = play(at120, { next: at120, untilS: 40, script: [[tapS, mixNext]] });
+      expect(mixes).toHaveLength(1);
+      const bar = (mixes[0]!.startS - 0.2) / 2;
+      expect(bar).toBeCloseTo(4 * Math.ceil((tapS + 0.5 - 0.2) / 8 - 1e-6), 9);
+    }
+  });
+});
+
+describe('a late next track', () => {
+  it('loops the last phrase, then ends the set', () => {
+    const { state, all, phases } = play(steadyTrack(120, { bars: 40 }), { untilS: 300 });
+    expect(state).toMatchObject({ phase: 'IDLE', reason: 'starved' });
+    expect(phases).toEqual(['ANALYZING', 'CRUISING', 'HOLD_LOOP', 'IDLE']);
+    const [loop] = all('loop');
+    expect(loop!.atS).toBeCloseTo(46.2, 9);
+    expect(loop!.command).toMatchObject({ fromSourceS: 32, toSourceS: 48 });
+    // It first jumps back at 48.2 s, and then repeats 64 bars.
+    expect(all('stop')[0]!.atS).toBeCloseTo(48.2 + 128, 9);
+  });
+
+  it('is mixed in from the loop, 8 bars long, on a 4-bar line', () => {
+    const { mixes, all } = play(steadyTrack(120, { bars: 40 }), {
+      untilS: 80,
+      script: [[52, loaded(at120)]],
+    });
+    expect(mixes[0]!.plan.beats).toBe(32);
+    // The loop came round at 48.2 s, so its middle is at 56.2 s.
+    expect(mixes[0]!.startS).toBeCloseTo(56.2, 9);
+    expect(all('endLoop')).toHaveLength(1);
+  });
+
+  it('does not make the demo loop while the song still has music', () => {
+    const { mixes, all } = play(at120, {
+      untilS: 120,
+      maxSoloBars: 32,
+      script: [[81, loaded(at120)]],
+    });
+    expect(all('loop')).toEqual([]);
+    expect(mixes[0]!.startS).toBeCloseTo(88.2, 9);
+  });
+
+  it('is replaced by the following one when its file is broken', () => {
+    const { all } = play(at120, { untilS: 10, script: [[5, { type: 'loadFailed' }]] });
+    expect(all('loadNext').map(({ atS }) => atS)).toEqual([0, 0, 5]);
+  });
+
+  it('gives way to a tapped track, whose deck is freed first', () => {
+    const { all, state } = play(at120, {
+      next: at120,
+      untilS: 10,
+      script: [[5, { type: 'queueChanged' }]],
+    });
+    expect(all('evictNext')).toHaveLength(1);
+    expect(state).toMatchObject({ phase: 'CRUISING', next: { status: 'loading' } });
+  });
+});
+
+it('gives up after three broken files at the start', () => {
+  let state: ConductorState = initialState();
+  const commands: Command[][] = [];
+  for (const type of ['start', 'loadFailed', 'loadFailed', 'loadFailed'] as const) {
+    const [after, sent] = step(state, { type, now: 0 });
+    state = after;
+    commands.push([...sent]);
+  }
+  expect(state).toMatchObject({ phase: 'IDLE', reason: 'error' });
+  expect(commands.map((sent) => sent.length)).toEqual([1, 1, 1, 0]);
+});
+
+it('recovers from a page that was frozen past the end of the music', () => {
+  const first = step(initialState(), { type: 'start', now: 0 })[0];
+  const [cruising] = step(first, { type: 'loaded', deck: 'A', analysis: at120, now: 0 });
+  const [ready] = step(cruising, { type: 'loaded', deck: 'B', analysis: at120, now: 1 });
+  const [, late] = step(ready, { type: 'tick', now: 300 });
+  expect(late[0]).toMatchObject({ type: 'mix', mix: { plan: { style: 'dropCut' } } });
+  const [, empty] = step(cruising, { type: 'tick', now: 300 });
+  expect(empty[0]).toMatchObject({ type: 'loop', segment: { atS: 300.2, sourceS: 240 } });
+});
+
+describe('the tempo after a mix', () => {
+  const { mixes, all } = play(at120, {
+    next: steadyTrack(126),
+    untilS: 120,
+    script: [[20, mixNext]],
+  });
+  const changes = all('changeTempo').map(({ command }) => command.segment);
+
+  it('holds for 4 bars, then goes home by half a percent per bar', () => {
+    const rates = [mixes[0]!.incoming.segments.at(-1)!.rate, ...changes.map(({ rate }) => rate)];
+    expect(changes[0]!.atS).toBeCloseTo(mixes[0]!.endS + 8, 9);
+    for (const [i, rate] of rates.slice(1).entries())
+      expect(rate / rates[i]! - 1).toBeLessThanOrEqual(0.005 + 1e-9);
+    expect(rates.at(-1)).toBe(1);
+    expect(changes).toHaveLength(10);
+  });
+
+  it('changes on downbeats, without moving the playhead', () => {
+    for (const { sourceS } of changes)
+      expect((sourceS * 126) / 240).toBeCloseTo(Math.round((sourceS * 126) / 240), 6);
+  });
+});
+
+describe('Build', () => {
+  const down: Happening = { type: 'buildDown' };
+  const up: Happening = { type: 'buildUp' };
+
+  it('tightens the roll from the next beat on, and lets go by itself after 16 beats', () => {
+    const { all } = play(at120, { next: at120, untilS: 40, script: [[20, down]] });
+    const { build } = all('startBuild')[0]!.command;
+    expect(build.startS).toBeCloseTo(20.2, 9);
+    expect(build.endS).toBeCloseTo(28.2, 9);
+    expect(build.beatTimesS[16]).toBeCloseTo(28.2, 9);
+    expect(build.lanes.roll!.map(([beat, length]) => [beat, length])).toEqual([
+      [0, 1],
+      [4, 1 / 2],
+      [8, 1 / 4],
+      [12, 1 / 8],
+    ]);
+    expect(build.lanes.hpf).toEqual([
+      [0, 20, 'step'],
+      [16, 800, 'exponential'],
+    ]);
+    expect(all('endBuild')).toEqual([]);
+  });
+
+  it('waits for a downbeat when it starts in the middle of a bar', () => {
+    const { all } = play(at120, { untilS: 40, script: [[20.4, down]] });
+    const { startS, endS } = all('startBuild')[0]!.command.build;
+    expect(startS).toBeCloseTo(20.7, 9);
+    expect(endS).toBeCloseTo(30.2, 9);
+  });
+
+  it('returns to the same track on the next downbeat', () => {
+    const { all, mixes } = play(at120, {
+      next: at120,
+      untilS: 40,
+      script: [
+        [20, down],
+        [23, up],
+      ],
+    });
+    expect(all('endBuild')[0]!.command.atS).toBeCloseTo(24.2, 9);
+    expect(mixes).toEqual([]);
+  });
+
+  it('still rolls up to the downbeat after a quick tap', () => {
+    const { all } = play(at120, {
+      untilS: 40,
+      script: [
+        [20.1, down],
+        [20.1, up],
+      ],
+    });
+    expect(all('startBuild')[0]!.command.build.startS).toBeCloseTo(20.2, 9);
+    expect(all('endBuild')[0]!.command.atS).toBeCloseTo(22.2, 9);
+  });
+
+  it('drops into the next track when Mix Next was tapped before letting go', () => {
+    const { all, mixes } = play(at120, {
+      next: steadyTrack(100),
+      untilS: 40,
+      script: [
+        [20, down],
+        [22, mixNext],
+        [25, up],
+      ],
+    });
+    expect(mixes[0]!.plan.style).toBe('dropCut');
+    expect(mixes[0]!.startS).toBeCloseTo(26.2, 9);
+    expect(all('endBuild')[0]!.command.atS).toBe(mixes[0]!.startS);
+  });
+
+  it('takes a bar more when the downbeat is too close for a deck to start', () => {
+    const { mixes } = play(at120, {
+      next: at120,
+      untilS: 40,
+      script: [
+        [20, down],
+        [22, mixNext],
+        [26.1, up],
+      ],
+    });
+    expect(mixes[0]!.startS).toBeCloseTo(28.2, 9);
+  });
+
+  it('drops by itself where a forgotten Build ends', () => {
+    const { mixes } = play(at120, {
+      next: at120,
+      untilS: 40,
+      script: [
+        [20, down],
+        [22, mixNext],
+      ],
+    });
+    expect(mixes).toHaveLength(1);
+    expect(mixes[0]!.plan.style).toBe('dropCut');
+    expect(mixes[0]!.startS).toBeCloseTo(28.2, 9);
+  });
+
+  it('ends with a mix it overlaps', () => {
+    const { mixes, all } = play(at120, {
+      next: steadyTrack(100),
+      untilS: 240,
+      script: [[222, down]],
+    });
+    expect(mixes[0]!.plan.style).toBe('brakeCut');
+    expect(all('startBuild')[0]!.command.build.endS).toBe(mixes[0]!.endS);
+  });
+
+  it('counts in the next track when it is pressed just before a cut', () => {
+    const { mixes, all } = play(at120, {
+      next: steadyTrack(100, { beatsPerBar: 3, feel: 'triplet' }),
+      untilS: 240,
+      script: [[225.8, down]],
+    });
+    const { startS, endS, beatTimesS, lanes } = all('startBuild')[0]!.command.build;
+    expect(startS).toBeCloseTo(mixes[0]!.endS, 9);
+    expect(beatTimesS[1]! - startS).toBeCloseTo(0.6, 9);
+    // The first downbeat of a waltz after 16 beats is beat 18.
+    expect(endS - startS).toBeCloseTo(18 * 0.6, 9);
+    expect(lanes.roll![1]![1]).toBe(1 / 3);
+  });
+
+  it('ends on a downbeat of the loop it goes round with', () => {
+    const live = playedTrack(120, seededRandom(6), { bars: 40 });
+    const { all } = play(live, { untilS: 80, script: [[60, down]] });
+    const { fromSourceS, toSourceS, segment } = all('loop')[0]!.command;
+    const { startS, endS } = all('startBuild')[0]!.command.build;
+    const lapS = toSourceS - fromSourceS;
+    const place = (atS: number) => (segment.sourceS + atS - segment.atS - fromSourceS) % lapS;
+    // The loop jumps back while it lasts.
+    expect(place(endS)).toBeLessThan(place(startS));
+    const downbeats = live.grid.beatsS!.filter((_, beat) => beat % 4 === 0);
+    const off = downbeats.map((beatS) => Math.abs(beatS - fromSourceS - place(endS)));
+    expect(Math.min(...off)).toBeLessThan(1e-6);
+  });
+
+  it('ends where a hold loop first jumps back', () => {
+    const { all } = play(steadyTrack(120, { bars: 40 }), { untilS: 60, script: [[45, down]] });
+    expect(all('startBuild')[0]!.command.build.endS).toBeCloseTo(54.2, 9);
+    expect(all('endBuild')[0]!.command.atS).toBeCloseTo(48.2, 9);
+  });
+
+  it('is cut short when a mix is sent that ends before it', () => {
+    const { mixes, all } = play(steadyTrack(120, { bars: 10 }), {
+      untilS: 30,
+      script: [
+        [4, down],
+        [5, loaded(steadyTrack(100))],
+        [9, down],
+      ],
+    });
+    expect(mixes[0]!.endS).toBeCloseTo(8.2, 9);
+    expect(all('endBuild')[0]!.command.atS).toBe(mixes[0]!.endS);
+    expect(all('startBuild')).toHaveLength(2);
+  });
+
+  it('ends with the set', () => {
+    const { all } = play(steadyTrack(120, { bars: 40 }), { untilS: 190, script: [[175, down]] });
+    const stoppedS = all('stop')[0]!.atS;
+    expect(stoppedS).toBeGreaterThan(175);
+    expect(all('endBuild')[0]!.command.atS).toBeCloseTo(stoppedS + 0.05, 9);
+  });
+
+  it('holds the tempo still, so that the roll and the music stay together', () => {
+    const { all } = play(at120, {
+      next: steadyTrack(126),
+      untilS: 70,
+      script: [
+        [20, mixNext],
+        [50, down],
+      ],
+    });
+    const { startS, endS } = all('startBuild')[0]!.command.build;
+    const during = all('changeTempo').filter(({ atS }) => atS > startS && atS < endS);
+    expect(during).toEqual([]);
+  });
+
+  it('rolls in thirds under a triplet feel', () => {
+    const { all } = play(steadyTrack(77, { feel: 'triplet' }), { untilS: 20, script: [[8, down]] });
+    const { roll } = all('startBuild')[0]!.command.build.lanes;
+    expect(roll!.map(([, length]) => length)).toEqual([1, 1 / 3, 1 / 6, 1 / 6]);
+  });
+
+  it('follows a drummer beat by beat', () => {
+    const live = playedTrack(118, seededRandom(5));
+    const { all } = play(live, { untilS: 40, script: [[20, down]] });
+    const { beatTimesS } = all('startBuild')[0]!.command.build;
+    const beats = live.grid.beatsS!.map((beatS) => beatS + 0.2);
+    const first = beats.findIndex((beatS) => beatS >= 20.05);
+    for (const [beat, beatS] of beatTimesS.entries())
+      expect(beatS).toBeCloseTo(beats[first + beat]!, 9);
+  });
+});
+
+describe('letting go of the pad', () => {
+  const landing = (nowS: number) => {
+    const { state } = play(at120, { untilS: 20 });
+    return padHomeS(state, nowS);
+  };
+
+  it('lands on the first quarter beat at least 100 ms away', () => {
+    expect(landing(20.1)).toBeCloseTo(20.2, 9);
+    expect(landing(20.11)).toBeCloseTo(20.325, 9);
+    for (let nowS = 20; nowS < 22; nowS += 0.013) {
+      const quarter = (landing(nowS) - 0.2) / 0.125;
+      expect(quarter).toBeCloseTo(Math.round(quarter), 6);
+      expect(landing(nowS) - nowS).toBeGreaterThanOrEqual(0.1 - 1e-6);
+      expect(landing(nowS) - nowS).toBeLessThanOrEqual(0.1 + 0.125 + 1e-6);
+    }
+  });
+
+  it('does not wait for a beat when nothing plays', () => {
+    expect(padHomeS(initialState(), 3)).toBe(3.1);
+  });
+});

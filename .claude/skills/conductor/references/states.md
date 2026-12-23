@@ -3,29 +3,29 @@
 Contents: [states](#states) · [events](#events) · [timing formulas](#timing-formulas) · [buttons](#buttons)
 · [queue and failures](#queue-and-failures) · [track data](#track-data)
 
-`prototype/conductor.ts` implements all of this. The labels and the roll timing are design, not yet run.
+`src/core/conductor/` implements all of this. The labels are in `src/app/view.ts`.
 
 ## States
 
 Four things live beside the state, not in it: paused (the conductor never hears about it), `buildHeld`,
 `next` (`empty`, `loading` or `ready`) and `mixRequested`.
 
-| State           | On entry                                   | Leaves when                                                   | Goes to         |
-| --------------- | ------------------------------------------ | ------------------------------------------------------------- | --------------- |
-| `IDLE`          | Reason: `new`, `ended`, `starved`, `error` | Start                                                         | `ANALYZING`     |
-| `ANALYZING`     | Load the first track                       | Loaded: play it, load the next                                | `CRUISING`      |
-|                 |                                            | Third failed load in a row                                    | `IDLE`          |
-| `CRUISING`      | Hold the tempo 4 bars, then glide home     | Mix Next, Build not held, next ready: lock at next 4-bar line | `PHASE_LOCKING` |
-|                 |                                            | 4 bars before the automatic T0, next ready                    | `PHASE_LOCKING` |
-|                 |                                            | Next became ready too late for that T0: next downbeat         | `PHASE_LOCKING` |
-|                 |                                            | Build released with Mix Next pending: next downbeat           | `PHASE_LOCKING` |
-|                 |                                            | 2 s before T0 and next not ready                              | `HOLD_LOOP`     |
-| `PHASE_LOCKING` | The whole plan is already sent             | T0                                                            | `TRANSITIONING` |
-|                 |                                            | T0 with a plan of zero bars, or a late tick                   | `DECK_SWAP`     |
-| `TRANSITIONING` | Nothing to do, the audio runs by itself    | T1                                                            | `DECK_SWAP`     |
-| `DECK_SWAP`     | Next becomes live, release the old deck    | The deck reports it is free: load the next track              | `CRUISING`      |
-| `HOLD_LOOP`     | Loop the last 8 bars before the mix point  | Next ready: next 4-bar line inside the loop, 8 bars           | `PHASE_LOCKING` |
-|                 |                                            | 64 bars looped: fade out                                      | `IDLE`          |
+| State           | On entry                                  | Leaves when                                                   | Goes to         |
+| --------------- | ----------------------------------------- | ------------------------------------------------------------- | --------------- |
+| `IDLE`          | Reason: `new`, `starved`, `error`         | Start                                                         | `ANALYZING`     |
+| `ANALYZING`     | Load the first track                      | Loaded: play it, load the next                                | `CRUISING`      |
+|                 |                                           | Third failed load in a row                                    | `IDLE`          |
+| `CRUISING`      | Hold the tempo 4 bars, then glide home    | Mix Next, Build not held, next ready: lock at next 4-bar line | `PHASE_LOCKING` |
+|                 |                                           | 4 bars before the automatic T0, next ready                    | `PHASE_LOCKING` |
+|                 |                                           | Next became ready too late for that T0: next 4-bar line       | `PHASE_LOCKING` |
+|                 |                                           | Build released with Mix Next pending: next downbeat           | `PHASE_LOCKING` |
+|                 |                                           | 2 s before the last possible T0 and next not ready            | `HOLD_LOOP`     |
+| `PHASE_LOCKING` | The whole plan is already sent            | T0                                                            | `TRANSITIONING` |
+|                 |                                           | T0 with a plan of zero bars, or a late tick                   | `DECK_SWAP`     |
+| `TRANSITIONING` | Nothing to do, the audio runs by itself   | T1                                                            | `DECK_SWAP`     |
+| `DECK_SWAP`     | Next becomes live, release the old deck   | The deck reports it is free: load the next track              | `CRUISING`      |
+| `HOLD_LOOP`     | Loop the last 8 bars before the mix point | Next ready: next 4-bar line inside the loop, 8 bars           | `PHASE_LOCKING` |
+|                 |                                           | 64 bars repeated: fade out                                    | `IDLE`          |
 
 `DECK_SWAP` waits for the release because the third track may only load once a buffer is free.
 
@@ -44,32 +44,45 @@ Four things live beside the state, not in it: paused (the conductor never hears 
 At 124 BPM a beat is 0.484 s, a bar 1.935 s, 4 bars 7.74 s, 8 bars 15.48 s and 16 bars 30.97 s.
 
 - Next line of `q` beats: `beat = max(0, ceil(beatOf(now + 0.5 s) / q) * q)`, then convert that beat back to
-  audio time. The half second is lead time for the stretch deck, which needs at least 0.2 s.
+  audio time. The half second is lead time for the stretch deck. Nothing for a deck is ever sent less than
+  0.2 s ahead: that includes the very first play and a `dropCut`.
+- The formulas below assume steady tracks in 4. For the rest, a bar is `beatsPerBar` beats and every time comes
+  from the beat map: see [tracks played by people](#tracks-played-by-people).
 - The next track starts at T0 from source second `firstDownbeat + entryBar * 4 * 60 / bpm`, at rate
   `masterBpm * k / bpm`, where `k` is 1/2, 1 or 2 next-track beats per master beat.
 - `masterBpm` is the live track's BPM times its current rate, never a separate variable.
 - `T1 = T0 + N * 240 / masterBpm`. The next track covers `N * k` of its own bars in that time.
-- Automatic T0 bar: `min(mixOutBar, floor((wholeBars - N) / 8) * 8)`, capped by `maxSoloBars` after entry.
+- Automatic T0 bar: `min(mixOutBar, floor((wholeBars - N) / 8) * 8)`, capped by `maxSoloBars` after entry. Ignore
+  a `mixOutBar` less than 8 bars after entry: a track that came in at its drop may already be past it.
 - `entryBar`: Blend uses `mixInBar`, else 0. Sweep and Glitch use `max(0, dropBar - N * k)`, so the drop
   lands on T1. Hard cuts start at `dropBar`, else `mixInBar`, else 0. Ignore a cue that leaves fewer than 16
   bars.
-- Fit: use the largest N of 16 and 8 where `N <= bars left in live` and `2N + 8 <= bars left in next`.
+- Fit: use the largest N of 16 and 8 where `N <= bars left in live` and `N * k + 8 + N <= bars left in next`: the
+  mix, a phrase alone and the mix out.
 - Glide: at each downbeat move the rate towards 1 by at most 0.5 %. From 1.10 that takes 20 bars.
+- A next track that is ready too late for T0 comes in on the next 4-bar line if 8 bars are left after it, else
+  on the next downbeat.
 - One tempo change is queued per deck at a time, just in time. Work out later moments from the pending
   clock, not the current one.
 
 ## Tracks played by people
 
-Not in the prototype, which assumes a machine-steady tempo. All its maths goes through `srcOfBeat` and
-`beatOfSrc`, so make those two interpolate in `beatsS` when it exists and the rest follows.
+`sourceAtBeat` and `beatAtSource` in `src/core/grid.ts` interpolate in `beatsS` when it exists. No other code may
+turn beats into seconds with a BPM, because on these tracks no two bars last equally long: T1, the commit time
+and the length of a build come from the beats too. A plan therefore carries `beatTimesS`, the audio time of each
+of its beats, and `src/audio` places every lane point with it.
 
 - The live track always plays at its own natural pace. The next one is warped onto it, beat by beat: for each
-  beat of the mix, `rate = next track's beat length / live track's beat length`. The plan carries those rates.
-- The ±10 % limit applies to every beat of the mix, not to the average.
-- After T1, stop warping and glide home as usual.
-- Two metres never overlap: 3/4 against 4/4 is a `brakeCut`. A 6/8 song counts as 4 with a triplet feel, so it
+  beat of the mix, `rate = length of the next track's k beats in its file / length of the live beat as heard`.
+  "As heard" includes the rate the live track plays at. At `k = 2` pin each half beat, or every second beat of
+  the next track drifts. The plan carries those rates, up to 129 segments for 16 bars at `k = 2`.
+- The ±10 % limit applies to every beat of the mix, not to the average. An unsmoothed map breaks it: with strokes
+  8 ms early or late, 2 of 400 pairs of drummers were refused, and 93 of 400 with 12 ms.
+- After T1, stop warping: keep the average rate of the last bar, then glide home as usual.
+- Two metres never overlap: 3/4 against 4/4 is a `brakeCut`. Two waltzes do overlap, for the same number of bars
+  with 3 beats each. A 6/8 song counts as 4 with a triplet feel, so it
   can ride over a straight beat, which sounds like a shuffle.
-- For a triplet feel, rolls go 1, 1/3, 1/6 of a beat. Halves and quarters would fight the song.
+- For a triplet feel, rolls go 1, 1/3, 1/6, 1/6 of a beat. Halves and quarters would fight the song.
 
 ## Buttons
 
@@ -87,11 +100,12 @@ Not in the prototype, which assumes a machine-steady tempo. All its maths goes t
 
 ## Queue and failures
 
-- Order: queued taps, then the crate, wrapping. A crate of one mixes into itself. An empty crate disables
+- Order: queued taps, then the crate, wrapping. A crate of one mixes into itself, so name a loaded track by its
+  deck and never by its id. A load that was replaced can still finish: count loads and drop all but the latest. An empty crate disables
   Start and says why.
 - A tapped track replaces the loaded next one in `CRUISING`, and the old one is freed before the new one is
   decoded. From `PHASE_LOCKING` on it waits its turn.
-- A file that fails is marked in the crate with the reason, and the set moves on.
+- A file that fails is marked in the crate with the reason, and the set moves on. So is one under 8 bars.
 - If the bridge disappears, what is loaded keeps playing. Retry every 5 seconds. Never switch the badge to
   `DEMO` in the middle of a set.
 
@@ -105,7 +119,7 @@ interface TrackAnalysis {
     bpm: number; // unrounded
     firstDownbeatS: number;
     confidence: number;
-    beatsS?: number[]; // one time per beat, when people play and the tempo wanders
+    beatsS?: number[]; // smoothed, one time per beat from the first downbeat on, when the tempo wanders
     beatsPerBar: 3 | 4;
     feel: 'straight' | 'triplet';
   };

@@ -1,0 +1,99 @@
+import type { DeckId, Segment } from './deck.ts';
+
+/** How a lane travels from the previous point to this one. `cosine` and `sine` keep equal power. */
+export type Curve = 'step' | 'linear' | 'exponential' | 'cosine' | 'sine';
+export type Point = readonly [beat: number, value: number, curve: Curve];
+
+/**
+ * The controls of one deck strip. `fader` is a gain, `low`, `mid` and `high` are dB, `hpf` is Hz,
+ * `flDepth` and `flFb` go from 0 to 1, `roll` is the length of the repeated slice in beats (0 is off)
+ * and `brake` goes from 0, full speed, to 1, stopped.
+ */
+export type Lane = 'fader' | 'low' | 'mid' | 'high' | 'hpf' | 'flDepth' | 'flFb' | 'roll' | 'brake';
+export type Lanes = Partial<Record<Lane, readonly Point[]>>;
+
+export type PlanStyle = 'blend' | 'sweep' | 'glitch' | 'brakeCut' | 'dropCut' | 'safeFade';
+
+/** A transition as pure data. Lanes that are not listed stay neutral. */
+export interface Plan {
+  readonly style: PlanStyle;
+  /** Length. A beat is one of the live track's, except in `safeFade`, where it is one second. */
+  readonly beats: number;
+  /** Both tracks are heard together, beat on beat. */
+  readonly beatMatched: boolean;
+  readonly outgoing: Lanes;
+  readonly incoming: Lanes;
+}
+
+/** A plan with its place in time. Sent whole, so that nothing has to be on time afterwards. */
+export interface Mix {
+  readonly plan: Plan;
+  /** T0, a downbeat of the live track. */
+  readonly startS: number;
+  /** T1, where the incoming track stands alone. */
+  readonly endS: number;
+  /**
+   * Audio time of every beat of the plan, first and last included. People do not play them evenly;
+   * between two of them time runs evenly.
+   */
+  readonly beatTimesS: readonly number[];
+  readonly outgoing: DeckId;
+  readonly incoming: DeckStart;
+}
+
+/** Everything a deck needs to start playing. */
+export interface DeckStart {
+  readonly deck: DeckId;
+  readonly trimDb: number;
+  /** The first one starts the deck. Each later one changes the tempo without moving the playhead. */
+  readonly segments: readonly Segment[];
+}
+
+/** An isolator band at or below this many dB is closed completely: gain 0. */
+export const KILL_DB = -60;
+/** The high-pass at rest. */
+export const HPF_OFF_HZ = 20;
+
+export const NEUTRAL: Readonly<Record<Lane, number>> = {
+  fader: 1,
+  low: 0,
+  mid: 0,
+  high: 0,
+  hpf: HPF_OFF_HZ,
+  flDepth: 0,
+  flFb: 0,
+  roll: 0,
+  brake: 0,
+};
+
+/** Value of a lane at a beat of the plan. */
+export function laneAt(
+  plan: Plan,
+  side: 'outgoing' | 'incoming',
+  lane: Lane,
+  beat: number,
+): number {
+  const points = plan[side][lane] ?? [];
+  const next = points.findIndex(([at]) => at > beat);
+  const from = points.at(next === -1 ? -1 : next - 1);
+  // Before the first point `next` is 0, which wraps round to the last one.
+  if (!from || next === 0) return NEUTRAL[lane];
+  const to = points[next];
+  if (!to) return from[1];
+  return interpolate(from, to, (beat - from[0]) / (to[0] - from[0]));
+}
+
+function interpolate([, start]: Point, [, end, curve]: Point, progress: number): number {
+  switch (curve) {
+    case 'step':
+      return start;
+    case 'linear':
+      return start + (end - start) * progress;
+    case 'exponential':
+      return start * (end / start) ** progress;
+    case 'cosine':
+      return end + (start - end) * Math.cos((progress * Math.PI) / 2);
+    case 'sine':
+      return start + (end - start) * Math.sin((progress * Math.PI) / 2);
+  }
+}

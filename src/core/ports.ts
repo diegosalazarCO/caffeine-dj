@@ -1,0 +1,74 @@
+import type { SoundCommand } from './conductor/state.ts';
+import type { DeckId } from './deck.ts';
+import type { TrackAnalysis } from './track.ts';
+
+/** Two decks and the listener's effects. Implemented by `src/audio`. */
+export interface Mixer {
+  /** The audio clock, in seconds. It stands still while paused. */
+  nowS(): number;
+  /** Also unlocks the sound, so the first call has to happen inside the listener's tap. */
+  resume(): Promise<void>;
+  /** Fades out before it stops the clock. */
+  pause(): Promise<void>;
+  /**
+   * Decodes a file onto a free deck and resolves once it can start, with a mono copy for the analyser
+   * if asked for one, else null. Rejects with a message the listener can read.
+   */
+  load(deck: DeckId, file: ArrayBuffer, wantsMono: boolean): Promise<MonoAudio | null>;
+  /** Resolves when the memory is free. Harmless on an empty deck, and never rejects. */
+  unload(deck: DeckId): Promise<void>;
+  /** Resolves when the deck is silent. */
+  fadeOut(deck: DeckId): Promise<void>;
+  /** Schedules what the conductor decided. Must not wait for anything. */
+  run(command: SoundCommand): void;
+  /** The pad follows the finger at once. Both axes go from -1 to 1 and are neutral at 0. */
+  movePad(x: number, y: number): void;
+  /** Starts the way back to neutral now and arrives at `neutralAtS`, a quarter-beat line. */
+  releasePad(neutralAtS: number): void;
+}
+
+/** Where tracks come from: the demo set, dropped files or the owner's Mac. Implemented by `src/sources`. */
+export interface TrackSource {
+  crates(): Promise<readonly Crate[]>;
+  /** The encoded file. Rejects with SourceUnreachable when it is worth trying again later. */
+  read(trackId: string): Promise<ArrayBuffer>;
+}
+
+/** Finds the beat, key and loudness of a track nobody has analysed yet. Runs `src/core/analysis`. */
+export interface TrackAnalyser {
+  analyse(audio: MonoAudio): Promise<TrackAnalysis>;
+}
+
+export interface MonoAudio {
+  readonly samples: Float32Array<ArrayBuffer>;
+  readonly sampleRate: number;
+}
+
+export interface Crate {
+  readonly id: string;
+  readonly name: string;
+  /** Somebody chose this order, as for the demo set. Otherwise the DJ may put neighbours that mix well. */
+  readonly keepOrder: boolean;
+  readonly tracks: readonly Track[];
+}
+
+export interface Track {
+  readonly id: string;
+  readonly title: string;
+  readonly artist?: string;
+  /** Missing for a dropped file until it has been loaded once. */
+  readonly analysis?: TrackAnalysis;
+  /** Shown beside the track: CC BY asks for credit where people can see it. */
+  readonly credit?: Credit;
+}
+
+export interface Credit {
+  readonly license: string;
+  readonly licenseUrl: string;
+  readonly sourceUrl: string;
+}
+
+/** The library cannot be reached right now, as when the Mac sleeps. The file itself may be fine. */
+export class SourceUnreachable extends Error {
+  override readonly name = 'SourceUnreachable';
+}

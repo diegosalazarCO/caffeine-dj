@@ -33,6 +33,24 @@ owner's Mac, and hosting costs nothing.
 | Effects quantised to 1/4 "or 1 bar"             | The pad follows the finger at once. Buttons snap to the beat or the bar             | A filter that waits for the beat feels broken                                                                  |
 | Limiter at -0.5 dBFS                            | -1 dBFS, with a real look-ahead limiter                                             | At -1 the peaks between samples stay just under 0. The browser's own compressor lets peaks through             |
 
+## Smaller choices: how it mixes
+
+The brief and the first plan left these open. Each is what somebody who has never heard of DJing would
+prefer.
+
+| When                                        | The DJ                                                              | Because                                                               |
+| ------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| The key is a guess                          | Ignores it below 50 % confidence                                    | A wrong key would shorten good mixes for nothing                      |
+| The demo's next track is still loading      | Plays on past the 32 bars, and loops only when the song itself ends | A loop sounds stuck. A longer solo sounds like a song                 |
+| The next track arrives after its moment     | Brings it in on the next line of 4 bars, or on any bar near the end | Songs change every 4 bars, so an entry there sounds planned           |
+| One track stops like a record               | Starts the next one at its own speed                                | After a tape stop there is no tempo left to keep                      |
+| Build meets a mix that ends                 | Ends the build there, and keeps the tempo still while it lasts      | The roll is timed for the beats of the old track                      |
+| Two waltzes follow each other               | Lets them overlap                                                   | Only different metres fight. Two in 3/4 fit as well as two in 4/4     |
+| Build is held on a song with a triplet feel | Rolls 1, 1/3, 1/6 and 1/6 of a beat                                 | Halves and quarters would fight the song, and 1/12 is a buzz          |
+| A file is shorter than 8 bars               | Skips it and says "Too short to mix"                                | There is no room for even one short mix                               |
+| Tracks are put in order                     | Uses loudness for energy, after tempo and key                       | It is the only measure of energy each analysed track has              |
+| Tracks have not been analysed yet           | Leaves them in their order, after the others                        | Finding their tempo means decoding them, and a phone has room for two |
+
 ## Corrections: how it is built
 
 | The brief says                                        | We do                                                                    | Because                                                                                                                                 |

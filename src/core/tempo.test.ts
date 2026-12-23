@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { matchTempo } from './tempo.ts';
+import { glideHome, matchTempo } from './tempo.ts';
 
 describe('matchTempo', () => {
-  it('stretches Deck B to Deck A when they are close', () => {
+  it('stretches the next track to the live one when they are close', () => {
     expect(matchTempo(126, 120)).toEqual({ rate: 1.05, beatRatio: 1 });
   });
 
@@ -23,5 +23,22 @@ describe('matchTempo', () => {
 
   it('refuses a pair that no option brings within 10%', () => {
     expect(matchTempo(100, 128)).toBeNull();
+  });
+});
+
+describe('glideHome', () => {
+  it.each([
+    [1.1, 20],
+    [0.9, 22],
+  ])('takes %d home in %i bars, never more than 0.5%% at once', (start, bars) => {
+    let rate = start;
+    let steps = 0;
+    while (rate !== 1) {
+      const next = glideHome(rate);
+      expect(Math.abs(next / rate - 1)).toBeLessThanOrEqual(0.005 + 1e-12);
+      rate = next;
+      steps++;
+    }
+    expect(steps).toBe(bars);
   });
 });
