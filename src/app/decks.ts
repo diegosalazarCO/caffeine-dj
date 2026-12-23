@@ -45,6 +45,11 @@ export class Decks {
     });
   }
 
+  /** Resolves when everything that was asked for until now is done. */
+  settled(): Promise<unknown> {
+    return this.work;
+  }
+
   private async empty(deck: DeckId) {
     await this.mixer.unload(deck);
     this.held.delete(deck);

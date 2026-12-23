@@ -2,6 +2,7 @@ import { cruise } from './conductor/cruise.ts';
 import { releaseBuild, startBuild } from './conductor/build.ts';
 import { hold } from './conductor/hold.ts';
 import {
+  awaitSong,
   initialState,
   memory,
   MIN_LEAD_S,
@@ -64,11 +65,13 @@ function respond(state: ConductorState, event: ConductorEvent): Step {
   switch (state.phase) {
     case 'IDLE':
       if (event.type !== 'start') return [state, []];
-      return [{ ...memory(state), phase: 'ANALYZING', failedLoads: 0 }, [{ type: 'loadNext' }]];
+      return [awaitSong(state, event.now), [{ type: 'loadNext' }]];
     case 'ANALYZING':
       if (event.type === 'loaded') return playFirst(state, event);
       if (event.type === 'soundFailed')
         return [{ ...memory(state), phase: 'IDLE', reason: 'noSound' }, []];
+      if (event.type === 'nothingLeft')
+        return [{ ...memory(state), phase: 'IDLE', reason: 'starved' }, []];
       if (event.type !== 'loadFailed') return [state, []];
       if (state.failedLoads + 1 >= MAX_FAILED_LOADS)
         return [{ ...memory(state), phase: 'IDLE', reason: 'error' }, []];
@@ -109,6 +112,8 @@ function respondOnAir(state: OnAir, event: ConductorEvent): Step {
 function decide(state: ConductorState, nowS: number): Step {
   if (state.phase === 'CRUISING') return cruise(state, nowS);
   if (state.phase === 'HOLD_LOOP') return hold(state, nowS);
+  if (state.phase === 'ANALYZING' && nowS >= state.untilS)
+    return [{ ...memory(state), phase: 'IDLE', reason: 'starved' }, [{ type: 'evictNext' }]];
   return [state, []];
 }
 

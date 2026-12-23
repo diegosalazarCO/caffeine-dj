@@ -295,6 +295,19 @@ describe('the wish', () => {
     expect(session.view()).toMatchObject({ songs: 0, next: { track: { id: '106' }, ready: true } });
   });
 
+  it('can start again when the library was empty for so long that the music ran out', async () => {
+    const { session, refresh, wait, start } = await studio([crate('x', at(100))]);
+    await start();
+    await refresh(crate('x'));
+    await wait(300);
+    expect(session.view()).toMatchObject({ phase: 'IDLE', canStart: false });
+    await refresh(crate('x', at(100)));
+    expect(session.view()).toMatchObject({
+      canStart: true,
+      message: 'The next track never arrived',
+    });
+  });
+
   it('can start with the one song that fits, also when it was the last one to play', async () => {
     const { session, list, read, wait, start } = await studio(
       [crate('x', at(100)), crate('y', at(102))],
@@ -302,7 +315,7 @@ describe('the wish', () => {
     );
     await start();
     for (const answer of [list, read]) answer.mockRejectedValue(new SourceUnreachable('asleep'));
-    await wait(400);
+    await wait(400 + 1800);
     expect(session.view().phase).toBe('IDLE');
     session.setWish({ leftOut: [] });
     session.setWish({ leftOut: ['y'] });

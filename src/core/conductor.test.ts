@@ -266,15 +266,17 @@ describe('Mix Next', () => {
 });
 
 describe('a late next track', () => {
-  it('loops the last phrase, then ends the set', () => {
-    const { state, all, phases } = play(steadyTrack(120, { bars: 40 }), { untilS: 300 });
+  it('loops the last phrase, then waits in silence, then ends the set', () => {
+    const { state, all, phases } = play(steadyTrack(120, { bars: 40 }), { untilS: 2000 });
     expect(state).toMatchObject({ phase: 'IDLE', reason: 'starved' });
-    expect(phases).toEqual(['ANALYZING', 'CRUISING', 'HOLD_LOOP', 'IDLE']);
+    expect(phases).toEqual(['ANALYZING', 'CRUISING', 'HOLD_LOOP', 'ANALYZING', 'IDLE']);
     const [loop] = all('loop');
     expect(loop!.atS).toBeCloseTo(46.2, 9);
     expect(loop!.command).toMatchObject({ fromSourceS: 32, toSourceS: 48 });
     // It first jumps back at 48.2 s, and then repeats 64 bars.
-    expect(all('stop')[0]!.atS).toBeCloseTo(48.2 + 128, 9);
+    const stoppedS = all('stop')[0]!.atS;
+    expect(stoppedS).toBeCloseTo(48.2 + 128, 9);
+    expect(all('evictNext')[0]!.atS).toBeCloseTo(stoppedS + 1800, 9);
   });
 
   it('is mixed in from the loop, 8 bars long, on a 4-bar line', () => {

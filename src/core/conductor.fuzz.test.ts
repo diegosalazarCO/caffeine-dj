@@ -26,7 +26,7 @@ const FOLLOWS: Record<ConductorState['phase'], ConductorState['phase'][]> = {
   TRANSITIONING: ['DECK_SWAP'],
   // A very short track passes through CRUISING within one step.
   DECK_SWAP: ['CRUISING', 'HOLD_LOOP'],
-  HOLD_LOOP: ['PHASE_LOCKING', 'IDLE'],
+  HOLD_LOOP: ['PHASE_LOCKING', 'ANALYZING'],
 };
 
 const FADES: readonly PlanStyle[] = ['safeFade', 'echoFade', 'sinkFade'];

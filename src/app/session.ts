@@ -205,6 +205,7 @@ export class Session {
   /** Has to be called inside the listener's tap, which is what unlocks the sound. */
   start() {
     if (!this.view().canStart) return;
+    this.paused = false;
     void this.ports.mixer.resume();
     this.send({ type: 'start' });
   }
@@ -301,7 +302,10 @@ export class Session {
         return void this.decks.free(command.deck).then(() => this.send({ type: 'deckReleased' }));
       case 'stop':
         void this.decks.fadeOut(command.deck);
-        return void this.decks.free(command.deck);
+        void this.decks.free(command.deck);
+        // The set goes on with the song that is on its way. With none it asks once more, or it would wait in vain.
+        if (!this.upcoming && this.retryAtS === Infinity) void this.loadNext();
+        return;
       case 'play':
       case 'mix':
         this.isAsked = this.upcoming?.tapped ?? false;
@@ -379,6 +383,8 @@ export class Session {
     const turn = this.queue.take() ?? this.makeDo();
     this.upcoming = turn;
     const result = turn ? await this.fetch(turn.track, load) : new Error('Nothing left to play');
+    // The song that ran out may still fade away, and nothing is in time with it.
+    if (this.state.phase === 'ANALYZING') await this.decks.settled();
     if (load !== this.load) return;
     if (!(result instanceof Error)) return this.send({ type: 'loaded', ...result });
 
@@ -404,8 +410,7 @@ export class Session {
       this.problems.set(upcoming.track.id, result.message);
       this.queue.markFailed(upcoming);
     }
-    // With nothing left, asking again in the middle of a set would never end.
-    if (upcoming || this.state.phase === 'ANALYZING') this.send({ type: 'loadFailed' });
+    this.send({ type: upcoming ? 'loadFailed' : 'nothingLeft' });
   }
 
   /**
