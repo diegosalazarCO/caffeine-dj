@@ -23,7 +23,6 @@ const { values, positionals } = parseArgs({
     /** Another one gives another set on `auto`. */
     seed: { type: 'string', default: String(DEMO_OPTIONS.seed) },
     folder: { type: 'string', default: 'public' },
-    port: { type: 'string', default: '4180' },
   },
 });
 const [out] = positionals;
@@ -33,7 +32,7 @@ if (!out || !preset)
     `Use: npm run render-set -- out.wav [--minutes 6] [--seed 1] [--preset ${PRESETS.join('|')}]`,
   );
 
-const { page, save, close } = await openHarness(values.folder, Number(values.port));
+const { page, save, close } = await openHarness(values.folder);
 try {
   const options = {
     ...{ ...DEMO_OPTIONS, preset, seed: Number(values.seed) },

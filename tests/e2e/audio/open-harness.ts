@@ -1,5 +1,7 @@
 // A browser with the audio harness in it, for the tools that render real files outside the tests.
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
 import { setTimeout as wait } from 'node:timers/promises';
 import { chromium, type Page } from '@playwright/test';
 import { browserOptions } from '../browser.ts';
@@ -12,7 +14,8 @@ export interface OpenHarness {
 }
 
 /** `folder` holds the files that the page may fetch. The harness has to be built already. */
-export async function openHarness(folder: string, port: number): Promise<OpenHarness> {
+export async function openHarness(folder: string): Promise<OpenHarness> {
+  const port = await freePort();
   const address = `http://127.0.0.1:${port}/caffeine-dj/harness.html`;
   // First, because without a browser there is nothing to serve and nobody to stop the server.
   const browser = await chromium.launch(browserOptions);
@@ -44,6 +47,15 @@ export async function openHarness(folder: string, port: number): Promise<OpenHar
     await close();
     throw error;
   }
+}
+
+/** With a fixed port, a second copy of the repository would hear the code and the songs of the first. */
+async function freePort(): Promise<number> {
+  const probe = createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address() as AddressInfo;
+  probe.close();
+  return port;
 }
 
 async function waitForServer(url: string): Promise<void> {

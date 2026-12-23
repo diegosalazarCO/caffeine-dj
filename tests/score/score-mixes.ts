@@ -199,7 +199,7 @@ async function main(
   const work = async (_: unknown, job: number) => {
     const folder = resolve(out, `job-${job}`);
     mkdirSync(folder, { recursive: true });
-    const harness = await openHarness(folder, 4300 + job);
+    const harness = await openHarness(folder);
     try {
       while (next < pairs.length) {
         const index = next++;
