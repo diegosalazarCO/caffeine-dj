@@ -1,4 +1,5 @@
 import { keysClash } from './key.ts';
+import { asShare } from './lib/share.ts';
 import { matchTempo, MAX_STRETCH } from './tempo.ts';
 import { hasClearBeat, type TrackProfile } from './track.ts';
 
@@ -19,11 +20,13 @@ export interface Choice<T> {
 
 /** Up to here nobody hears that a song is not at its own tempo. */
 const COMFORTABLE_STRETCH = 0.06;
+/** From there to the most that is allowed. */
+const AUDIBLE_STRETCH = MAX_STRETCH - COMFORTABLE_STRETCH;
 /** Two songs this far apart in loudness are a full jump. Loudness stands in for energy. */
 const ENERGY_RANGE_LU = 12;
 /** How much of its chances a good neighbour loses at the most comfortable stretch, and by a full jump. */
 const LOSS = { stretch: 0.5, jump: 0.8 };
-/** What is wrong with a song that can overlap, but not well. */
+/** What is wrong with a song that can overlap, but not well. Of the stretch only what is heard counts. */
 const COST = { fullStretch: 3, keyClash: 1, fullJump: 0.5, sameArtist: 2 };
 /** Among so many there is always a good one, and a phone does not stutter. */
 const MOST_COMPARED = 1000;
@@ -91,7 +94,7 @@ function leastBad<T extends Song>(
   for (const song of songs) {
     const stretch = song.profile ? stretchBetween(live, song.profile) : Infinity;
     if (stretch === Infinity) continue;
-    let cost = (COST.fullStretch * stretch) / MAX_STRETCH;
+    let cost = COST.fullStretch * asShare((stretch - COMFORTABLE_STRETCH) / AUDIBLE_STRETCH);
     cost += COST.fullJump * jumpBetween(live, song.profile!);
     if (keysClash(live.key, song.profile!.key)) cost += COST.keyClash;
     cost += COST.sameArtist * (1 - restOf(song));

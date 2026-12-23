@@ -105,6 +105,10 @@ describe('without a good neighbour', () => {
     const cut = song('cut', steadyTrack(95));
     expect(shares([again, sour, cut], { restOf })).toMatchObject({ sour: expect.closeTo(1) });
     expect(shares([again, cut], { restOf })).toMatchObject({ again: expect.closeTo(1) });
+    // An artist who has rested for a while may come back a little early, also with a stretch that nobody hears.
+    const soon = [song('soon', steadyTrack(126)), sour];
+    const { soon: share } = shares(soon, { restOf: ({ title }) => (title === 'soon' ? 0.6 : 1) });
+    expect(share).toBeCloseTo(1);
   });
 
   it('lets an artist rest when nothing overlaps, too', () => {

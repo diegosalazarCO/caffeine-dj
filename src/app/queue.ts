@@ -31,6 +31,8 @@ export class Queue {
   private readonly failed = new Set<string>();
   /** When each song was taken last. */
   private readonly heard = new Map<string, Heard>();
+  /** The song that each planned one was chosen to follow. Only for choices between songs that had been analysed. */
+  private readonly chosenFor = new Map<string, string>();
   private round = 0;
   private turn = 0;
   private tapped: readonly Track[] = [];
@@ -112,17 +114,23 @@ export class Queue {
   putBack({ track, tapped, before }: Turn) {
     if (before) this.heard.set(songKey(track), before);
     else this.heard.delete(songKey(track));
-    this.taken = this.taken.slice(0, -1);
+    this.untake();
     if (tapped) this.tapped = [track, ...this.tapped];
     else this.plan = [track, ...this.plan];
     this.listed = null;
   }
 
-  /** The last track taken will not play, so nobody hears it. */
+  /** The last track taken will not play. */
   markFailed({ track }: Turn) {
     this.failed.add(songKey(track));
-    this.taken = this.taken.slice(0, -1);
+    this.untake();
     this.repairPlan();
+  }
+
+  /** Nobody heard the last track taken, so it does not count. */
+  private untake() {
+    this.taken = this.taken.slice(0, -1);
+    this.turn--;
   }
 
   private readonly roundOf = (track: Track) => this.heard.get(songKey(track))?.round ?? 0;
@@ -131,13 +139,16 @@ export class Queue {
   /**
    * After a tap, a broken file or a song that vanished, the first planned song may not go with the latest
    * one. Then the plan begins where it does, and what was before that comes after the rest. If it goes with
-   * none of them but with others, there is a new plan.
+   * none of them but with others, there is a new plan. A song that was chosen for the latest one stays even if it
+   * does not go with it: then it is the least bad one.
    */
   private repairPlan() {
     const [first] = this.plan;
-    const latest = this.taken.at(-1)?.profile;
-    const fits = ({ profile }: Track) => mixesWell(latest, profile);
-    if (first && latest && !this.inOrder && !this.tapped.length && !fits(first)) {
+    const latest = this.taken.at(-1);
+    const fits = ({ profile }: Track) => mixesWell(latest?.profile, profile);
+    const isChosen = first && latest && this.chosenFor.get(songKey(first)) === songKey(latest);
+    const isInPlace = isChosen || (first && fits(first));
+    if (first && latest?.profile && !this.inOrder && !this.tapped.length && !isInPlace) {
       const { plan } = this;
       // Songs that begin another round wait for this one to end.
       const others = plan.findIndex((track) => this.roundOf(track) !== this.roundOf(first));
@@ -208,10 +219,13 @@ export class Queue {
   private choose(songs: readonly Track[]): Track {
     if (this.inOrder) return songs[0]!;
     const before = [...this.taken, ...this.tapped, ...this.plan].slice(-LONGEST_REST);
-    return chooseNext(songs, {
+    const last = before.at(-1);
+    const next = chooseNext(songs, {
       ...this.artists.after(before),
-      after: before.at(-1)?.profile,
+      after: last?.profile,
       random: this.random,
     });
+    if (last?.profile && next.profile) this.chosenFor.set(songKey(next), songKey(last));
+    return next;
   }
 }
