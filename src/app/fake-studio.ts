@@ -214,8 +214,11 @@ export type FakeStudio = Awaited<ReturnType<typeof fakeStudio>>;
 /** At the end of a phrase everything may rest for two beats. In the slow room they last 1.15 s: 24 looks at most. */
 export const TWO_BEATS_S = 24.5 * LOOK_S;
 
+/** Whoever takes out the last layer by hand hears nothing for 4 bars at most, which last 9.2 s in the slow room. */
+const FOUR_BARS_S = 9.3;
+
 /** What somebody notices who listens all the time, and what the phone has to hold for it. */
-export function listenTo({ heard, mixer, player, booth }: FakeStudio) {
+export function listenTo({ heard, mixer, player, booth, shown }: FakeStudio) {
   const found = {
     /** The longest time without any sound, and when it was too long. */
     ...{ silentS: 0, silences: [] as string[] },
@@ -230,11 +233,22 @@ export function listenTo({ heard, mixer, player, booth }: FakeStudio) {
     takeovers: 0,
   };
   let silentS = 0;
+  let last: readonly string[] = [];
+  /** What sounded last was taken out by the listener. */
+  const isWanted = () => {
+    const pads = shown.view.jam?.layers ?? [];
+    return (
+      last.length > 0 && last.every((layer) => pads.some((pad) => pad.layer === layer && pad.mine))
+    );
+  };
   const look = () => {
     const { songs, loops } = heard();
     const layers = Object.keys(loops);
-    silentS = songs.length || layers.length ? 0 : silentS + LOOK_S;
-    if (silentS > TWO_BEATS_S) found.silences.push(`${mixer.timeS.toFixed(2)} s`);
+    const isSilent = !songs.length && !layers.length;
+    silentS = isSilent ? silentS + LOOK_S : 0;
+    if (!isSilent) last = songs.length ? [] : layers;
+    if (silentS > (isWanted() ? FOUR_BARS_S : TWO_BEATS_S))
+      found.silences.push(`${mixer.timeS.toFixed(2)} s`);
     found.silentS = Math.max(found.silentS, silentS);
     if (songs.length && layers.includes('drums')) found.bothDrumsS += LOOK_S;
     if (songs.length > 0 !== found.songs > 0) found.takeovers++;
