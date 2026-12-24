@@ -656,6 +656,15 @@ describe('the two DJs', () => {
     expect(set.listed()).toEqual(['130', '129', '128']);
   });
 
+  it('remember the genres that are locked in while the remixes come and go', async () => {
+    const set = await studio(all);
+    const styles = ['house', 'dembow'] as const;
+    set.session.setWish({ remixer: { on: true, chosen: [metal.id], styles } });
+    expect(set.session.view().wish.remixer).toEqual({ on: true, chosen: [metal.id], styles });
+    await set.refresh(usual, carols);
+    expect(set.session.view().wish.remixer).toEqual({ on: true, chosen: [], styles });
+  });
+
   it('hand over to the one with songs when the last remix goes', async () => {
     const set = await studio(all);
     choose(set, true);

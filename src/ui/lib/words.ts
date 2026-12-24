@@ -15,7 +15,7 @@ export const parts = (count: number): string =>
   `${grouped(count)} ${count === 1 ? 'part' : 'parts'}`;
 
 /** Of the live Remixer. */
-export const styles = (count: number): string => `${count} ${count === 1 ? 'style' : 'styles'}`;
+export const genres = (count: number): string => `${count} ${count === 1 ? 'genre' : 'genres'}`;
 
 /** For the owner to read out after a night with the phone. */
 export function nightReport({ late, longestWaitS, bytes }: JamReport): string {

@@ -4,8 +4,10 @@ import type { Page, TestInfo } from '@playwright/test';
 import { ffmpeg } from '../../../shared/ffmpeg.ts';
 import { buildPlan } from '../../../src/core/conductor/build.ts';
 import {
-  ECHO_S,
+  DRUM_BEATS,
+  isDrum,
   LAYERS,
+  LOOP_BEATS,
   ROOMS,
   type Layer,
   type RoomId,
@@ -29,7 +31,13 @@ test.describe.configure({ timeout: 240_000 });
 
 /** Beat 0 is heard here. */
 const START = RATE;
-const FAST: readonly Stretch[] = [{ beat: 0, frame: START, room: 'fast' }];
+const tempoOf = (room: RoomId): readonly Stretch[] => [{ beat: 0, frame: START, room }];
+const FAST = tempoOf('fast');
+/** The second room from this beat on. */
+const changeOf = (from: RoomId, beat: Beat, to: RoomId): readonly Stretch[] => {
+  const first = tempoOf(from);
+  return [...first, { beat, frame: frameOf(first, beat), room: to }];
+};
 const FAST_BEAT = ROOMS.fast.beatFrames;
 /** A limit that the decks keep too, see `measure.ts`. */
 const CLICK = 3e-4;
@@ -40,6 +48,22 @@ function sound(id: SoundId, made: Made, options: Partial<MadeSound> = {}): MadeS
 }
 const tone = (id: SoundId, hz: number, options?: Partial<MadeSound>) =>
   sound(id, { kind: 'tone', hz }, options);
+/** As in a pack, the drums go round twice while the others do it once. */
+const lengthOf = (layer: Layer): Beat => (isDrum(layer) ? DRUM_BEATS : LOOP_BEATS);
+/** One of noise for each layer. */
+const hissing = (options: Partial<MadeSound> = {}) =>
+  LAYERS.map((layer, i) =>
+    sound(
+      layer,
+      { kind: 'noise', seed: i },
+      {
+        beats: lengthOf(layer),
+        channels: i % 2 ? 1 : 2,
+        once: layer === 'voice' || layer === 'fx',
+        ...options,
+      },
+    ),
+  );
 
 function clip(layer: Layer, id: SoundId, from: Beat, to: Beat | null = null, anchor = from): Clip {
   return { layer, sound: id, from, to, anchor };
@@ -48,6 +72,8 @@ function clip(layer: Layer, id: SoundId, from: Beat, to: Beat | null = null, anc
 function score(clips: readonly Clip[], from: Beat = 0, more: Partial<Score> = {}): Score {
   return { from, tempo: FAST, clips, gestures: [], ...more };
 }
+
+type PlayAct = Extract<LoopsOptions['acts'][number], { type: 'play' }>;
 
 /** The moment `S` before a beat, on the grid on which an offline render can stop. */
 const before = (beat: Beat, seconds: number, tempo = FAST) =>
@@ -66,14 +92,8 @@ const click = (samples: Float32Array) => Math.max(...treblePeaks(samples));
 
 test.beforeEach(({ page }) => open(page));
 
-test('seven layers over 16 rounds are the plain sum of their loops', async ({ page }, info) => {
-  const sounds = LAYERS.map((layer, i) =>
-    sound(
-      layer,
-      { kind: 'noise', seed: i },
-      { channels: i % 2 ? 1 : 2, once: layer === 'voice' || layer === 'fx', gain: 1 },
-    ),
-  );
+test('all layers over 16 rounds are the plain sum of their loops', async ({ page }, info) => {
+  const sounds = hissing({ gain: 1 });
   const rounds = 16 * 32;
   const clips = LAYERS.map((layer) => clip(layer, layer, 0, rounds + 32));
   const { worst, peak } = await page.evaluate(
@@ -92,22 +112,22 @@ test('seven layers over 16 rounds are the plain sum of their loops', async ({ pa
   expect(worst).toBeLessThanOrEqual(1e-6);
 });
 
-test('every beat of ten minutes is on its frame, through three changes of tempo', async ({
+test('every beat of ten minutes is on its frame, through all four tempos', async ({
   page,
 }, info) => {
-  const changes = [0, 256, 512, 704];
-  const rooms: readonly RoomId[] = ['fast', 'slow', 'fast', 'slow'];
+  const changes = [0, 256, 512, 768];
+  const rooms: readonly RoomId[] = ['fast', 'slow', 'dembow', 'house'];
   const tempo: Stretch[] = [];
   for (const [i, beat] of changes.entries())
     tempo.push({ beat, frame: tempo.length ? frameOf(tempo, beat) : START, room: rooms[i]! });
-  const sounds = (['fast', 'slow'] as const).map((room) =>
-    sound(room, { kind: 'ticks' }, { room, gain: 1 }),
+  const sounds = rooms.map((room) =>
+    sound(room, { kind: 'ticks' }, { room, beats: DRUM_BEATS, gain: 1 }),
   );
   // As the DJ would: each change is known some bars ahead, and until then the band plays on.
   const acts = changes.map((beat, i): LoopsOptions['acts'][number] => {
     const next = changes[i + 1];
-    const clips = [clip('drums', rooms[i]!, beat, next ?? null)];
-    if (next) clips.push(clip('drums', rooms[i + 1]!, next));
+    const clips = [clip('kick', rooms[i]!, beat, next ?? null)];
+    if (next) clips.push(clip('kick', rooms[i + 1]!, next));
     const known = tempo.slice(i, i + 2);
     return {
       ...{ type: 'play', atS: i ? before(beat, 1, tempo) : 0 },
@@ -126,11 +146,17 @@ test('every beat of ten minutes is on its frame, through three changes of tempo'
   expect(apart).toEqual({ bare: 0, heard: 0 });
 });
 
-for (const layer of ['band', 'bass', 'voice'] as const)
+for (const [layer, lowHz, highHz] of [
+  // The body of a kick that rings on and on, which is the worst that can be cut off.
+  ['kick', 45, 60],
+  ['band', 110, 440],
+  ['bass', 110, 440],
+  ['voice', 110, 440],
+] as const)
   test(`comes, goes round and goes without a click: ${layer}`, async ({ page }, info) => {
     const isVoice = layer === 'voice';
     const options = { beats: 8, once: isVoice, ...(isVoice && { lead: 4800 + 31_000 }) };
-    const sounds = [tone('low', 110, options), tone('high', 440, options)];
+    const sounds = [tone('low', lowHz, options), tone('high', highHz, options)];
     const c = (id: SoundId, from: Beat, to: Beat | null, anchor?: Beat) =>
       clip(layer, id, from, to, anchor);
     const steps: readonly [untilBeat: Beat, name: string, clips: readonly Clip[]][] = [
@@ -169,7 +195,7 @@ test('a score counts from its line on, as if there had never been another', asyn
     sound(id, { kind: 'noise', seed }, { beats: 8, gain: 1, once: id === 'e' || id === 'f' }),
   );
   const first = score([
-    clip('drums', 'a', 0),
+    clip('kick', 'a', 0),
     clip('bass', 'b', 0, 24),
     clip('band', 'c', 0, 16),
     clip('band', 'd', 16),
@@ -177,7 +203,7 @@ test('a score counts from its line on, as if there had never been another', asyn
   ]);
   const second = score(
     [
-      clip('drums', 'a', 0),
+      clip('kick', 'a', 0),
       clip('bass', 'b', 0, 28),
       clip('band', 'd', 13, null, 8),
       clip('riff', 'c', 16, 24),
@@ -206,34 +232,31 @@ test('a score counts from its line on, as if there had never been another', asyn
   expect(worstBefore).toBe(0);
 });
 
+/** As loud as the layers of a pack whose songs are at -14 LUFS. Kick, snare and hats are the drums of one song. */
+function loudSound(layer: Layer, turn: number): MadeSound {
+  const noise = (seed: number): Made => ({ kind: 'noise', seed: 10 * seed + turn });
+  const drum = (hz: number, everyBeats: number): Made => ({ kind: 'drum', hz, everyBeats });
+  const kinds: Readonly<Record<Layer, readonly [Made, number, Partial<MadeSound>?]>> = {
+    kick: [drum(40 + 15 * turn, 1), 0.65],
+    snare: [drum(180 + 20 * turn, 2), 0.35],
+    hats: [noise(1), 0.25],
+    perc: [noise(2), 0.7],
+    bass: [{ kind: 'tone', hz: 50 * turn }, 0.18],
+    band: [noise(3), 1.7, { channels: 2 }],
+    riff: [noise(4), 1.35, { channels: 2 }],
+    voice: [noise(5), 1.7, { once: true, lead: 40_000, tail: 40_000 }],
+    fx: [noise(6), 1, { once: true, beats: 8 }],
+  };
+  const [made, gain, options] = kinds[layer];
+  return sound(layer, made, { gain, beats: lengthOf(layer), ...options });
+}
+
 test('plays on when nobody sends a score for a minute, and never too loud', async ({
   page,
 }, info) => {
-  // As loud as the layers of a pack whose songs are at -14 LUFS.
-  const noise = (seed: number): Made => ({ kind: 'noise', seed });
-  const loudness = {
-    drums: 0.75,
-    shakers: 0.7,
-    bass: 0.18,
-    band: 1.7,
-    riff: 1.35,
-    voice: 1.7,
-    fx: 1,
-  };
-  const sounds = [1, 2]
-    .flatMap((turn) => [
-      sound(`drums${turn}`, { kind: 'drum', hz: 40 + 15 * turn, everyBeats: 1 }, { channels: 2 }),
-      sound(`shakers${turn}`, noise(turn)),
-      tone(`bass${turn}`, 50 * turn),
-      sound(`band${turn}`, noise(10 + turn), { channels: 2 }),
-      sound(`riff${turn}`, noise(20 + turn), { channels: 2 }),
-      sound(`voice${turn}`, noise(30 + turn), { once: true, lead: 40_000, tail: 40_000 }),
-      sound(`fx${turn}`, noise(40 + turn), { once: true, beats: 8 }),
-    ])
-    .map((one) => {
-      const layer = one.id.slice(0, -1) as Layer;
-      return { ...one, gain: loudness[layer] };
-    });
+  const sounds = [1, 2].flatMap((turn) =>
+    LAYERS.map((layer) => ({ ...loudSound(layer, turn), id: `${layer}${turn}` })),
+  );
   /** Phrases of 8 bars, and everything changes on each line. Written down 12 bars ahead, again and again. */
   const lastTickS = 30;
   const acts = Array.from({ length: lastTickS + 1 }, (_, atS): LoopsOptions['acts'][number] => {
@@ -270,11 +293,48 @@ test('plays on when nobody sends a score for a minute, and never too loud', asyn
   expect(late).toBe(0);
 });
 
+test('a beat in three parts gives the limiter no more to do than the same beat in one', async ({
+  page,
+}, info) => {
+  const [parts, others] = [
+    (['kick', 'snare', 'hats'] as const).map((layer) => loudSound(layer, 1)),
+    (['perc', 'bass', 'band', 'riff', 'voice'] as const).map((layer) => loudSound(layer, 1)),
+  ];
+  const whole = sound(
+    'whole',
+    { kind: 'sum', parts: parts.map(({ gain, made }) => [gain, made]) },
+    { beats: DRUM_BEATS, gain: 1 },
+  );
+  const play = async (beat: readonly MadeSound[]) => {
+    const clips = [...beat, ...others].map(({ id }) =>
+      clip(id === 'whole' ? 'kick' : (id as Layer), id, 0),
+    );
+    const { heard, bare } = await render(page, {
+      ...{ durationS: secondsAt(34), sounds: [...beat, ...others] },
+      acts: [{ type: 'play', atS: 0, score: score(clips) }],
+    });
+    // The parts take different times to come in, which is over by then.
+    return [bare, heard].map((sides) => between(sides[0]!, 2, 34)) as [Float32Array, Float32Array];
+  };
+  const [apart, one] = [await play(parts), await play([whole])];
+  const [bareError, heardError] = [0, 1].map((i) => peakOf([difference(apart[i]!, one[i]!)]));
+  const [barePeakDb, peakDb] = apart.map((samples) => gainToDb(peakOf([samples])));
+  report(info, { bareError, heardError, barePeakDb, peakDb });
+  // The limiter has to work here, or this would prove nothing.
+  expect(barePeakDb!).toBeGreaterThan(2);
+  expect(peakDb!).toBeLessThanOrEqual(-1);
+  expect(bareError!).toBeLessThan(1e-6);
+  expect(heardError!).toBeLessThan(1e-5);
+});
+
 /** From one tempo into the other: two bars of the band alone in a riser, and its last beat thrown into the echo. */
-function hinge(from: RoomId, to: RoomId, bedAfter: Beat): LoopsOptions & { tempo: Stretch[] } {
+function hinge(
+  from: RoomId,
+  to: RoomId,
+  bedAfter: Beat,
+): LoopsOptions & { tempo: readonly Stretch[] } {
   const line = 32;
-  const first: Stretch = { beat: 0, frame: START, room: from };
-  const tempo = [first, { beat: line, frame: frameOf([first], line), room: to }];
+  const tempo = changeOf(from, line, to);
   const metre = { beatsPerBar: 4, feel: ROOMS[from].feel } as const;
   const gestures: readonly Gesture[] = [
     { at: line - 8, ...pick(touchOf('riser', metre)) },
@@ -282,8 +342,8 @@ function hinge(from: RoomId, to: RoomId, bedAfter: Beat): LoopsOptions & { tempo
   ];
   const clips = [
     clip('band', 'old', 0, line),
-    clip('drums', 'before', 0, line - 8),
-    clip('drums', 'after', line),
+    clip('kick', 'before', 0, line - 8),
+    clip('kick', 'after', line),
     clip('band', 'new', line + bedAfter),
   ];
   return {
@@ -310,6 +370,8 @@ const pick = ({ beats, lanes }: Pick<Gesture, 'beats' | 'lanes'>) => ({ beats, l
 for (const [from, to, grid] of [
   ['fast', 'slow', 1 / 4],
   ['slow', 'fast', 1 / 3],
+  ['house', 'dembow', 1 / 4],
+  ['dembow', 'house', 1 / 3],
 ] as const)
   test(`the old band echoes in time with the new tempo: ${from} to ${to}`, async ({
     page,
@@ -321,7 +383,7 @@ for (const [from, to, grid] of [
     // The strip and the limiter hold everything back, the echo as much as the beat itself.
     const beat = attackOf(heard[0]!, secondsAt(20, tempo));
     const repeats = [0, 1, 2, 3].flatMap((n) => {
-      const dueS = secondsAt(31, tempo) + (n + 1) * ECHO_S;
+      const dueS = secondsAt(31, tempo) + (n + 1) * ROOMS[from].echoS;
       if (dueS < line + 0.01) return [];
       const inBeats = (dueS - line) / (ROOMS[to].beatFrames / RATE);
       return [{ inBeats, lateMs: 1000 * (attackOf(heard[0]!, dueS) - dueS), dueS }];
@@ -338,6 +400,110 @@ for (const [from, to, grid] of [
     expect(quietDb).toBeLessThan(-55);
   });
 
+for (const [from, to] of [
+  ['house', 'fast'],
+  ['fast', 'house'],
+  ['dembow', 'slow'],
+  ['slow', 'dembow'],
+] as const)
+  test(`the old band echoes no more when the new tempo has another echo: ${from} to ${to}`, async ({
+    page,
+  }, info) => {
+    const { tempo, ...options } = hinge(from, to, 8);
+    // The new band throws a beat too, and then rests, so that its echo can be heard.
+    const [thrown, rests] = [32 + 11, 32 + 12];
+    const [first, second] = options.acts as [PlayAct, PlayAct];
+    const clips = first.score.clips.map((one) =>
+      one.sound === 'new' ? { ...one, to: rests } : one,
+    );
+    const { heard } = await render(page, {
+      ...{ ...options, durationS: secondsAt(rests + 6, tempo) },
+      acts: [
+        { ...first, score: { ...first.score, clips } },
+        { ...second, score: { ...second.score, clips } },
+        {
+          ...{ type: 'play', atS: before(thrown - 4, 0, tempo) },
+          score: score(clips, thrown - 4, { tempo, gestures: [gesture('throw', thrown)] }),
+        },
+      ],
+    });
+    const lineS = secondsAt(32, tempo);
+    const loud = rms(between(heard[0]!, 10, 11, tempo));
+    const levelDb = (fromS: number, toS: number) =>
+      gainToDb(rms(heard[0]!.subarray(Math.round(fromS * RATE), Math.round(toS * RATE))) / loud);
+    // The strip and the limiter hold everything back by 8 ms. The new kick is silent, so only the old echo can be heard.
+    const oldDb = levelDb(lineS + 0.009, secondsAt(40, tempo) - 0.05);
+    const chainMs = 1000 * (attackOf(heard[0]!, secondsAt(41, tempo)) - secondsAt(41, tempo));
+    const repeats = [1, 2, 3].map((n) => {
+      const dueS = secondsAt(thrown, tempo) + n * ROOMS[to].echoS;
+      return {
+        errorMs: 1000 * (attackOf(heard[0]!, dueS) - dueS) - chainMs,
+        levelDb: levelDb(dueS, dueS + 0.25),
+      };
+    });
+    report(info, { oldDb, repeats });
+    expect(oldDb).toBeLessThan(-80);
+    for (const [i, { errorMs, levelDb }] of repeats.entries()) {
+      expect(Math.abs(errorMs)).toBeLessThan(1);
+      // Each one has 0.45 of the one before.
+      if (i) expect(levelDb - repeats[i - 1]!.levelDb).toBeCloseTo(gainToDb(0.45), 0);
+    }
+  });
+
+test('the pad echoes a beat later in whatever tempo plays', async ({ page }, info) => {
+  const tempo = changeOf('house', 16, 'dembow');
+  // One stroke in two bars, so that its echo can be heard.
+  const stroke: Made = { kind: 'drum', hz: 1500, everyBeats: 8 };
+  const sounds = (['house', 'dembow'] as const).map((room) =>
+    sound(room, stroke, { room, beats: 8, channels: 2 }),
+  );
+  const { heard } = await render(page, {
+    ...{ durationS: secondsAt(30, tempo), sounds },
+    acts: [
+      {
+        ...{ type: 'play', atS: 0 },
+        score: score([clip('band', 'house', 0, 16), clip('band', 'dembow', 16)], 0, { tempo }),
+      },
+      { type: 'pad', atS: before(6, 0, tempo), x: 0, y: 1 },
+    ],
+  });
+  const lateMs = (beat: Beat) => {
+    const dueS = secondsAt(beat, tempo);
+    return 1000 * (attackOf(heard[0]!, dueS) - dueS);
+  };
+  const errorsMs = [8, 24].flatMap((beat) => [1, 2].map((n) => lateMs(beat + n) - lateMs(beat)));
+  report(info, { errorsMs });
+  for (const error of errorsMs) expect(Math.abs(error)).toBeLessThan(1);
+});
+
+test('the echo that has to go before another tempo goes without a click', async ({
+  page,
+}, info) => {
+  const tempo = changeOf('dembow', 16, 'slow');
+  const sounds = [tone('strings', 1000, { room: 'dembow', beats: 8, channels: 2 })];
+  // Its first repeats are at full strength when the line comes.
+  const { heard } = await render(page, {
+    ...{ durationS: secondsAt(24, tempo), sounds },
+    acts: [
+      {
+        ...{ type: 'play', atS: 0 },
+        score: score([clip('band', 'strings', 0, 14)], 0, {
+          tempo,
+          gestures: [gesture('throw', 13)],
+        }),
+      },
+    ],
+  });
+  const ringing = between(heard[0]!, 15, 15.4, tempo);
+  const ringsDb = gainToDb(toneLevel(ringing, 1000) / 0.5);
+  const clicks = click(between(heard[0]!, 14.9, 24, tempo));
+  const afterDb = gainToDb(peakOf([between(heard[0]!, 16.05, 24, tempo)]));
+  report(info, { ringsDb, clicks, afterDb });
+  expect(ringsDb).toBeGreaterThan(-20);
+  expect(clicks).toBeLessThan(CLICK);
+  expect(afterDb).toBeLessThan(-100);
+});
+
 /** When the stroke that is due begins, in seconds: where it first gets a tenth as loud as it will be. */
 function attackOf(samples: Float32Array, dueS: number): number {
   const first = Math.round((dueS - 0.02) * RATE);
@@ -350,7 +516,7 @@ test('a score that comes too late is played in phase, and counted', async ({ pag
   const sounds = ['a', 'b', 'c'].map((id, seed) =>
     sound(id, { kind: 'noise', seed }, { beats: 8, gain: 1 }),
   );
-  const [a, b, c] = [clip('drums', 'a', 0), clip('band', 'b', 8), clip('riff', 'c', 8)];
+  const [a, b, c] = [clip('kick', 'a', 0), clip('band', 'b', 8), clip('riff', 'c', 8)];
   // A third of a beat after its line.
   const lateS = before(8, -0.15);
   const { bare, reports } = await render(page, {
@@ -476,7 +642,7 @@ test('what is called off before it begins leaves no trace', async ({ page }, inf
     sound('hiss', { kind: 'noise', seed: 1 }, { beats: 8 }),
     tone('strings', 1000, { beats: 8, channels: 2 }),
   ];
-  const clips = [clip('drums', 'hiss', 0), clip('band', 'strings', 0)];
+  const clips = [clip('hats', 'hiss', 0), clip('band', 'strings', 0)];
   // The first throw ends where the riser and the second throw would have begun.
   const [begun, last] = [gesture('throw', 7), gesture('throw', 23)];
   const off = [gesture('riser', 8), gesture('throw', 8), gesture('stutter', 14)];
@@ -501,29 +667,31 @@ test('what is called off before it begins leaves no trace', async ({ page }, inf
   expect(error).toBeLessThan(1e-6);
 });
 
-for (const [name, gestures] of [
-  ['', []],
-  [', also with a throw on its way', [gesture('throw', 15)]],
+for (const [name, room, gestures] of [
+  ['', 'fast', []],
+  [', also with a throw on its way', 'fast', [gesture('throw', 15)]],
+  [', also with a longer echo', 'house', []],
 ] as const)
   test(`the end: the drums stop, the band goes into the echo, and after 3 s nothing is left${name}`, async ({
     page,
   }, info) => {
+    const tempo = tempoOf(room);
     const sounds = [
-      tone('kick', 60, { beats: 8 }),
-      tone('strings', 1000, { beats: 8, channels: 2 }),
-      tone('later', 440, { beats: 8 }),
+      tone('kick', 60, { room, beats: 8 }),
+      tone('strings', 1000, { room, beats: 8, channels: 2 }),
+      tone('later', 440, { room, beats: 8 }),
     ];
-    const clips = [clip('drums', 'kick', 0), clip('band', 'strings', 0), clip('riff', 'later', 24)];
+    const clips = [clip('kick', 'kick', 0), clip('band', 'strings', 0), clip('riff', 'later', 24)];
     const line = 12;
     const { heard, bare, reports, leftAtS } = await render(page, {
-      ...{ durationS: secondsAt(line) + 5, sounds },
+      ...{ durationS: secondsAt(line, tempo) + 5, sounds },
       acts: [
-        { type: 'play', atS: 0, score: score(clips, 0, { gestures }) },
-        { type: 'leave', atS: before(line, 0.2), atFrame: frameOf(FAST, line) },
-        { type: 'drop', atS: secondsAt(line) + 3.1, ids: [] },
+        { type: 'play', atS: 0, score: score(clips, 0, { tempo, gestures }) },
+        { type: 'leave', atS: before(line, 0.2, tempo), atFrame: frameOf(tempo, line) },
+        { type: 'drop', atS: secondsAt(line, tempo) + 3.1, ids: [] },
       ],
     });
-    const lineS = secondsAt(line);
+    const lineS = secondsAt(line, tempo);
     const levelAt = (samples: Float32Array, afterS: number, hz: number) =>
       gainToDb(
         toneLevel(samples.subarray((lineS + afterS) * RATE, (lineS + afterS + 0.2) * RATE), hz) /
@@ -531,7 +699,9 @@ for (const [name, gestures] of [
       );
     const kickDb = levelAt(bare[0]!, 0.01, 60);
     // While the band fades, and then one value for each repeat.
-    const echoDb = [0, 1, 2, 3, 4, 5].map((n) => levelAt(heard[0]!, 0.1 + n * ECHO_S, 1000));
+    const echoDb = [0, 1, 2, 3, 4, 5].map((n) =>
+      levelAt(heard[0]!, 0.1 + n * ROOMS[room].echoS, 1000),
+    );
     const restDb = gainToDb(peakOf([heard[0]!.subarray((lineS + 2.9) * RATE)]));
     const clicks = click(heard[0]!.subarray((lineS - 1) * RATE));
     const leftS = leftAtS.map((atS) => atS - lineS);
@@ -552,6 +722,37 @@ for (const [name, gestures] of [
     expect(reports.at(-1)!.bytes).toBe(0);
   });
 
+test('the next evening hears nothing of the last one', async ({ page }, info) => {
+  const tempo = tempoOf('house');
+  const sounds = [
+    tone('strings', 1000, { room: 'house', beats: 8, channels: 2 }),
+    tone('later', 60, { room: 'house', beats: 8 }),
+  ];
+  const line = 12;
+  const lineS = secondsAt(line, tempo);
+  // It gets the same strip, and begins only after all that could still be in its echo.
+  const start: Stretch = { beat: 0, frame: Math.round((lineS + 4) * RATE), room: 'house' };
+  const { heard } = await render(page, {
+    ...{ durationS: lineS + 6, sounds, ready: ['strings'] },
+    acts: [
+      { type: 'play', atS: 0, score: score([clip('band', 'strings', 0)], 0, { tempo }) },
+      { type: 'leave', atS: before(line, 0.2, tempo), atFrame: frameOf(tempo, line) },
+      { type: 'load', atS: before(line, -3.05, tempo), ids: ['later'] },
+      {
+        ...{ type: 'play', atS: before(line, -3.1, tempo) },
+        score: score([clip('kick', 'later', 0)], 0, { tempo: [start] }),
+      },
+    ],
+  });
+  const oldDb = gainToDb(
+    peakOf([heard[0]!.subarray(Math.round((lineS + 3) * RATE), start.frame - 0.01 * RATE)]),
+  );
+  const newDb = gainToDb(rms(heard[0]!.subarray(start.frame + RATE)));
+  report(info, { oldDb, newDb });
+  expect(newDb).toBeGreaterThan(-12);
+  expect(oldDb).toBeLessThan(-100);
+});
+
 for (const [name, afterS] of [
   ['before the last one stops', -0.1],
   ['while the last one rings', 0.2],
@@ -571,13 +772,13 @@ for (const [name, afterS] of [
       acts: [
         {
           ...{ type: 'play', atS: 0 },
-          score: score([clip('drums', 'old', 0), clip('band', 'strings', 0)]),
+          score: score([clip('hats', 'old', 0), clip('band', 'strings', 0)]),
         },
         { type: 'leave', atS: before(line, 0.35), atFrame: frameOf(FAST, line) },
         { type: 'load', atS: before(line, 0.3), ids: ['new'] },
         {
           ...{ type: 'play', atS: before(line, 0.25) },
-          score: score([clip('drums', 'new', 0)], 0, { tempo: slow }),
+          score: score([clip('hats', 'new', 0)], 0, { tempo: slow }),
         },
       ],
     });
@@ -651,6 +852,7 @@ test.describe('real files, Opus in WebM', () => {
       loop: {},
       stereo: { channels: 2 },
       slow: { room: 'slow' },
+      drums: { room: 'house', beats: DRUM_BEATS },
       sung: { once: true, lead: 46_272, tail: 46_272 },
     } satisfies Record<string, Partial<MadeSound>>)) {
       const made = sound(id, { kind: 'drum', hz: 1000, everyBeats: 1 }, options);
@@ -705,13 +907,7 @@ test.describe('real files, Opus in WebM', () => {
 });
 
 test('loops cost no more than two songs', async ({ page }, info) => {
-  const sounds = LAYERS.map((layer, i) =>
-    sound(
-      layer,
-      { kind: 'noise', seed: i },
-      { channels: i % 2 ? 1 : 2, once: layer === 'voice' || layer === 'fx' },
-    ),
-  );
+  const sounds = hissing();
   const all = score(LAYERS.map((layer) => clip(layer, layer, 0, 1024)));
   const kinds: readonly Load[] = ['nothing', 'nothing again', 'loops', 'one song', 'two songs'];
   const [seconds, turns] = [30, 3];
@@ -740,7 +936,7 @@ test('in real time, with taps at the last moment and a pause', async ({ page }, 
     tone('low', 110, { beats: 8, gain: 0.3 }),
     tone('high', 220, { beats: 8, gain: 0.3 }),
   ];
-  const ticks = clip('drums', 'ticks', 0);
+  const ticks = clip('kick', 'ticks', 0);
   // Between two ticks, which are clicks themselves.
   const pauseAt = 18.3;
   // Each tap swaps the drone on the next beat, 0.12 s ahead. In between, the same score comes again and again.

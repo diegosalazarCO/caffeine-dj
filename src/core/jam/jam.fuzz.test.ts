@@ -2,12 +2,13 @@
 // listener who taps whatever there is at any moment. The player refuses every score that it could not play.
 import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../lib/random.ts';
-import { anyTap, PlayedEvening } from './fake-evening.ts';
 import { lineAt } from './course.ts';
+import { anyTap, anyWish, FakeEvening, PlayedEvening } from './fake-evening.ts';
 import { fakePack } from './fake-pack.ts';
-import type { JamState } from './jam.ts';
-import { LAYERS, SAMPLE_RATE } from './loops.ts';
-import { brokenChords, nightFrom } from './measures.ts';
+import { momentAt, type JamState, type Tap } from './jam.ts';
+import type { Random } from './journey.ts';
+import { LAYERS } from './loops.ts';
+import { brokenChords, brokenRules, misfits, newKeysOverEcho, nightFrom } from './measures.ts';
 import { beatOf } from './score.ts';
 
 const pack = fakePack();
@@ -28,9 +29,9 @@ const layersAt = (state: JamState, beat: number) => Object.keys(lineAt(state, be
  * But the drums come back after 4 bars.
  */
 function quietUntil(before: JamState, after: JamState, nowFrame: number): number {
-  const beat = Math.ceil(beatOf(before.tempo, nowFrame + 0.12 * SAMPLE_RATE));
+  const { beat } = momentAt(before, nowFrame);
   const isEmptied = layersAt(before, beat).length <= 1 && !layersAt(after, beat).length;
-  const drums = after.holds.find(({ layer, sound }) => layer === 'drums' && sound === null);
+  const drums = after.holds.find(({ layer, sound }) => layer === 'kick' && sound === null);
   return isEmptied && drums ? Math.min(drums.until, beat + 16) : 0;
 }
 
@@ -55,18 +56,17 @@ async function playHour(seed: number) {
     if (random() < 0.01) evening.loadS = 0.1 + 8 * random() ** 3;
     if (random() < 0.002) evening.mac = evening.mac ? null : new Set();
     await evening.fetch();
-    if (!startedAt()) {
-      evening.start();
-      continue;
-    }
-    evening.happens({ type: 'tick' });
+    // A few seconds go by before anybody presses play, and the pads can be tapped already.
+    if (startedAt()) evening.happens({ type: 'tick' });
+    else if (evening.nowS > 5) evening.start();
     // Sometimes nobody taps for minutes, and sometimes somebody taps three times in a second.
     if (evening.nowS < tapS) continue;
     tapS = evening.nowS + (random() < 0.4 ? 0.3 * random() : random() < 0.95 ? 10 * random() : 100);
     taps++;
     const before = evening.state;
     evening.happens({ type: 'tap', tap: anyTap(before, random) });
-    quietTo = Math.max(quietTo, quietUntil(before, evening.state, evening.nowFrame));
+    if (before.chapters.length)
+      quietTo = Math.max(quietTo, quietUntil(before, evening.state, evening.nowFrame));
   }
   const night = nightFrom(evening, HOUR_S / 60 - 1);
   return { evening, taps, silent, clashes: brokenChords(pack, night) };
@@ -78,5 +78,37 @@ describe('an hour in which everything goes wrong', () => {
     expect(taps).toBeGreaterThan(300);
     expect(silent).toEqual([]);
     expect(clashes).toEqual([]);
+  });
+});
+
+/** 20 minutes with every loop decoded, and somebody who taps every few seconds, before the start too. */
+function playTapped(seed: number, any: (state: JamState, random: Random) => Tap) {
+  const random = seededRandom(2000 + seed);
+  const evening = new FakeEvening({ pack, seed, nights: [] });
+  const tap = () => evening.tap(any(evening.state, random));
+  for (let i = 0; i < seed % 6; i++) tap();
+  evening.start();
+  while (evening.nowS < 1200) {
+    evening.goOn(random() < 0.3 ? 0.3 * random() : 12 * random());
+    tap();
+  }
+  return nightFrom(evening, 20);
+}
+const seeds = Array.from({ length: 16 }, (_, i) => 1 + i);
+
+describe('a listener who taps all the time', () => {
+  it('breaks no rule of the music by changing what comes next, 16 times 20 minutes', () => {
+    const broken = seeds.flatMap((seed) => brokenRules(pack, playTapped(seed, anyWish)));
+    // When the next one has to come at once and a break is heard already, a drop is all that can follow it.
+    expect(broken.filter((what) => !what.startsWith('drop twice'))).toEqual([]);
+  });
+
+  it('hears nothing that does not go together, whatever they tap, 16 times 20 minutes', () => {
+    for (const seed of seeds) {
+      const night = playTapped(seed, anyTap);
+      expect(brokenChords(pack, night)).toEqual([]);
+      expect(newKeysOverEcho(night)).toEqual([]);
+      expect(night.chapters.flatMap((chapter) => misfits(pack, chapter))).toEqual([]);
+    }
   });
 });

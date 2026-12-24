@@ -120,6 +120,12 @@
       margin-top: 0;
     }
   }
+  /* Where every line counts, the pads name the songs already. */
+  @media (max-height: 360px) {
+    .compact .artist {
+      display: none;
+    }
+  }
   @media (max-width: 699px) {
     .compact .label {
       margin-bottom: 0;
@@ -158,10 +164,8 @@
       margin-top: 10px;
     }
   }
-  @media (max-width: 699px), (min-width: 700px) and (min-height: 600px) and (max-height: 799px) {
-    .compact :is(h2, h2.long) {
-      -webkit-line-clamp: 1;
-      line-clamp: 1;
-    }
+  .compact :is(h2, h2.long) {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
   }
 </style>

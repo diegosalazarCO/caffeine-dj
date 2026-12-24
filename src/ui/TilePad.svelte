@@ -14,10 +14,25 @@
     pale: boolean;
     /** There is nothing behind it. */
     none: boolean;
+    /** It plays now. */
+    here?: boolean;
+    /** The key that does the same. */
+    shortcut?: string;
     canPress: boolean;
     onpress: () => void;
   }
-  const { tile, small, spoken, on, pale, none, canPress, onpress }: Props = $props();
+  const {
+    tile,
+    small,
+    spoken,
+    on,
+    pale,
+    none,
+    here = false,
+    shortcut,
+    canPress,
+    onpress,
+  }: Props = $props();
 
   /** Under a finger. A phone shows `:active` late, or not at all. */
   let held = $state(false);
@@ -26,13 +41,14 @@
 
 <svelte:window onpointerup={letGo} onpointercancel={letGo} />
 
-<div class={['tile', { on, pale, none, dark: tile.dark }]} style:--tile={tile.colour}>
+<div class={['tile', { on, pale, none, here, dark: tile.dark }]} style:--tile={tile.colour}>
   <!-- Not `disabled`: songs may arrive while the finger is on its way. -->
   <button
     class={{ held: held && canPress }}
     aria-pressed={on}
     aria-disabled={!canPress}
     aria-label={spoken}
+    aria-keyshortcuts={shortcut}
     onpointerdown={() => (held = true)}
     onclick={() => canPress && onpress()}
   >
@@ -96,6 +112,13 @@
     color: var(--quiet-on-blank);
     font-weight: 500;
   }
+  .here button::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 2.5px solid var(--ink);
+    border-radius: inherit;
+  }
   [aria-disabled='true'] {
     cursor: default;
   }
@@ -121,7 +144,7 @@
     transition: translate 160ms ease-out;
   }
   .on svg {
-    translate: 0;
+    translate: var(--tuck, 0);
   }
   /* It runs behind the pads on its right, to where the rest of the page takes it. */
   .tile::after {

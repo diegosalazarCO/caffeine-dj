@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { fakePackFile } from './fake-pack.ts';
 import {
   BAR_BEATS,
+  BEAT_FRAMES,
+  beatsOf,
   bytesOf,
-  ECHO_S,
   LOOP_BEATS,
+  PAD_LAYERS,
   parsePack,
   ROOMS,
   SAMPLE_RATE,
+  STYLE,
   STYLES,
   type LoopFile,
   type PackFile,
@@ -23,21 +26,48 @@ const parsed = (loops: readonly unknown[]) => parsePack({ ...file, loops });
 const some = (style: StyleId, layer: PadLayer) =>
   file.loops.filter((loop) => loop.style === style && loop.layer === layer);
 
-describe('the two rooms', () => {
-  it('have tempos of 104.17 and 138.89 BPM', () => {
+describe('the four rooms', () => {
+  it('have tempos of 93.75, 104.17, 125 and 138.89 BPM', () => {
     const bpm = ({ beatFrames }: { beatFrames: number }) => (60 * SAMPLE_RATE) / beatFrames;
+    expect(bpm(ROOMS.dembow)).toBe(93.75);
     expect(bpm(ROOMS.slow)).toBeCloseTo(104.17, 2);
+    expect(bpm(ROOMS.house)).toBe(125);
     expect(bpm(ROOMS.fast)).toBeCloseTo(138.89, 2);
   });
 
-  it('meet after 3 slow and 4 fast bars', () => {
-    expect(3 * BAR_BEATS * ROOMS.slow.beatFrames).toBe(331_776);
-    expect(4 * BAR_BEATS * ROOMS.fast.beatFrames).toBe(331_776);
+  it.each([
+    ['slow', 'fast', 331_776, 0.432],
+    ['dembow', 'house', 368_640, 0.48],
+  ] as const)('meet after 3 bars of %s and 4 of %s, and share an echo', (a, b, frames, echoS) => {
+    const [slower, faster] = [ROOMS[a], ROOMS[b]];
+    expect(3 * BAR_BEATS * slower.beatFrames).toBe(frames);
+    expect(4 * BAR_BEATS * faster.beatFrames).toBe(frames);
+    expect([slower.echoS, faster.echoS]).toEqual([echoS, echoS]);
+    // One beat of the faster one, and three quarters of one in the slower one.
+    expect(echoS * SAMPLE_RATE).toBeCloseTo(faster.beatFrames, 6);
+    expect(echoS * SAMPLE_RATE).toBeCloseTo(0.75 * slower.beatFrames, 6);
   });
+});
 
-  it('share an echo of one fast beat, which is three quarters of a slow one', () => {
-    expect(ECHO_S).toBe(0.432);
-    expect(ECHO_S * SAMPLE_RATE).toBeCloseTo(0.75 * ROOMS.slow.beatFrames, 6);
+describe('the styles that are near', () => {
+  it('lead from each one to every other one in the end, and never to itself', () => {
+    for (const style of STYLES) {
+      expect(STYLE[style].near).not.toContain(style);
+      const reached = new Set<StyleId>([style]);
+      for (const each of reached) for (const next of STYLE[each].near) reached.add(next);
+      expect(reached.size).toBe(STYLES.length);
+    }
+  });
+});
+
+describe('the length of a loop', () => {
+  it('is 4 bars for drums and 8 bars for all else', () => {
+    expect(PAD_LAYERS.filter((layer) => beatsOf(layer) === 16)).toEqual([
+      ...['kick', 'snare', 'hats', 'perc'],
+    ]);
+    expect(PAD_LAYERS.filter((layer) => beatsOf(layer) === 32)).toEqual([
+      ...['bass', 'band', 'riff', 'voice'],
+    ]);
   });
 });
 
@@ -54,6 +84,12 @@ describe('the memory of a loop', () => {
     expect(bytesOf({ ...loop, room: 'slow', channels: 2 })).toBe(7_154_688);
   });
 
+  it('is 3.0 MB in the house room and 4.0 MB in the dembow one, and half of that for drums', () => {
+    expect(bytesOf({ ...loop, room: 'house' })).toBe(2_987_520);
+    expect(bytesOf({ ...loop, room: 'dembow' })).toBe(3_970_560);
+    expect(bytesOf({ ...loop, room: 'dembow', beats: 16 })).toBe(2_004_480);
+  });
+
   it('counts the pickup and the ending of a voice', () => {
     expect(bytesOf({ ...loop, lead: 46_272, tail: 46_272 })).toBe((663_552 + 92_544) * 4);
   });
@@ -64,10 +100,10 @@ describe('a pack from the Mac', () => {
     const { loops, effects, styles } = parsePack(sent(file))!;
     expect(styles).toEqual(STYLES);
     expect([...loops.keys()]).toEqual(file.loops.map(({ id }) => id));
-    expect(effects.size).toBe(8);
+    expect(effects.size).toBe(16);
     for (const loop of file.loops) expect(loops.get(loop.id)).toMatchObject(loop);
-    expect(loops.get(some('cumbia', 'drums')[0]!.id)).toMatchObject({
-      ...{ room: 'slow', beats: 32, once: false, bed: null, over: [], enters: [] },
+    expect(loops.get(some('cumbia', 'kick')[0]!.id)).toMatchObject({
+      ...{ room: 'slow', beats: 16, once: false, bed: null, over: [], enters: [] },
     });
     expect(loops.get(some('rock', 'voice')[0]!.id)).toMatchObject({
       ...{ room: 'fast', beats: 32, once: true },
@@ -76,8 +112,8 @@ describe('a pack from the Mac', () => {
   });
 
   it('is none in another version, for other tempos, or when it is something else', () => {
-    expect(parsePack({ ...file, version: 2 })).toBeNull();
-    expect(parsePack({ ...file, beatFrames: { slow: 27_648, fast: 22_050 } })).toBeNull();
+    expect(parsePack({ ...file, version: 1 })).toBeNull();
+    expect(parsePack({ ...file, beatFrames: { ...BEAT_FRAMES, fast: 22_050 } })).toBeNull();
     expect(parsePack({ ...file, beatFrames: undefined })).toBeNull();
     expect(parsePack({ ...file, loops: 'many' })).toBeNull();
     for (const json of [null, undefined, 'pack', 7, [], {}]) expect(parsePack(json)).toBeNull();
@@ -106,7 +142,7 @@ describe('a pack from the Mac', () => {
     for (const change of [{ room: 'hall' }, { kind: 'laser' }, { beats: 0 }, { id: '' }])
       expect(
         parsePack({ ...file, effects: [{ ...first, ...change }, ...rest] })!.effects.size,
-      ).toBe(7);
+      ).toBe(15);
     expect(parsePack({ ...file, effects: undefined })!.effects.size).toBe(0);
   });
 
@@ -152,11 +188,13 @@ describe('a style with too few loops', () => {
   };
 
   it.each<[PadLayer, number]>([
-    ['drums', 5],
-    ['shakers', 4],
-    ['band', 6],
-    ['riff', 4],
-    ['voice', 6],
+    ['kick', 4],
+    ['snare', 4],
+    ['hats', 4],
+    ['perc', 3],
+    ['band', 5],
+    ['riff', 3],
+    ['voice', 5],
   ])('takes no part when it has fewer %s than %i', (layer, enough) => {
     expect(parsed(keepOnly(enough, 'metal', layer))!.styles).toEqual(STYLES);
     const pack = parsed(keepOnly(enough - 1, 'metal', layer))!;
@@ -176,14 +214,14 @@ describe('a style with too few loops', () => {
     );
     expect(parsed(leaning)!.styles).toEqual(STYLES);
     const others = STYLES.filter((style) => style !== 'metal' && style !== 'rock');
-    expect(parsed(keepOnly(0, 'metal', 'drums', leaning))!.styles).toEqual(others);
+    expect(parsed(keepOnly(0, 'metal', 'kick', leaning))!.styles).toEqual(others);
   });
 
-  it('is no loss as long as two are left', () => {
+  it('is no loss as long as one is left', () => {
     const only = (...styles: StyleId[]) =>
       parsed(file.loops.filter(({ style }) => styles.includes(style)));
     expect(only('rock', 'cumbia')!.styles).toEqual(['rock', 'cumbia']);
-    expect(only('rock')).toBeNull();
+    expect(only('house')!.styles).toEqual(['house']);
     expect(only()).toBeNull();
   });
 });

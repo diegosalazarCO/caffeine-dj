@@ -1,14 +1,13 @@
 import {
   BAR_BEATS,
-  ECHO_S,
   ROOMS,
   SAMPLE_RATE,
   type Layer,
-  type RoomId,
+  type Room,
   type Sound,
   type SoundId,
 } from '../core/jam/loops.ts';
-import { frameOf, type Clip, type Score } from '../core/jam/score.ts';
+import { frameOf, type Clip, type Gesture, type Score } from '../core/jam/score.ts';
 import { isSame } from '../core/lib/same.ts';
 import type { Lanes } from '../core/plan.ts';
 import { touchOf } from '../core/touches.ts';
@@ -25,10 +24,17 @@ export interface Held {
   loaded: Promise<void>;
 }
 
-/** A gesture that has not begun, so that it can still be taken back. */
-interface Pending {
+/** What the strip is told: a gesture, or that the echo has to be gone. */
+interface Move {
   readonly lanes: Lanes;
   readonly beatTimesS: readonly number[];
+  /** That of the room in which it begins, also for what rings on into the next one. */
+  readonly echoS: number;
+}
+
+/** A move that has not begun, so that it can still be taken back. */
+interface Pending {
+  readonly move: Move;
   readonly takeBack: () => void;
 }
 
@@ -37,11 +43,10 @@ const OPEN_S = 0.01;
 
 /** What can ring in the echo when the band leaves. A kick or a bass there would run against the song that takes over. */
 const RINGING: ReadonlySet<Layer> = new Set<Layer>(['band', 'riff', 'voice']);
-const ECHO_FRAMES = ECHO_S * SAMPLE_RATE;
 const LEAVE_S = 3;
 /**
- * In repeats of the echo. The band fades over the first one, all of which goes into the echo. The repeats are gone after
- * 2.5 s, so that the echo has run empty after 3.
+ * The band fades over the first repeat of the echo, all of which goes into the echo. The repeats are gone after 2.5 s, so
+ * that the echo of every room has run empty after 3: whatever is left in it would be heard at the start of the next evening.
  */
 const LEAVING: Lanes = {
   ...touchOf('throw', { beatsPerBar: BAR_BEATS, feel: 'straight' }).lanes,
@@ -51,13 +56,36 @@ const LEAVING: Lanes = {
   ],
   echoFb: [
     [0, 0.45, 'step'],
-    [5.75, 0, 'step'],
+    [3, 0, 'step'],
   ],
   echoOut: [
-    [4.5, 1, 'step'],
-    [5.75, 0, 'linear'],
+    [2, 1, 'step'],
+    [3, 0, 'linear'],
   ],
 };
+/** When its four beats are. */
+const leavingTimesS = (lineS: number, echoS: number) =>
+  [0, echoS, 2, 2.5].map((afterS) => lineS + afterS);
+
+/**
+ * Between two rooms that do not share their echo, the repeats of the old one would run against the new beat. So they are
+ * gone on its first beat, and the echo is heard again once it has run empty.
+ */
+const HUSH: Lanes = {
+  echoFb: [[1, 0, 'step']],
+  echoOut: [
+    [0, 1, 'step'],
+    [1, 0, 'linear'],
+    [2, 1, 'step'],
+  ],
+};
+const HUSH_S = 0.03;
+/** When its three beats are. The last one gives the echo a tenth more time than it needs. */
+const hushTimesS = (lineS: number, echoS: number) => [lineS - HUSH_S, lineS, lineS + 1.1 * echoS];
+
+/** Before the first stretch it is that of the first. */
+const roomAt = (tempo: Score['tempo'], frame: number): Room =>
+  ROOMS[(tempo.findLast((stretch) => stretch.frame <= frame) ?? tempo[0]!).room];
 
 /** All that is heard from the first score until the band leaves, through one strip. */
 export class Evening {
@@ -69,8 +97,10 @@ export class Evening {
   private missing: ReadonlySet<string> = new Set();
   /** In the order of time, as a strip only takes back the last one. */
   private pending: readonly Pending[] = [];
+  /** That of the last score. */
+  private tempo: Score['tempo'] = [];
   /** From which frame on the pad echoes in time with which room. */
-  private readonly paces = new Map<number, RoomId>();
+  private readonly paces = new Map<number, Room>();
 
   /** The strip has to be connected and silent. */
   constructor(ctx: BaseAudioContext, strip: DeckStrip, pad: Pick<Pad, 'setBeat'>) {
@@ -106,6 +136,7 @@ export class Evening {
       ...this.strands.filter((strand) => going.has(strand) || !strand.isOver(nowFrame)),
       ...started,
     ];
+    this.tempo = score.tempo;
     this.gesture(score, nowFrame);
     this.keepPace(score, nowFrame);
     return started.filter(({ isLate }) => isLate).length + this.countMissing(score.clips, held);
@@ -124,7 +155,8 @@ export class Evening {
   /** Resolves when it has been silent for a moment. */
   async leave(atFrame: number, nowFrame: number): Promise<void> {
     const lineFrame = Math.max(atFrame, nowFrame + LEAD_FRAMES + EDGE_FRAMES.voice);
-    const goneFrame = lineFrame + ECHO_FRAMES;
+    const { echoS } = roomAt(this.tempo, lineFrame);
+    const goneFrame = lineFrame + echoS * SAMPLE_RATE;
     for (const strand of this.strands) {
       const { layer, loop, lineFrame: beganFrame } = strand.plan;
       const rings = RINGING.has(layer) && beganFrame < lineFrame && strand.endFrame >= lineFrame;
@@ -132,10 +164,10 @@ export class Evening {
       else strand.endAt(loop ? goneFrame : Math.min(goneFrame, strand.endFrame), nowFrame);
     }
     const lineS = lineFrame / SAMPLE_RATE;
-    const beatTimesS = Array.from({ length: 7 }, (_, i) => lineS + i * ECHO_S);
-    // A throw that was still to come would hold the sends back until it is over, and the band would leave without echo.
-    this.takeBack(({ beatTimesS: [startS] }) => startS! >= lineS);
-    this.strip.follow(LEAVING, beatTimesS, ECHO_S);
+    // A throw that was still to come would hold the sends back until it is over, and a hush up to this line would swallow
+    // the first repeat, so the band would leave without echo.
+    this.takeBack(({ beatTimesS: [startS] }) => startS! >= lineS - HUSH_S);
+    this.strip.follow(LEAVING, leavingTimesS(lineS, echoS), echoS);
     await clockReaches(this.ctx, lineS + LEAVE_S);
   }
 
@@ -175,33 +207,27 @@ export class Evening {
     const soonFrame = nowFrame + LEAD_FRAMES;
     // In seconds, or a gesture right on the line can lie before it by a rounding.
     const openS = Math.max(soonFrame, frameOf(tempo, from)) / SAMPLE_RATE;
-    const isOpen = ({ beatTimesS: [startS] }: Pick<Pending, 'beatTimesS'>) => startS! >= openS;
-    const wanted = gestures
-      .map(({ at, beats, lanes }) => {
-        const frames = Array.from({ length: beats + 1 }, (_, i) => frameOf(tempo, at + i));
-        return { lanes, beatTimesS: frames.map((frame) => frame / SAMPLE_RATE) };
-      })
+    const isOpen = ({ beatTimesS: [startS] }: Move) => startS! >= openS;
+    const wanted = [...gestures.map((gesture) => moveOf(gesture, tempo)), ...hushesIn(tempo)]
       .filter(isOpen)
       .toSorted((a, b) => a.beatTimesS[0]! - b.beatTimesS[0]!);
     this.pending = this.pending.filter(
-      ({ beatTimesS: [startS] }) => startS! * SAMPLE_RATE >= soonFrame,
+      ({ move }) => move.beatTimesS[0]! * SAMPLE_RATE >= soonFrame,
     );
-    const sent = this.pending
-      .filter(isOpen)
-      .map(({ lanes, beatTimesS }) => ({ lanes, beatTimesS }));
+    const sent = this.pending.map(({ move }) => move).filter(isOpen);
     if (isSame(sent, wanted)) return;
     this.takeBack(isOpen);
-    const told = wanted.map(({ lanes, beatTimesS }) => ({
-      ...{ lanes, beatTimesS },
-      takeBack: this.strip.follow(lanes, beatTimesS, ECHO_S),
+    const told = wanted.map((move) => ({
+      move,
+      takeBack: this.strip.follow(move.lanes, move.beatTimesS, move.echoS),
     }));
     this.pending = [...this.pending, ...told];
   }
 
   /** All that begin from some time on. */
-  private takeBack(isOff: (gesture: Pending) => boolean): void {
-    for (const gesture of this.pending.filter(isOff).toReversed()) gesture.takeBack();
-    this.pending = this.pending.filter((gesture) => !isOff(gesture));
+  private takeBack(isOff: (move: Move) => boolean): void {
+    for (const { move, takeBack } of this.pending.toReversed()) if (isOff(move)) takeBack();
+    this.pending = this.pending.filter(({ move }) => !isOff(move));
   }
 
   /** The echo of the pad follows the room. Each change takes back all later ones, so they are told again, in order. */
@@ -209,12 +235,27 @@ export class Evening {
     // Where it was told of a change that will not come, it has to be told again.
     const lines = new Set([...tempo.map(({ frame }) => frame), ...this.paces.keys()]);
     for (const frame of [...lines].sort((a, b) => a - b)) {
-      const { room } = tempo.findLast((stretch) => stretch.frame <= frame) ?? tempo[0]!;
+      const room = roomAt(tempo, frame);
       const isPast = frame < nowFrame && this.paces.size > 0;
       if (isPast || this.paces.get(frame) === room) continue;
       for (const told of this.paces.keys()) if (told > frame) this.paces.delete(told);
       this.paces.set(frame, room);
-      this.pad.setBeat(ROOMS[room].beatFrames / SAMPLE_RATE, frame / SAMPLE_RATE);
+      this.pad.setBeat(room.beatFrames / SAMPLE_RATE, frame / SAMPLE_RATE);
     }
   }
+}
+
+function moveOf({ at, beats, lanes }: Gesture, tempo: Score['tempo']): Move {
+  const frames = Array.from({ length: beats + 1 }, (_, i) => frameOf(tempo, at + i));
+  const { echoS } = roomAt(tempo, frames[0]!);
+  return { lanes, beatTimesS: frames.map((frame) => frame / SAMPLE_RATE), echoS };
+}
+
+/** One for each line on which the echo gets another time. */
+function hushesIn(tempo: Score['tempo']): Move[] {
+  return tempo.slice(1).flatMap(({ frame, room }, i) => {
+    const { echoS } = ROOMS[tempo[i]!.room];
+    if (ROOMS[room].echoS === echoS) return [];
+    return [{ lanes: HUSH, beatTimesS: hushTimesS(frame / SAMPLE_RATE, echoS), echoS }];
+  });
 }

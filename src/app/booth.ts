@@ -1,6 +1,13 @@
 import { LONGEST_SILENCE_S } from '../core/conductor/state.ts';
 import { MAX_FAILED_LOADS } from '../core/conductor.ts';
-import type { Pack, PadLayer, SoundId, StyleId } from '../core/jam/loops.ts';
+import {
+  STYLES,
+  type Pack,
+  type PadLayer,
+  type Part,
+  type SoundId,
+  type StyleId,
+} from '../core/jam/loops.ts';
 import type { Tap } from '../core/jam/jam.ts';
 import type { LoopPlayer, LoopSource, NightBook } from '../core/jam/ports.ts';
 import { isSame } from '../core/lib/same.ts';
@@ -122,6 +129,11 @@ export class Booth implements Runner, Board {
   private askAgainAtS = Infinity;
   /** The Remixer is chosen. */
   private remixes: boolean;
+  /**
+   * The genres that are locked in, in the order of `STYLES`. The session has them too, but it forgets them in a library
+   * without recorded remixes.
+   */
+  private styles: readonly StyleId[];
   private chosenAtS = -Infinity;
   /** The evening that plays, or the next one. Only while the Remixer is chosen, or still plays. */
   private jam: Jam | null = null;
@@ -142,14 +154,20 @@ export class Booth implements Runner, Board {
     this.parts = parts;
     this.session = parts.session;
     this.remixes = parts.remixes;
+    this.styles = inOrder(this.session.choices.wish!.remixer?.styles ?? []);
     // The next tick can be a second away. The first beat should not wait for it, and neither should a tap.
     const goOn = () => this.jam?.isWaiting && this.act(() => this.jam?.tick());
     this.shelf = new Shelf(parts.player, parts.loops, goOn);
     this.session.subscribe(() => this.act());
   }
 
+  /** The genres that are locked in are in it also while there are no loops, as those can come back. */
   get choices(): Choices {
-    return { ...this.session.choices, wish: this.shownWish(this.session.choices.wish!) };
+    const { styles, remixes: on, session } = this;
+    const wish = this.shownWish(session.choices.wish!);
+    if (isSame(wish.remixer?.styles ?? [], styles)) return { ...session.choices, wish };
+    const remixer = { on, chosen: [], ...wish.remixer, styles };
+    return { ...session.choices, wish: { ...wish, remixer } };
   }
 
   /** Calls back at once and after every change, as a Svelte store does. */
@@ -168,7 +186,10 @@ export class Booth implements Runner, Board {
     this.session.lose();
   }
 
+  /** Whoever says nothing about the genres leaves them as they are. */
   setWish({ remixer, ...change }: Partial<Wish>) {
+    const { styles } = remixer ?? {};
+    if (styles) this.act(() => this.lockIn(styles));
     if (!this.pack) {
       if (remixer) this.remixes = remixer.on;
       return this.session.setWish({ ...change, ...(remixer && { remixer }) });
@@ -232,7 +253,7 @@ export class Booth implements Runner, Board {
   hear(): Sounding {
     if (this.jam?.phase !== 'playing') return this.session.hear();
     const { mixer } = this.parts;
-    const { live, next } = this.jam.styles();
+    const { live, next } = this.jam.heard();
     const heardAs = (id: string): Heard => ({ id, powers: mixer.hear('A') });
     return { live: heardAs(live), next: next === null ? null : heardAs(next), lagS: mixer.lagS() };
   }
@@ -245,10 +266,19 @@ export class Booth implements Runner, Board {
     });
   }
 
-  goTo(style: StyleId) {
-    if (!this.isLive || !this.jam || !this.pack!.styles.includes(style)) return;
-    if (this.jam.phase === 'playing') return this.tap({ type: 'style', style });
-    this.act(() => this.jam!.pick(this.jam!.picked === style ? null : style));
+  lock(style: StyleId) {
+    if (!this.isLive || !this.pack!.styles.includes(style)) return;
+    const others = this.styles.filter((each) => each !== style);
+    const isLocked = others.length < this.styles.length;
+    this.act(() => this.lockIn(isLocked ? others : [...others, style]));
+  }
+
+  browse(step: 1 | -1) {
+    this.tap({ type: 'browse', step });
+  }
+
+  swap(part: Part) {
+    this.tap({ type: 'swap', part });
   }
 
   toggle(layer: PadLayer) {
@@ -322,9 +352,10 @@ export class Booth implements Runner, Board {
     // Nobody knows yet whether there are loops, and the choice should not be forgotten.
     const isOpen = !this.hasAnswered && this.remixes && !wish.remixer;
     if (!this.pack && !isOpen) return wish;
-    const { shown, remixes } = this;
-    if (shown?.of === wish && shown.wish.remixer!.on === remixes) return shown.wish;
-    this.shown = { of: wish, wish: { ...wish, remixer: { on: remixes, chosen: [] } } };
+    const { shown, remixes: on, styles } = this;
+    const { remixer } = shown?.wish ?? {};
+    if (shown?.of === wish && remixer!.on === on && remixer!.styles === styles) return shown.wish;
+    this.shown = { of: wish, wish: { ...wish, remixer: { on, chosen: [], styles } } };
     return this.shown.wish;
   }
 
@@ -353,7 +384,7 @@ export class Booth implements Runner, Board {
   }
 
   private tap(tap: Tap) {
-    if (this.isLive && this.jam?.phase === 'playing') this.act(() => this.jam!.tap(tap));
+    if (this.isLive) this.act(() => this.jam?.tap(tap));
   }
 
   /** Does something, sees to it that the right DJ plays, and then tells everybody once. */
@@ -376,6 +407,14 @@ export class Booth implements Runner, Board {
     this.remixes = remixes;
     this.chosenAtS = this.nowS();
     this.trouble = null;
+  }
+
+  private lockIn(styles: readonly StyleId[]) {
+    const locked = inOrder(styles);
+    // The wish that is shown stays the same object until something changes.
+    if (isSame(locked, this.styles)) return;
+    this.styles = locked;
+    this.jam?.lock(locked);
   }
 
   /**
@@ -514,7 +553,8 @@ export class Booth implements Runner, Board {
 
   private newJam(): Jam {
     const { player, mixer, nights, random } = this.parts;
-    return new Jam({ player, mixer, nights, random, shelf: this.shelf, pack: this.pack! });
+    const { shelf, pack, styles: locked } = this;
+    return new Jam({ player, mixer, nights, random, shelf, pack: pack!, locked });
   }
 
   /** Changes to the loops that the Mac offers now, unless something plays that would break off. */
@@ -543,6 +583,9 @@ export class Booth implements Runner, Board {
     if (this.pack && remixer?.on) this.session.setWish({ remixer: { ...remixer, on: false } });
   }
 }
+
+const inOrder = (styles: readonly StyleId[]): readonly StyleId[] =>
+  STYLES.filter((style) => styles.includes(style));
 
 function isSamePack(a: Pack | null, b: Pack | null): boolean {
   if (!a || !b) return a === b;

@@ -8,7 +8,7 @@ export const PRESETS: readonly { readonly value: Preset; readonly label: string 
   { value: 'glitch', label: 'Glitch' },
 ];
 
-/** A number is a key from 1 to 9: how the Selector mixes, or where the live Remixer goes. */
+/** A number is a key from 1 to 9: how the Selector mixes, or a genre of the live Remixer. */
 export type KeyCommand = 'play' | 'mixNext' | 'build' | number;
 
 /**

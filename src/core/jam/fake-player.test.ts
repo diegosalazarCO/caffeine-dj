@@ -8,7 +8,7 @@ import type { Clip, Gesture, Score, Stretch } from './score.ts';
 const pack = fakePack();
 const loops = (layer: PadLayer): Loop[] =>
   [...pack.loops.values()].filter((loop) => loop.style === 'rock' && loop.layer === layer);
-const [drums, otherDrums] = loops('drums');
+const [kick, otherKick] = loops('kick');
 const [bass] = loops('bass');
 const [band] = loops('band');
 
@@ -33,35 +33,35 @@ const load = (...sounds: Loop[]) =>
   Promise.all(sounds.map((sound) => player.load(sound, new ArrayBuffer(4))));
 beforeEach(async () => {
   player = new FakePlayer();
-  await load(drums!, otherDrums!, bass!, band!);
+  await load(kick!, otherKick!, bass!, band!);
 });
 
 describe('what is heard', () => {
   it('begins with the first beat and goes on until somebody sends another score', () => {
-    player.play(score([clip('drums', drums!), clip('bass', bass!, 4, 8)]));
+    player.play(score([clip('kick', kick!), clip('bass', bass!, 4, 8)]));
     expect(player.heardAt(frame(0) - 1)).toEqual({});
-    expect(player.heardAt(frame(0))).toEqual({ drums: drums!.id });
-    expect(player.heardAt(frame(4))).toEqual({ drums: drums!.id, bass: bass!.id });
-    expect(player.heardAt(frame(8) - 1)).toEqual({ drums: drums!.id, bass: bass!.id });
-    expect(player.heardAt(frame(8))).toEqual({ drums: drums!.id });
-    expect(player.heardAt(frame(10_000))).toEqual({ drums: drums!.id });
+    expect(player.heardAt(frame(0))).toEqual({ kick: kick!.id });
+    expect(player.heardAt(frame(4))).toEqual({ kick: kick!.id, bass: bass!.id });
+    expect(player.heardAt(frame(8) - 1)).toEqual({ kick: kick!.id, bass: bass!.id });
+    expect(player.heardAt(frame(8))).toEqual({ kick: kick!.id });
+    expect(player.heardAt(frame(10_000))).toEqual({ kick: kick!.id });
   });
 
   it('changes with a new score only from its beat on', () => {
-    player.play(score([clip('drums', drums!), clip('bass', bass!, 16)]));
+    player.play(score([clip('kick', kick!), clip('bass', bass!, 16)]));
     player.timeS = 1 + 6 * BEAT_S;
-    player.play(score([clip('drums', drums!, 0, 12), clip('drums', otherDrums!, 12)], 8));
-    expect(player.heardAt(frame(2))).toEqual({ drums: drums!.id });
-    expect(player.heardAt(frame(12) - 1)).toEqual({ drums: drums!.id });
-    expect(player.heardAt(frame(12))).toEqual({ drums: otherDrums!.id });
+    player.play(score([clip('kick', kick!, 0, 12), clip('kick', otherKick!, 12)], 8));
+    expect(player.heardAt(frame(2))).toEqual({ kick: kick!.id });
+    expect(player.heardAt(frame(12) - 1)).toEqual({ kick: kick!.id });
+    expect(player.heardAt(frame(12))).toEqual({ kick: otherKick!.id });
     // The bass was planned, and never came.
-    expect(player.heardAt(frame(20))).toEqual({ drums: otherDrums!.id });
+    expect(player.heardAt(frame(20))).toEqual({ kick: otherKick!.id });
   });
 
   it('stops with a score that does not know it any more', () => {
-    player.play(score([clip('drums', drums!), clip('band', band!)]));
+    player.play(score([clip('kick', kick!), clip('band', band!)]));
     player.play(score([clip('band', band!)], 8));
-    expect(player.heardAt(frame(8) - 1)).toEqual({ drums: drums!.id, band: band!.id });
+    expect(player.heardAt(frame(8) - 1)).toEqual({ kick: kick!.id, band: band!.id });
     expect(player.heardAt(frame(8))).toEqual({ band: band!.id });
   });
 
@@ -75,10 +75,10 @@ describe('what is heard', () => {
   });
 
   it('ends at once for a sound that is dropped', () => {
-    player.play(score([clip('drums', drums!), clip('band', band!)]));
+    player.play(score([clip('kick', kick!), clip('band', band!)]));
     player.timeS = 1 + 8 * BEAT_S;
-    player.drop(drums!.id);
-    expect(player.heardAt(frame(7))).toEqual({ drums: drums!.id, band: band!.id });
+    player.drop(kick!.id);
+    expect(player.heardAt(frame(7))).toEqual({ kick: kick!.id, band: band!.id });
     expect(player.heardAt(frame(8))).toEqual({ band: band!.id });
     player.drop('not there at all');
   });
@@ -96,42 +96,39 @@ describe('a score that a real player could not play', () => {
   });
 
   it('has two sounds in one layer at the same time', () => {
-    const both = (to: number | null) => [
-      clip('drums', otherDrums!, 8),
-      clip('drums', drums!, 0, to),
-    ];
-    expect(() => player.play(score(both(null)))).toThrow('are both in drums at beat 8');
-    expect(() => player.play(score(both(9)))).toThrow('are both in drums at beat 8');
+    const both = (to: number | null) => [clip('kick', otherKick!, 8), clip('kick', kick!, 0, to)];
+    expect(() => player.play(score(both(null)))).toThrow('are both in kick at beat 8');
+    expect(() => player.play(score(both(9)))).toThrow('are both in kick at beat 8');
     player.play(score(both(8)));
   });
 
   it('comes less than 20 ms before it counts', () => {
     player.timeS = 0.981;
-    expect(() => player.play(score([clip('drums', drums!)]))).toThrow('too late to carry out');
+    expect(() => player.play(score([clip('kick', kick!)]))).toThrow('too late to carry out');
     player.timeS = 0.98;
-    player.play(score([clip('drums', drums!)]));
+    player.play(score([clip('kick', kick!)]));
   });
 
   it('lets something start in the past', () => {
-    player.play(score([clip('drums', drums!, 0, 8)]));
-    // The bass never began, the drums have ended, and the loop has another first beat.
+    player.play(score([clip('kick', kick!, 0, 8)]));
+    // The bass never began, the kick has ended, and the loop has another first beat.
     expect(() => player.play(score([clip('bass', bass!, 12)], 16))).toThrow('in the past');
-    expect(() => player.play(score([clip('drums', drums!, 0)], 16))).toThrow('in the past');
-    const moved = { ...clip('drums', drums!), anchor: -4 };
+    expect(() => player.play(score([clip('kick', kick!, 0)], 16))).toThrow('in the past');
+    const moved = { ...clip('kick', kick!), anchor: -4 };
     expect(() => player.play(score([moved], 4))).toThrow('in the past');
-    player.play(score([clip('drums', drums!)], 8));
+    player.play(score([clip('kick', kick!)], 8));
   });
 
   it('has a clip that makes no sense', () => {
-    const later = { ...clip('drums', drums!, 4), anchor: 8 };
+    const later = { ...clip('kick', kick!, 4), anchor: 8 };
     expect(() => player.play(score([later]))).toThrow('begins before its first beat');
-    expect(() => player.play(score([clip('drums', drums!, 4, 4)]))).toThrow('ends before it');
+    expect(() => player.play(score([clip('kick', kick!, 4, 4)]))).toThrow('ends before it');
   });
 
   it('moves the beats that are played already', () => {
-    player.play(score([clip('drums', drums!)]));
+    player.play(score([clip('kick', kick!)]));
     const moved = {
-      ...score([clip('drums', drums!)], 8),
+      ...score([clip('kick', kick!)], 8),
       tempo: [{ ...tempo[0]!, frame: 48_001 }],
     };
     expect(() => player.play(moved)).toThrow('has moved');
@@ -140,7 +137,7 @@ describe('a score that a real player could not play', () => {
 
 describe('a gesture', () => {
   const play = (from: number, ...gestures: Gesture[]) =>
-    player.play(score([clip('drums', drums!)], from, gestures));
+    player.play(score([clip('kick', kick!)], from, gestures));
 
   const long = { ...throwAt(6), beats: 4 };
 
@@ -175,7 +172,7 @@ describe('memory', () => {
   it('holds 115 MB and not one loop more', async () => {
     player = new FakePlayer();
     const stereo = [...pack.loops.values()].filter(
-      ({ room, channels }) => room === 'fast' && channels === 2,
+      ({ room, layer }) => room === 'fast' && (layer === 'band' || layer === 'riff'),
     );
     // 21 loops of 5,385,216 bytes are 113.1 MB.
     await load(...stereo.slice(0, 21));
@@ -189,14 +186,14 @@ describe('memory', () => {
   it('takes no sound twice, no file twice, and no broken file', async () => {
     const [riff] = loops('riff');
     const file = new ArrayBuffer(4);
-    await expect(load(drums!)).rejects.toThrow('held already');
+    await expect(load(kick!)).rejects.toThrow('held already');
     await player.load(riff!, file);
     player.drop(riff!.id);
     await expect(player.load(riff!, file)).rejects.toThrow('empty now');
     const broken = new ArrayBuffer(4);
     player.brokenFiles.add(broken);
     await expect(player.load(riff!, broken)).rejects.toThrow('will not play');
-    expect(player.ready).toEqual(new Set([drums, otherDrums, bass, band].map((each) => each!.id)));
+    expect(player.ready).toEqual(new Set([kick, otherKick, bass, band].map((each) => each!.id)));
   });
 
   it('is free of a sound that was dropped while it was decoded', async () => {
@@ -210,10 +207,10 @@ describe('memory', () => {
 
 describe('the end of an evening', () => {
   it('is silent at the frame, and is over 3 s later', async () => {
-    player.play(score([clip('drums', drums!), clip('band', band!)]));
+    player.play(score([clip('kick', kick!), clip('band', band!)]));
     let isGone = false;
     const gone = player.leave(frame(4)).then(() => (isGone = true));
-    expect(player.heardAt(frame(4) - 1)).toEqual({ drums: drums!.id, band: band!.id });
+    expect(player.heardAt(frame(4) - 1)).toEqual({ kick: kick!.id, band: band!.id });
     expect(player.heardAt(frame(4))).toEqual({});
 
     player.timeS = 1 + 4 * BEAT_S + 2.99;
@@ -228,11 +225,11 @@ describe('the end of an evening', () => {
     player.nowFrame();
     await gone;
     expect(player.report.bytes).toBe(0);
-    expect(player.heardAt(frame(3))).toEqual({ drums: drums!.id, band: band!.id });
+    expect(player.heardAt(frame(3))).toEqual({ kick: kick!.id, band: band!.id });
   });
 
   it('is followed by one that starts afresh', async () => {
-    player.play(score([clip('drums', drums!)]));
+    player.play(score([clip('kick', kick!)]));
     const gone = player.leave(frame(4));
     player.timeS = 60;
     player.nowFrame();

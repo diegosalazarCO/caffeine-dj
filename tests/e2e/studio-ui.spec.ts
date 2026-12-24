@@ -824,56 +824,86 @@ for (const [width, height, who] of [
     await layout();
   });
 
-// The live Remixer, played by src/ui/testing/fake-booth.ts: it begins with Rock, goes on to Metalcore in the same tempo and
-// to Cumbia in the other one. In between a voice, a guest and a drop, always at the same time.
+// The live Remixer, played by src/ui/testing/fake-booth.ts: it plays Rock twice and goes on to Metalcore, or wherever the
+// genres that are locked in allow. The second variation of a genre has no lead, and the third one a guest.
 
-const styles = (page: Page) => page.getByRole('group', { name: 'Styles' });
+const genres = (page: Page) => page.getByRole('group', { name: 'Genres' });
+const genre = (page: Page, name: string) =>
+  genres(page).getByRole('button', { name: new RegExp(`^${name}($|,)`) });
 const parts = (page: Page) => page.getByRole('group', { name: 'What plays' });
 const part = (page: Page, name: string) =>
   parts(page).getByRole('button', { name: new RegExp(`^${name}`) });
-const style = (page: Page, name: string) =>
-  styles(page).getByRole('button', { name: new RegExp(`^${name}($|,)`) });
+/** What comes next, and the song for one part of it. */
+const card = (page: Page) => page.getByRole('group', { name: /^Next/ });
+const cell = (page: Page, name: string) =>
+  card(page).getByRole('button', { name: new RegExp(`^${name}, `) });
+const songIn = (pad: Locator) => pad.locator('.name').first();
+const openMore = (page: Page) => button(page, /^More/);
 /** Every tap that reached the DJ. */
 const taps = (page: Page) =>
   page.evaluate(`stage.calls.filter(([name]) =>
-    ['toggle', 'goTo', 'guest', 'drop', 'put'].includes(name)).map((call) => call.join(' '))`) as Promise<
-    string[]
-  >;
+    ['toggle', 'lock', 'browse', 'swap', 'mixNext', 'guest', 'drop', 'put'].includes(name))
+      .map((call) => call.join(' '))`) as Promise<string[]>;
 /** The number that is counted down on a pad. */
 const countIn = (pad: Locator) => pad.locator('b').first();
 
-/** Names that do not fit on their pads, also when a number stands beside them. */
-const CUT_PADS = `[...document.querySelectorAll('[role=group] button:has(.face)')].flatMap((pad) => {
-  const [word, name, count] = ['small', '.name', 'b'].map((part) => pad.querySelector('.face:not(.lit) ' + part));
-  const widthOf = (node) => {
+/** Pads whose words do not fit, or run into the number, the plug or the arrows beside them. Titles may end in dots. */
+const CUT_PADS = `[...document.querySelectorAll('button:has(.face)')].flatMap((pad) => {
+  if (!pad.checkVisibility()) return [];
+  const face = pad.querySelector('.face');
+  const box = pad.getBoundingClientRect();
+  const [word, name] = ['small', '.name'].map((part) => face.querySelector(part));
+  const line = pad.matches('.wraps') ? word : name;
+  const range = document.createRange();
+  range.selectNodeContents(line);
+  const isGuest = pad.matches('.wraps') && word.textContent.includes(',');
+  const end = isGuest ? word.getBoundingClientRect().right : range.getBoundingClientRect().right;
+  const marks = ['b', '.swap', ...(pad.matches('.plugged:not(.counts)') ? ['.jack'] : [])];
+  const isCovered = marks.some((mark) => {
+    const { width, left } = face.querySelector(mark)?.getBoundingClientRect() ?? {};
+    return width && left < end;
+  });
+  const isCut = end > box.right - 3 || [word, name].some((part) => {
+    const { top, bottom } = part.getBoundingClientRect();
+    return top < box.top || bottom > box.bottom;
+  });
+  const [upper, lower] = [word, name].map((part) => part.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+  const isOver = word.textContent && lower.top < upper.bottom - 2;
+  return isCut || isCovered || isOver ? [pad.innerText] : [];
+})`;
+/** Genres whose name, or the word above it, runs into something. */
+const CUT_GENRES = `[...document.querySelectorAll('[role="group"][aria-label="Genres"] button')].flatMap((pad) => {
+  const [word, name] = ['small', 'span'].map((part) => {
     const range = document.createRange();
-    range.selectNodeContents(node);
+    range.selectNodeContents(pad.querySelector(part));
     return range.getBoundingClientRect();
-  };
-  const isCut = [word, name].some((part) => part.scrollWidth > part.clientWidth) ||
-    name.scrollHeight > name.clientHeight + 4;
-  const isCovered = count && widthOf(name).right > count.getBoundingClientRect().left;
+  });
+  const box = pad.getBoundingClientRect();
+  const plug = pad.getAttribute('aria-pressed') === 'true' ? pad.querySelector('svg').getBoundingClientRect() : null;
+  const isCut = name.right > box.right - 2 || name.bottom > box.bottom || (word.width && word.bottom > name.top + 3);
+  const isCovered = plug && (word.right > plug.left || (name.right > plug.left && name.top < plug.bottom - 3));
   return isCut || isCovered ? [pad.innerText] : [];
 })`;
-/** Pads on which the longest word would run into the plug of the listener. */
-const PLUGGED_WORDS = `[...document.querySelectorAll('[role=group] button.plugged:not(.counts)')].flatMap((pad) => {
-  const word = pad.querySelector('.face small');
-  const before = word.textContent;
-  word.textContent = 'Reggaeton';
-  const range = document.createRange();
-  range.selectNodeContents(word);
-  const gap = pad.querySelector('.face svg').getBoundingClientRect().left - range.getBoundingClientRect().right;
-  word.textContent = before;
-  return [gap];
-})`;
+/** Buttons without words too. */
+const SMALL_BUTTONS = `[...document.querySelectorAll('[aria-label^="Next"] button')].filter((one) => {
+  const { width, height } = one.getBoundingClientRect();
+  return one.checkVisibility() && (width < 44 || height < 44);
+}).map((one) => one.ariaLabel)`;
 const FACES = contrastsOf(
-  '[role=group] button:has(.face), [role=group] button .lit:not([style*="--lit: 0;"])',
+  [
+    'button:has(.face)',
+    'button .lit:not([style*="--lit: 0;"])',
+    '[role="group"][aria-label="Genres"] button',
+    '[aria-label^="Next"]',
+    '[aria-label^="Next"] button:enabled',
+  ].join(),
 );
 
 /** All that is on the board can be read and pressed. */
 async function expectBoardToFit(page: Page) {
   await expect.poll(() => page.evaluate(layoutProblems(44))).toEqual([]);
-  expect(await page.evaluate(CUT_PADS)).toEqual([]);
+  for (const problems of [CUT_PADS, CUT_GENRES, SMALL_BUTTONS])
+    expect(await page.evaluate(problems)).toEqual([]);
   expect(Math.min(...((await page.evaluate(FACES)) as number[]))).toBeGreaterThan(4.5);
 }
 
@@ -881,44 +911,149 @@ async function playLive(page: Page, query = '') {
   await open(page, `phone&library=live${query}`);
   await play(page);
 }
+const live = (page: Page) => songs(page).getByRole('heading').first();
 
-test('the style to begin with is picked where the moods are, and nothing moves with the DJ', async ({
+test('the genres are where the moods are, with what opens, and nothing moves with the DJ', async ({
   page,
 }) => {
   await open(page, 'phone&library=live&dj=selector');
   await expect(startSet(page)).toContainText('183 songs');
   const plug = await startSet(page).boundingBox();
   await chooseDj(page, 'Remixer');
-  await expect(page.getByText('Pick a style, or just start.')).toBeVisible();
+  await expect(page.getByText('Pick a genre, or just start.')).toBeVisible();
   await expect(page.getByText('Plays live with parts of your songs.')).toBeVisible();
-  await expect(startSet(page)).toContainText('7 styles');
+  await expect(startSet(page)).toContainText('9 genres');
   expect(await startSet(page).boundingBox()).toEqual(plug);
-  await expect(styles(page).getByRole('button')).toHaveCount(7);
-  await style(page, 'Cumbia').tap();
-  await expect(style(page, 'Cumbia')).toHaveAttribute('aria-pressed', 'true');
-  await expect(startSet(page)).toContainText('Cumbia first');
+  await expect(genres(page).getByRole('button')).toHaveCount(9);
+  await expect(card(page)).toContainText('Starts with');
+  await expect(card(page).getByRole('heading')).toHaveText('Rock');
+  await expect(button(page, 'Mix now')).toHaveCount(0);
+
+  await genre(page, 'Cumbia').tap();
+  await expect(genre(page, 'Cumbia')).toHaveAttribute('aria-pressed', 'true');
+  await expect(startSet(page)).toContainText('Only Cumbia');
+  await expect(card(page).getByRole('heading')).toHaveText('Cumbia');
+  await genre(page, 'Reggaeton').tap();
+  await expect(startSet(page)).toContainText('2 genres');
+  // The same taps as later, and what was chosen is what opens.
+  await button(page, 'Another one').tap();
+  await cell(page, 'Drums').tap();
+  const chosen = (await songIn(cell(page, 'Drums')).textContent())!;
   expect(await startSet(page).boundingBox()).toEqual(plug);
   await play(page);
-  await expect(songs(page).getByRole('heading').first()).toHaveText('Cumbia');
+  await expect(live(page)).toHaveText('Cumbia');
+  await advance(page, 12);
+  await expect(part(page, 'Kick')).toContainText(chosen);
+  expect(await taps(page)).toEqual(['lock cumbia', 'lock reggaeton', 'browse 1', 'swap drums']);
 });
 
-test('a style without enough parts cannot be picked, before or later', async ({ page }) => {
+test('a genre without enough parts cannot be locked in, before or later', async ({ page }) => {
   await open(page, 'phone&library=live&missing=metal');
-  await expect(style(page, 'Metal')).toBeDisabled();
-  await expect(startSet(page)).toContainText('6 styles');
+  await expect(genre(page, 'Metal')).toBeDisabled();
+  await expect(startSet(page)).toContainText('8 genres');
   await play(page);
-  await expect(style(page, 'Metal')).toBeDisabled();
-  await expect(style(page, 'Metal')).toContainText('none');
-  await style(page, 'Metal').tap({ force: true });
+  await expect(genre(page, 'Metal')).toBeDisabled();
+  await expect(genre(page, 'Metal')).toContainText('None');
+  await genre(page, 'Metal').tap({ force: true });
+  await page.keyboard.press('2');
   expect(await taps(page)).toEqual([]);
 });
 
-test('while the first parts are loading only a style can be tapped', async ({ page }) => {
+test('a tap on a genre changes what comes, and never what plays', async ({ page }) => {
+  await playLive(page);
+  await advance(page, 12);
+  await expect(page.getByText('Every genre, or tap the ones you want')).toBeVisible();
+  await expect(genre(page, 'Rock')).toContainText('playing');
+  await expect(card(page).getByRole('heading')).toHaveText('Rock');
+  await genre(page, 'House').tap();
+  await expect(page.getByText('Only House')).toBeVisible();
+  await expect(genre(page, 'House')).toContainText('next');
+  await expect(card(page).getByRole('heading')).toHaveText('House');
+  await expect(live(page)).toHaveText('Rock');
+  await expect(part(page, 'Kick')).toHaveAttribute('aria-pressed', 'true');
+  await genre(page, 'Rock').tap();
+  await expect(page.getByText('Rock and House')).toBeVisible();
+  await genre(page, 'House').tap();
+  await genre(page, 'Rock').tap();
+  await expect(page.getByText('Every genre, or tap the ones you want')).toBeVisible();
+  await expect(genres(page).getByRole('button', { pressed: true })).toHaveCount(0);
+  await expect(live(page)).toHaveText('Rock');
+});
+
+test('the card shows what comes and when, and each song on it can be another one', async ({
+  page,
+}) => {
+  await playLive(page);
+  await advance(page, 12);
+  await expect(card(page)).toHaveAccessibleName('Next');
+  await expect(card(page)).toContainText(/Next, in \d+ bars/);
+  await expect(card(page).locator('.parts').getByRole('button')).toHaveCount(6);
+  const titles = () => card(page).locator('.face:not(.lit) .name').allTextContents();
+  const first = await titles();
+  // Not a song of its own, so there is none for this part.
+  await expect(cell(page, 'Lead')).toHaveAccessibleName('Lead, none, add one');
+
+  await cell(page, 'Bass & chords').tap();
+  await expect(card(page)).toHaveAccessibleName('Next, your choice');
+  const swapped = await titles();
+  expect(swapped.map((title, i) => title === first[i])).toEqual([
+    ...[true, true, true, false, true, true],
+  ]);
+  await cell(page, 'Lead').tap();
+  await expect(cell(page, 'Lead')).toContainText(/\w+ \w+/);
+  await expect(cell(page, 'Lead')).not.toContainText('Tap to add');
+
+  await expect(button(page, 'Back to the one before')).toBeDisabled();
+  const before = await titles();
+  await button(page, 'Another one').tap();
+  expect(await titles()).not.toEqual(before);
+  await button(page, 'Back to the one before').tap();
+  expect(await titles()).toEqual(before);
+
+  await button(page, 'Mix now').tap();
+  await expect(card(page)).toContainText(/Next, in \d bars/);
+  await until(page, 'TRANSITIONING');
+  await expect(songs(page)).toContainText('Coming in');
+  // The one after it is on the card already, and nobody chose that.
+  await expect(card(page)).toHaveAccessibleName('Next');
+  await expect(button(page, 'Mix now')).toBeDisabled();
+  await advance(page, 8);
+  await expect(part(page, 'Bass')).toContainText(before[3]!);
+  expect(await taps(page)).toEqual(['swap bed', 'swap riff', 'browse 1', 'browse -1', 'mixNext']);
+});
+
+test('a part with one song offers no other one', async ({ page }) => {
+  await playLive(page, '&single=perc');
+  await expect(cell(page, 'Perc')).toBeDisabled();
+  await cell(page, 'Perc').tap({ force: true });
+  expect(await taps(page)).toEqual([]);
+});
+
+test('what was changed is seen at once, also when its files are still on the way', async ({
+  page,
+}) => {
+  await playLive(page, '&held=next');
+  const drums = (await songIn(cell(page, 'Drums')).textContent())!;
+  await cell(page, 'Drums').tap();
+  await expect(songIn(cell(page, 'Drums'))).not.toHaveText(drums);
+  await expect(card(page)).toContainText('Next, loading');
+  await expect(button(page, 'Mix now')).toBeDisabled();
+  await page.evaluate(`stage.deliver('next')`);
+  await expect(card(page)).toContainText(/Next, in \d+ bars/);
+  await expect(button(page, 'Mix now')).toBeEnabled();
+});
+
+test('while the first parts are loading, what comes next can be chosen already', async ({
+  page,
+}) => {
   await open(page, 'phone&library=live');
   await startSet(page).click();
   await expect(page.getByText('Loading…')).toBeVisible();
+  await expect(startSet(page)).toBeHidden();
   await expect(parts(page).getByRole('button', { disabled: true })).toHaveCount(8);
-  await expect(styles(page).getByRole('button', { disabled: true })).toHaveCount(0);
+  for (const name of ['Guest', 'Drop']) await expect(button(page, name)).toBeDisabled();
+  await expect(genres(page).getByRole('button', { disabled: true })).toHaveCount(0);
+  await expect(cell(page, 'Drums')).toBeEnabled();
   await advance(page, 1);
   await expect(parts(page).getByRole('button', { disabled: true })).toHaveCount(0);
 });
@@ -927,99 +1062,130 @@ test('a pad answers when the finger comes down, and several at once', async ({ p
   await playLive(page);
   await expect(page.getByText('Tap a part to take it out or bring it in.')).toBeVisible();
   await advance(page, 12);
-  await expect(part(page, 'Drums')).toHaveAttribute('aria-pressed', 'true');
-  const [one, two] = [await middleOf(part(page, 'Drums')), await middleOf(part(page, 'Bass'))];
+  await expect(part(page, 'Kick')).toHaveAttribute('aria-pressed', 'true');
+  const [one, two] = [await middleOf(part(page, 'Kick')), await middleOf(part(page, 'Bass'))];
   const finger = await fingers(page);
   await finger.press(1, one.x, one.y);
   // Nothing was lifted yet.
-  await expect(part(page, 'Drums')).toHaveAttribute('aria-pressed', 'false');
+  await expect(part(page, 'Kick')).toHaveAttribute('aria-pressed', 'false');
   await finger.press(2, two.x, two.y);
   await expect(part(page, 'Bass')).toHaveAttribute('aria-pressed', 'false');
   await finger.lift(1);
   await finger.lift(2);
-  expect(await taps(page)).toEqual(['toggle drums', 'toggle bass']);
+  expect(await taps(page)).toEqual(['toggle kick', 'toggle bass']);
   await expect(page.getByText('Tap a part to take it out or bring it in.')).toBeHidden();
   await expect(page.getByText('Press and drag to change the sound.')).toBeVisible();
 
   await advance(page, 2);
-  await expect(part(page, 'Drums')).toContainText('add');
-  await expect(part(page, 'Drums')).toHaveAccessibleName('Drums, silent');
+  await expect(part(page, 'Kick')).toContainText('add');
+  await expect(part(page, 'Kick')).toHaveAccessibleName('Kick, silent');
   // One tap is one press, also when the browser adds a click to it.
-  await part(page, 'Drums').tap();
-  await part(page, 'Guest').tap();
-  await part(page, 'Drop').tap();
-  expect((await taps(page)).slice(2)).toEqual(['toggle drums', 'guest', 'drop']);
+  await part(page, 'Kick').tap();
+  await button(page, 'Guest').tap();
+  await button(page, 'Drop').tap();
+  await cell(page, 'Hats').tap();
+  expect((await taps(page)).slice(2)).toEqual(['toggle kick', 'guest', 'drop', 'swap hats']);
+});
+
+test('a finger holds Build beside the pads, and a call lets go of it', async ({ page }) => {
+  await playLive(page);
+  const build = await middleOf(button(page, 'Hold to Build'));
+  const finger = await fingers(page);
+  const held = () =>
+    page.evaluate(`stage.calls.filter(([name]) => name === 'holdBuild').map(([, on]) => on)`);
+  await finger.press(1, build.x, build.y);
+  expect(await held()).toEqual([true]);
+  await finger.lift(1);
+  expect(await held()).toEqual([true, false]);
+  await finger.press(1, build.x, build.y);
+  await finger.cancel();
+  await expect.poll(held).toEqual([true, false, true, false]);
 });
 
 test('a pad counts the last beats, and is full on the line', async ({ page }) => {
   await playLive(page);
-  const drums = part(page, 'Drums');
+  const kick = part(page, 'Kick');
   const counts: string[] = [];
   const covers: string[] = [];
-  // They come in after four bars of 1.7 s. The start took one second of it.
+  // It comes in after four bars of 1.7 s. The start took one second of it.
   await advance(page, 4);
   for (let i = 0; i < 24; i++) {
-    const [count] = await countIn(drums).allTextContents();
+    const [count] = await countIn(kick).allTextContents();
     if (count && count !== counts.at(-1)) {
       counts.push(count);
       covers.push(
-        await drums.locator('.lit').evaluate((lit) => lit.style.getPropertyValue('--lit')),
+        await kick.locator('.lit').evaluate((lit) => lit.style.getPropertyValue('--lit')),
       );
     }
     await advance(page, 0.2);
   }
   expect(counts).toEqual(['4', '3', '2', '1']);
   expect(covers).toEqual(['0.25', '0.5', '0.75', '1']);
-  await expect(countIn(drums)).toHaveCount(0);
-  await expect(drums).toHaveAccessibleName(/^Drums, Rock, [^,]+$/);
+  await expect(countIn(kick)).toHaveCount(0);
+  await expect(kick).toHaveAccessibleName(/^Kick, [^,]+, Rock$/);
 });
 
 test('without motion the numbers stay, and no colour runs through a pad', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await playLive(page);
   await advance(page, 5);
-  await expect(countIn(part(page, 'Drums'))).toHaveText(/^[1-4]$/);
-  const colour = part(page, 'Drums').locator('.lit');
+  await expect(countIn(part(page, 'Kick'))).toHaveText(/^[1-4]$/);
+  const colour = part(page, 'Kick').locator('.lit');
   await expect(colour).toHaveCSS('clip-path', 'inset(0px 100% 0px 0px)');
   await expect(colour).toHaveCSS('transition-duration', '0s');
 });
 
-test('what is not there yet says so, and comes by itself', async ({ page }) => {
-  await playLive(page, '&held=cumbia,riff');
-  await style(page, 'Cumbia').tap();
-  await expect(style(page, 'Cumbia')).toContainText('loading');
-  await page.evaluate(`stage.deliver('cumbia')`);
-  await expect(style(page, 'Cumbia')).toContainText('coming');
-  await until(page, 'TRANSITIONING');
-  await expect(songs(page)).toContainText('Echoing out');
-  await until(page, 'CRUISING');
-  await expect(style(page, 'Cumbia')).toContainText('playing');
-
-  await part(page, 'Riff').tap();
-  await expect(part(page, 'Riff')).toContainText('loading');
+test('a part that is not there yet says so, and comes by itself', async ({ page }) => {
+  await playLive(page, '&held=riff');
+  await part(page, 'Lead').tap();
+  await expect(part(page, 'Lead')).toContainText('loading');
   await page.evaluate(`stage.deliver('riff')`);
-  await expect(part(page, 'Riff')).toContainText('Cumbia');
+  await expect(part(page, 'Lead')).toHaveAttribute('aria-pressed', 'true');
+  await expect(part(page, 'Lead')).not.toContainText('loading');
 });
 
-test('the keys go to the styles, and a pad with the focus acts once', async ({ page }) => {
+test('a phone that is too low has the genres behind a button that wears their colours', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await playLive(page);
+  await expect(genres(page)).toHaveCount(0);
+  await expect(openMore(page)).toHaveCount(0);
+  const opener = button(page, 'Genres: Every genre');
+  await expect(opener.locator('i')).toHaveCount(9);
+  await opener.tap();
+  await expect(genres(page).getByRole('button')).toHaveCount(9);
+  await genre(page, 'House').tap();
+  await genre(page, 'Dembow').tap();
+  await expect(sheet(page)).toContainText('House and Dembow');
+  await button(page, 'Close').tap();
+  await expect(button(page, 'Genres: House and Dembow').locator('i')).toHaveCount(2);
+  await expect(card(page).getByRole('heading')).toHaveText('House');
+});
+
+test('the keys lock genres in and mix, and a pad with the focus acts once', async ({ page }) => {
   await page.setViewportSize(MAC);
   await open(page, 'mac&library=live');
   await play(page);
   const presets = page.getByRole('group', { name: 'How to mix' });
   await expect(presets).toHaveCount(0);
   await expect(button(page, 'Keep effect')).toHaveCount(0);
-  await page.keyboard.press('6');
-  await expect(style(page, 'Cumbia')).toContainText('coming');
-  await page.keyboard.press('8');
-  await part(page, 'Shakers').focus();
+  await page.keyboard.press('5');
+  await expect(genre(page, 'House')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('n');
+  await part(page, 'Hats').focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press(' ');
-  expect(await taps(page)).toEqual(['goTo cumbia', 'toggle shakers', 'toggle shakers']);
+  await cell(page, 'Voice').focus();
+  await page.keyboard.press('Enter');
+  expect(await taps(page)).toEqual([
+    ...['lock house', 'mixNext', 'toggle hats', 'toggle hats', 'swap voice'],
+  ]);
   await expect(button(page, 'Pause')).toBeVisible();
 
   // Here the choice of the DJ has its place on the main screen.
   await chooseDj(page, 'Selector');
-  await expect(styles(page)).toHaveCount(0);
+  await expect(genres(page)).toHaveCount(0);
   await expect(pads(page)).toBeVisible();
   await expect(presets).toBeVisible();
 });
@@ -1032,10 +1198,10 @@ test('a key that is held presses once', async ({ page }) => {
     for (let i = 0; i < 6; i++) await page.keyboard.down(key);
     await page.keyboard.up(key);
   };
-  await part(page, 'Shakers').focus();
+  await part(page, 'Hats').focus();
   await hold('Enter');
   await hold(' ');
-  expect(await taps(page)).toEqual(['toggle shakers', 'toggle shakers']);
+  expect(await taps(page)).toEqual(['toggle hats', 'toggle hats']);
   // Of two DJs, every arrow is the other one.
   await dj(page, 'Remixer').focus();
   await hold('ArrowLeft');
@@ -1058,7 +1224,7 @@ test('the focus goes along with the choice of the DJ, to where the other one has
   await change('ArrowRight', 'Remixer');
 
   // From the sheet, where only the Remixer has it on such a screen.
-  await button(page, /^More/).press('Enter');
+  await openMore(page).press('Enter');
   await expect(sheet(page)).toBeFocused();
   await dj(sheet(page), 'Remixer').focus();
   await change('ArrowLeft', 'Selector');
@@ -1068,14 +1234,14 @@ test('the focus goes along with the choice of the DJ, to where the other one has
   await change('ArrowRight', 'Remixer');
 
   // Too small for the moods, so the Selector has it behind a button.
-  await page.setViewportSize({ width: 900, height: 720 });
+  await page.setViewportSize({ width: 1000, height: 720 });
   await page.keyboard.press('ArrowLeft');
   await expect(button(page, /^Moods/)).toBeFocused();
 });
 
 test('the sheet keeps the focus, and gives it back to a button that is there', async ({ page }) => {
   await playLive(page);
-  await button(page, /^More/).press('Enter');
+  await openMore(page).press('Enter');
   await dj(sheet(page), 'Remixer').focus();
   await page.keyboard.press('ArrowLeft');
   await expect(dj(sheet(page), 'Selector')).toBeFocused();
@@ -1088,14 +1254,15 @@ test('the sheet keeps the focus, and gives it back to a button that is there', a
   await page.keyboard.press('ArrowRight');
   await expect(dj(sheet(page), 'Remixer')).toBeFocused();
   await advance(page, 4);
-  // This part goes with its style.
-  await sheet(page).getByRole('group', { name: 'Drums' }).getByRole('button').first().focus();
-  await page.evaluate(`stage.until('TRANSITIONING')`);
-  await page.evaluate(`stage.until('CRUISING')`);
+  // This part goes with its genre.
+  await sheet(page).getByRole('group', { name: 'Kick' }).getByRole('button').first().focus();
+  await page.keyboard.press('3');
+  await until(page, 'TRANSITIONING');
+  await until(page, 'CRUISING');
   await expect(sheet(page)).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(sheet(page)).toBeHidden();
-  await expect(button(page, /^More/)).toBeFocused();
+  await expect(openMore(page)).toBeFocused();
 });
 
 test('two thumbs that slip apart do not zoom, and the sheet scrolls from its pads', async ({
@@ -1106,7 +1273,7 @@ test('two thumbs that slip apart do not zoom, and the sheet scrolls from its pad
   await page.setViewportSize({ width: 320, height: 568 });
   await playLive(page);
   const finger = await fingers(page);
-  const [one, two] = [await middleOf(part(page, 'Shakers')), await middleOf(button(page, /^More/))];
+  const [one, two] = [await middleOf(part(page, 'Snare')), await middleOf(cell(page, 'Voice'))];
   await finger.press(1, one.x, one.y);
   await finger.press(2, two.x, two.y);
   for (let slip = 5; slip <= 30; slip += 5) {
@@ -1117,32 +1284,34 @@ test('two thumbs that slip apart do not zoom, and the sheet scrolls from its pad
   await finger.lift(2);
   expect(await page.evaluate('visualViewport.scale')).toBe(1);
 
-  await button(page, /^More/).tap();
-  const band = await middleOf(sheet(page).getByRole('group', { name: 'Band' }));
-  await finger.press(1, band.x, band.y);
-  for (let way = 20; way <= 120; way += 20) await finger.move(1, band.x, band.y - way);
+  await button(page, /^Genres/).tap();
+  const pad = await middleOf(genre(page, 'House'));
+  await finger.press(1, pad.x, pad.y);
+  for (let way = 20; way <= 120; way += 20) await finger.move(1, pad.x, pad.y - way);
   await finger.lift(1);
   await expect.poll(() => sheet(page).evaluate((node) => node.scrollTop)).toBeGreaterThan(50);
-  expect((await taps(page)).filter((tap) => tap.startsWith('put'))).toEqual([]);
+  expect((await taps(page)).filter((tap) => tap.startsWith('lock'))).toEqual([]);
 });
 
-test('More has every part of this style, and what else can be set', async ({ page }) => {
+test('More has every loop that can sound now, and what else can be set', async ({ page }) => {
   await playLive(page);
   await advance(page, 12);
-  await button(page, /^More/).tap();
+  await openMore(page).tap();
   await expect(sheet(page).getByRole('searchbox')).toHaveCount(0);
-  const drums = sheet(page).getByRole('group', { name: 'Drums' }).getByRole('button');
-  await expect(drums).toHaveCount(2);
-  await expect(drums.first()).toHaveAttribute('aria-pressed', 'true');
-  await expect(drums.first()).toContainText('playing');
-  await expect(drums.last()).not.toContainText('playing');
-  await drums.last().tap();
-  await expect(drums.last()).toContainText('coming');
+  for (const name of ['Kick', 'Snare', 'Hats', 'Perc', 'Bass', 'Chords', 'Lead', 'Voice'])
+    await expect(sheet(page).getByRole('group', { name })).toBeVisible();
+  const kicks = sheet(page).getByRole('group', { name: 'Kick' }).getByRole('button');
+  await expect(kicks).toHaveCount(6);
+  await expect(kicks.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(kicks.first()).toContainText('playing');
+  await expect(kicks.last()).not.toContainText('playing');
+  await kicks.last().tap();
+  await expect(kicks.last()).toContainText('coming');
   await advance(page, 3);
-  await expect(drums.last()).toHaveAttribute('aria-pressed', 'true');
-  await expect(drums.first()).toHaveAttribute('aria-pressed', 'false');
+  await expect(kicks.last()).toHaveAttribute('aria-pressed', 'true');
+  await expect(kicks.first()).toHaveAttribute('aria-pressed', 'false');
   // What sounds goes out, as on the board.
-  await drums.last().tap();
+  await kicks.last().tap();
   expect((await taps(page)).map((tap) => tap.split(' ')[0])).toEqual(['put', 'toggle']);
 
   await sheet(page).getByText('Settings', { exact: true }).tap();
@@ -1174,6 +1343,8 @@ for (const [width, height, who] of [
   [390, 844, 'phone'],
   [390, 664, 'phone'],
   [320, 568, 'phone'],
+  // Two rows of genres, and an iPhone whose own bars take their part.
+  [375, 780, 'phone'],
   [844, 390, 'phone'],
   // Two iPhones held sideways in Safari, whose bars are there as well.
   [844, 340, 'phone'],
@@ -1184,49 +1355,59 @@ for (const [width, height, who] of [
   [1100, 808, 'mac'],
   [1440, 900, 'mac'],
 ] as const)
-  test(`all pads have their place at ${width}x${height}`, async ({ page }) => {
+  test(`the whole board has its place at ${width}x${height}`, async ({ page }) => {
     // Colours that are on their way are neither one nor the other.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const layout = () => expectBoardToFit(page);
+    const hasGenres = height >= 760;
     await page.setViewportSize({ width, height });
     await open(page, `${who}&library=live&dj=selector`);
     const plug = await startSet(page).boundingBox();
     await chooseDj(page, 'Remixer');
-    await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+    await layout();
     expect(await startSet(page).boundingBox()).toEqual(plug);
-    await style(page, 'Rock').click();
-    await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+    // The third one has a guest.
+    await button(page, 'Another one').click();
+    await button(page, 'Another one').click();
+    await genre(page, 'Metalcore').click();
+    await genre(page, 'Rock').click();
+    await genre(page, 'Metalcore').click();
+    await layout();
 
+    // Long titles, the beginning, a part that goes out, a guest, a drop, and the way into another genre.
+    await open(page, `${who}&library=live&titles=long`);
+    await layout();
     await play(page);
-    // The beginning, a part that goes out, a guest, a drop, both ways into another style.
     await advance(page, 4.6);
     await layout();
     await expect(parts(page).getByRole('button')).toHaveCount(8);
-    await expect(styles(page).getByRole('button')).toHaveCount(8);
+    await expect(card(page).locator('.parts').getByRole('button')).toHaveCount(6);
+    await expect(genres(page).getByRole('button')).toHaveCount(hasGenres ? 9 : 0);
     const effect = await page.getByRole('slider', { includeHidden: true }).boundingBox();
     if (effect) expect(effect.height).toBeGreaterThanOrEqual(100);
-    await advance(page, 28);
-    await part(page, 'Band').click();
+    await advance(page, 8);
+    await part(page, 'Chords').click();
+    await button(page, 'Another one').click();
+    await expect(cell(page, 'Voice')).toContainText('Metalcore');
     await layout();
-    await advance(page, 10);
-    const gaps = (await page.evaluate(PLUGGED_WORDS)) as number[];
-    expect(gaps.length).toBeGreaterThan(0);
-    expect(Math.min(...gaps)).toBeGreaterThan(0);
-    await expect(part(page, 'Guest')).toContainText('Metal');
+    await button(page, 'Guest').click();
+    await advance(page, 4);
+    await expect(button(page, 'Guest')).toContainText('Metalcore');
     await layout();
-    await advance(page, 10);
-    await expect(part(page, 'Drop')).toContainText(/in \d bars/);
+    await button(page, 'Drop').click();
+    await expect(button(page, 'Drop')).toContainText(/in \d bars/);
     await layout();
-    await until(page, 'TRANSITIONING');
+    for (const key of ['3', '7', '8']) await page.keyboard.press(key);
+    await expect(page.getByText('Metalcore, Cumbia and Reggaeton')).toBeVisible();
     await layout();
-    await style(page, 'Reggaeton').click();
     await until(page, 'TRANSITIONING');
     await layout();
     await page.evaluate('stage.goOffline()');
     await layout();
-    await button(page, /^More/).click();
+    await button(page, hasGenres ? /^More/ : /^Genres/).click();
     await expect(sheet(page)).toBeVisible();
     expect(await page.evaluate(CUT_PADS)).toEqual([]);
+    expect(await page.evaluate(CUT_GENRES)).toEqual([]);
     expect(Math.min(...((await page.evaluate(FACES)) as number[]))).toBeGreaterThan(4.5);
   });
 

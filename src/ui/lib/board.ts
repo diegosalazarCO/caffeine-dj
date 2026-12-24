@@ -1,13 +1,20 @@
-// What each pad of the live Remixer shows, in words, colours and numbers. The components only draw it.
-import type { HandRow, JamView, LayerView, PlaceView } from '../../app/jam-view.ts';
+// What the pads of the live Remixer show, in words, colours and numbers. The components only draw it.
+import type {
+  HandRow,
+  JamView,
+  LayerView,
+  NextView,
+  PartView,
+  PlaceView,
+} from '../../app/jam-view.ts';
 import { STYLE, type StyleId } from '../../core/jam/loops.ts';
 import { asShare } from '../../core/lib/share.ts';
 import type { Tile } from './moods.ts';
-import { LAYER_NAMES, STYLE_TILES } from './styles.ts';
+import { LAYER_NAMES, PART_NAMES, STYLE_TILES } from './styles.ts';
 
 export interface PadLook {
   readonly name: string;
-  /** One small word above the name. Colour never says anything alone. */
+  /** Small, beside the name. Colour never says anything alone. */
   readonly word: string;
   readonly spoken: string;
   /** What is under the colour: nothing sounds, a hint of the colour, or a button that does something by itself. */
@@ -22,8 +29,8 @@ export interface PadLook {
   readonly moves: 'in' | 'out' | null;
   /** The listener did this. */
   readonly plugged: boolean;
-  /** The DJ goes there by itself. */
-  readonly outlined: boolean;
+  /** A press takes another song. */
+  readonly swaps: boolean;
   /** Its file is not there yet. */
   readonly waits: boolean;
   /** For a pad that is on or off. */
@@ -38,7 +45,7 @@ const INK: Tile = { label: '', colour: 'var(--ink)', dark: true };
 
 const PLAIN: Omit<PadLook, 'name' | 'spoken'> = {
   ...{ word: '', ground: 'blank', tile: null, lit: 0, count: null },
-  ...{ moves: null, plugged: false, outlined: false, waits: false, canPress: true },
+  ...{ moves: null, plugged: false, swaps: false, waits: false, canPress: true },
 };
 
 /** The step that ends on the change is under way while 1 is shown, so the pad is full exactly on the line. */
@@ -48,13 +55,16 @@ const counted = (left: number | null) => (left !== null && left <= STEPS ? left 
 
 const said = (...parts: readonly (string | null | undefined | false)[]) =>
   parts.filter(Boolean).join(', ');
+const bars = (count: number) => `in ${count} ${count === 1 ? 'bar' : 'bars'}`;
 
 type Sounding = Pick<LayerView, 'state' | 'style' | 'inBeats'>;
 
-/** What the state of a sound does to its pad. */
-function lookOf({ state, style, inBeats }: Sounding): Omit<PadLook, 'name' | 'spoken'> {
+/** What the state of a sound does to its pad. `word` is what the pad says while it sounds or is about to. */
+function lookOf(
+  { state, style, inBeats }: Sounding,
+  word: string,
+): Omit<PadLook, 'name' | 'spoken'> {
   const tile = style && STYLE_TILES[style];
-  const word = tile?.label ?? '';
   switch (state) {
     case 'in':
       return { ...PLAIN, tile, lit: 1, word, pressed: true };
@@ -86,57 +96,33 @@ const HOW: Readonly<Record<LayerView['state'], string | null>> = {
   out: 'silent',
 };
 
+/** One part of what plays, with the song it is from. */
 export function layerLook(view: LayerView): PadLook {
   const name = LAYER_NAMES[view.layer];
   const { style, song, state } = view;
   return {
-    ...lookOf(view),
+    ...lookOf(view, song ?? ''),
     name,
-    spoken: said(name, style && STYLE_TILES[style].label, song, HOW[state]),
+    spoken: said(name, song, style && STYLE_TILES[style].label, HOW[state]),
     plugged: view.mine,
   };
 }
 
-/** While the first parts are loading there is nothing to take out or bring in. Only a style can be chosen. */
+/** While the first parts are loading there is nothing to take out or bring in. */
 export const asleep = ({ name, spoken }: PadLook): PadLook => ({
   ...PLAIN,
   ...{ name, spoken, canPress: false },
 });
 
-const WHERE: Readonly<Record<PlaceView['state'], string>> = {
-  ...{ here: 'playing', coming: 'coming', next: 'next' },
-  ...{ loading: 'loading', away: '', none: 'none' },
-};
-
-export function placeLook({ style, state, mine }: PlaceView): PadLook {
-  const tile = STYLE_TILES[style];
-  const word = WHERE[state];
-  const isThere = state === 'here' || state === 'coming';
-  return {
-    ...{ ...PLAIN, name: tile.label, word, tile, spoken: said(tile.label, word) },
-    ground: state === 'none' ? 'blank' : 'pale',
-    lit: isThere ? 1 : 0,
-    plugged: state === 'coming' && mine,
-    outlined: state === 'next' || (state === 'coming' && !mine),
-    waits: state === 'loading',
-    canPress: state !== 'none',
-  };
-}
-
 /** A voice or riff of another style. */
 export function guestLook({ guest }: JamView): PadLook {
-  const look = (): Partial<PadLook> => {
-    if (!guest) return { word: 'add' };
-    if (guest.state === 'in')
-      return { ...lookOf({ ...guest, inBeats: null }), word: STYLE[guest.style].name };
-    return lookOf({ inBeats: null, ...guest });
-  };
   return {
-    ...{ ...PLAIN, ...look() },
+    ...PLAIN,
+    ...(guest ? lookOf({ inBeats: null, ...guest }, STYLE[guest.style].name) : { word: 'add' }),
     ground: 'action',
     name: 'Guest',
     spoken: said(
-      'Guest, a voice of another style',
+      'Guest, a voice of another genre',
       guest && STYLE[guest.style].name,
       guest && HOW[guest.state],
     ),
@@ -144,12 +130,12 @@ export function guestLook({ guest }: JamView): PadLook {
   };
 }
 
-export function dropLook({ dropInBars: bars }: JamView): PadLook {
-  const word = bars === null ? 'hit it' : `in ${bars} ${bars === 1 ? 'bar' : 'bars'}`;
+export function dropLook({ dropInBars }: JamView): PadLook {
+  const word = dropInBars === null ? 'hit it' : bars(dropInBars);
   return {
     ...{ ...PLAIN, name: 'Drop', word, ground: 'action', tile: INK },
-    lit: bars === null ? 0 : filled(bars),
-    spoken: said('Drop, everything goes and comes back at once', bars !== null && word),
+    lit: dropInBars === null ? 0 : filled(dropInBars),
+    spoken: said('Drop, everything goes and comes back at once', dropInBars !== null && word),
   };
 }
 
@@ -157,6 +143,45 @@ export const MORE_LOOK: PadLook = {
   ...{ ...PLAIN, name: 'More', word: 'settings', ground: 'action' },
   spoken: 'More: the DJ, the parts and settings',
 };
+
+/** What the card says of the next variation as a whole. */
+export interface CardLook {
+  readonly tile: Tile;
+  /** Above the name of the genre. */
+  readonly when: string;
+  readonly waits: boolean;
+  /** Its songs, each once. For where the parts have no room. */
+  readonly songs: string;
+  readonly parts: readonly (PadLook & Pick<PartView, 'part'>)[];
+}
+
+export function cardLook({ style, state, inBars, parts }: NextView): CardLook {
+  // Nothing is late before anything plays.
+  const waits = state === 'loading' && inBars !== null;
+  return {
+    tile: STYLE_TILES[style],
+    when: inBars === null ? 'Starts with' : waits ? 'Next, loading' : `Next, ${bars(inBars)}`,
+    waits,
+    songs: [...new Set(parts.flatMap(({ song }) => song ?? []))].join(', '),
+    parts: parts.map((view) => ({ part: view.part, ...partLook(view, style) })),
+  };
+}
+
+/** One part of the next variation. The name of the genre is there only for a guest. */
+function partLook({ part, song, style, canSwap }: PartView, next: StyleId): PadLook {
+  const name = PART_NAMES[part];
+  const genre = style && style !== next && STYLE[style].name;
+  return {
+    ...PLAIN,
+    name: song ?? (canSwap ? 'Tap to add' : 'None'),
+    word: genre ? `${name}, ${genre}` : name,
+    ground: song === null ? 'blank' : 'pale',
+    tile: style && STYLE_TILES[style],
+    swaps: canSwap,
+    canPress: canSwap,
+    spoken: said(name, song ?? 'none', genre, canSwap && (song ? 'take another song' : 'add one')),
+  };
+}
 
 /** What a loop says for itself, where the pad of its layer has other words. */
 const WHY: Partial<Record<LayerView['state'], string>> = {
@@ -169,7 +194,7 @@ export function loopLook(
   { style, song, state }: HandRow['loops'][number],
   here: StyleId | null,
 ): PadLook {
-  const look = lookOf({ state, style, inBeats: null });
+  const look = lookOf({ state, style, inBeats: null }, '');
   const guest = style === here ? '' : STYLE[style].name;
   return {
     ...look,
@@ -186,4 +211,50 @@ export function loopLook(
       state === 'none' ? 'does not fit now' : HOW[state],
     ),
   };
+}
+
+/** The pad of a genre, on the grid that is also that of the moods. */
+export interface PlaceLook {
+  readonly tile: Tile;
+  readonly small: string;
+  readonly spoken: string;
+  readonly on: boolean;
+  /** Others are locked in, and this one is not. */
+  readonly pale: boolean;
+  readonly none: boolean;
+  /** It plays now. */
+  readonly here: boolean;
+  readonly canPress: boolean;
+}
+
+const WHERE: Readonly<Record<PlaceView['state'], string>> = {
+  ...{ here: 'playing', next: 'next', away: '', none: 'None' },
+};
+
+/** One that has nothing can still be let go of. */
+export const canLock = ({ state, isLocked }: PlaceView) => isLocked || state !== 'none';
+
+export function placeLooks(places: readonly PlaceView[]): readonly PlaceLook[] {
+  const isAnyLocked = places.some(({ isLocked }) => isLocked);
+  return places.map((view) => {
+    const { style, state, isLocked } = view;
+    const tile = STYLE_TILES[style];
+    return {
+      ...{ tile, small: WHERE[state], spoken: said(tile.label, WHERE[state].toLowerCase()) },
+      ...{ on: isLocked, pale: isAnyLocked && !isLocked },
+      ...{ none: state === 'none', here: state === 'here', canPress: canLock(view) },
+    };
+  });
+}
+
+/** With more names than this nobody reads them, and the pads say it too. */
+const MOST_NAMES = 3;
+
+/** What the DJ may play, in plain words. */
+export function genresHeld(places: readonly PlaceView[]): string {
+  const names = places.filter(({ isLocked }) => isLocked).map(({ style }) => STYLE[style].name);
+  if (!names.length) return 'Every genre';
+  if (names.length === 1) return `Only ${names[0]}`;
+  if (names.length > MOST_NAMES) return `${names.length} genres`;
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }

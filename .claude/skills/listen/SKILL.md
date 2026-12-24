@@ -71,7 +71,7 @@ from the change. `--songs <folder>` is for a cache that does not lie beside its 
 ## An evening of the live Remixer
 
 ```bash
-npm run render-jam -- <folder of the pack> /tmp/evening.wav --minutes 10 --seed 1 --touches "60 style cumbia, 90 layer drums, 120 guest, 150 drop"
+npm run render-jam -- <folder of the pack> /tmp/evening.wav --minutes 10 --seed 1 --touches "0 lock house, 60 browse 1, 70 swap perc, 80 next, 90 layer hats, 120 guest"
 npm run score-jam -- <folder of the pack>/pack.json
 ```
 

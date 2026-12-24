@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { fakePack, fakePackFile, LOOP_COUNTS } from './fake-pack.ts';
-import { STYLES, type Loop, type PadLayer, type RoomId, type StyleId } from './loops.ts';
+import { fakePack, fakePackFile, loopCountsOf } from './fake-pack.ts';
+import {
+  isDrum,
+  PAD_LAYERS,
+  ROOM_IDS,
+  ROOMS,
+  STYLES,
+  type Loop,
+  type PadLayer,
+  type RoomId,
+  type StyleId,
+} from './loops.ts';
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 
@@ -12,23 +22,26 @@ describe.each(SEEDS)('the made-up pack %i', (seed) => {
   const bedsIn = (room: RoomId) =>
     all.flatMap((loop) => (loop.layer === 'band' && loop.room === room ? [loop.bed!] : []));
 
-  it('has the 494 loops that are planned for the real one', () => {
+  it('has all the loops that are planned for the real one', () => {
     expect(styles).toEqual(STYLES);
-    expect(loops.size).toBe(494);
     for (const style of STYLES) {
-      const { band } = LOOP_COUNTS[style];
-      for (const [layer, count] of Object.entries({ ...LOOP_COUNTS[style], bass: band }))
-        expect(those(style, layer as PadLayer), `${style} ${layer}`).toHaveLength(count);
+      const counts = loopCountsOf(style);
+      for (const layer of PAD_LAYERS)
+        expect(those(style, layer), `${style} ${layer}`).toHaveLength(counts[layer]);
     }
-    expect([bedsIn('slow').length, bedsIn('fast').length]).toEqual([28, 70]);
+    expect(loopCountsOf('rock')).toEqual({
+      ...{ kick: 10, snare: 9, hats: 9, perc: 8, bass: 14, band: 14, riff: 10, voice: 16 },
+    });
+    expect(loopCountsOf('house')).toEqual({
+      ...{ kick: 20, snare: 19, hats: 19, perc: 14, bass: 26, band: 26, riff: 18, voice: 24 },
+    });
+    expect(ROOM_IDS.map((room) => bedsIn(room).length)).toEqual([28, 70, 26, 26]);
   });
 
   it('has 2 rises and 2 hits for each room', () => {
     const names = [...effects.values()].map(({ room, kind, beats }) => `${room} ${kind} ${beats}`);
     expect(names).toEqual(
-      ['slow', 'fast'].flatMap((room) =>
-        ['rise 8', 'rise 8', 'hit 4', 'hit 4'].map((e) => `${room} ${e}`),
-      ),
+      ROOM_IDS.flatMap((room) => ['rise 8', 'rise 8', 'hit 4', 'hit 4'].map((e) => `${room} ${e}`)),
     );
   });
 
@@ -54,14 +67,29 @@ describe.each(SEEDS)('the made-up pack %i', (seed) => {
 
   it('cuts each loop from bars of its own, and only a voice out of a bed', () => {
     const placeOf = ({ songId, bar }: Loop) => `${songId} ${bar}`;
-    const cut = all.filter(({ layer, bed }) => layer !== 'bass' && !(layer === 'voice' && bed));
+    const cut = all.filter(
+      ({ layer, bed }) =>
+        layer === 'kick' || !(isDrum(layer) || layer === 'bass' || (layer === 'voice' && bed)),
+    );
     expect(new Set(cut.map(placeOf)).size).toBe(cut.length);
     const voices = all.filter(({ layer }) => layer === 'voice');
     expect(new Set(voices.map(placeOf)).size).toBe(voices.length);
   });
 
+  it('cuts kick, snare and hats from the same bars, and one of each style lacks a snare or hats', () => {
+    for (const style of STYLES) {
+      const [kicks, snares, hats, percs] = (['kick', 'snare', 'hats', 'perc'] as const).map(
+        (layer) => those(style, layer).map(({ songId, bar }) => `${songId} ${bar}`),
+      );
+      expect(kicks!.filter((bars) => !snares!.includes(bars))).toHaveLength(1);
+      expect(kicks!.filter((bars) => !hats!.includes(bars))).toHaveLength(1);
+      expect(snares!.every((bars) => kicks!.includes(bars))).toBe(true);
+      expect(percs!.some((bars) => kicks!.includes(bars))).toBe(false);
+    }
+  });
+
   it('takes few loops of a layer from one song', () => {
-    const most = { drums: 2, shakers: 1, bass: 2, band: 2, riff: 1, voice: 2 };
+    const most = { kick: 2, snare: 2, hats: 2, perc: 1, bass: 2, band: 2, riff: 1, voice: 2 };
     for (const [layer, limit] of Object.entries(most)) {
       const counts = new Map<string, number>();
       for (const loop of all)
@@ -73,13 +101,13 @@ describe.each(SEEDS)('the made-up pack %i', (seed) => {
   it('has a title of its own for every song', () => {
     const titles = new Map(all.map(({ songId, song }) => [songId, song]));
     expect(new Set(titles.values()).size).toBe(titles.size);
-    expect(titles.size).toBeGreaterThan(90);
-    expect(titles.size).toBeLessThanOrEqual(102);
+    expect(titles.size).toBeGreaterThan(130);
+    expect(titles.size).toBeLessThanOrEqual(142);
   });
 
   it('has a pickup and an ending of up to two beats around every voice', () => {
     for (const { layer, room, lead, tail } of all) {
-      const most = layer !== 'voice' ? 4_800 : room === 'fast' ? 46_272 : 60_096;
+      const most = 4_800 + (layer === 'voice' ? 2 * ROOMS[room].beatFrames : 0);
       for (const frames of [lead, tail]) {
         expect(frames).toBeGreaterThanOrEqual(4_800);
         expect(frames).toBeLessThanOrEqual(most);

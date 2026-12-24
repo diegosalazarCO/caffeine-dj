@@ -1,22 +1,29 @@
-// What the screen gets of the live Remixer. A chapter is shown as if it were a song, so everything that knows songs works
-// for it as well.
+// What the screen gets of the live Remixer. A variation is shown as if it were a song, so everything that knows songs
+// works for it as well.
 import { phraseAt } from '../core/jam/course.ts';
-import { bedOf, openingOf } from '../core/jam/hand.ts';
+import { openingOf, soundOf, soundsOf } from '../core/jam/hand.ts';
 import {
   canBringIn,
+  canBrowse,
+  canHurry,
+  canSwap,
+  isGuest,
+  loopsFor,
   momentAt,
+  nextVariation,
   type Chapter,
   type Hand,
   type JamState,
   type Loops,
   type Moment,
   type Tap,
-  type Wait,
   type Way,
 } from '../core/jam/jam.ts';
 import {
   BAR_BEATS,
+  liesOver,
   PAD_LAYERS,
+  PARTS,
   SAMPLE_RATE,
   STYLE,
   STYLES,
@@ -36,23 +43,23 @@ import type {
   JamReport,
   JamView,
   LayerView,
+  NextView,
   PadState,
   PlaceView,
 } from './jam-view.ts';
 import { DOING, type DeckView, type SessionView } from './view.ts';
 
-/** A pad counts down from here, and a change of style is announced this long before. */
+/** A pad counts down from here, and the next variation gets ready this long before its turn. */
 const NEAR_BEATS = 4 * BAR_BEATS;
 /** The songs that are named, by how well they can be recognised. */
-const BEST_HEARD: readonly PadLayer[] = ['voice', 'riff', 'band', 'bass', 'drums', 'shakers'];
+const BEST_HEARD = ['voice', 'riff', 'band', 'bass', 'kick', 'snare', 'hats', 'perc'] as const;
 const MOST_NAMED = 3;
 
-/** The words for each way into the next style are those for the mix of songs that is most like it. */
+/** The words for each way into the next variation are those for the mix of songs that is most like it. */
 const LIKE: Readonly<Record<Way, PlanStyle>> = {
   open: 'blend',
   carry: 'blend',
   guest: 'relay',
-  now: 'relay',
   drop: 'dropCut',
   cut: 'dropCut',
   hinge: 'echo',
@@ -62,6 +69,13 @@ export type JamMoment = Pick<
   SessionView,
   'phase' | 'live' | 'next' | 'bpm' | 'locked' | 'mix' | 'message' | 'canMixNext'
 >;
+
+/** What there is of the loops, and how it went so far. */
+export interface Stock extends Loops {
+  /** On the phone, as a file at least. */
+  readonly holds: (sound: SoundId) => boolean;
+  readonly report: JamReport;
+}
 
 /** What plays, for the parts of the screen that know songs. From the start on. */
 export function describeJamMoment(
@@ -75,10 +89,10 @@ export function describeJamMoment(
   const phase = !near ? 'CRUISING' : beat < near.turn[0] ? 'PHASE_LOCKING' : 'TRANSITIONING';
   const next = nextView(state, live, coming, ready);
   const drop = dropAt(state, beat);
+  // What comes next, and when, is on its own card.
   const announced = () => {
-    if (phase === 'TRANSITIONING') return DOING[LIKE[near!.way]];
-    if (near) return inBars(STYLE[near.style].name, near.turn[0] - beat);
-    return drop === null ? null : inBars('Drop', drop - beat);
+    if (drop !== null) return inBars('Drop', drop - beat);
+    return phase === 'TRANSITIONING' ? DOING[LIKE[near!.way]] : null;
   };
   return {
     phase,
@@ -91,12 +105,12 @@ export function describeJamMoment(
       lengthS: secondsBetween(state, ...near.turn),
     },
     message: announced(),
-    canMixNext: phase === 'CRUISING' && next.ready,
+    canMixNext: canHurry(state, momentAt(state, nowFrame)),
   };
 }
 
-/** The chapter that plays, and the one that is being mixed in, by the ids of their tracks. */
-export function stylesHeard(state: JamState, nowFrame: number) {
+/** The variation that plays, and the one that is being mixed in, by the ids of their tracks. */
+export function variationsHeard(state: JamState, nowFrame: number) {
   const beat = beatOf(state.tempo, nowFrame);
   const { live, coming } = onStage(state, beat);
   return {
@@ -106,41 +120,33 @@ export function stylesHeard(state: JamState, nowFrame: number) {
 }
 
 /** What the pads show from the start on. */
-export function describeJam(
-  state: JamState,
-  { report, ...loops }: Loops & { readonly report: JamReport },
-  nowFrame: number,
-): JamView {
+export function describeJam(state: JamState, stock: Stock, nowFrame: number): JamView {
   const beat = beatOf(state.tempo, nowFrame);
+  const moment = momentAt(state, nowFrame);
+  const now: Now = { state, loops: stock, moment, beat };
   const { live, coming } = onStage(state, beat);
-  const { hand } = coming && beat >= coming.from ? coming : live;
-  const now: Now = { state, loops, moment: momentAt(state, nowFrame), beat, hand };
   const drop = dropAt(state, beat);
   return {
     layers: PAD_LAYERS.map((layer) => layerView(now, layer)),
-    places: STYLES.map((style) => ({ style, ...placeOf(state, style, beat) })),
+    places: placesOf(state, live.style, (coming ?? state.next).style),
+    next: cardOf(state, stock, moment),
     guest: guestOf(state, beat),
     dropInBars: drop === null ? null : barsIn(drop - beat),
     hand: PAD_LAYERS.map((layer) => handRow(now, layer)),
-    report,
+    report: stock.report,
   };
 }
 
-/** The pads while nothing plays: only the styles can be tapped. */
-export function describeBeforeStart(
-  pack: Pack,
-  picked: StyleId | null,
-  report: JamReport,
-): JamView {
-  const placeOf = (style: StyleId): PlaceView['state'] =>
-    !pack.styles.includes(style) ? 'none' : style === picked ? 'coming' : 'away';
+/** The pads while nothing plays: only what opens can be changed. */
+export function describeBeforeStart(state: JamState, stock: Stock): JamView {
   return {
     layers: PAD_LAYERS.map((layer) => ({
       ...{ layer, state: 'out', style: null, song: null },
       ...{ inBeats: null, mine: false },
     })),
-    places: STYLES.map((style) => ({ style, state: placeOf(style), mine: style === picked })),
-    ...{ guest: null, dropInBars: null, hand: [], report },
+    places: placesOf(state, null, state.next.style),
+    next: cardOf(state, stock, momentAt(state, 0)),
+    ...{ guest: null, dropInBars: null, hand: [], report: stock.report },
   };
 }
 
@@ -162,7 +168,7 @@ function bpmAt(state: JamState, beat: Beat): number {
   return 60 / secondsBetween(state, whole, whole + 1);
 }
 
-/** The old style is live up to the end of a turn. What comes after it may only be planned, and is not written yet. */
+/** The old variation is live up to the end of a turn. What comes after it may only be planned, and is not written yet. */
 function onStage({ chapters }: JamState, beat: Beat) {
   const passed = chapters.findLastIndex(({ turn }) => turn[1] <= beat);
   const at = Math.max(0, passed);
@@ -213,7 +219,7 @@ function liveView(
   };
 }
 
-/** The style after this one, which waits for its turn. */
+/** The variation after this one, which waits for its turn. */
 function nextView(
   state: JamState,
   live: Chapter,
@@ -221,12 +227,14 @@ function nextView(
   ready: ReadonlySet<SoundId>,
 ): DeckView {
   const planned = coming ?? state.next;
-  const opening = openingOf(state.pack, planned.hand);
+  const { pack } = state;
+  const { hand, style } = planned;
   const end = coming ? state.next.from : undefined;
+  const sounds = PARTS.flatMap((part) => soundOf(pack, hand, part) ?? []);
   return {
-    track: trackOf(live.number + 1, planned.style, titlesOf(loopsFor(state.pack, opening))),
+    track: trackOf(live.number + 1, style, titlesOf(loopsOf(pack, sounds))),
     // What is written down is decoded.
-    ready: coming !== null || opening.every((id) => ready.has(id)),
+    ready: coming !== null || openingOf(pack, hand).every((id) => ready.has(id)),
     ...{ positionS: 0, beat: null, bpm: null, beatsPerBar: BAR_BEATS },
     liftBars: [],
     lengthS: end === undefined ? 0 : secondsBetween(state, planned.from, end),
@@ -242,7 +250,7 @@ function countIn(state: JamState, { from }: Chapter, beat: Beat) {
   };
 }
 
-const loopsFor = ({ loops }: Pack, ids: readonly SoundId[]): readonly Loop[] =>
+const loopsOf = ({ loops }: Pack, ids: readonly SoundId[]): readonly Loop[] =>
   ids.flatMap((id) => loops.get(id) ?? []);
 
 function titlesOf(loops: readonly Loop[]): readonly string[] {
@@ -254,7 +262,7 @@ function titlesOf(loops: readonly Loop[]): readonly string[] {
 function songsAround({ pack, clips }: JamState, beat: Beat): readonly string[] {
   const near = clips.filter(({ from, to }) => from <= beat + BAR_BEATS && (to ?? Infinity) > beat);
   return titlesOf(
-    loopsFor(
+    loopsOf(
       pack,
       near.map(({ sound }) => sound),
     ),
@@ -268,8 +276,6 @@ interface Now {
   /** When a tap would count. */
   readonly moment: Moment;
   readonly beat: Beat;
-  /** Of the chapter in which a tap would count. */
-  readonly hand: Hand;
 }
 
 /** What sounds in a layer, and what is written down after it. */
@@ -316,14 +322,9 @@ function layerView(now: Now, layer: PadLayer): LayerView {
   return show(isUseful(now, { type: 'layer', layer }) ? 'out' : 'none');
 }
 
-/** What a tap has asked for and is still on its way. */
-function awaitedIn({ state: { waiting, pack } }: Now, layer: PadLayer): SoundId | undefined {
-  const isFor = ({ tap }: Wait) =>
-    (tap.type === 'layer' && tap.layer === layer) ||
-    (tap.type === 'loop' && pack.loops.get(tap.sound)?.layer === layer) ||
-    (tap.type === 'guest' && layer === 'voice');
-  return waiting.find(isFor)?.sounds[0];
-}
+/** What a tap has asked for and is still on its way. A bed can come with it, but it is named first itself. */
+const awaitedIn = ({ state: { waiting, pack } }: Now, layer: PadLayer): SoundId | undefined =>
+  waiting.map(({ sounds }) => sounds[0]!).find((id) => pack.loops.get(id)!.layer === layer);
 
 /** A rest of two beats is no end, and neither is another loop: the layer goes on. */
 const isFollowed = ({ to }: Clip, following: Clip | null) =>
@@ -333,21 +334,8 @@ const isFollowed = ({ to }: Clip, following: Clip | null) =>
 const isUseful = ({ state, loops, moment }: Now, tap: Parameters<typeof canBringIn>[1]) =>
   canBringIn(state, tap, loops, moment);
 
-/** The loops of the hand in one layer. */
-function soundsIn({ hand, state: { pack } }: Now, layer: PadLayer): readonly Loop[] {
-  if (layer === 'bass' || layer === 'band') {
-    // With few loops at hand, both beds can be the same.
-    const beds = [...new Set(hand.beds)];
-    return loopsFor(
-      pack,
-      beds.map((bed) => bedOf(pack, bed)[layer]),
-    );
-  }
-  const ids = { drums: hand.drums, shakers: hand.shakers, riff: hand.riffs, voice: hand.voices };
-  return loopsFor(pack, ids[layer]);
-}
-
 function handRow(now: Now, layer: PadLayer): HandRow {
+  const { state, loops, moment } = now;
   const { sounding, following } = clipsIn(now, layer);
   const awaited = awaitedIn(now, layer);
   const stateOf = (loop: Loop): PadState => {
@@ -358,27 +346,49 @@ function handRow(now: Now, layer: PadLayer): HandRow {
   };
   return {
     layer,
-    loops: soundsIn(now, layer).map((loop) => ({
+    loops: loopsOf(state.pack, loopsFor(state, layer, moment, loops)).map((loop) => ({
       ...{ sound: loop.id, style: loop.style, song: loop.song },
       state: stateOf(loop),
     })),
   };
 }
 
-function placeOf(state: JamState, style: StyleId, beat: Beat): Omit<PlaceView, 'style'> {
-  const is = (what: PlaceView['state'], mine = false) => ({ state: what, mine });
-  if (!state.pack.styles.includes(style)) return is('none');
-  const isAwaited = state.waiting.some(({ tap }) => tap.type === 'style' && tap.style === style);
-  if (isAwaited) return is('loading', true);
-  const { live, coming } = onStage(state, beat);
-  if (coming?.style === style) {
-    const isNear = beat >= coming.turn[0] - NEAR_BEATS;
-    return is(coming.tapped || isNear ? 'coming' : 'next', coming.tapped);
-  }
-  if (live.style === style) return is('here');
-  if (coming || state.next.style !== style) return is('away');
-  const { tapped } = state.next;
-  return is(tapped ? 'coming' : 'next', tapped);
+const placesOf = (
+  { pack, locked }: JamState,
+  here: StyleId | null,
+  next: StyleId,
+): readonly PlaceView[] =>
+  STYLES.map((style) => {
+    if (!pack.styles.includes(style)) return { style, state: 'none', isLocked: false };
+    const state = style === here ? 'here' : style === next ? 'next' : 'away';
+    return { style, state, isLocked: locked.includes(style) };
+  });
+
+/** The variation that comes next, with the song of each part and what the listener can do about it. */
+function cardOf(state: JamState, stock: Stock, moment: Moment): NextView {
+  const { pack, chapters } = state;
+  const { style, hand, from, tapped } = nextVariation(state, moment.beat);
+  return {
+    style,
+    state: isOnItsWay(pack, hand, stock) ? 'loading' : 'ready',
+    inBars: chapters.length ? barsIn(from - moment.now) : null,
+    parts: PARTS.map((part) => {
+      const loop = pack.loops.get(soundOf(pack, hand, part) ?? '');
+      return {
+        ...{ part, song: loop?.song ?? null, style: loop?.style ?? null },
+        canSwap: canSwap(state, part, stock, moment),
+      };
+    }),
+    canGoOn: canBrowse(state, 1, stock, moment),
+    canGoBack: canBrowse(state, -1, stock, moment),
+    mine: tapped,
+  };
+}
+
+/** Without what it opens with it cannot come. The rest is only waited for while it can still be had. */
+function isOnItsWay(pack: Pack, hand: Hand, { holds, atHand }: Stock): boolean {
+  const opening = openingOf(pack, hand);
+  return soundsOf(pack, hand).some((id) => !holds(id) && (opening.includes(id) || atHand.has(id)));
 }
 
 function guestOf(state: JamState, beat: Beat): GuestView | null {
@@ -392,16 +402,10 @@ function guestOf(state: JamState, beat: Beat): GuestView | null {
   const awaited = styleOf(state.waiting.find(isGuestTap)?.sounds[0]);
   if (awaited) return { style: awaited, state: 'loading' };
 
-  /** The styles that are at home there: a style that comes in is no guest of the one before it. */
-  const isStrange = (sound: SoundId, at: Beat) => {
-    const { live, coming } = onStage(state, at);
-    const hosts = [live.style, coming && at >= coming.from ? coming.style : null];
-    return !hosts.includes(styleOf(sound) ?? null);
-  };
   const guest = state.clips
-    .filter(({ layer, to }) => (layer === 'voice' || layer === 'riff') && (to ?? Infinity) > beat)
+    .filter(({ layer, to }) => liesOver(layer) && (to ?? Infinity) > beat)
     .toSorted((a, b) => a.from - b.from)
-    .find(({ sound, from }) => isStrange(sound, Math.max(from, beat)));
+    .find(({ sound, from }) => isGuest(state, sound, Math.max(from, beat)));
   const style = styleOf(guest?.sound);
   if (!guest || !style || guest.from - beat > NEAR_BEATS) return null;
   if (guest.from > beat) return { style, state: 'coming', inBeats: wholeOf(guest.from - beat) };

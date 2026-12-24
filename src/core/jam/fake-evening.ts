@@ -1,6 +1,7 @@
 // Whole evenings for tests and for `score-jam`: the DJ of the loops with a clock, and with a shelf that decodes what it
 // wants, but without files or sound. The app never imports this.
 import { FakePlayer } from './fake-player.ts';
+import { soundsOf } from './hand.ts';
 import {
   newJam,
   stepJam,
@@ -9,9 +10,10 @@ import {
   type JamOptions,
   type JamState,
   type Tap,
+  type Wish,
 } from './jam.ts';
 import type { Random } from './journey.ts';
-import { bytesOf, PAD_LAYERS, SAMPLE_RATE, STYLES, type SoundId } from './loops.ts';
+import { bytesOf, PAD_LAYERS, PARTS, SAMPLE_RATE, type SoundId } from './loops.ts';
 import { MOST_DECODED_BYTES } from './ports.ts';
 import type { Score } from './score.ts';
 
@@ -26,20 +28,35 @@ export type Happening = Asked extends infer Event
     : never
   : never;
 
-/** Any tap that the screen offers. */
-export function anyTap({ chapters, next }: JamState, random: Random): Tap {
-  const one = <T>(options: readonly T[]): T => options[Math.floor(random() * options.length)]!;
-  const { hand } = chapters.at(-1) ?? next;
+const oneOf = <T>(options: readonly T[], random: Random): T =>
+  options[Math.floor(random() * options.length)]!;
+
+/** Any wish for what comes next. */
+export function anyWish({ pack }: JamState, random: Random): Wish {
   const kind = random();
-  if (kind < 0.55) return { type: 'layer', layer: one(PAD_LAYERS) };
-  if (kind < 0.7) return { type: 'style', style: one(STYLES) };
-  if (kind < 0.8)
-    return {
-      type: 'loop',
-      sound: one([...hand.drums, ...hand.shakers, ...hand.riffs, ...hand.voices]),
-    };
-  if (kind < 0.88) return { type: 'guest' };
-  return one([{ type: 'drop' }, { type: 'drop' }, { type: 'next' }]);
+  if (kind < 0.35) return { type: 'browse', step: random() < 0.7 ? 1 : -1 };
+  if (kind < 0.65) return { type: 'swap', part: oneOf(PARTS, random) };
+  if (kind < 0.8) return { type: 'next' };
+  // None at all, one of them, or a few.
+  const count = Math.floor(random() * 4);
+  const styles = Array.from({ length: count }, () => oneOf(pack.styles, random));
+  return { type: 'lock', styles };
+}
+
+/** Any tap that the screen offers. */
+export function anyTap(state: JamState, random: Random): Tap {
+  const kind = random();
+  if (kind < 0.35) return anyWish(state, random);
+  if (kind < 0.75) return { type: 'layer', layer: oneOf(PAD_LAYERS, random) };
+  if (kind < 0.85) return { type: 'loop', sound: anyLoop(state, random) };
+  return { type: kind < 0.92 ? 'guest' : 'drop' };
+}
+
+/** Of the variation that plays, or any other one of its style. */
+function anyLoop({ pack, chapters, next }: JamState, random: Random): SoundId {
+  const { style, hand } = chapters.at(-1) ?? next;
+  const others = [...pack.loops.values()].filter((loop) => loop.style === style);
+  return oneOf(random() < 0.5 ? soundsOf(pack, hand) : others.map(({ id }) => id), random);
 }
 
 /** Every loop is decoded all the time, so that only the DJ decides what is heard. */
@@ -80,8 +97,12 @@ export class FakeEvening {
     return score;
   }
 
-  start(style: JamState['next']['style'] | null = null): Score | null {
-    return this.happens({ type: 'start', style, atFrame: this.nowFrame + 0.2 * SAMPLE_RATE });
+  start(): Score | null {
+    return this.happens({ type: 'start', atFrame: this.nowFrame + 0.2 * SAMPLE_RATE });
+  }
+
+  tap(tap: Tap): Score | null {
+    return this.happens({ type: 'tap', tap });
   }
 
   /** Lets time go by, with a tick every so often. */

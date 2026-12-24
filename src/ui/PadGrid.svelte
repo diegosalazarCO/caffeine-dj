@@ -19,7 +19,7 @@
   }
 </script>
 
-<!-- All parts that the DJ took out for this style: what sounds together below each other, the choice beside it. -->
+<!-- All that can sound now, part by part: the songs of this variation first, and then others of the genre. -->
 <div class="grid">
   {#each jam.hand as row (row.layer)}
     <h3 id="row-{row.layer}">{LAYER_NAMES[row.layer]}</h3>
@@ -34,7 +34,7 @@
 <style>
   .grid {
     display: grid;
-    grid-template-columns: max-content minmax(0, 720px);
+    grid-template-columns: max-content minmax(0, 960px);
     align-items: center;
     gap: 6px 14px;
   }
@@ -45,10 +45,18 @@
   }
   .grid > div {
     display: grid;
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
     /* Room for a word above a song of two lines. */
     grid-auto-rows: 56px;
     gap: 6px;
+  }
+  /* On a phone the songs need the whole width. */
+  @media (max-width: 599px) {
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    h3 {
+      margin-top: 8px;
+    }
   }
 </style>

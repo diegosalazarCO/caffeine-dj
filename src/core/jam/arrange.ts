@@ -1,49 +1,46 @@
-// What a phrase sounds like: its kind, its two halves and its end. The rules of the music are filters here, not chances:
-// a stack that breaks one of them is never among the options.
-import { bedOf, fitsOver, isOneSong, roomOf, type Choice } from './hand.ts';
-import { draw, type Random, type Temper } from './journey.ts';
+// What a phrase sounds like: its kind, its two halves and its end.
+import { fitsOver } from './hand.ts';
+import { draw, type Random } from './journey.ts';
 import {
   BAR_BEATS,
+  DRUM_LAYERS,
+  isInBed,
   LOOP_BEATS,
   PAD_LAYERS,
-  type Pack,
   type PadLayer,
-  type RoomId,
   type SoundId,
-  type StyleId,
 } from './loops.ts';
 import type { Beat } from './score.ts';
-import type { Ending, Hold, Line, Phrase, PhraseKind, Stack, Way } from './state.ts';
+import {
+  carries,
+  changesBetween,
+  drumsIn,
+  HALF_BEATS,
+  heldIn,
+  isOut,
+  isOver,
+  isSameStack,
+  isSilent,
+  lastIn,
+  layersIn,
+  optionsOver,
+  settle,
+  sinceWhen,
+  stackBefore,
+  stacksOf,
+  type Options,
+  type Scene,
+} from './stacks.ts';
+import type { Ending, Line, PhraseKind, Stack } from './state.ts';
 
-export const HALF_BEATS = LOOP_BEATS / 2;
-/** The two bars between two tempos, in which band, bass and shakers ring on. */
-export const HINGE_BEATS = 2 * BAR_BEATS;
-/** The new bed waits until the echo of the old key is gone. That takes this long, and usually it waits twice as long. */
-const QUICK_BED_BEATS = 2 * BAR_BEATS;
-/** The same loops go on for 16 bars at most, and so does a voice. Then it rests for 8 bars at least. */
-const LONGEST_STILL_BEATS = 16 * BAR_BEATS;
+/** Every 4 or 8 bars something changes, and on a line two layers at most: more at once sounds like another song. */
+const LONGEST_STILL_BEATS = 8 * BAR_BEATS;
+const MOST_CHANGES = 2;
+/** So long a voice sings at most, and then it rests for so long at least. */
 const LONGEST_VOICE_BEATS = 16 * BAR_BEATS;
 const VOICE_REST_BEATS = 8 * BAR_BEATS;
 /** Whoever hears no voice for so long gets one, if one fits. */
 const VOICE_DUE_BEATS = 32 * BAR_BEATS;
-
-/** All that the DJ looks at when it decides what comes next. */
-export interface Scene {
-  readonly pack: Pack;
-  readonly style: StyleId;
-  readonly room: RoomId;
-  readonly temper: Temper;
-  /** The loops of the hand that can sound now. */
-  readonly choice: Choice;
-  readonly ready: ReadonlySet<SoundId>;
-  readonly holds: readonly Hold[];
-  /** What was heard and written so far. Empty only before the first phrase. */
-  readonly lines: readonly Line[];
-  /** All phrases of tonight. */
-  readonly phrases: readonly Phrase[];
-  /** Where the next phrase begins. */
-  readonly at: Beat;
-}
 
 /** A phrase that has no place in time yet. */
 export interface Draft {
@@ -55,140 +52,175 @@ export interface Draft {
   readonly ending: Ending;
 }
 
-const NOTHING: Stack = {};
-
-/** Leaves out layers without a sound. */
-const stackOf = (layers: { readonly [layer in PadLayer]?: SoundId | undefined }): Stack =>
-  Object.fromEntries(Object.entries(layers).filter(([, sound]) => sound !== undefined));
-
-const isSameStack = (a: Stack, b: Stack): boolean =>
-  PAD_LAYERS.every((layer) => a[layer] === b[layer]);
-
-export const isSilent = (stack: Stack): boolean => PAD_LAYERS.every((layer) => !stack[layer]);
-
-/**
- * Whether this can stand alone for some bars. A band without drums needs something over it: by itself it is 5 to 11 LU
- * below the whole stack, and a quiet one sounds as if the music had stopped.
- */
-export const carries = ({ drums, bass, band, riff, voice }: Stack): boolean =>
-  drums !== undefined || (band !== undefined && (riff ?? voice ?? bass) !== undefined);
-
-/** Since which beat this has been so, up to the last line. */
-function sinceWhen(lines: readonly Line[], isSo: (line: Line) => boolean): Beat {
-  const other = lines.findLastIndex((line) => !isSo(line));
-  return lines[other + 1]?.from ?? Infinity;
-}
-
-/** What was heard in this layer last. It can be silent by now. */
-export const lastIn = (lines: readonly Line[], layer: PadLayer): SoundId | undefined =>
-  lines.findLast(({ stack }) => stack[layer])?.stack[layer];
-
-const stackBefore = ({ lines }: Scene): Stack => lines.at(-1)?.stack ?? NOTHING;
-
-// ===== What the listener decided =====
-
-export const isOut = (holds: readonly Hold[], layer: PadLayer, at: Beat): boolean =>
-  holds.some((hold) => hold.layer === layer && hold.sound === null && hold.until > at);
-
-/** Whether what the listener put in is in this stack. Bass and band stay when the bed changes: they change with it. */
-export function isKept({ layer, sound }: Hold, stack: Stack): boolean {
-  if (sound === null) return false;
-  return layer === 'bass' || layer === 'band' ? stack[layer] !== undefined : stack[layer] === sound;
-}
-
-/**
- * The loop that the listener put into a layer, while it sounds. Once it had to go, because the DJ went on to where it does
- * not fit, it does not come back by itself.
- */
-export const heldIn = (
-  holds: readonly Hold[],
-  layer: PadLayer,
-  at: Beat,
-  before: Stack,
-): SoundId | undefined =>
-  holds.some((hold) => hold.layer === layer && hold.until > at && isKept(hold, before))
-    ? before[layer]
-    : undefined;
-
-/**
- * What becomes of a wish once the listener and the rules have had their say. Something always sounds, except after the
- * listener took out the last layer.
- */
-export function settle(scene: Scene, wish: Stack, bed: string, at: Beat, before: Stack): Stack {
-  const { pack, holds, room, ready } = scene;
-  const stack: Partial<Record<PadLayer, SoundId>> = { ...wish };
-  const held = (layer: PadLayer) => {
-    const own = heldIn(holds, layer, at, before);
-    const isPart = layer === 'bass' || layer === 'band';
-    const sound = own && isPart ? bedOf(pack, bed)[layer] : own;
-    return sound && roomOf(pack, sound) === room && isOver(pack, layer, sound, bed)
-      ? sound
-      : undefined;
-  };
-  for (const layer of PAD_LAYERS) {
-    const mine = held(layer);
-    if (isOut(holds, layer, at)) delete stack[layer];
-    else if (mine) stack[layer] = mine;
-    // The other half of the old bed can have made room for something else by now.
-    if (stack[layer] && !ready.has(stack[layer])) delete stack[layer];
-  }
-  if (stack.voice && stack.riff) delete stack[held('riff') ? 'voice' : 'riff'];
-  if (stack.drums && stack.shakers && isOneSong(pack, stack.drums, stack.shakers))
-    delete stack[held('shakers') ? 'drums' : 'shakers'];
-  return isSilent(stack) ? somethingFor(scene, bed, at, before) : stack;
-}
-
-/** Bass and band have to be those of the bed, a voice or a riff has to fit it. */
-function isOver(pack: Pack, layer: PadLayer, sound: SoundId, bed: string): boolean {
-  if (layer === 'bass' || layer === 'band') return bedOf(pack, bed)[layer] === sound;
-  return fitsOver(pack, sound, bed);
-}
-
-/** The lightest first: it only has to keep the time until the next phrase. */
-const FILLERS: readonly PadLayer[] = ['shakers', 'band', 'drums', 'bass', 'riff'];
-
-/** One layer that keeps the music going where nothing else is left. */
-function somethingFor(scene: Scene, bed: string, at: Beat, before: Stack): Stack {
-  const { pack, choice, holds } = scene;
-  const sounds: { readonly [layer in PadLayer]?: SoundId | undefined } = {
-    shakers: spareBeat(scene, 'shakers'),
-    drums: spareBeat(scene, 'drums'),
-    ...bedOf(pack, bed),
-    riff: choice.riffs.find((id) => fitsOver(pack, id, bed)),
-  };
-  const canSound = (layer: PadLayer) => {
-    const sound = sounds[layer];
-    return sound !== undefined && scene.ready.has(sound) && !isOut(holds, layer, at);
-  };
-  const free = FILLERS.find(canSound);
-  if (free) return stackOf({ [free]: sounds[free] });
-  // The listener took out the last layer, so it is quiet until the drums come back.
-  if (isSilent(before)) return NOTHING;
-  // A voice that was left alone has to rest. The drums are always the first to come back.
-  return stackOf({ drums: sounds.drums });
-}
-
-/** Drums or shakers for where nothing else is left: if need be, any that are decoded and have this tempo. */
-export function spareBeat(scene: Scene, layer: 'drums' | 'shakers'): SoundId | undefined {
-  const { pack, room, ready } = scene;
-  const isSpare = (id: SoundId) => {
-    const loop = pack.loops.get(id);
-    return loop?.layer === layer && loop.room === room;
-  };
-  return beatIn(scene, layer) ?? [...ready].find(isSpare);
-}
-
-/** Between two styles the hand of the new one may have none for the bed of the old one. */
-const spareRiff = ({ pack, ready }: Scene, bed: string): SoundId | undefined =>
-  [...ready].find((id) => pack.loops.get(id)?.layer === 'riff' && fitsOver(pack, id, bed));
-
-/** The drums or shakers that go on: the last ones, if they belong to the chapter. */
-function beatIn({ lines, choice }: Scene, layer: 'drums' | 'shakers'): SoundId | undefined {
-  const last = lastIn(lines, layer);
-  return last && choice[layer].includes(last) ? last : choice[layer][0];
-}
-
 // ===== Kinds of phrases =====
+
+/** Without the first four it is no groove: they are what people dance to. */
+const CORE = ['kick', 'hats', 'bass', 'band'] as const;
+
+/** What makes a stack one of a kind. The rest is chance. */
+interface Shape {
+  /** These sound wherever they can. */
+  readonly needs: readonly PadLayer[];
+  /** These do not, unless the listener wants them. */
+  readonly never: readonly PadLayer[];
+  /** How often each of the others is there, for one time without it. */
+  readonly odds: Readonly<Partial<Record<PadLayer, number>>>;
+  /** What else has to be so. */
+  readonly isIt?: (stack: Stack, before: Stack) => boolean;
+  /** A voice can do with a single drum, or with none. */
+  readonly isBare?: true;
+}
+type Common = 'groove' | 'sing' | 'thin' | 'break' | 'peak';
+
+const hasLead = ({ riff, voice }: Stack): boolean => (riff ?? voice) !== undefined;
+const isThin = (stack: Stack): boolean =>
+  layersIn(stack).length > 2 && layersIn(stack).length < 6 && CORE.some((layer) => !stack[layer]);
+
+/** The first half of each kind. */
+const FIRST: Readonly<Record<Common, Shape>> = {
+  groove: { needs: CORE, never: ['voice'], odds: { snare: 5, perc: 1, riff: 0.9 } },
+  sing: {
+    needs: ['kick', 'bass', 'voice'],
+    never: ['riff'],
+    odds: { snare: 4, hats: 8, perc: 0.7, band: 8 },
+    isIt: ({ voice }) => voice !== undefined,
+  },
+  thin: {
+    needs: [],
+    never: ['voice'],
+    odds: { snare: 0.6, hats: 1.2, perc: 1, riff: 1.5 },
+    isIt: isThin,
+  },
+  // Kick and bass go first, and what is left thins out in the second half.
+  break: {
+    needs: ['band'],
+    never: ['kick', 'bass'],
+    odds: { hats: 1.5, riff: 2, voice: 2 },
+    isBare: true,
+  },
+  peak: { needs: [...CORE, 'snare'], never: [], odds: { perc: 3, riff: 3, voice: 5 } },
+};
+const SECOND: Readonly<Record<Common, Shape>> = {
+  groove: FIRST.groove,
+  sing: FIRST.sing,
+  // It fills up again.
+  thin: { needs: [], never: ['voice'], odds: { kick: 3, hats: 2, bass: 2, band: 2 } },
+  break: {
+    needs: ['band'],
+    never: ['kick', 'bass'],
+    odds: { snare: 0.1, perc: 0.4 },
+    isIt: (stack, before) => hasLead(stack) && drumsIn(stack) <= Math.max(1, drumsIn(before) - 1),
+    isBare: true,
+  },
+  peak: { needs: CORE, never: [], odds: { snare: 5, perc: 2 } },
+};
+/** One change is better heard than two. */
+const CHANCE_OF_CHANGES = [0.4, 1, 0.6];
+
+/** Where a stack is drawn: the beat is that of the scene. */
+interface Place {
+  readonly bed: string;
+  readonly voices: readonly (SoundId | undefined)[];
+  readonly mostChanges: number;
+  /** Up to where it will go on at least. */
+  readonly end: Beat;
+}
+
+/** All that can follow, and what may follow by the rules: none of these stands still for too long, or has a voice alone. */
+function stacksAt(scene: Scene, { bed, voices, mostChanges, end }: Place, shape: Shape) {
+  const { pack, at, lines } = scene;
+  const before = stackBefore(scene);
+  const options = optionsOver(scene, bed, at, before, voices);
+  const stillSince = sinceWhen(lines, ({ stack }) => isSameStack(stack, before));
+  const mustMove = end - stillSince > LONGEST_STILL_BEATS;
+  const isMoved = (stack: Stack) => !mustMove || !isSameStack(stack, before);
+  const isSung = (stack: Stack) => shape.isBare || hasBeatUnder(stack, options);
+  const isOfKind = (stack: Stack) => isShaped(shape, options, stack, before);
+  const within = (most: number) => stacksOf(pack, options, before, most).filter(carries);
+  const isBest = (stack: Stack) => isMoved(stack) && isSung(stack) && isOfKind(stack);
+  // After a silence there is nothing that could go on.
+  const best = within(isSilent(before) ? Infinity : mostChanges).filter(isBest);
+  return { before, options, isMoved, isSung, isBest, within, best };
+}
+
+/**
+ * One of the stacks that can follow. Where the listener holds so much that no stack is of this kind, or none keeps the
+ * smaller rules, these give way one after the other. Nothing when nothing can sound.
+ */
+function drawStack(scene: Scene, place: Place, shape: Shape, random: Random): Stack | undefined {
+  const { before, options, isMoved, isSung, isBest, within, best } = stacksAt(scene, place, shape);
+  const chanceOf = chancesAfter(scene, shape);
+  if (best.length) return draw(best, chanceOf, random);
+  // Whatever cannot go on has to leave, however much it is, as when the bed of the last variation takes its riff along.
+  const leaving = PAD_LAYERS.filter((layer) => !options[layer].includes(before[layer])).length;
+  const near = within(Math.max(place.mostChanges, leaving));
+  const wishes: readonly ((stack: Stack) => boolean)[] = [
+    isBest,
+    (stack) => isMoved(stack) && isSung(stack),
+    isMoved,
+    () => true,
+  ];
+  const found = wishes.map((isWanted) => near.filter(isWanted)).find(({ length }) => length > 0);
+  if (found) return draw(found, chanceOf, random);
+  // A voice alone has to rest, and then it is quiet until the drums are back.
+  const all = stacksOf(scene.pack, options, before, Infinity).filter((stack) =>
+    layersIn(stack).some((layer) => layer !== 'voice'),
+  );
+  const sizeOf = (stack: Stack) => layersIn(stack).length;
+  return (
+    draw(all.filter(carries), chanceOf, random) ?? all.toSorted((a, b) => sizeOf(b) - sizeOf(a))[0]
+  );
+}
+
+/** Where no stack is quite of a kind, the closest ones are the likeliest. */
+const NEEDED = 8;
+/** One loop for another in the same layer is a change that has to last, or it sounds like a mistake. */
+const SWAPPED_AGAIN = 0.03;
+const SWAP_LASTS_BEATS = 16 * BAR_BEATS;
+
+function chancesAfter(scene: Scene, shape: Shape): (stack: Stack) => number {
+  const { lines, at } = scene;
+  const before = stackBefore(scene);
+  const oddsOf = (layer: PadLayer): number => {
+    if (shape.needs.includes(layer)) return NEEDED;
+    return shape.never.includes(layer) ? 1 / NEEDED : (shape.odds[layer] ?? 1);
+  };
+  const isYoung = (layer: PadLayer) =>
+    at - sinceWhen(lines, ({ stack }) => (stack[layer] ?? before[layer]) === before[layer]) <
+    SWAP_LASTS_BEATS;
+  return (stack) => {
+    const chances = PAD_LAYERS.map((layer) => {
+      const [now, last] = [stack[layer], before[layer]];
+      const isSwap = now !== undefined && last !== undefined && now !== last;
+      return (now ? oddsOf(layer) : 1) * (isSwap && isYoung(layer) ? SWAPPED_AGAIN : 1);
+    });
+    const changes = CHANCE_OF_CHANGES[changesBetween(before, stack)] ?? 1;
+    return chances.reduce((product, chance) => product * chance, changes);
+  };
+}
+
+const canHave = (options: Options, layer: PadLayer): boolean =>
+  options[layer].some((sound) => sound !== undefined);
+
+function isShaped(
+  { needs, never, isIt }: Shape,
+  options: Options,
+  stack: Stack,
+  before: Stack,
+): boolean {
+  return (
+    needs.every((layer) => stack[layer] || !canHave(options, layer)) &&
+    never.every((layer) => !stack[layer] || !options[layer].includes(undefined)) &&
+    (isIt?.(stack, before) ?? true)
+  );
+}
+
+/** A voice over one drum alone sounds forgotten. */
+const hasBeatUnder = (stack: Stack, options: Options): boolean =>
+  !stack.voice ||
+  drumsIn(stack) >= Math.min(2, DRUM_LAYERS.filter((layer) => canHave(options, layer)).length);
+
+// ===== Which kind =====
 
 const COMMON = { groove: 2, sing: 3, thin: 0.9, break: 2.2 } as const;
 const AGAIN = 0.35;
@@ -196,32 +228,39 @@ const AGAIN = 0.35;
 const PEAK_RESTS = 2;
 const PEAK_DUE = 9;
 
-const lastPhrase = ({ phrases }: Scene): Phrase | undefined => phrases.at(-1);
-
 /** Phrases since the last peak, or all of tonight. */
 export function sincePeak({ phrases }: Scene): number {
   const music = phrases.filter(({ kind }) => kind !== 'hinge');
   return music.length - 1 - music.findLastIndex(({ kind }) => kind === 'peak');
 }
 
-/** Whether everything but the band and a riff or a voice can leave. Not against the will of the listener. */
+/** Whether kick and bass can leave, and a riff or a voice carries on over the band. Not against the will of the listener. */
 export function canBreak(scene: Scene): boolean {
-  const { holds, at } = scene;
-  const isHeld = (layer: PadLayer) => heldIn(holds, layer, at, stackBefore(scene)) !== undefined;
-  const isFree = !isOut(holds, 'band', at) && !isHeld('drums') && !isHeld('bass');
-  return isFree && hasLead(scene, bedNow(scene));
+  const { holds, at, phrases } = scene;
+  // A break ends with a stop, and two of them within 8 bars would be heard as a mistake.
+  if (phrases.at(-1)?.ending === 'stop') return false;
+  const before = stackBefore(scene);
+  const isHeld = (layer: PadLayer) => heldIn(holds, layer, at, before) !== undefined;
+  const isFree = !isOut(holds, 'band', at) && !isHeld('kick') && !isHeld('bass');
+  const bed = bedNow(scene);
+  const canRiff = riffsOver(scene, bed).length > 0 && !isOut(holds, 'riff', at);
+  return isFree && (canRiff || canSingOver(scene, bed)) && isInReach(scene, 'break');
 }
 
+/** Whether a phrase of this kind is no more than two changes away. */
+const isInReach = (scene: Scene, kind: Common): boolean =>
+  stacksAt(scene, placeOf(scene, bedNow(scene), kind), FIRST[kind]).best.length > 0;
+
 const voicesOver = ({ pack, choice }: Scene, bed: string) =>
-  choice.voices.filter((id) => fitsOver(pack, id, bed));
+  choice.voice.filter((id) => fitsOver(pack, id, bed));
 const riffsOver = ({ pack, choice }: Scene, bed: string) =>
-  choice.riffs.filter((id) => fitsOver(pack, id, bed));
+  choice.riff.filter((id) => fitsOver(pack, id, bed));
 
 /** Beats since the last voice, or since the start of the night. 0 while one sings. */
 const voiceRest = ({ lines, at }: Scene): number =>
   Math.max(0, at - sinceWhen(lines, ({ stack }) => !stack.voice));
 
-/** Whether a voice may sound from `at` on for a whole phrase. */
+/** Whether a voice may sound for a whole phrase from here on. */
 export function canSing(scene: Scene): boolean {
   const { lines, holds, at } = scene;
   const before = stackBefore(scene);
@@ -233,26 +272,21 @@ export function canSing(scene: Scene): boolean {
   return at + LOOP_BEATS - since <= LONGEST_VOICE_BEATS;
 }
 
-const canRiff = (scene: Scene, bed: string): boolean =>
-  riffsOver(scene, bed).length > 0 && !isOut(scene.holds, 'riff', scene.at);
 const canSingOver = (scene: Scene, bed: string): boolean =>
   voicesOver(scene, bed).length > 0 && canSing(scene);
-/** Something that can carry a break over this band. */
-const hasLead = (scene: Scene, bed: string): boolean =>
-  canRiff(scene, bed) || canSingOver(scene, bed);
 
-/** `left`: phrases up to the end of the chapter, with this one. */
-function drawKind(scene: Scene, left: number, random: Random): PhraseKind {
-  const last = lastPhrase(scene)?.kind;
+function drawKind(scene: Scene, { left, noBreak }: Order, random: Random): Common {
+  const last = scene.phrases.at(-1)?.kind;
   if (last === 'break') return 'peak';
-  const mayBreak = left >= 2 && canBreak(scene);
+  const mayBreak = left > 1 && !noBreak && canBreak(scene);
   if (mayBreak && sincePeak(scene) >= PEAK_DUE) return 'break';
-  // The next style is on its way, so this one ends with its feet on the ground.
-  if (left === 1 && last !== 'groove') return 'groove';
-  const sings = canSingOver(scene, bedNow(scene));
+  // The next variation is on its way, so this one ends with its feet on the ground.
+  const canGroove = isInReach(scene, 'groove');
+  if (left === 1 && last !== 'groove' && canGroove) return 'groove';
+  const sings = canSingOver(scene, bedNow(scene)) && isInReach(scene, 'sing');
   if (sings && voiceRest(scene) >= VOICE_DUE_BEATS) return 'sing';
   const isPossible = {
-    groove: true,
+    groove: canGroove,
     sing: sings,
     thin: last !== 'thin' && last !== 'turn' && last !== 'open',
     break: mayBreak && sincePeak(scene) >= PEAK_RESTS,
@@ -260,205 +294,132 @@ function drawKind(scene: Scene, left: number, random: Random): PhraseKind {
   const kinds = ['groove', 'sing', 'thin', 'break'] as const;
   const chanceOf = (kind: (typeof kinds)[number]) =>
     isPossible[kind] ? COMMON[kind] * scene.temper[kind] * (kind === last ? AGAIN : 1) : 0;
-  return draw(kinds, chanceOf, random) ?? 'groove';
+  return draw(kinds, chanceOf, random) ?? 'thin';
 }
 
-// ===== The parts =====
+// ===== The bed =====
 
-/** The bed that goes on, or the first one of a new hand. */
-const bedNow = ({ lines, choice }: Scene): string => {
-  const last = lines.at(-1)?.bed;
-  return last && choice.beds.includes(last) ? last : (choice.beds[0] ?? last!);
-};
+/** The bed that goes on, or the first one of a new hand. One that the listener put in stays as long as they want it. */
+function bedNow({ pack, lines, choice, holds, at, since }: Scene): string {
+  const last = lines.at(-1);
+  const isHeld = ({ bed }: Line) =>
+    sinceWhen(lines, (line) => line.bed === bed) >= since &&
+    holds.some(
+      ({ layer, sound, until }) =>
+        sound && until > at && isInBed(layer) && isOver(pack, layer, sound, bed),
+    );
+  if (last && (choice.beds.includes(last.bed) || isHeld(last))) return last.bed;
+  return choice.beds[0] ?? last!.bed;
+}
 
-/** Phrases for which this has been the same. */
-const ageOf = (scene: Scene, isSo: (line: Line) => boolean): number =>
-  (scene.at - sinceWhen(scene.lines, isSo)) / LOOP_BEATS;
+/** Phrases for which a bed plays before the other one of its song takes over, and how gladly it does so then. */
+const BED_LASTS = 2;
+const OTHER_BED = 0.6;
+const OTHER_BED_AT_PEAK = 0.75;
 
-/** The other bed, where it is time for it, and what the listener holds fits it. */
-function drawBed(scene: Scene, kind: PhraseKind, random: Random): string {
-  const { pack, holds, lines, choice, at } = scene;
+/** The other bed, where it is time for it. */
+function drawOtherBed(scene: Scene, kind: Common, random: Random): string | undefined {
+  const { lines, choice, at } = scene;
   const now = bedNow(scene);
-  const before = stackBefore(scene);
-  if (now !== lines.at(-1)?.bed) return now;
-  const age = ageOf(scene, ({ bed }) => bed === now);
-  const isTime = kind === 'peak' ? age >= 2 : age >= 3 && random() < 0.5;
-  const other = choice.beds.find((bed) => bed !== now);
-  if (!isTime || !other) return now;
-  if (kind === 'sing' && !voicesOver(scene, other).length) return now;
-  if (kind === 'break' && !hasLead(scene, other)) return now;
-  const mine = PAD_LAYERS.map((layer) => [layer, heldIn(holds, layer, at, before)] as const);
-  const fits = mine.every(([layer, sound]) => !sound || isOver(pack, layer, sound, other));
-  return fits ? other : now;
+  const age = (at - sinceWhen(lines, ({ bed }) => bed === now)) / LOOP_BEATS;
+  const isOld = now === lines.at(-1)?.bed && choice.beds.includes(now) && age >= BED_LASTS;
+  const chance = kind === 'peak' ? OTHER_BED_AT_PEAK : kind === 'break' ? 0 : OTHER_BED;
+  return isOld && random() < chance ? choice.beds.find((bed) => bed !== now) : undefined;
 }
 
-function drawVoice(
-  scene: Scene,
-  bed: string,
-  random: Random,
-  chanceToStay = 0.6,
-): SoundId | undefined {
-  const { pack, lines, style } = scene;
-  const singing = stackBefore(scene).voice;
-  const voices = voicesOver(scene, bed);
-  if (singing && voices.includes(singing) && random() < chanceToStay) return singing;
-  const heard = new Set(lines.map(({ stack }) => stack.voice));
-  const chanceOf = (id: SoundId) => {
-    if (id === singing) return 0.3;
-    if (heard.has(id)) return 0.7;
-    return pack.loops.get(id)!.style === style ? 1.5 : 2;
-  };
-  return draw(voices, chanceOf, random);
-}
-
-const drawRiff = (scene: Scene, bed: string, random: Random): SoundId | undefined =>
-  draw(riffsOver(scene, bed), () => 1, random);
+// ===== One phrase =====
 
 /** Where one phrase has to lead to another, it leaves less to chance. */
 export interface Order {
-  /** Phrases up to the end of the chapter, with this one. */
+  /** Phrases up to the end of the variation, with this one. */
   readonly left: number;
-  readonly kind?: PhraseKind;
+  readonly kind?: Common;
   readonly ending?: Ending;
   /** What the phrase after this one will end with. */
   readonly notEnding?: Ending;
+  /** The phrase after this one may have to lead up to a drop or a cut, and it cannot right after a break. */
+  readonly noBreak?: boolean;
   /** The voice that came as a guest goes on. */
   readonly voiceStays?: boolean;
 }
 
 export function drawPhrase(scene: Scene, order: Order, random: Random): Draft {
-  const kind = order.kind ?? drawKind(scene, order.left, random);
-  const bed = drawBed(scene, kind, random);
-  const beat = drawBeat(scene, kind, bed, random);
-  const wish = drawWish(scene, kind, bed, beat, order.voiceStays ?? false, random);
-  const steps = settled(
-    scene,
-    { kind, bed, beats: LOOP_BEATS },
-    [
-      [0, () => wish],
-      [HALF_BEATS, (first) => drawSecondHalf(scene, kind, bed, first, random)],
+  const kind = order.kind ?? drawKind(scene, order, random);
+  const [bed, first] = drawFirstHalf(scene, kind, order.voiceStays ?? false, random);
+  const later = halfWay(scene, bed, first);
+  const second = drawSecondHalf(later, kind, bed, random);
+  return {
+    ...{ kind, bed, beats: LOOP_BEATS },
+    steps: [
+      [0, first],
+      [HALF_BEATS, second],
     ],
-    random,
-  );
-  const ending =
-    order.ending ??
-    (kind === 'break' ? 'stop' : drawEnding(scene, steps.at(-1)![1], order.notEnding, random));
-  return { kind, beats: LOOP_BEATS, bed, steps, ending };
+    ending:
+      order.ending ??
+      (kind === 'break' ? 'stop' : drawEnding(scene, second, order.notEnding, random)),
+  };
 }
 
-interface Beats {
-  readonly drums: SoundId | undefined;
-  readonly shakers: SoundId | undefined;
+/** For the first half of a phrase. */
+function placeOf(scene: Scene, bed: string, kind: Common, voiceStays = false): Place {
+  const { voice } = stackBefore(scene);
+  const voices = canSing(scene) ? voicesOver(scene, bed) : [];
+  return {
+    bed,
+    voices: voiceStays && voice && voices.includes(voice) ? [voice] : [undefined, ...voices],
+    // Everything comes back at once. That is what a drop is.
+    mostChanges: kind === 'peak' ? Infinity : MOST_CHANGES,
+    end: scene.at + HALF_BEATS,
+  };
 }
 
-/** One large change at a time: new drums only without a new bed, except at a peak, and new shakers only without both. */
-function drawBeat(scene: Scene, kind: PhraseKind, bed: string, random: Random): Beats {
-  const [drums, shakers] = [beatIn(scene, 'drums'), beatIn(scene, 'shakers')];
-  const isNewBed = bed !== scene.lines.at(-1)?.bed;
-  const isPeak = kind === 'peak';
-  const newDrums = drumsAge(scene, drums) >= 2 ? otherOf(scene.choice.drums, drums) : undefined;
-  if (newDrums && (!isNewBed || isPeak) && random() < (isPeak ? 0.7 : 0.4))
-    return { drums: newDrums, shakers };
-  if (isNewBed || random() >= 0.35) return { drums, shakers };
-  return { drums, shakers: otherOf(scene.choice.shakers, shakers) ?? shakers };
-}
-
-/** Phrases since the drums changed. A break without drums does not make them new. */
-const drumsAge = (scene: Scene, drums: SoundId | undefined): number =>
-  ageOf(scene, ({ stack }) => !stack.drums || stack.drums === drums);
-
-const otherOf = (sounds: readonly SoundId[], sound: SoundId | undefined): SoundId | undefined =>
-  sounds.find((id) => id !== sound);
-
-function drawWish(
+function drawFirstHalf(
   scene: Scene,
-  kind: PhraseKind,
-  bed: string,
-  { drums, shakers }: Beats,
+  kind: Common,
   voiceStays: boolean,
   random: Random,
-): Stack {
-  const { bass, band } = bedOf(scene.pack, bed);
-  const all = { drums, shakers, bass, band };
-  const riff = canRiff(scene, bed) ? drawRiff(scene, bed, random) : undefined;
-  /** Either a voice or a riff, and nothing where neither fits. */
-  const lead = (chanceOfVoice: number) => {
-    const sings = canSing(scene) && (random() < chanceOfVoice || !riff);
-    const voice = sings ? drawVoice(scene, bed, random, voiceStays ? 1 : undefined) : undefined;
-    return voice ? { voice } : { riff };
-  };
-  switch (kind) {
-    case 'break':
-      return stackOf({ band, ...lead(0.55) });
-    case 'peak':
-      return stackOf({ ...all, ...lead(voiceStays ? 1 : 0.75) });
-    case 'sing': {
-      const voice = drawVoice(scene, bed, random);
-      return stackOf({ ...all, voice, shakers: random() < 0.35 ? undefined : shakers });
-    }
-    case 'thin': {
-      const shapes = [
-        { drums, shakers, bass },
-        { drums, bass, riff },
-        { shakers, bass, band },
-        { drums, shakers, riff },
-      ];
-      return stackOf(draw(shapes, (shape) => (carries(shape) ? 1 : 0), random)!);
-    }
-    default: {
-      const [hasRiff, hasShakers] = [random() < 0.45, random() < 0.7];
-      return stackOf({
-        ...all,
-        riff: hasRiff ? riff : undefined,
-        shakers: hasShakers ? shakers : undefined,
-      });
-    }
-  }
-}
-
-// ===== Something changes =====
-
-/** What a stack becomes from a beat of the phrase on, given the one before it. */
-type Step = readonly [beat: number, wish: (before: Stack) => Stack];
-
-/**
- * The wishes as they will be heard: after the will of the listener, after the rules, and never with the same loops for more
- * than 16 bars, unless the listener holds everything that could move.
- */
-function settled(
-  scene: Scene,
-  { kind, bed, beats }: { kind: PhraseKind; bed: string; beats: number },
-  wishes: readonly Step[],
-  random: Random,
-): Draft['steps'] {
-  let before = stackBefore(scene);
-  let stillSince = sinceWhen(scene.lines, ({ stack }) => isSameStack(stack, before));
-  return wishes.map(([beat, wish], i) => {
-    const at = scene.at + beat;
-    const end = scene.at + (wishes[i + 1]?.[0] ?? beats);
-    let stack = settle(scene, wish(before), bed, at, before);
-    if (isSameStack(stack, before) && end - stillSince > LONGEST_STILL_BEATS)
-      stack = drawMove(scene, kind, bed, stack, at, random) ?? stack;
-    if (!isSameStack(stack, before)) stillSince = at;
-    before = stack;
-    return [beat, stack] as const;
+): readonly [bed: string, stack: Stack] {
+  const [now, other] = [bedNow(scene), drawOtherBed(scene, kind, random)];
+  const place = (bed: string) => placeOf(scene, bed, kind, voiceStays);
+  const before = stackBefore(scene);
+  // What the listener put in does not have to make room.
+  const isFree = (['riff', 'voice'] as const).every((layer) => {
+    const held = heldIn(scene.holds, layer, scene.at, before);
+    return !held || !other || fitsOver(scene.pack, held, other);
   });
+  const canChange = other && isFree && stacksAt(scene, place(other), FIRST[kind]).best.length > 0;
+  const bed = canChange ? other : now;
+  // Nothing can be drawn when the listener took out everything.
+  const stack =
+    drawStack(scene, place(bed), FIRST[kind], random) ??
+    settle(scene, before, bed, scene.at, before);
+  return [bed, stack];
 }
 
-/** In bar 5 one layer may come, go or be swapped: rather after a regular stretch, and hardly after a restless one. */
-function drawSecondHalf(
-  scene: Scene,
-  kind: PhraseKind,
-  bed: string,
-  first: Stack,
-  random: Random,
-): Stack {
-  if (kind === 'break')
-    return random() < 0.5 ? stackOf({ ...first, shakers: beatIn(scene, 'shakers') }) : first;
+/** The same scene 4 bars later, when this has sounded meanwhile. */
+function halfWay(scene: Scene, bed: string, stack: Stack): Scene {
+  const { at, lines } = scene;
+  return { ...scene, at: at + HALF_BEATS, lines: [...lines, { from: at, stack, bed, anchor: at }] };
+}
+
+/** In bar 5 a layer may come, go or be swapped: rather after a regular stretch, and hardly after a restless one. */
+function drawSecondHalf(scene: Scene, kind: Common, bed: string, random: Random): Stack {
+  const before = stackBefore(scene);
+  // A voice that sings goes on to the end of its phrase, and in a break one may come in.
+  const voices = kind === 'break' && canSing(scene) ? voicesOver(scene, bed) : [];
+  const place: Place = {
+    ...{ bed, mostChanges: MOST_CHANGES },
+    voices: before.voice ? [before.voice] : [undefined, ...voices],
+    end: scene.at + HALF_BEATS,
+  };
+  const stack = () => drawStack(scene, place, SECOND[kind], random);
+  const stillSince = sinceWhen(scene.lines, (line) => isSameStack(line.stack, before));
   const gap = evenGap(scene);
-  const chance = gap === null ? 0.4 : gap === HALF_BEATS ? 0.15 : 0.85;
-  if (random() >= chance) return first;
-  return drawMove(scene, kind, bed, first, scene.at + HALF_BEATS, random) ?? first;
+  const chance = gap === null ? 0.5 : gap === HALF_BEATS ? 0.2 : 0.85;
+  const mustDraw = kind === 'break' || place.end - stillSince > LONGEST_STILL_BEATS;
+  return (
+    ((mustDraw || random() < chance) && stack()) || settle(scene, before, bed, scene.at, before)
+  );
 }
 
 /** The distance between the last two changes, if it was the same as the one before. */
@@ -470,173 +431,61 @@ function evenGap({ lines }: Scene): number | null {
   return changes.length === 3 && last - middle === middle - first ? last - middle : null;
 }
 
-/** The same stack with one layer more, less or swapped. Nothing when the listener holds all that could move. */
-function drawMove(
+/** What a stack becomes from a beat of the phrase on, given the one before it. */
+export type Step = readonly [beat: number, wish: (before: Stack) => Stack];
+
+/** Wishes as they will be heard: after the will of the listener, after the rules, and never the same stack for too long. */
+export function settled(
   scene: Scene,
-  kind: PhraseKind,
   bed: string,
-  stack: Stack,
-  at: Beat,
+  beats: number,
+  wishes: readonly Step[],
   random: Random,
-): Stack | undefined {
-  const { drums, bass, band, riff, voice } = stack;
-  const newRiff = riff ?? drawRiff(scene, bed, random);
-  const newDrums = otherOf(scene.choice.drums, drums);
-  const swapped = stackOf({ ...stack, drums: newDrums ?? drums });
-  const isFull = drums && bass && band && kind !== 'peak';
-  const toggled = (layer: PadLayer, sound: SoundId | undefined) =>
-    stackOf({ ...stack, [layer]: stack[layer] ? undefined : sound });
-  const usual: readonly Move[] = [
-    [2, toggled('shakers', beatIn(scene, 'shakers'))],
-    [voice || !newRiff ? 0 : 1, toggled('riff', newRiff)],
-    [drums && newDrums && drumsAge(scene, drums) >= 1 ? 1.2 : 0, swapped],
-    [isFull ? 0.5 : 0, toggled('bass', undefined)],
-  ];
-  /** For when the listener holds the layers that usually move. */
-  const last: readonly Move[] = [
-    [1, swapped],
-    [1, stackOf({ ...stack, shakers: otherOf(scene.choice.shakers, stack.shakers) })],
-    ...(['bass', 'band'] as const).map(
-      (layer) => [1, toggled(layer, bedOf(scene.pack, bed)[layer])] as const,
-    ),
-    [voice ? 1 : 0, toggled('voice', undefined)],
-  ];
-  const drawn = (moves: readonly Move[]) => {
-    const options = moves
-      .map(([chance, wish]) => [chance, settle(scene, wish, bed, at, stack)] as const)
-      .filter(([, option]) => !isSameStack(option, stack) && (carries(option) || !carries(stack)));
-    return draw(options, ([chance]) => chance, random)?.[1];
-  };
-  return drawn(usual) ?? drawn(last);
+): Draft['steps'] {
+  let now = scene;
+  return wishes.map(([beat, wish], i) => {
+    const at = scene.at + beat;
+    now = { ...now, at };
+    const before = stackBefore(now);
+    let stack = settle(now, wish(before), bed, at, before);
+    const end = scene.at + (wishes[i + 1]?.[0] ?? beats);
+    const stillSince = sinceWhen(now.lines, (line) => isSameStack(line.stack, before));
+    if (isSameStack(stack, before) && end - stillSince > LONGEST_STILL_BEATS) {
+      const voices = [before.voice];
+      stack =
+        drawStack(now, { bed, voices, mostChanges: MOST_CHANGES, end }, FIRST.groove, random) ??
+        stack;
+    }
+    now = { ...now, lines: [...now.lines, { from: at, stack, bed, anchor: at }] };
+    return [beat, stack] as const;
+  });
 }
-type Move = readonly [chance: number, stack: Stack];
 
 // ===== Endings =====
 
-const ENDINGS = { none: 3, gap: 1, stutter: 1, throw: 1 } as const;
+const ENDINGS = { none: 3, gap: 1, lift: 1.2, hats: 0.8, stutter: 0.8, throw: 1 } as const;
 
 /** Never the one that was heard last, so that it does not become a habit. */
-function drawEnding(
+export function drawEnding(
   { phrases }: Scene,
   stack: Stack,
   not: Ending | undefined,
   random: Random,
 ): Ending {
   const last = phrases.findLast(({ ending }) => ending !== 'none')?.ending;
-  const { drums, shakers, ...others } = stack;
-  const canGap = (drums || shakers) && !isSilent(others);
-  const isPossible = (ending: Ending) =>
-    ending === 'none' ||
-    (ending !== last && ending !== not && (ending !== 'gap' || canGap === true));
-  const endings = ['none', 'gap', 'stutter', 'throw'] as const;
-  return draw(endings, (ending) => (isPossible(ending) ? ENDINGS[ending] : 0), random) ?? 'none';
-}
-
-// ===== Ways into a style =====
-
-/** Drums, riff and voice leave, and the rest rings on. If the band is silent, the shakers do. */
-export function drawHinge(scene: Scene, random: Random): Draft {
-  const { bass, band, shakers = beatIn(scene, 'shakers') } = stackBefore(scene);
-  const [kind, bed, beats] = ['hinge', scene.lines.at(-1)!.bed, HINGE_BEATS] as const;
-  // Whatever the listener put in belongs to the old tempo and leaves with it.
-  const open = { ...scene, holds: scene.holds.filter(({ sound }) => sound === null) };
-  // The bass stays, and the filter takes it away bit by bit. If it left with the drums, there would be a hole.
-  const wish = band
-    ? stackOf({ bass, band, shakers: stackBefore(scene).shakers })
-    : stackOf({ shakers });
-  const steps = settled(open, { kind, bed, beats }, [[0, () => wish]], random);
-  const isTwice = scene.phrases.at(-1)?.ending === 'throw';
-  // With neither drums nor shakers the new tempo begins with its band, and that may not sound over an echo in the old key.
-  const isBare = (['drums', 'shakers'] as const).every((layer) =>
-    isOut(scene.holds, layer, scene.at + beats),
-  );
-  return { kind, beats, bed, steps, ending: isTwice || isBare ? 'none' : 'throw' };
-}
-
-/** The voice with which the next style can come as a guest: it fits the band that plays and the one that follows. */
-export const guestOver = (scene: Scene): SoundId | undefined =>
-  scene.choice.voices.find(
-    (id) =>
-      scene.pack.loops.get(id)!.style === scene.style &&
-      fitsOver(scene.pack, id, scene.lines.at(-1)!.bed) &&
-      fitsOver(scene.pack, id, scene.choice.beds[0]!),
-  );
-
-/** The first phrase of a chapter. The scene is already that of the new style, and its past that of the old one. */
-export function drawTurn(scene: Scene, way: Way, isTapped: boolean, random: Random): Draft {
-  if (way === 'drop' || way === 'cut') return drawPhrase(scene, { left: 2, kind: 'peak' }, random);
-  const { pack, choice, phrases, lines } = scene;
-  const [drums, shakers] = [choice.drums[0], choice.shakers[0]];
-  const last = lines.at(-1);
-  const bed = way === 'carry' || way === 'guest' ? last!.bed : choice.beds[0]!;
-  const { bass, band } = bedOf(pack, bed);
-  const kind = way === 'open' ? 'open' : 'turn';
-  const wishes = (): readonly Step[] => {
-    switch (way) {
-      case 'open': {
-        // No drums yet, because a song of the other DJ may still be fading out.
-        const [riff, voice] = [drawRiff(scene, bed, random), drawVoice(scene, bed, random)];
-        const leads = [{}, ...(riff ? [{ riff }] : []), ...(voice ? [{ voice }] : [])];
-        const lead = draw(leads, () => 1, random);
-        const beat = draw([{ drums }, { drums, bass }], () => 1, random)!;
-        return [
-          [0, () => stackOf({ shakers, band, ...lead })],
-          [HALF_BEATS, () => stackOf({ shakers, band, ...lead, ...beat })],
-        ];
-      }
-      case 'guest': {
-        const voice = guestOver(scene);
-        const guest = stackOf({ drums: last!.stack.drums ?? drums, bass, band, voice });
-        return [
-          [0, () => guest],
-          [HALF_BEATS, () => stackOf({ ...guest, shakers })],
-        ];
-      }
-      case 'hinge':
-        return [
-          [0, () => stackOf({ drums, shakers })],
-          [isTapped ? QUICK_BED_BEATS : HALF_BEATS, () => stackOf({ drums, shakers, bass, band })],
-        ];
-      default:
-        return [
-          [0, () => stackOf({ drums: last?.stack.drums, shakers, bass, band })],
-          [HALF_BEATS, () => stackOf({ drums, shakers, bass, band })],
-        ];
-    }
+  const { kick, hats, ...others } = stack;
+  const drums = drumsIn(stack);
+  const music = layersIn(stack).length - drums;
+  const isPossible = {
+    ...{ none: true, stutter: true, throw: true },
+    gap: drums > 0 && music > 0,
+    lift: kick !== undefined && drums > 1 && layersIn(others).length > 0,
+    hats: kick !== undefined && hats !== undefined && music > 0,
   };
-  // While the old key echoes, a bass or a band that the listener put in waits with the others.
-  const isBed = ({ layer, sound }: Hold) =>
-    sound !== null && (layer === 'bass' || layer === 'band');
-  const open =
-    way === 'hinge' ? { ...scene, holds: scene.holds.filter((hold) => !isBed(hold)) } : scene;
-  const steps = settled(open, { kind, bed, beats: LOOP_BEATS }, wishes(), random);
-  const isAfterGap = phrases.at(-1)?.ending === 'gap';
-  const ending =
-    way === 'guest' && !isAfterGap ? 'gap' : drawEnding(scene, steps.at(-1)![1], undefined, random);
-  return { kind, beats: LOOP_BEATS, bed, steps, ending };
-}
-
-/** After a tap on a style of the same tempo: its drums and shakers over the old bed, up to the next line of 4 bars. */
-export function drumsFirst(scene: Scene, beats: number, random: Random): Draft {
-  const { bed, stack } = scene.lines.at(-1)!;
-  const [drums, shakers] = [scene.choice.drums[0], scene.choice.shakers[0]];
-  const wish = stackOf({ drums, shakers, bass: stack.bass, band: stack.band });
-  const steps = settled(scene, { kind: 'turn', bed, beats }, [[0, () => wish]], random);
-  return { kind: 'turn', beats, bed, steps, ending: 'none' };
-}
-
-/**
- * After a tap on Drop: the band with a riff, or the shakers if it is silent, and all of the rest will come back at once.
- * In a new tempo it is only the shakers, because the echo of the old key is still there.
- */
-export function thinOut(scene: Scene, beats: number, isNew: boolean, random: Random): Draft {
-  const { choice, pack } = scene;
-  const last = scene.lines.at(-1)!;
-  const bed = isNew ? choice.beds[0]! : last.bed;
-  const { band = last.stack.shakers ? undefined : bedOf(pack, bed).band, shakers } = last.stack;
-  const riff = last.stack.riff ?? drawRiff(scene, bed, random) ?? spareRiff(scene, bed);
-  const old = { band, shakers, riff: band && riff };
-  const wish = stackOf(isNew ? { shakers: choice.shakers[0] } : old);
-  const steps = settled(scene, { kind: 'break', bed, beats }, [[0, () => wish]], random);
-  return { kind: 'break', beats, bed, steps, ending: 'stop' };
+  const endings = ['none', 'gap', 'lift', 'hats', 'stutter', 'throw'] as const;
+  const chanceOf = (ending: (typeof endings)[number]) =>
+    isPossible[ending] && (ending === 'none' || (ending !== last && ending !== not))
+      ? ENDINGS[ending]
+      : 0;
+  return draw(endings, chanceOf, random) ?? 'none';
 }

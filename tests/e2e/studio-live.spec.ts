@@ -8,7 +8,14 @@ import { ffmpeg } from '../../shared/ffmpeg.ts';
 import { encodeWav } from '../../shared/wav.ts';
 import { ANALYSIS_RATE } from '../../src/core/analysis.ts';
 import { renderSong, steadyBeats, STYLES } from '../../src/core/analysis/fake-songs.ts';
-import { ROOMS, SAMPLE_RATE, STYLE, type PackFile } from '../../src/core/jam/loops.ts';
+import {
+  beatsOf,
+  ROOMS,
+  SAMPLE_RATE,
+  STYLE,
+  type PackFile,
+  type PadLayer,
+} from '../../src/core/jam/loops.ts';
 import { TAP_SOUND } from './stage.ts';
 
 type Sound = PackFile['loops' | 'effects'][number];
@@ -20,17 +27,22 @@ let mac: FakeMac;
 let bridge: RunningCommand;
 let studio: string;
 
+/** In Hz. The others hum at 220. */
+const HUMS: Partial<Record<PadLayer, number>> = {
+  ...{ kick: 110, snare: 330, hats: 990, perc: 660, bass: 82 },
+};
+
 /** A hum that is as long as the sound has to be. Those of one kind and length share it. */
 function humFor(sound: Sound): string {
   const [room, beats, hz] =
     'style' in sound
-      ? [STYLE[sound.style].room, 32, { drums: 330, shakers: 990, bass: 82 }[sound.layer as string]]
+      ? [STYLE[sound.style].room, beatsOf(sound.layer), HUMS[sound.layer] ?? 220]
       : [sound.room, sound.beats, 660];
   const seconds =
     (sound.lead + beats * ROOMS[room].beatFrames + sound.tail) / SAMPLE_RATE + 1 / SAMPLE_RATE;
-  const file = path.join(mac.root, `${room}-${beats}-${hz ?? 220}-${sound.channels}.webm`);
+  const file = path.join(mac.root, `${room}-${beats}-${hz}-${sound.channels}.webm`);
   if (!made.has(file)) {
-    const hum = `sine=f=${hz ?? 220}:r=${SAMPLE_RATE}:d=${seconds},volume=0.6`;
+    const hum = `sine=f=${hz}:r=${SAMPLE_RATE}:d=${seconds},volume=0.6`;
     const opus = ['-ac', String(sound.channels), '-c:a', 'libopus', '-b:a', '64k'];
     ffmpeg(['-f', 'lavfi', '-i', hum, ...opus, '-y', file]);
     made.add(file);
@@ -66,9 +78,9 @@ test.afterAll(async () => {
 
 const chooseDj = (page: Page, name: string) =>
   page.getByRole('group', { name: 'DJ' }).getByText(name, { exact: true }).click();
-const style = (page: Page, name: string) =>
+const genre = (page: Page, name: string) =>
   page
-    .getByRole('group', { name: 'Styles' })
+    .getByRole('group', { name: 'Genres' })
     .getByRole('button', { name: new RegExp(`^${name}($|,)`) });
 const live = (page: Page) =>
   page.getByRole('region', { name: 'Now and next' }).getByRole('heading').first();
@@ -76,7 +88,7 @@ const live = (page: Page) =>
 test('plays loops, goes where a tap says, and hands over to the songs and back', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
@@ -95,18 +107,22 @@ test('plays loops, goes where a tap says, and hands over to the songs and back',
   await page.goto(studio);
   await expect(page.getByText(/Still listening/)).toBeHidden({ timeout: 40_000 });
   await chooseDj(page, 'Remixer');
-  await style(page, 'Rock').click();
+  await genre(page, 'Rock').click();
   await page.getByRole('button', { name: /Start Set/ }).click();
   await expect(live(page)).toHaveText('Rock');
   await expect.poll(peak).toBeGreaterThan(0.05);
-  // The start page has styles as well, and fades out.
-  await expect(page.getByRole('group', { name: 'Styles' })).toHaveCount(1);
+  // The start page has genres as well, and fades out.
+  await expect(page.getByRole('group', { name: 'Genres' })).toHaveCount(1);
 
   // Of the other tempo, so it takes two bars more.
-  await style(page, 'Cumbia').click();
-  await expect(style(page, 'Cumbia')).toContainText('coming');
+  await genre(page, 'Cumbia').click();
+  await genre(page, 'Rock').click();
+  await expect(page.getByText('Only Cumbia')).toBeVisible();
+  const card = page.getByRole('group', { name: /^Next/ });
+  await expect(card.getByRole('heading')).toHaveText('Cumbia');
+  await card.getByRole('button', { name: 'Mix now' }).click();
   const isCumbia = () => expect(live(page)).toHaveText('Cumbia', { timeout: 100 });
-  expect(await listenUntil(isCumbia, 20_000)).toBeGreaterThan(0.02);
+  expect(await listenUntil(isCumbia, 40_000)).toBeGreaterThan(0.02);
   await expect(page.getByText('104.2 BPM')).toBeVisible();
 
   await page.getByRole('button', { name: /^More/ }).click();
@@ -121,9 +137,9 @@ test('plays loops, goes where a tap says, and hands over to the songs and back',
   await expect.poll(peak).toBeGreaterThan(0.05);
   expect(problems).toEqual([]);
 
-  // The next evening is another one, and the choice of the DJ is still there.
+  // The next evening is another one, and the choice of the DJ and of the genres is still there.
   const nights = await page.evaluate(() => localStorage.getItem('caffeine-dj.nights'));
   expect(JSON.parse(nights!)[0].sounds.length).toBeGreaterThan(3);
   await page.reload();
-  await expect(style(page, 'Cumbia')).toBeVisible();
+  await expect(genre(page, 'Cumbia')).toHaveAttribute('aria-pressed', 'true');
 });

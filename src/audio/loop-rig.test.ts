@@ -1,13 +1,25 @@
-import { beforeEach, expect, it, vi } from 'vitest';
-import { bytesOf, ROOMS, SAMPLE_RATE, type Layer, type Sound } from '../core/jam/loops.ts';
-import type { Clip, Gesture, Score } from '../core/jam/score.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  bytesOf,
+  ROOMS,
+  SAMPLE_RATE,
+  type Layer,
+  type RoomId,
+  type Sound,
+} from '../core/jam/loops.ts';
+import { frameOf, type Clip, type Gesture, type Score } from '../core/jam/score.ts';
 import type { Engine } from './engine.ts';
 import { LoopRig } from './loop-rig.ts';
 
 /** Every sound that was ever started, and every strip that was ever made. */
 const { sources, strips, clock } = vi.hoisted(() => ({
   sources: [] as { loopStart?: number; loopEnd?: number; startS: number; offsetS: number }[],
-  strips: [] as { isConnected: boolean; followed: number; moves: [number, number][] }[],
+  strips: [] as {
+    isConnected: boolean;
+    followed: number;
+    moves: [number, number][];
+    echoesS: (number | undefined)[];
+  }[],
   clock: { arrive: () => {} },
 }));
 
@@ -26,13 +38,17 @@ vi.mock('./deck-strip.ts', () => ({
     reset() {}
     /** From when to when, without what was taken back. */
     moves: [number, number][] = [];
-    follow(_: unknown, beatTimesS: readonly number[]) {
+    /** Of each of these moves. */
+    echoesS: (number | undefined)[] = [];
+    follow(_: unknown, beatTimesS: readonly number[], echoS?: number) {
       this.followed++;
       const move: [number, number] = [beatTimesS[0]!, beatTimesS.at(-1)!];
       this.moves.push(move);
+      this.echoesS.push(echoS);
       return () => {
         if (this.moves.at(-1) !== move) throw new Error('a strip only takes back the last one');
         this.moves.pop();
+        this.echoesS.pop();
       };
     }
   },
@@ -117,7 +133,7 @@ it('starts a loop a hair after its frame and goes round in whole frames', async 
 it('schedules nothing for a score that it has already, whatever its line', async () => {
   const { rig, at } = openRig();
   await rig.load(loop('a'), fileOf(loop('a')));
-  const clips = [clip('band', 'a'), clip('drums', 'a', 8)];
+  const clips = [clip('band', 'a'), clip('kick', 'a', 8)];
   const gestures = [{ at: 2, beats: 4, lanes: { hpf: [[0, 200, 'linear']] } }] as const;
   rig.play(score(clips, 0, gestures));
   const followed = strips[0]!.followed;
@@ -191,7 +207,7 @@ it('takes back what has not begun, and puts it in order again', async () => {
 it('counts once what is not there or comes too late, and plays it as soon as it can', async () => {
   const { rig, at } = openRig();
   await rig.load(loop('a'), fileOf(loop('a')));
-  const clips = [clip('drums', 'a'), clip('band', 'b')];
+  const clips = [clip('kick', 'a'), clip('band', 'b')];
   rig.play(score(clips));
   rig.play(score(clips));
   expect(rig.report.late).toBe(1);
@@ -250,7 +266,7 @@ it('lets the next evening begin while the last one still rings', async () => {
   // Decoded sounds are held until nothing of them is heard.
   expect(rig.report.bytes).toBe(bytesOf(loop('a')));
   await rig.load(loop('b'), fileOf(loop('b')));
-  rig.play(score([clip('band', 'a', 9), clip('drums', 'b', 9)], 9));
+  rig.play(score([clip('band', 'a', 9), clip('kick', 'b', 9)], 9));
   // The new evening has nothing of the old one.
   expect(rig.report).toMatchObject({ late: 1 });
   expect(sources).toHaveLength(2);
@@ -298,4 +314,80 @@ it('tells the echo each tempo once, and again where a change comes earlier or no
     [fast, 6],
     [fast, 20],
   ]);
+});
+
+it('lets the pad echo after a beat of whatever room plays', async () => {
+  for (const [room, beatS] of [
+    ['slow', 0.576],
+    ['fast', 0.432],
+    ['dembow', 0.64],
+    ['house', 0.48],
+  ] as const) {
+    const { rig } = openRig();
+    await rig.load(loop('a'), fileOf(loop('a')));
+    const tempo = [{ beat: 0, frame: SAMPLE_RATE, room }];
+    rig.play({ ...score([clip('band', 'a')]), tempo });
+    expect(setBeat).toHaveBeenLastCalledWith(beatS, 1);
+  }
+});
+
+describe('the echo of the strip', () => {
+  const throwAt = (beat: number): Gesture => ({
+    ...{ at: beat, beats: 1 },
+    lanes: { echoFb: [[0, 0.45, 'step']] },
+  });
+  /** 32 beats in this room, and then the other one. */
+  const change = (from: RoomId, to: RoomId): Score['tempo'] => {
+    const first = { beat: 0, frame: SAMPLE_RATE, room: from };
+    return [first, { beat: 32, frame: frameOf([first], 32), room: to }];
+  };
+  const play = async (tempo: Score['tempo'], gestures: readonly Gesture[]) => {
+    const { rig } = openRig();
+    await rig.load(loop('a'), fileOf(loop('a')));
+    rig.play({ ...score([clip('band', 'a')], 0, gestures), tempo });
+    const { moves, echoesS } = strips.at(-1)!;
+    // The first one opens the fader.
+    const told = () => moves.slice(1).map(([fromS], i) => [fromS, echoesS[i + 1]]);
+    return { rig, told, secondsAt: (beat: number) => frameOf(tempo, beat) / SAMPLE_RATE };
+  };
+
+  it('is that of the room in which each gesture begins', async () => {
+    const { told, secondsAt } = await play(change('dembow', 'house'), [throwAt(31), throwAt(35)]);
+    expect(told()).toEqual([
+      [secondsAt(31), 0.48],
+      [secondsAt(35), 0.48],
+    ]);
+    const other = await play(change('slow', 'fast'), [throwAt(31)]);
+    expect(other.told()).toEqual([[other.secondsAt(31), 0.432]]);
+  });
+
+  it('is gone on the first beat of a room that has another one', async () => {
+    const { told, secondsAt } = await play(change('house', 'fast'), [throwAt(31), throwAt(35)]);
+    expect(told()).toEqual([
+      [secondsAt(31), 0.48],
+      [secondsAt(32) - 0.03, 0.48],
+      [secondsAt(35), 0.432],
+    ]);
+  });
+
+  it('stays when the other room does not come after all', async () => {
+    const tempo = change('house', 'fast');
+    const { rig, told, secondsAt } = await play(tempo, [throwAt(31)]);
+    rig.play({ ...score([clip('band', 'a')], 4, [throwAt(31)]), tempo: tempo.slice(0, 1) });
+    expect(told()).toEqual([[secondsAt(31), 0.48]]);
+  });
+
+  it('is that of the last line at the end, also right where the room changes', async () => {
+    for (const [beat, echoS] of [
+      [20, 0.48],
+      [32, 0.432],
+      [40, 0.432],
+    ] as const) {
+      const { rig, told, secondsAt } = await play(change('house', 'fast'), [throwAt(44)]);
+      void rig.leave(frameOf(change('house', 'fast'), beat));
+      expect(told().at(-1)).toEqual([secondsAt(beat), echoS]);
+      // What would hide the band in the echo is taken back.
+      expect(told()).toHaveLength(beat > 32 ? 2 : 1);
+    }
+  });
 });

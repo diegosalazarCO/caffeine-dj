@@ -10,6 +10,7 @@
   import type { Downloads } from './lib/downloads.svelte.ts';
   import DjChoice from './DjChoice.svelte';
   import DjPads from './DjPads.svelte';
+  import Genres from './Genres.svelte';
   import { parts, songs } from './lib/words.ts';
   import PadGrid from './PadGrid.svelte';
   import Playlists from './Playlists.svelte';
@@ -54,7 +55,10 @@
 
   type Page = 'songs' | 'playlists' | 'settings';
   const pages = $derived<{ value: Page; label: string }[]>([
-    { value: 'songs', label: view.jam ? 'Parts' : hasPads ? 'Moods' : 'Songs' },
+    {
+      value: 'songs',
+      label: hasPads ? (view.jam ? 'Genres' : 'Moods') : view.jam ? 'Parts' : 'Songs',
+    },
     { value: 'playlists', label: 'Playlists' },
     { value: 'settings', label: 'Settings' },
   ]);
@@ -104,16 +108,16 @@
   {#if page === 'songs' && view.jam && board}
     <!-- It plays parts and no songs, so there is nothing to look for. -->
     <DjChoice live wish={view.wish} {onwish} />
-    <div class="parts"><PadGrid jam={view.jam} {board} /></div>
+    {#if hasPads}
+      <div class="genres">
+        <Genres places={view.jam.places} onlock={(style) => board.lock(style)} />
+      </div>
+    {/if}
+    <div class="grid"><PadGrid jam={view.jam} {board} /></div>
   {:else if page === 'songs'}
     {#if hasPads && !finding}
       <div class="pads">
-        <DjPads
-          {view}
-          listening={mac.status.measuring !== null}
-          {onwish}
-          onstyle={(style) => board?.goTo(style)}
-        />
+        <DjPads {view} listening={mac.status.measuring !== null} {onwish} />
       </div>
     {/if}
     <form
@@ -180,8 +184,16 @@
     --down: 242px;
     margin: 4px 0 16px;
   }
-  .parts {
-    margin: 12px 0 4px;
+  .genres {
+    --gap: 6px;
+    --columns: 3;
+    --rows: 3;
+    --tenth: none;
+    --genres: 170px;
+    margin-top: 12px;
+  }
+  .grid {
+    margin: 20px 0 4px;
   }
   .find {
     display: flex;
@@ -203,6 +215,12 @@
   @media (min-width: 700px), (orientation: landscape) {
     .pads {
       --down: 118px;
+    }
+    .genres {
+      --columns: 5;
+      --rows: 2;
+      --tenth: block;
+      --genres: 106px;
     }
   }
   @media (min-width: 700px) and (min-height: 600px) {

@@ -2,7 +2,7 @@
 // with it. Nothing here follows a timetable, so no two nights take the same way.
 import { partWay } from '../lib/share.ts';
 import { drawnInTurn, seededRandom } from '../lib/random.ts';
-import { STYLE, type RoomId, type SoundId, type StyleId } from './loops.ts';
+import { LOOP_BEATS, ROOMS, SAMPLE_RATE, STYLE, type SoundId, type StyleId } from './loops.ts';
 import type { Night } from './ports.ts';
 
 export type Random = () => number;
@@ -10,6 +10,23 @@ export type Random = () => number;
 /** The same whole numbers always give the same dice. So a night can be replayed, and a tap changes only what follows it. */
 export const diceOf = (...numbers: readonly number[]): Random =>
   seededRandom(numbers.reduce((mixed, n) => Math.imul(mixed ^ n, 0x01000193), 0x811c9dc5));
+
+/** Tells the dice of one place in the night from each other. */
+const FOR = {
+  ...{ opening: 1, style: 2, stay: 3, hand: 4, length: 5, phrase: 6, way: 7, effect: 8 },
+  ...{ tap: 9, order: 10 },
+} as const;
+type Purpose = keyof typeof FOR;
+interface Tonight {
+  readonly seed: number;
+  readonly taps: number;
+}
+/** The number of taps is part of these, so that a tap changes what comes after it, and the same taps give the same. */
+export const diceFor = ({ seed, taps }: Tonight, what: Purpose, place: number): Random =>
+  diceOf(seed, taps, FOR[what], place);
+/** These stay as they are all night, whatever is tapped. */
+export const steadyDiceFor = ({ seed }: Pick<Tonight, 'seed'>, what: Purpose, place = 0): Random =>
+  diceOf(seed, FOR[what], place);
 
 /** One of the options. Nothing when none of them has a chance. */
 export const draw = <T>(
@@ -35,10 +52,10 @@ export function temperOf(seed: number): Temper {
 }
 
 export interface Journey {
-  /** The ones that can be played. */
+  /** The ones that may be played: all of the pack, or those that are locked in. */
   readonly styles: readonly StyleId[];
   readonly nights: readonly Night[];
-  /** The styles of tonight, up to the one that plays. */
+  /** The style of each variation of tonight, up to the one that plays. */
   readonly route: readonly StyleId[];
 }
 
@@ -54,78 +71,92 @@ export function openingStyle(
   return draw(styles, chanceOf, random);
 }
 
-/** After so many styles in one room the DJ has to go to the other, and how gladly it does so before. */
-const STAY: Readonly<Record<RoomId, { readonly most: number; readonly leaves: number }>> = {
-  fast: { most: 5, leaves: 0.5 },
-  slow: { most: 2, leaves: 1.5 },
-};
-/** The change of tempo is the largest there is, so it needs so many styles between two of them. */
-const LEAST_STAY = 2;
+/** The styles one after the other, each only once for as long as it stays. */
+export const genresOf = (route: readonly StyleId[]): readonly StyleId[] =>
+  route.filter((style, i) => style !== route[i - 1]);
+
+/** From and to how many variations a genre stays: with some locked in, the listener wants to hear all of them soon. */
+const STAY = [3, 5] as const;
+const STAY_AMONG_LOCKED = [2, 4] as const;
+export const drawStay = (isAmongLocked: boolean, random: Random): number =>
+  wholeFrom(isAmongLocked ? STAY_AMONG_LOCKED : STAY, random);
+
+const wholeFrom = ([least, most]: readonly [number, number], random: Random): number =>
+  least + Math.floor(random() * (most - least + 1));
+
 /** A style is as welcome as any other after so many others. */
 const RESTED_AFTER = 4;
 const NEW_TONIGHT = 1.6;
-/** Not nothing: with few styles there may be no other way. */
-const KNOWN_WAY = 1e-6;
+/** Another tempo and another key are the largest change there is. */
+const OTHER_ROOM = 0.6;
 /** So many styles make a beginning that somebody would recognise, in so many nights. */
 const BEGINNING = 3;
 const NIGHTS_REMEMBERED = 10;
 
-/** Nothing when there is no other style than the one that plays. */
-export function nextStyle({ styles, nights, route }: Journey, random: Random): StyleId | undefined {
+/** The style of the next variation: mostly the same one, for `stay` variations, and then one that is near. */
+export function nextStyle(
+  { styles, nights, route }: Journey,
+  stay: number,
+  random: Random,
+): StyleId | undefined {
   const now = route.at(-1)!;
   const others = styles.filter((style) => style !== now);
-  const roomOf = (style: StyleId) => STYLE[style].room;
-  const stay = route.length - 1 - route.findLastIndex((style) => roomOf(style) !== roomOf(now));
-  const { most, leaves } = STAY[roomOf(now)];
-  const doorTo = (style: StyleId) => {
-    if (roomOf(style) === roomOf(now)) return stay >= most ? 0 : 1;
-    return stay < LEAST_STAY ? 0 : leaves;
-  };
+  const stayed = route.length - 1 - route.findLastIndex((style) => style !== now);
+  if (styles.includes(now) && (stayed < stay || !others.length)) return now;
+
+  const genres = genresOf(route);
+  const isFree = (style: StyleId) => !isKnown([...genres, style], nights);
+  const isNear = (style: StyleId) => STYLE[now].near.includes(style);
+  const wishes: readonly ((style: StyleId) => boolean)[] = [
+    (style) => isNear(style) && isFree(style),
+    isFree,
+    isNear,
+    () => true,
+  ];
+  const options = wishes.map((isWanted) => others.filter(isWanted)).find(({ length }) => length);
   const chanceOf = (style: StyleId) => {
-    const last = route.lastIndexOf(style);
-    const gone = last < 0 ? NEW_TONIGHT : Math.min(1, (route.length - last) / RESTED_AFTER) ** 2;
-    const heat = 1.15 - Math.abs(STYLE[style].heat - STYLE[now].heat);
-    return isKnown([...route, style], nights) ? KNOWN_WAY : gone * heat;
+    const last = genres.lastIndexOf(style);
+    const gone = last < 0 ? NEW_TONIGHT : Math.min(1, (genres.length - last) / RESTED_AFTER) ** 2;
+    return gone * (STYLE[style].room === STYLE[now].room ? 1 : OTHER_ROOM);
   };
-  return (
-    draw(others, (style) => chanceOf(style) * doorTo(style), random) ??
-    // A pack with one style in a room has no choice but to leave it early.
-    draw(others, chanceOf, random)
-  );
+  return draw(options ?? [], chanceOf, random);
 }
 
 /** Whether a night that begins like this would begin as one of the last ones did. */
-function isKnown(route: readonly StyleId[], nights: readonly Night[]): boolean {
-  if (route.length !== BEGINNING) return false;
+function isKnown(genres: readonly StyleId[], nights: readonly Night[]): boolean {
+  if (genres.length !== BEGINNING) return false;
   return nights
     .slice(0, NIGHTS_REMEMBERED)
-    .some((night) => route.every((style, i) => night.route[i] === style));
+    .some(({ route }) => genresOf(route).slice(0, BEGINNING).join() === genres.join());
 }
 
-/** From and to how many phrases of 8 bars a style stays, so that it lasts two minutes, more or less, in both rooms. */
-const LENGTHS: Readonly<Record<RoomId, readonly [number, number]>> = {
-  fast: [6, 11],
-  slow: [5, 8],
-};
+/** From and to how many seconds a variation lasts, in whole phrases. */
+const LENGTH_S = [78, 124] as const;
 /** The first change comes soon, so that everybody hears that this is not one recording. */
-const FIRST_LENGTH = [4, 6] as const;
+const FIRST_LENGTH_S = [54, 84] as const;
 
+/** In phrases of 8 bars. */
 export function drawLength(style: StyleId, isFirst: boolean, random: Random): number {
-  const [least, most] = isFirst ? FIRST_LENGTH : LENGTHS[STYLE[style].room];
-  return least + Math.floor(random() * (most - least + 1));
+  const phraseS = (LOOP_BEATS * ROOMS[STYLE[style].room].beatFrames) / SAMPLE_RATE;
+  const [least, most] = isFirst ? FIRST_LENGTH_S : LENGTH_S;
+  return wholeFrom([Math.ceil(least / phraseS), Math.floor(most / phraseS)], random);
 }
 
 /** How little the DJ wants a loop that was heard last night, the night before, or the one before that. */
 const HEARD = [0.05, 0.2, 0.5];
 const USED_TONIGHT = 0.08;
+/** With the same drums again nobody would hear that anything has changed. */
+const USED_JUST_NOW = 0.002;
 
-/** The chance of each loop to be dealt: things that were just heard rest. */
+/** The chance of each loop to be dealt: things that were just heard rest. `tonight` has the latest variation last. */
 export function freshness(
   nights: readonly Night[],
-  tonight: ReadonlySet<SoundId>,
+  tonight: readonly ReadonlySet<SoundId>[],
 ): (id: SoundId) => number {
   const heard = nights.slice(0, HEARD.length).map(({ sounds }) => new Set(sounds));
-  return (id) =>
-    (HEARD[heard.findIndex((sounds) => sounds.has(id))] ?? 1) *
-    (tonight.has(id) ? USED_TONIGHT : 1);
+  const tonightOf = (id: SoundId) => {
+    if (tonight.at(-1)?.has(id)) return USED_JUST_NOW;
+    return tonight.some((sounds) => sounds.has(id)) ? USED_TONIGHT : 1;
+  };
+  return (id) => (HEARD[heard.findIndex((sounds) => sounds.has(id))] ?? 1) * tonightOf(id);
 }

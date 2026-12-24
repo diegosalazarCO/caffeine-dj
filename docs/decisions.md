@@ -179,13 +179,13 @@ Asked for on 2026-12-24.
 Asked for on 2026-12-24, after hearing the recorded remixes: they were fun, but always the same, and nobody could change
 them while they played, as in Launchpad or Remixlive. The DJ should also change styles by itself, so that no two sessions are the same.
 
-- **Loops in layers instead of recordings.** Drums, shakers, bass, band, riff and voice, one loop in each at most, plus our own rises and hits. The DJ and
+- **Loops in layers instead of recordings.** Drums, bass, band, riff and voice, one loop in each at most, plus our own rises and hits. The DJ and
   the listener have the same pads, and a tap always wins.
-- **Two tempos, and no stretching.** Cumbia and reggaeton play at 104.2 BPM, rock, metal, metalcore, electronic and tropical at 138.9. The Mac
+- **A few fixed tempos, and no stretching.** Cumbia and reggaeton play at 104.2 BPM, rock, metal, metalcore, electronic and tropical at 138.9. The Mac
   moves every loop to one of them, and to one key for each. A single tempo would have pulled songs further than they
   can go and still sound like themselves. A beat is a whole number of samples, 27,648 or 20,736, so loops never drift apart, and
   three bars of the slow tempo are exactly four of the fast one.
-- **Every loop has 8 bars.** The owner heard parts of 4, 6 and 8 bars that did not meet. A loop that joins in bar 5 plays its own bar 5.
+- **Every loop has 8 bars,** or 4 for drums. The owner heard parts of 4, 6 and 8 bars that did not meet. A loop that joins in bar 5 plays its own bar 5.
 - **The tempo changes in two bars of its own**, the "hinge" in the code. Drums, riff and voice leave, the band rings on under a filter that opens
   upwards, a rise leads into the new tempo, and a hit lands on its first beat. The new band enters later, when the echo of the old
   key has gone. In the first version the bass left at once and there was no rise and no hit: the level fell by up to 11.9 LU.
@@ -211,6 +211,39 @@ them while they played, as in Launchpad or Remixlive. The DJ should also change 
   round clicked at 4.9e-4, above our limit of 3e-4. Chromium also decodes every loop 24 samples short and as much too early, and Safari
   does not, so every file has a margin on both sides.
 - **Which loops there are** is up to the Mac: 503 loops from 120 songs at the moment. A loop the owner does not like can be banned by name.
+
+### The second version
+
+The owner played the first one the same day, and liked the idea. But some layers did not fit, a voice above all. The DJ chose
+the next genre by itself without saying with which songs, and the change was drastic. They asked to see what comes next
+and to choose another one or swap a song in it, to lock in some genres as with the moods, to stay in one genre for an hour, and for
+hi-hats and the like as layers of their own, "like Remixlive".
+
+- **A tap on a genre changes nothing at once.** It locks the genre in, as a mood does for the Selector. If the one that plays is
+  not among them, the DJ moves on after the next phrase or two, with a proper mix. The first version changed on the next bar line, and that sounded like a mistake.
+- **What comes next is a card with its songs:** the genre, in how many bars, and which song gives the drums, the hats, the percussion, the bass
+  and chords, the lead and the voice. The listener takes another song for one of them, goes to another variation or back, or brings it in early.
+- **A variation instead of a chapter for each style.** The DJ changes every two minutes or so, but mostly to other songs of the same genre. It leaves a
+  genre after 3 to 5 of them, and only for one that is near. So one genre can fill an evening.
+- **Few songs at once.** A variation is built around one song: its bass and chords, its lead, its voice, and its drums where they are steady enough. At
+  most three others join it. Before, seven layers could come from seven songs.
+- **Drums in four layers:** kick, snare, hats, and the percussion of another song. The Mac takes the drums of a loop apart with a small network of
+  our own. Its parts add up exactly to the drums that they were, so nothing is lost while all of them play. They are 4 bars long
+  instead of 8, which saves the memory that two more layers need.
+- **House at 125 BPM and Dembow at 93.75** have rooms of their own, with the same ratio of 4 to 3 between them, so that no song is pulled by more than 8 %.
+  Dembow is the slower reggaeton of the library; what lies at 98 to 110 BPM stays in Reggaeton.
+- **A voice has to fit its own song first.** The rule for guests compared a voice with how well it goes with the chords of its own song. One that is
+  off there passed everywhere. Now such a voice is left out, and a guest needs a good score by itself.
+- **The spec wanted two things that exclude each other:** 3 to 5 variations in each genre, and 3 to 6 changes of genre in an hour. We keep the
+  first, so it is 3 to 5 changes in half an hour. Whoever wants fewer locks some genres in, and with one of them there is no change at all.
+- **After a change of tempo only drums play for two bars.** So a new key never sounds over the echo of the old one, and between two rooms with
+  another echo the old one is cut on the line.
+- **A guest in House or Dembow is another song of the same genre,** because each of them is alone in its tempo. In the other rooms it is a voice or
+  a riff of a near genre, and only now and then: a colour and not the rule.
+- **"Mix now" lets a variation that has just begun play one phrase first.** Otherwise two quick taps would sound like zapping.
+- **Kick, snare and hats come from two methods that decide together:** a small network, trained on the Mac with single strokes that came with Logic,
+  and one that learns the sounds of a loop from the loop itself. On 17 loops with known parts they reach 24.9, 9.9 and 6.9 dB for kick,
+  snare and hats, against 23.2, 8.9, 6.9 and 22.2, 8.2, 3.0 alone. So hats alone still carry a little of a clap.
 
 ## Corrections: how it sounds
 

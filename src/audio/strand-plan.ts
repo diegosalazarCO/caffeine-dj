@@ -6,8 +6,10 @@ import { frameOf, type Beat, type Clip, type Score } from '../core/jam/score.ts'
  * so that the line itself is whole. Any faster clicks: a low note sooner than others, and a voice in the middle of a word.
  */
 export const EDGE_FRAMES: Readonly<Record<Layer, number>> = {
-  drums: 240,
-  shakers: 240,
+  kick: 384,
+  snare: 240,
+  hats: 240,
+  perc: 240,
   bass: 576,
   band: 240,
   riff: 240,

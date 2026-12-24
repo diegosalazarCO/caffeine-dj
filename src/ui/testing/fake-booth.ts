@@ -1,63 +1,94 @@
 // Stands in for the two DJs in one app, so that the pads can be looked at without a Mac and without the real DJ. The
-// Selector is the real session. The live Remixer is a small script over a made-up pack: it goes through every state that a
-// pad can have, and answers taps in the way the real one does, roughly.
-import type { HandRow, JamView, LayerView, PadState, PlaceView } from '../../app/jam-view.ts';
+// Selector is the real session. The live Remixer is a small script over made-up songs: it goes through every state that a
+// pad and the card can have, and answers taps in the way the real one does, roughly.
+import type { HandRow, JamView, LayerView, NextView, PadState } from '../../app/jam-view.ts';
 import type { Board, Runner } from '../../app/player.ts';
 import type { Session } from '../../app/session.ts';
 import { DOING, type DeckView, type SessionView } from '../../app/view.ts';
 import {
   BAR_BEATS,
+  LAYERS_OF,
+  LOOP_BEATS as PHRASE,
   PAD_LAYERS,
+  PARTS,
   ROOMS,
   SAMPLE_RATE,
   STYLE,
   STYLES,
-  type Loop,
-  type Pack,
   type PadLayer,
+  type Part,
   type StyleId,
 } from '../../core/jam/loops.ts';
 import { asShare } from '../../core/lib/share.ts';
 import type { Mixer } from '../../core/ports.ts';
 import type { Wish } from '../../core/wish.ts';
 
-/** From this beat on a layer plays this. `none`: there is nothing that fits. */
-interface Cue {
-  readonly at: number;
-  readonly loop: Loop | null | 'none';
-  readonly mine?: boolean;
-}
-interface Chapter {
-  readonly number: number;
+/** One song of a genre, counted from 0. */
+interface Song {
   readonly style: StyleId;
+  readonly number: number;
+}
+/** A genre and the song that each part is from. */
+interface Variation {
+  readonly style: StyleId;
+  readonly songs: Readonly<Record<Part, Song | null>>;
+}
+interface Chapter extends Variation {
+  readonly number: number;
   readonly from: number;
   readonly turn: readonly [number, number];
 }
+/** What comes, with all that was shown in its place. */
+interface Next extends Chapter {
+  readonly seen: readonly Variation[];
+  readonly at: number;
+  readonly mine: boolean;
+}
+/** From this beat on a layer plays this. `none`: there is nothing that fits. */
+interface Cue {
+  readonly at: number;
+  readonly song: Song | null | 'none';
+  readonly mine?: boolean;
+}
 
-const PHRASE = 32;
-const CHAPTER = 5 * PHRASE;
+const LENGTH = 5 * PHRASE;
+/** Variations of one genre before the DJ leaves it. */
+const STAYS = 2;
 /** Beats up to a change that a pad shows. */
 const NEAR = 4 * BAR_BEATS;
 const HINGE = 2 * BAR_BEATS;
-const ROUTE: readonly StyleId[] = [
-  ...(['rock', 'metalcore', 'cumbia', 'reggaeton', 'electronic', 'tropical', 'metal'] as const),
-];
+const SONGS_OF_A_STYLE = 6;
+const DRUMS: readonly PadLayer[] = ['kick', 'snare', 'hats', 'perc'];
 const BED: readonly PadLayer[] = ['bass', 'band'];
 
+const FIRST_WORDS =
+  'Paper Velvet Painted Distant Hollow Crooked Sleeping Borrowed Folded Wooden Seventh Marble'.split(
+    ' ',
+  );
+const LAST_WORDS =
+  'Lantern Orchard Compass Harbour Staircase Umbrella Satellite Teapot Meadow Tramway Postcard Lighthouse'.split(
+    ' ',
+  );
+
+const partOf = (layer: PadLayer): Part => PARTS.find((part) => LAYERS_OF[part].includes(layer))!;
+const idOf = (layer: PadLayer, { style, number }: Song) => `${style}-${layer}-${number}`;
 const bpmOf = (style: StyleId) => (60 * SAMPLE_RATE) / ROOMS[STYLE[style].room].beatFrames;
-const inBars = (beats: number) => {
-  const bars = Math.ceil(beats / BAR_BEATS);
-  return `in ${bars} ${bars === 1 ? 'bar' : 'bars'}`;
-};
+const sharesRoom = (one: StyleId, other: StyleId) => STYLE[one].room === STYLE[other].room;
+const isSameSong = (one: Song | null, other: Song | null) =>
+  one?.style === other?.style && one?.number === other?.number;
 
 export interface FakeBoothOptions {
-  readonly pack: Pack;
   /** The Remixer was chosen the last time. */
   readonly on: boolean;
-  /** Styles and layers whose files do not come until `deliver` says so. */
+  /** Genres that were locked in the last time. */
+  readonly locked: readonly StyleId[];
+  /** Layers whose files do not come until `deliver` says so. `next`: those of a next variation that was changed. */
   readonly held: ReadonlySet<string>;
   /** Styles of which the pack has too little. */
   readonly missing: ReadonlySet<string>;
+  /** Parts for which there is only one song. */
+  readonly single: ReadonlySet<string>;
+  readonly hasLongTitles: boolean;
   /** Hears of every tap. */
   readonly tapped: (name: string, ...what: unknown[]) => void;
 }
@@ -69,13 +100,15 @@ export class FakeBooth implements Runner, Board {
   private readonly listeners = new Set<(view: SessionView) => void>();
   private songs: SessionView;
   private on: boolean;
-  private picked: StyleId | null = null;
+  private locked: readonly StyleId[];
   private phase: 'idle' | 'opening' | 'playing' = 'idle';
   private paused = false;
   private lastS = 0;
   private beat = 0;
+  /** Those whose turn has begun. */
   private chapters: Chapter[] = [];
-  private cues: Record<PadLayer, Cue[]> = this.noCues();
+  private next: Next;
+  private cues = noCues();
   /** The beats on which everything comes back. */
   private drops: number[] = [];
   /** What was tapped and has not arrived. */
@@ -86,6 +119,8 @@ export class FakeBooth implements Runner, Board {
     this.mixer = mixer;
     this.options = options;
     this.on = options.on;
+    this.locked = options.locked;
+    this.next = this.opening();
     this.songs = session.view();
     session.subscribe((view) => {
       this.songs = view;
@@ -125,6 +160,7 @@ export class FakeBooth implements Runner, Board {
     const plays = this.view().phase !== 'IDLE';
     this.on = on;
     this.phase = 'idle';
+    this.next = this.opening();
     if (!plays) return;
     if (on) this.start();
     else if (this.songs.phase === 'IDLE') this.session.start();
@@ -153,52 +189,82 @@ export class FakeBooth implements Runner, Board {
     if (this.phase === 'opening' && passedS > 0) this.open();
     else if (this.phase === 'playing' && !this.paused) {
       this.beat += (passedS * bpmOf(this.chapterAt(this.beat).style)) / 60;
-      if (this.chapters.at(-1)!.from <= this.beat) this.plan();
+      // What is not there yet comes a phrase later.
+      if (this.isLate && this.beat >= this.next.turn[0] - HINGE)
+        this.write(this.next.from + PHRASE);
+      if (this.beat >= this.next.turn[0]) this.plan();
     }
     this.notify();
   }
 
   mixNext() {
-    if (this.on) this.goTo(this.chapters.at(-1)!.style);
-    else this.session.mixNext();
+    if (!this.on) return this.session.mixNext();
+    this.options.tapped('mixNext');
+    this.write(this.lineAfter(2 * BAR_BEATS));
+    this.notify();
   }
 
-  goTo(style: StyleId) {
-    this.options.tapped('goTo', style);
-    if (this.phase === 'idle') this.picked = this.picked === style ? null : style;
-    else if (this.phase === 'playing') this.whenThere(style, () => this.turnTo(style));
+  lock(style: StyleId) {
+    this.options.tapped('lock', style);
+    this.locked = STYLES.filter((other) => this.locked.includes(other) !== (other === style));
+    const allowed = this.allowed();
+    if (!allowed.includes(this.next.style)) this.show([deal(this.styleAfter(), 0)], 0, true);
+    if (this.phase === 'playing' && !allowed.includes(this.chapters.at(-1)!.style))
+      this.write(Math.min(this.next.from, this.lineAfter(0) + PHRASE));
+    this.notify();
+  }
+
+  browse(step: 1 | -1) {
+    this.options.tapped('browse', step);
+    const { seen, at, style, songs } = this.next;
+    const another = deal(style, (songs.bed!.number + 1) % SONGS_OF_A_STYLE);
+    this.show(at + step < seen.length ? seen : [...seen, another], at + step, true);
+    this.notify();
+  }
+
+  swap(part: Part) {
+    this.options.tapped('swap', part);
+    const { seen, at, style, songs } = this.next;
+    const number = ((songs[part]?.number ?? -1) + 1) % SONGS_OF_A_STYLE;
+    const swapped = { style, songs: { ...songs, [part]: { style, number } } };
+    this.show(
+      seen.map((one, i) => (i === at ? swapped : one)),
+      at,
+      true,
+    );
     this.notify();
   }
 
   toggle(layer: PadLayer) {
     this.options.tapped('toggle', layer);
     const sounds = ['in', 'coming'].includes(this.layerView(layer).state);
+    const { style, songs } = this.chapterAt(this.beat);
+    const song = songs[partOf(layer)] ?? { style, number: 0 };
     if (sounds) this.cue(layer, null, Math.floor(this.beat) + 1);
-    else this.whenThere(layer, () => this.cue(layer, this.handOf(layer)[0]!, this.nextBar()));
+    else this.whenThere(layer, () => this.cue(layer, song, this.nextBar()));
     this.notify();
   }
 
   put(sound: string) {
     this.options.tapped('put', sound);
-    const loop = this.options.pack.loops.get(sound)!;
-    for (const layer of BED.includes(loop.layer) ? BED : [loop.layer])
-      this.cue(
-        layer,
-        this.handOf(layer).find(({ bed, id }) => id === sound || (bed && bed === loop.bed))!,
-        this.nextBar(),
-      );
+    const layer = PAD_LAYERS.find((one) => sound.includes(`-${one}-`))!;
+    const song = this.songsFor(layer).find((one) => idOf(layer, one) === sound)!;
+    for (const one of BED.includes(layer) ? BED : [layer]) this.cue(one, song, this.nextBar());
     this.notify();
   }
 
   guest() {
     this.options.tapped('guest');
-    this.visit(this.nextBar(), true);
+    const at = this.nextBar();
+    this.set('riff', null, at);
+    this.set('voice', guestOf(this.chapterAt(this.beat).style, 0), at, true);
+    this.set('voice', null, at + PHRASE);
     this.notify();
   }
 
   drop() {
     this.options.tapped('drop');
-    this.dropFrom(this.nextBar());
+    this.dropFrom(this.nextBar(), this.chapterAt(this.beat));
     this.notify();
   }
 
@@ -211,71 +277,88 @@ export class FakeBooth implements Runner, Board {
   }
 
   view(): SessionView {
-    const wish = { ...this.songs.wish, remixer: { on: this.on, chosen: [] } };
+    const wish = {
+      ...this.songs.wish,
+      remixer: { on: this.on, chosen: [], styles: this.locked },
+    };
     if (!this.on) return { ...this.songs, wish };
     const live = this.phase === 'playing' ? this.liveChapter() : null;
-    const next = live && this.chapters.find(({ number }) => number === live.number + 1)!;
-    const turns = next !== null && this.beat >= next.turn[0];
-    const until = next ? next.turn[0] - this.beat : Infinity;
-    const phase = this.phase === 'idle' ? 'IDLE' : !next ? 'ANALYZING' : null;
+    const coming = live && (this.chapters.find(({ number }) => number > live.number) ?? null);
+    const then = coming ?? this.next;
+    const until = then.turn[0] - this.beat;
+    const playing = coming ? 'TRANSITIONING' : until <= NEAR ? 'PHASE_LOCKING' : 'CRUISING';
     return {
       ...this.songs,
       wish,
-      phase: phase ?? (turns ? 'TRANSITIONING' : until <= NEAR ? 'PHASE_LOCKING' : 'CRUISING'),
+      phase: live ? playing : this.phase === 'idle' ? 'IDLE' : 'ANALYZING',
       paused: this.paused,
-      live: live && this.deckOf(live, next!),
-      next: next && this.deckOf(next, { turn: [next.from + CHAPTER, next.from + CHAPTER] }, turns),
+      live: live && this.deckOf(live, then.turn[1]),
+      next: live && this.deckOf(then, then.from + LENGTH, coming !== null),
       bpm: live && bpmOf(this.chapterAt(this.beat).style),
-      locked: turns && STYLE[next.style].room === STYLE[live!.style].room,
-      mix:
-        next && turns
-          ? {
-              share: asShare((this.beat - next.turn[0]) / (next.turn[1] - next.turn[0])),
-              lengthS: ((next.turn[1] - next.turn[0]) * 60) / bpmOf(live!.style),
-            }
-          : null,
-      message: this.message(live, next, turns),
+      locked: coming !== null && sharesRoom(coming.style, live!.style),
+      mix: coming && {
+        share: asShare((this.beat - coming.turn[0]) / (coming.turn[1] - coming.turn[0])),
+        lengthS: ((coming.turn[1] - coming.turn[0]) * 60) / bpmOf(live!.style),
+      },
+      message: this.message(live, coming),
       canStart: this.phase === 'idle',
-      canMixNext: this.phase === 'playing' && !turns,
+      canMixNext: playing === 'CRUISING' && !this.isLate,
       songs: 0,
       tracks: [],
       problems: new Map(),
       section: null,
       moods: new Map(),
-      jam: this.jamView(live, next),
+      jam: this.jamView(live),
     };
   }
 
-  private message(live: Chapter | null, next: Chapter | null, turns: boolean) {
+  private message(live: Chapter | null, coming: Chapter | null) {
     if (this.phase === 'idle') return null;
-    if (!live || !next) return 'Loading…';
-    if (turns) return STYLE[next.style].room === STYLE[live.style].room ? DOING.blend : DOING.echo;
+    if (!live) return 'Loading…';
+    if (coming) return sharesRoom(coming.style, live.style) ? DOING.blend : DOING.echo;
     const drop = this.nextDrop();
-    if (drop !== null) return `Drop ${inBars(drop - this.beat)}`;
-    const until = next.turn[0] - this.beat;
-    return until <= NEAR ? `${STYLE[next.style].name} ${inBars(until)}` : null;
+    if (drop === null) return null;
+    const bars = Math.ceil((drop - this.beat) / BAR_BEATS);
+    return `Drop in ${bars} ${bars === 1 ? 'bar' : 'bars'}`;
   }
 
-  private jamView(live: Chapter | null, next: Chapter | null): JamView {
-    const layers = PAD_LAYERS.map((layer) => this.layerView(layer));
+  private jamView(live: Chapter | null): JamView {
     const drop = this.nextDrop();
     return {
-      layers,
+      layers: PAD_LAYERS.map((layer) => this.layerView(layer)),
       places: STYLES.map((style) => {
-        const state = this.placeOf(style, live, next);
-        const isAsked = this.phase !== 'playing' || this.isTapped || state === 'loading';
-        return { style, state, mine: isAsked && (state === 'coming' || state === 'loading') };
+        const isNext = live && style === this.next.style;
+        const state = style === live?.style ? 'here' : isNext ? 'next' : 'away';
+        const isMissing = this.options.missing.has(style);
+        return { style, state: isMissing ? 'none' : state, isLocked: this.locked.includes(style) };
       }),
-      guest: this.guestOf(live, next),
+      next: this.nextView(),
+      guest: this.guestView(live),
       dropInBars: drop === null ? null : Math.ceil((drop - this.beat) / BAR_BEATS),
-      hand: live ? PAD_LAYERS.map((layer) => this.rowOf(layer, live.style)) : [],
+      hand: live ? PAD_LAYERS.map((layer) => this.rowOf(layer)) : [],
       report: { late: 0, longestWaitS: 1.04, bytes: 84_200_000 },
     };
   }
 
-  private guestOf(live: Chapter | null, next: Chapter | null): JamView['guest'] {
+  private nextView(): NextView {
+    const { style, songs, turn, at, mine } = this.next;
+    const beats = turn[0] - this.beat;
+    return {
+      ...{ style, mine, canGoOn: true, canGoBack: at > 0 },
+      state: this.isLate ? 'loading' : 'ready',
+      inBars: this.phase === 'playing' ? Math.ceil(beats / BAR_BEATS) : null,
+      parts: PARTS.map((part) => ({
+        part,
+        song: this.titleOf(songs[part]),
+        style: songs[part]?.style ?? null,
+        canSwap: !this.options.single.has(part),
+      })),
+    };
+  }
+
+  private guestView(live: Chapter | null): JamView['guest'] {
     const { style, state, inBeats } = this.layerView('voice');
-    if (!style || !live || style === live.style || style === next?.style) return null;
+    if (!style || !live || style === this.chapterAt(this.beat).style) return null;
     if (state === 'coming') return { style, state, inBeats: inBeats! };
     const leaves = this.cues.voice.find(({ at }) => at > this.beat)?.at ?? this.beat + PHRASE;
     return { style, state: 'in', barsLeft: Math.ceil((leaves - this.beat) / BAR_BEATS) };
@@ -285,74 +368,76 @@ export class FakeBooth implements Runner, Board {
     return this.drops.find((at) => at > this.beat && at - this.beat <= NEAR + BAR_BEATS) ?? null;
   }
 
-  private placeOf(style: StyleId, live: Chapter | null, next: Chapter | null): PlaceView['state'] {
-    if (this.options.missing.has(style)) return 'none';
-    if (this.awaited?.name === style) return 'loading';
-    if (this.phase !== 'playing') return style === this.picked ? 'coming' : 'away';
-    if (style === live?.style) return 'here';
-    if (style !== next?.style) return 'away';
-    return this.beat >= next.turn[0] - NEAR || this.isTapped ? 'coming' : 'next';
-  }
-  private isTapped = false;
-
   private layerView(layer: PadLayer): LayerView {
     const now = this.cues[layer].findLast(({ at }) => at <= this.beat);
     const then = this.cues[layer].find(({ at }) => at > this.beat);
     const near = then && then.at - this.beat <= NEAR ? then : undefined;
-    const [plays, comes] = [loopOf(now), loopOf(near)];
+    const [plays, comes] = [songOf(now), songOf(near)];
     const waits = this.awaited?.name === layer;
     let state: PadState = 'out';
     if (waits) state = 'loading';
     else if (plays) state = near && !comes ? 'leaving' : 'in';
     else if (comes) state = 'coming';
-    else if (now?.loop === 'none') state = 'none';
+    else if (now?.song === 'none') state = 'none';
     const shown = plays ?? comes;
     return {
-      ...{ layer, state, style: shown?.style ?? null, song: shown?.song ?? null },
+      ...{ layer, state, style: shown?.style ?? null, song: this.titleOf(shown) },
       inBeats: near ? Math.ceil(near.at - this.beat) : null,
       mine: waits || (near ?? now)?.mine === true,
     };
   }
 
-  private rowOf(layer: PadLayer, style: StyleId): HandRow {
-    const view = this.layerView(layer);
-    const loops = this.handOf(layer, style);
-    const now = loopOf(this.cues[layer].findLast(({ at }) => at <= this.beat));
-    const then = loopOf(
+  private rowOf(layer: PadLayer): HandRow {
+    const { state } = this.layerView(layer);
+    const now = songOf(this.cues[layer].findLast(({ at }) => at <= this.beat));
+    const then = songOf(
       this.cues[layer].find(({ at }) => at > this.beat && at - this.beat <= NEAR),
     );
     return {
       layer,
-      loops: loops.map((loop) => ({
-        ...{ sound: loop.id, style: loop.style, song: loop.song },
-        state: loop === now ? view.state : loop === then ? 'coming' : 'out',
+      loops: this.songsFor(layer).map((song) => ({
+        ...{ sound: idOf(layer, song), style: song.style, song: this.titleOf(song) },
+        state: isSameSong(song, now) ? state : isSameSong(song, then) ? 'coming' : 'out',
       })),
     };
   }
 
-  private deckOf(chapter: Chapter, next: Pick<Chapter, 'turn'>, plays = true): DeckView {
-    const bpm = bpmOf(chapter.style);
-    const beat = this.beat - chapter.from;
+  /** The one of the variation first, and then all others. */
+  private songsFor(layer: PadLayer): readonly Song[] {
+    const { style, songs } = this.chapterAt(this.beat);
+    const own = songs[partOf(layer)];
+    const others = Array.from({ length: SONGS_OF_A_STYLE }, (_, number) => ({ style, number }));
+    return [...(own ? [own] : []), ...others.filter((song) => !isSameSong(song, own))];
+  }
+
+  private titleOf(song: Song): string;
+  private titleOf(song: Song | null): string | null;
+  private titleOf(song: Song | null) {
+    if (!song) return null;
+    const count = STYLES.indexOf(song.style) * SONGS_OF_A_STYLE + song.number;
+    const { length } = FIRST_WORDS;
+    const last = LAST_WORDS[(count + Math.floor(count / length)) % length];
+    const title = `${FIRST_WORDS[count % length]} ${last}`;
+    return this.options.hasLongTitles ? `${title} on the Slow Train to the Coast (Live)` : title;
+  }
+
+  private deckOf({ number, style, songs, from }: Chapter, to: number, plays = true): DeckView {
+    const bpm = bpmOf(style);
     const seconds = (beats: number) => (Math.max(0, beats) * 60) / bpm;
-    const lengthS = seconds(next.turn[1] - chapter.from);
-    const heard = PAD_LAYERS.map((layer) => this.layerView(layer));
-    const names = new Set(
-      heard.flatMap(({ song, state }) => (song && state === 'in' ? [song] : [])),
-    );
-    const first = this.handOf('band', chapter.style)[0]!.song;
+    const names = [songs.bed, songs.perc, songs.voice].map((song) => this.titleOf(song));
     return {
       track: {
-        id: `jam-${chapter.number}`,
-        title: STYLE[chapter.style].name,
-        artist: beat >= 0 ? [...names].slice(0, 3).join(', ') : first,
+        id: `jam-${number}`,
+        title: STYLE[style].name,
+        artist: [...new Set(names)].filter(Boolean).join(', '),
       },
-      ready: true,
-      positionS: Math.min(lengthS, seconds(beat)),
-      beat: plays ? beat : null,
+      ready: !this.isLate,
+      positionS: Math.min(seconds(to - from), seconds(this.beat - from)),
+      beat: plays ? this.beat - from : null,
       bpm: plays ? bpm : null,
-      beatsPerBar: 4,
+      beatsPerBar: BAR_BEATS,
       liftBars: [(4 * PHRASE) / BAR_BEATS],
-      lengthS,
+      lengthS: seconds(to - from),
       mixWindow: null,
     };
   }
@@ -360,96 +445,115 @@ export class FakeBooth implements Runner, Board {
   private open() {
     this.phase = 'playing';
     this.beat = 0;
-    const style = this.picked ?? ROUTE[0]!;
-    this.chapters = [{ number: 0, style, from: 0, turn: [0, 0] }];
-    this.cues = this.noCues();
+    const { style, songs } = this.next;
+    this.chapters = [{ number: 0, style, songs, from: 0, turn: [0, 0] }];
+    this.cues = noCues();
     this.drops = [];
-    const [drums, shakers, bass, band] = this.firstOf(style);
-    for (const loop of [shakers, band]) this.set(loop!.layer, loop!, 0);
-    for (const loop of [drums, bass]) this.set(loop!.layer, loop!, 4 * BAR_BEATS);
-    this.arrange(style, 0);
-    this.plan();
+    for (const layer of ['hats', 'band'] as const) this.bring(layer, songs, 0);
+    for (const layer of ['kick', 'snare', 'bass'] as const) this.bring(layer, songs, 4 * BAR_BEATS);
+    this.bring('perc', songs, PHRASE);
+    this.arrange(this.chapters[0]!);
+    this.planAfter(LENGTH);
   }
 
-  /** What comes after the last chapter, by the route. */
+  /** The turn of the next one begins, and another one takes its place on the card. */
   private plan() {
-    this.isTapped = false;
-    const last = this.chapters.at(-1)!;
-    const style = ROUTE[(ROUTE.indexOf(last.style) + 1) % ROUTE.length]!;
-    this.write(style, last.from + CHAPTER, 4 * BAR_BEATS);
+    const { number, style, songs, from, turn } = this.next;
+    this.chapters.push({ number, style, songs, from, turn });
+    this.planAfter(from + LENGTH);
   }
 
-  private turnTo(style: StyleId) {
-    const live = this.chapterAt(this.beat);
-    this.chapters = this.chapters.filter(({ number }) => number <= live.number);
-    const line = this.nextBar();
+  private planAfter(from: number) {
+    const last = this.chapters.at(-1)!;
+    const style = this.styleAfter();
+    const number = style === last.style ? last.songs.bed!.number + 1 : 0;
+    this.next = { ...this.next, number: last.number + 1 };
+    this.show([deal(style, number % SONGS_OF_A_STYLE)], 0, false, from);
+  }
+
+  /** What opens an evening. */
+  private opening(): Next {
+    const first = deal(this.allowed()[0]!, 0);
+    return { ...first, number: 0, from: 0, turn: [0, 0], seen: [first], at: 0, mine: false };
+  }
+
+  private allowed(): readonly StyleId[] {
+    const there = STYLES.filter((style) => !this.options.missing.has(style));
+    const locked = there.filter((style) => this.locked.includes(style));
+    return locked.length ? locked : there;
+  }
+
+  private styleAfter(): StyleId {
+    const allowed = this.allowed();
+    const last = this.chapters.at(-1)?.style;
+    if (!last) return allowed[0]!;
+    const isNew = this.chapters.slice(-STAYS).some(({ style }) => style !== last);
+    const others = allowed.filter((style) => style !== last);
+    if (allowed.includes(last) && (isNew || this.chapters.length < STAYS || !others.length))
+      return last;
+    return STYLE[last].near.find((style) => others.includes(style)) ?? others[0]!;
+  }
+
+  /** Puts one of these on the card, on the same line. */
+  private show(seen: readonly Variation[], at: number, mine: boolean, from = this.next.from) {
+    this.next = { ...this.next, ...seen[at]!, seen, at, mine };
+    if (mine && this.options.held.has('next')) this.awaited = { name: 'next', go: () => {} };
+    if (this.phase === 'playing') this.write(from);
+  }
+
+  private get isLate() {
+    return this.awaited?.name === 'next';
+  }
+
+  /** The next one begins here: layer by layer in the same tempo, and through two bars without a beat into another. */
+  private write(from: number) {
+    const { style, songs } = this.next;
+    const isSmooth = sharesRoom(style, this.chapters.at(-1)!.style);
+    const turn = isSmooth ? ([from, from + PHRASE] as const) : ([from - HINGE, from] as const);
+    this.next = { ...this.next, from, turn };
     for (const layer of PAD_LAYERS)
-      this.cues[layer] = this.cues[layer].filter(({ at }) => at < line);
-    this.drops = this.drops.filter((at) => at < line);
-    const sameRoom = STYLE[style].room === STYLE[live.style].room;
-    this.write(style, sameRoom ? line : line + HINGE, 2 * BAR_BEATS);
-    this.isTapped = true;
+      this.cues[layer] = this.cues[layer].filter(({ at }) => at < turn[0]);
+    this.drops = this.drops.filter((at) => at < turn[0]);
+    for (const layer of ['riff', 'voice'] as const) this.set(layer, null, turn[0]);
+    if (!isSmooth) for (const layer of DRUMS) this.set(layer, null, turn[0]);
+    for (const layer of DRUMS) this.bring(layer, songs, from);
+    for (const layer of BED) this.bring(layer, songs, from + 4 * BAR_BEATS);
+    this.arrange(this.next);
   }
 
-  /** One style after another: layer by layer in the same tempo, and through two bars without a beat into the other. */
-  private write(style: StyleId, from: number, bedAfter: number) {
-    const last = this.chapters.at(-1)!;
-    const sameRoom = STYLE[style].room === STYLE[last.style].room;
-    const [drums, shakers, bass, band] = this.firstOf(style);
-    if (sameRoom) {
-      this.set('voice', null, from);
-      this.set('riff', 'none', from);
-    } else {
-      for (const layer of ['drums', 'shakers', 'bass', 'riff', 'voice'] as const)
-        this.set(layer, null, from - HINGE);
-      this.set('band', null, from);
-    }
-    this.set('shakers', shakers!, from);
-    this.set('drums', drums!, sameRoom ? from + bedAfter : from);
-    for (const loop of [bass, band]) this.set(loop!.layer, loop!, from + bedAfter);
-    this.arrange(style, from);
-    const turn = sameRoom
-      ? ([from, from + 2 * bedAfter] as const)
-      : ([from - HINGE, from] as const);
-    this.chapters.push({ number: last.number + 1, style, from, turn });
+  /** The same small story each time: a lead, a voice, and a drop. */
+  private arrange(chapter: Chapter) {
+    const { songs, from } = chapter;
+    this.bring('riff', songs, from + PHRASE);
+    if (songs.riff) this.set('riff', null, from + 2 * PHRASE);
+    this.bring('voice', songs, from + 2 * PHRASE);
+    this.dropFrom(from + 3.75 * PHRASE, chapter);
   }
 
-  /** The same small story in each style: a riff, a voice, a guest, and a drop. */
-  private arrange(style: StyleId, from: number) {
-    this.set('riff', this.handOf('riff', style)[0]!, from + PHRASE);
-    this.set('drums', this.handOf('drums', style)[1]!, from + 1.5 * PHRASE);
-    this.set('riff', null, from + 2 * PHRASE);
-    this.set('voice', this.handOf('voice', style)[0]!, from + 2 * PHRASE);
-    this.set('voice', this.handOf('voice', style).at(-1)!, from + 3 * PHRASE);
-    this.dropFrom(from + 3.75 * PHRASE, style);
-  }
-
-  private visit(at: number, mine: boolean) {
-    this.set('riff', null, at);
-    this.set('voice', this.handOf('voice').at(-1)!, at, mine);
-    this.set('voice', null, at + PHRASE);
-  }
-
-  private dropFrom(line: number, style?: StyleId) {
+  private dropFrom(line: number, { songs }: Variation) {
     const back = line + 4 * BAR_BEATS;
     this.drops.push(back);
-    for (const layer of ['drums', 'bass', 'voice', 'riff'] as const) this.set(layer, null, line);
-    for (const layer of ['drums', 'bass'] as const)
-      this.set(layer, this.handOf(layer, style)[layer === 'drums' ? 1 : 0]!, back);
+    for (const layer of ['kick', 'snare', 'perc', 'bass', 'voice'] as const)
+      this.set(layer, null, line);
+    for (const layer of ['kick', 'snare', 'perc', 'bass'] as const) this.bring(layer, songs, back);
   }
 
   /** The listener decides, and what was planned for this layer in the next bars is off. */
-  private cue(layer: PadLayer, loop: Loop | null, at: number) {
+  private cue(layer: PadLayer, song: Song | null, at: number) {
     this.cues[layer] = this.cues[layer].filter(
       (cue) => cue.at <= this.beat || cue.at > at + PHRASE,
     );
-    this.set(layer, loop, at, true);
+    this.set(layer, song, at, true);
   }
 
-  private set(layer: PadLayer, loop: Cue['loop'], at: number, mine = false) {
+  private bring(layer: PadLayer, songs: Variation['songs'], at: number) {
+    this.set(layer, songs[partOf(layer)] ?? 'none', at);
+  }
+
+  private set(layer: PadLayer, song: Cue['song'], at: number, mine = false) {
     this.cues[layer] = [
       ...this.cues[layer].filter((cue) => cue.at !== at),
-      { at, loop, mine },
+      { at, song, mine },
     ].sort((a, b) => a.at - b.at);
   }
 
@@ -459,8 +563,13 @@ export class FakeBooth implements Runner, Board {
   }
 
   private readonly nextBar = () => (Math.floor(this.beat / BAR_BEATS) + 1) * BAR_BEATS;
+  /** The first line between two phrases that is at least so far away. */
+  private readonly lineAfter = (beats: number) => {
+    const { from } = this.chapters.at(-1)!;
+    return from + Math.ceil((this.beat + beats - from) / PHRASE) * PHRASE;
+  };
 
-  /** The one whose tempo and loops count. */
+  /** The one whose tempo and songs count. */
   private chapterAt(beat: number): Chapter {
     return this.chapters.findLast(({ from }) => from <= beat) ?? this.chapters[0]!;
   }
@@ -469,30 +578,30 @@ export class FakeBooth implements Runner, Board {
     return this.chapters.findLast(({ turn }) => turn[1] <= this.beat) ?? this.chapters[0]!;
   }
 
-  private handOf(layer: PadLayer, style = this.chapterAt(this.beat).style): Loop[] {
-    const { room } = STYLE[style];
-    const all = [...this.options.pack.loops.values()].filter((loop) => loop.layer === layer);
-    const own = all.filter((loop) => loop.style === style).slice(0, 2);
-    const others = STYLES.filter((other) => STYLE[other].room === room);
-    const guest = others[(others.indexOf(style) + 1) % others.length];
-    return layer === 'voice' ? [...own, all.find((loop) => loop.style === guest)!] : own;
-  }
-
-  private firstOf(style: StyleId) {
-    return (['drums', 'shakers', 'bass', 'band'] as const).map(
-      (layer) => this.handOf(layer, style)[0],
-    );
-  }
-
-  private noCues(): Record<PadLayer, Cue[]> {
-    return { drums: [], shakers: [], bass: [], band: [], riff: [], voice: [] };
-  }
-
   private notify() {
     const view = this.view();
     for (const listener of this.listeners) listener(view);
   }
 }
 
-const loopOf = (cue: Cue | undefined): Loop | null =>
-  cue === undefined || cue.loop === 'none' ? null : cue.loop;
+/** Around one song, with the percussion of the one after it. Of three, one has no lead and one has a guest. */
+function deal(style: StyleId, number: number): Variation {
+  const base = { style, number };
+  const songs = {
+    ...{ drums: base, hats: base, bed: base },
+    perc: { style, number: (number + 1) % SONGS_OF_A_STYLE },
+    riff: number % 3 === 1 ? null : base,
+    voice: number % 3 === 2 ? guestOf(style, number) : base,
+  };
+  return { style, songs };
+}
+
+const guestOf = (style: StyleId, number: number): Song => {
+  const near = STYLE[style].near.find((other) => sharesRoom(other, style));
+  return { style: near ?? STYLE[style].near[0]!, number };
+};
+
+const noCues = () =>
+  Object.fromEntries(PAD_LAYERS.map((layer) => [layer, []])) as unknown as Record<PadLayer, Cue[]>;
+const songOf = (cue: Cue | undefined): Song | null =>
+  cue === undefined || cue.song === 'none' ? null : cue.song;

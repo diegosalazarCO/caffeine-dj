@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROOMS, SAMPLE_RATE, type Layer, type Sound } from '../core/jam/loops.ts';
+import { DRUM_BEATS, ROOMS, type Layer, type Sound } from '../core/jam/loops.ts';
 import { frameOf, type Beat, type Clip, type Score, type Stretch } from '../core/jam/score.ts';
 import { EDGE_FRAMES, strandsOf } from './strand-plan.ts';
 
@@ -7,6 +7,10 @@ const BEAT = ROOMS.fast.beatFrames;
 const TEMPO: readonly Stretch[] = [{ beat: 0, frame: 1000, room: 'fast' }];
 const SOUNDS: Readonly<Record<string, Sound>> = {
   loop: { id: 'loop', room: 'fast', beats: 32, lead: 4800, tail: 4800, channels: 2, once: false },
+  beat: {
+    ...{ id: 'beat', room: 'fast', beats: DRUM_BEATS, lead: 4800, tail: 4800, channels: 2 },
+    once: false,
+  },
   // A pickup of a beat, and an ending of two.
   sung: {
     ...{ id: 'sung', room: 'fast', beats: 32, channels: 1, once: true },
@@ -27,16 +31,20 @@ describe('strandsOf', () => {
       ...{ lineFrame: at(40), readFrame: 4800 + 4 * BEAT, earlyFrames: EDGE_FRAMES.bass },
       ...{ loop: [4800, 4800 + 32 * BEAT], endFrame: at(56) },
     });
-    expect(plan([clip('drums', 'loop', 0, null)])[0]!.endFrame).toBe(Infinity);
+    expect(plan([clip('kick', 'beat', 0, null)])[0]!.endFrame).toBe(Infinity);
   });
 
-  it('loses nothing on the way to seconds and back, in either room', () => {
-    for (const frames of [
-      4800,
-      4800 + 32 * ROOMS.fast.beatFrames,
-      4800 + 32 * ROOMS.slow.beatFrames,
-    ])
-      expect((frames / SAMPLE_RATE) * SAMPLE_RATE).toBe(frames);
+  it('lets drums of 4 bars join in their own bar, beside a bass of 8', () => {
+    // Both have their first beat on 0, and beat 24 is bar 7 of the bass and bar 3 of the kick.
+    const [kick, bass] = plan([
+      clip('kick', 'beat', 24, null, 0),
+      clip('bass', 'loop', 24, null, 0),
+    ]);
+    expect(kick).toMatchObject({
+      ...{ lineFrame: at(24), readFrame: 4800 + 8 * BEAT, loop: [4800, 4800 + 16 * BEAT] },
+      earlyFrames: EDGE_FRAMES.kick,
+    });
+    expect(bass).toMatchObject({ lineFrame: at(24), readFrame: 4800 + 24 * BEAT });
   });
 
   it('starts each pass of a voice for itself, with its pickup, and lets only the last one end', () => {

@@ -109,7 +109,7 @@ share one strip into `drummer.output`, so the pad, Build, the limiter and the ea
   fades out just before its first beat.
 - **Native loop points, rate 1.** A beat is a whole number of frames, and a start gets 1/4096 of a frame more, or rounding would begin it one frame early.
   Over ten minutes with three changes of tempo all 1152 beats were on their frame.
-- **An edge ends on the line:** 5 ms for most layers, 12 for bass, 30 for a voice. The old sound is silent when the new one is at full level.
+- **An edge ends on the line:** 5 ms for most layers, 8 for a kick, 12 for bass, 30 for a voice. With 5 ms a kick that a tap took out while it rang clicked at 4.4e-4. The old sound is silent when the new one is at full level.
 - **What is less than 20 ms away is late.** It starts in the middle, in phase with the others, and counts in `report.late`.
 - **Chromium decodes Opus in WebM 24 frames short and 24 frames early,** Safari's engine does not. Each file has 0.1 s on both sides for that. A decoded loop has to hold
   `lead + beats`, and nothing may rely on the frames after it.
@@ -120,7 +120,11 @@ share one strip into `drummer.output`, so the pad, Build, the limiter and the ea
   sends them again in the order of time. What begins before the line of the score stays, also if the score does not name it: a throw of one beat is over by then. Leave no stray value behind: one forgotten ramp cut the echo of the end off, 28 dB down.
 - **The echo of the pad learns every change of tempo at once,** however far ahead it is, because no other score may follow. Each `setBeat` takes back what was told for later.
 - `leave()` rings for 3 s. A new evening may load and begin during that time, and gets a strip of its own.
-- Seven loops cost no more than a mix of two songs: 1565 to 1804 ms for 30 s in Chromium, against 1851 to 1866.
+- **Kick, snare and hats of one beat add up to that beat** (within 3.6e-7 behind the limiter), so the split costs no level.
+- **The echo belongs to the room** (`echoS` in `ROOMS`). A gesture uses that of the room in which it begins. Fast and slow share one, dembow and house another. Between the two pairs
+  the old echo fades out in the 30 ms before the line, or it would repeat in the wrong time: 15 dB below the band without that, silent with it.
+- The repeats of a farewell end after 2.5 s in every room. Counted in echoes, those of house reached the next evening at -45 dBFS.
+- Nine loops cost no more than a mix of two songs: 1914 ms for 30 s in Chromium, against 2591 in the same run.
 
 ## Memory
 

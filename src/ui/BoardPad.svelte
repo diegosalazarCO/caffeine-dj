@@ -6,15 +6,13 @@
     look: PadLook;
     /** It acts as soon as a finger comes down, as a drum does. Not where a finger may want to scroll. */
     strikes?: boolean;
-    /** Its name is that of a song, and may take two lines. */
+    /** Its name is that of a song. It stands below the small word, and takes two lines. */
     wraps?: boolean;
-    /** The key that does the same. */
-    shortcut?: string;
     /** Opens something. */
     opens?: 'dialog';
     onpress: () => void;
   }
-  const { look, strikes = false, wraps = false, shortcut, opens, onpress }: Props = $props();
+  const { look, strikes = false, wraps = false, opens, onpress }: Props = $props();
 
   /** Under a finger. A phone shows `:active` late, or not at all. */
   let held = $state(false);
@@ -39,13 +37,18 @@
 <svelte:window onpointerup={letGo} onpointercancel={letGo} />
 
 {#snippet face()}
-  <small>{look.word}</small>
   <span class="name">{look.name}</span>
+  <small>{look.word}</small>
   {#if look.count !== null}<b>{look.count}</b>{/if}
-  <svg viewBox="0 0 {JACK_BOX.width + 14} {JACK_BOX.height}" aria-hidden="true">
+  <svg class="jack" viewBox="0 0 {JACK_BOX.width + 14} {JACK_BOX.height}" aria-hidden="true">
     <path d={JACK} transform="matrix(-1 0 0 1 {JACK_BOX.width + 0.5} 0)" />
     <rect x={JACK_BOX.width} width="14" height={JACK_BOX.height} />
   </svg>
+  {#if look.swaps}
+    <svg class="swap" viewBox="0 0 16 12" aria-hidden="true">
+      <path d="M1 3.5h12M10 .5l3 3-3 3M15 8.5H3M6 5.5l-3 3 3 3" />
+    </svg>
+  {/if}
 {/snippet}
 
 <div class="pad" style:--tile={look.tile?.colour}>
@@ -58,7 +61,6 @@
         comes: look.moves === 'in',
         goes: look.moves === 'out',
         plugged: look.plugged,
-        outlined: look.outlined,
         waits: look.waits,
         counts: look.count !== null,
       },
@@ -66,7 +68,6 @@
     aria-pressed={look.pressed}
     aria-disabled={!look.canPress}
     aria-label={look.spoken}
-    aria-keyshortcuts={shortcut}
     aria-haspopup={opens}
     {onpointerdown}
     {onclick}
@@ -92,19 +93,18 @@
     min-height: 0;
     overflow: hidden;
     border-radius: 8px;
-    /* "Reggaeton" just fits. */
-    font-size: min(17.5cqw, 30cqh, 26px);
+    font-size: clamp(13px, min(17cqw, 28cqh), 20px);
     line-height: 1;
-    white-space: nowrap;
     transition: scale 120ms ease-out;
   }
   .face {
+    --pad: clamp(4px, 9cqh, 9px);
     position: absolute;
     inset: 0;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: min(7.5cqw, 14cqh);
+    padding: var(--pad) min(7cqw, 9px);
   }
   .blank {
     background: var(--blank);
@@ -112,6 +112,7 @@
   }
   .pale {
     background: color-mix(in srgb, var(--tile) 30%, var(--page));
+    color: var(--ink);
   }
   .action {
     background: var(--line);
@@ -134,81 +135,123 @@
   }
 
   .name {
-    font-weight: 500;
-    letter-spacing: -0.03em;
-  }
-  .lit .name,
-  .action .name {
     font-weight: 700;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+  }
+  /* The song takes a second line where there is room for it. */
+  small,
+  .wraps .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    letter-spacing: -0.02em;
   }
   small {
-    min-height: 1em;
-    font-size: clamp(11px, 0.8em, 16px);
+    font-size: clamp(11px, 0.78em, 15px);
+    line-height: 1.08;
   }
   b {
     position: absolute;
-    right: min(7.5cqw, 14cqh);
-    bottom: min(6cqw, 12cqh);
-    font-size: min(27cqw, 46cqh);
+    top: calc(var(--pad) - 1px);
+    right: min(7cqw, 9px);
+    font-size: 1.5em;
     line-height: 0.8;
     letter-spacing: -0.04em;
   }
 
   .wraps {
     font-size: clamp(13px, 9cqw, 16px);
-    line-height: 1.05;
-    white-space: normal;
-    .face {
-      padding: 7px 8px;
-    }
     .name {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      line-clamp: 2;
-      overflow: hidden;
-      margin-top: auto;
-      overflow-wrap: anywhere;
-      letter-spacing: -0.02em;
+      font-weight: 500;
+      line-height: 1.05;
     }
-    small:empty {
-      display: none;
+    .lit .name {
+      font-weight: 700;
+    }
+    small {
+      order: -1;
+      display: block;
+      min-height: 1.08em;
+      font-size: clamp(11px, 0.85em, 13px);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    small:has(~ .swap) {
+      max-width: calc(100% - 15px);
+    }
+  }
+  /* A phone held sideways has the height for one. */
+  @container (max-height: 48px) {
+    .wraps .name {
+      display: block;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 
   /* Whatever the listener did has a plug in it. */
-  svg {
+  .jack {
     position: absolute;
-    top: min(7.5cqw, 14cqh);
+    top: var(--pad);
     right: 0;
-    height: min(12cqw, 24cqh, 18px);
+    height: min(12cqw, 24cqh, 16px);
     fill: currentColor;
     /* One pixel more than its own width, or the tip shows on pads that end between two pixels. */
     translate: calc(100% + 1px);
     transition: translate 160ms ease-out;
   }
-  .plugged:not(.counts) svg {
+  .plugged:not(.counts) .jack {
     translate: 0;
   }
-  /* Beside the longest word there is room for the metal only, and on the smallest pads for its tip. */
+  /* Beside the longest name there is room for the metal only, and on the smallest pads for its tip. */
   @container (max-width: 120px) {
-    .plugged:not(.counts) svg {
+    .plugged:not(.counts) .jack {
       translate: 28%;
     }
   }
   @container (max-width: 74px) {
-    .plugged:not(.counts) svg {
+    .plugged:not(.counts) .jack {
       translate: 56%;
     }
   }
-
-  .outlined::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border: 2px solid var(--ink);
-    border-radius: inherit;
+  /* Beside "Bass & chords". */
+  @container (max-width: 95px) {
+    .wraps {
+      small:has(~ .swap) {
+        max-width: calc(100% - 10px);
+        letter-spacing: -0.045em;
+      }
+      .swap {
+        width: 10px;
+      }
+    }
   }
+  .swap {
+    position: absolute;
+    top: calc(var(--pad) + 1px);
+    right: min(7cqw, 9px);
+    width: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+  }
+  /* There the longest name needs all the room. */
+  @container (max-width: 84px) {
+    .wraps {
+      small:has(~ .swap) {
+        max-width: none;
+      }
+      .swap {
+        display: none;
+      }
+    }
+  }
+
   [aria-disabled='true'] {
     cursor: default;
   }
@@ -229,7 +272,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     button,
-    svg,
+    .jack,
     .lit,
     :is(.comes, .goes) .lit {
       transition: none;

@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { SessionView } from '../app/view.ts';
-  import type { StyleId } from '../core/jam/loops.ts';
+  import type { Board } from '../app/player.ts';
   import type { Mood } from '../core/mood.ts';
   import type { Wish } from '../core/wish.ts';
   import DjChoice from './DjChoice.svelte';
+  import JamStart from './JamStart.svelte';
   import MoodPads from './MoodPads.svelte';
   import RemixPads from './RemixPads.svelte';
-  import StylePads from './StylePads.svelte';
 
   interface Props {
     view: SessionView;
@@ -16,10 +16,10 @@
     listening?: boolean;
     inOneRow?: boolean;
     onwish: (change: Partial<Wish>) => void;
-    /** A style was picked for the live Remixer. */
-    onstyle: (style: StyleId) => void;
+    /** The live Remixer, before the start. While it plays it has pads of its own. */
+    board?: Board | null;
   }
-  const { view, moods, opening, listening, inOneRow, onwish, onstyle }: Props = $props();
+  const { view, moods, opening, listening, inOneRow, onwish, board = null }: Props = $props();
 
   const remixes = $derived(view.wish.remixer?.on ?? false);
   const others = $derived(remixes || view.jam !== null);
@@ -32,8 +32,8 @@
   <div class={{ away: others }} inert={others}>
     <MoodPads {view} {moods} {opening} {listening} {inOneRow} {onwish} />
   </div>
-  {#if view.jam}
-    <StylePads places={view.jam.places} onpick={onstyle} />
+  {#if view.jam && board}
+    <JamStart jam={view.jam} {board} />
   {:else if remixes}
     <RemixPads {view} {inOneRow} {onwish} />
   {/if}

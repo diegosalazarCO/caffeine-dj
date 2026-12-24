@@ -1,30 +1,58 @@
 import { describe, expect, it } from 'vitest';
-import type { JamView, LayerView, PadState, PlaceView } from '../../app/jam-view.ts';
-import { PAD_LAYERS, STYLES, type PadLayer, type StyleId } from '../../core/jam/loops.ts';
-import { asleep, dropLook, guestLook, layerLook, loopLook, placeLook } from './board.ts';
+import type {
+  JamView,
+  LayerView,
+  NextView,
+  PadState,
+  PartView,
+  PlaceView,
+} from '../../app/jam-view.ts';
+import { PAD_LAYERS, PARTS, STYLES, type PadLayer, type StyleId } from '../../core/jam/loops.ts';
+import {
+  asleep,
+  cardLook,
+  dropLook,
+  genresHeld,
+  guestLook,
+  layerLook,
+  loopLook,
+  placeLooks,
+} from './board.ts';
 import { STYLE_TILES } from './styles.ts';
 
 const layer = (state: PadState, more: Partial<LayerView> = {}): LayerView => ({
-  ...{ layer: 'drums', state, style: 'rock', song: 'Paper Lantern', inBeats: null, mine: false },
+  ...{ layer: 'kick', state, style: 'rock', song: 'Paper Lantern', inBeats: null, mine: false },
   ...more,
 });
 const silent = (one: PadLayer) => layer('out', { layer: one, style: null, song: null });
+const places = (locked: readonly StyleId[] = [], more: Partial<PlaceView> = {}): PlaceView[] =>
+  STYLES.map((style) => ({
+    ...{ style, state: style === 'rock' ? 'here' : 'away', isLocked: locked.includes(style) },
+    ...(style === 'metal' && more),
+  }));
+const part = (more: Partial<PartView> = {}): PartView => ({
+  ...{ part: 'drums', song: 'Velvet Orchard', style: 'house', canSwap: true },
+  ...more,
+});
+const next = (more: Partial<NextView> = {}): NextView => ({
+  ...{ style: 'house', state: 'ready', inBars: 6, canGoOn: true, canGoBack: false, mine: false },
+  parts: PARTS.map((one) => part({ part: one })),
+  ...more,
+});
 const jam = (more: Partial<JamView> = {}): JamView => ({
   layers: PAD_LAYERS.map(silent),
-  places: STYLES.map((style) => ({
-    ...{ style, state: style === 'rock' ? 'here' : 'away' },
-    mine: false,
-  })),
+  places: places(),
+  next: next(),
   ...{ guest: null, dropInBars: null, hand: [] },
   report: { late: 0, longestWaitS: 0, bytes: 0 },
   ...more,
 });
 
 describe('the pad of a layer', () => {
-  it('has the colour and the name of the style that it comes from', () => {
+  it('has the title of its song, and the colour of the style that it comes from', () => {
     expect(layerLook(layer('in'))).toMatchObject({
-      ...{ name: 'Drums', word: 'Rock', tile: STYLE_TILES.rock, lit: 1, count: null },
-      ...{ spoken: 'Drums, Rock, Paper Lantern', pressed: true },
+      ...{ name: 'Kick', word: 'Paper Lantern', tile: STYLE_TILES.rock, lit: 1, count: null },
+      ...{ spoken: 'Kick, Paper Lantern, Rock', pressed: true },
     });
   });
 
@@ -46,7 +74,7 @@ describe('the pad of a layer', () => {
     const looks = states.map((state) => layerLook(layer(state)));
     expect(looks.map(({ canPress }) => canPress)).toEqual([true, true, true, true, true, false]);
     expect(looks.map(({ word }) => word)).toEqual([
-      ...['Rock', 'Rock', 'out', 'loading', 'add', 'none fits'],
+      ...['Paper Lantern', 'Paper Lantern', 'out', 'loading', 'add', 'none fits'],
     ]);
     expect(new Set(looks.map(({ spoken }) => spoken)).size).toBe(states.length);
   });
@@ -57,28 +85,95 @@ describe('the pad of a layer', () => {
   });
 });
 
-it('tells the styles apart: here, next, on its way, and all the others', () => {
-  const states: readonly PlaceView['state'][] = [
-    'here',
-    'coming',
-    'next',
-    'away',
-    'loading',
-    'none',
-  ];
-  const looks = states.map((state) => placeLook({ style: 'metal', state, mine: false }));
-  expect(looks.map(({ word }) => word)).toEqual([
-    ...['playing', 'coming', 'next', '', 'loading', 'none'],
-  ]);
-  expect(looks.map(({ lit }) => lit)).toEqual([1, 1, 0, 0, 0, 0]);
-  expect(looks.map(({ outlined }) => outlined)).toEqual([false, true, true, false, false, false]);
-  expect(looks.map(({ canPress }) => canPress)).toEqual([true, true, true, true, true, false]);
+describe('the card of what comes next', () => {
+  it('says which genre comes and when, in words that fit one bar too', () => {
+    expect(cardLook(next())).toMatchObject({ tile: STYLE_TILES.house, when: 'Next, in 6 bars' });
+    expect(cardLook(next({ inBars: 1 })).when).toBe('Next, in 1 bar');
+    expect(cardLook(next({ inBars: null })).when).toBe('Starts with');
+  });
+
+  it('says that files are on their way, but not before anything plays', () => {
+    expect(cardLook(next({ state: 'loading' }))).toMatchObject({
+      ...{ when: 'Next, loading', waits: true },
+    });
+    expect(cardLook(next({ state: 'loading', inBars: null }))).toMatchObject({
+      ...{ when: 'Starts with', waits: false },
+    });
+  });
+
+  it('has a song for each part, and names each song once where there is no room for the parts', () => {
+    const songs = ['Velvet Orchard', 'Velvet Orchard', 'Paper Lantern', 'Velvet Orchard', null];
+    const parts = PARTS.map((one, i) => part({ part: one, song: songs[i] ?? null }));
+    const look = cardLook(next({ parts }));
+    expect(look.parts.map(({ word }) => word)).toEqual([
+      ...['Drums', 'Hats', 'Perc', 'Bass & chords', 'Lead', 'Voice'],
+    ]);
+    expect(look.songs).toBe('Velvet Orchard, Paper Lantern');
+  });
+
+  const partLook = (more: Partial<PartView>) => cardLook(next({ parts: [part(more)] })).parts[0];
+
+  it('offers another song only where there is one', () => {
+    expect(partLook({})).toMatchObject({
+      ...{ name: 'Velvet Orchard', word: 'Drums', swaps: true, canPress: true, ground: 'pale' },
+      spoken: 'Drums, Velvet Orchard, take another song',
+    });
+    expect(partLook({ canSwap: false })).toMatchObject({
+      ...{ swaps: false, canPress: false, spoken: 'Drums, Velvet Orchard' },
+    });
+  });
+
+  it('says when a part is missing, and whether it can be added', () => {
+    const empty = { part: 'riff', song: null, style: null } as const;
+    expect(partLook(empty)).toMatchObject({
+      ...{ name: 'Tap to add', word: 'Lead', ground: 'blank', tile: null },
+      spoken: 'Lead, none, add one',
+    });
+    expect(partLook({ ...empty, canSwap: false })).toMatchObject({
+      ...{ name: 'None', canPress: false, spoken: 'Lead, none' },
+    });
+  });
+
+  it('gives a guest its own colour and the name of its genre', () => {
+    expect(partLook({ part: 'voice', style: 'dembow' })).toMatchObject({
+      ...{ word: 'Voice, Dembow', tile: STYLE_TILES.dembow },
+      spoken: 'Voice, Velvet Orchard, Dembow, take another song',
+    });
+  });
 });
 
-it('puts a plug only into the style that the listener asked for', () => {
-  const looks = [true, false].map((mine) => placeLook({ style: 'metal', state: 'coming', mine }));
-  expect(looks.map(({ plugged }) => plugged)).toEqual([true, false]);
-  expect(looks.map(({ outlined }) => outlined)).toEqual([false, true]);
+describe('the genres', () => {
+  it('are all in full colour until one is locked in, and then only that one', () => {
+    expect(placeLooks(places()).some(({ on, pale }) => on || pale)).toBe(false);
+    const looks = placeLooks(places(['house', 'dembow']));
+    expect(looks.filter(({ on }) => on).map(({ tile }) => tile.label)).toEqual(['House', 'Dembow']);
+    expect(looks.every(({ on, pale }) => on !== pale)).toBe(true);
+  });
+
+  it('say which one plays, which one is next and which one has nothing', () => {
+    const lookOf = (state: PlaceView['state']) => placeLooks(places([], { state }))[1];
+    expect(lookOf('here')).toMatchObject({
+      ...{ small: 'playing', here: true, spoken: 'Metal, playing' },
+    });
+    expect(lookOf('next')).toMatchObject({ small: 'next', here: false, spoken: 'Metal, next' });
+    expect(lookOf('away')).toMatchObject({ small: '', none: false, spoken: 'Metal' });
+    expect(lookOf('none')).toMatchObject({ small: 'None', none: true, spoken: 'Metal, none' });
+  });
+
+  it('can be let go of when they have nothing any more, but not locked in', () => {
+    const canPress = (isLocked: boolean) =>
+      placeLooks(places([], { state: 'none', isLocked }))[1]!.canPress;
+    expect([true, false].map(canPress)).toEqual([true, false]);
+  });
+
+  it('are named in plain words, as long as somebody would read them', () => {
+    const words = (...locked: StyleId[]) => genresHeld(places(locked));
+    expect(words()).toBe('Every genre');
+    expect(words('house')).toBe('Only House');
+    expect(words('house', 'dembow')).toBe('House and Dembow');
+    expect(words('rock', 'house', 'dembow')).toBe('Rock, House and Dembow');
+    expect(words('rock', 'metal', 'house', 'dembow')).toBe('4 genres');
+  });
 });
 
 describe('the guest', () => {
@@ -93,7 +188,7 @@ describe('the guest', () => {
     });
     expect(lookOf({ style, state: 'coming', inBeats: 2 })).toMatchObject({
       ...{ word: 'Metal', tile, count: 2, lit: 0.75 },
-      spoken: 'Guest, a voice of another style, Metal, coming in',
+      spoken: 'Guest, a voice of another genre, Metal, coming in',
     });
     expect(lookOf({ style, state: 'in', barsLeft: 6 })).toMatchObject({ word: 'Metal', lit: 1 });
   });

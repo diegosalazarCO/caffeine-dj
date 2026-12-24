@@ -10,7 +10,7 @@
     view: SessionView;
     playing: boolean;
     message: string | null;
-    /** One line for each name on a phone too and in a low window, because the pads below need the room. */
+    /** The live Remixer. Its pads need the room, and what comes next has a card there. It is here only while it comes in. */
     compact?: boolean;
   }
   const { view, playing, message, compact = false }: Props = $props();
@@ -20,6 +20,7 @@
 
   const { live, next } = $derived(view);
   const mixing = $derived(view.phase === 'TRANSITIONING');
+  const named = $derived(!compact || mixing);
   const closeness = $derived.by(() => {
     if (mixing) return 1;
     if (!live?.mixWindow || prefersReducedMotion.current) return 0;
@@ -28,18 +29,20 @@
 </script>
 
 <section aria-label="Now and next" class={{ compact }}>
-  <div class="names clear">
+  <div class={['names clear', { alone: !named }]}>
     <SongName
       {compact}
       track={live?.track}
       label={mixing ? 'Going out' : playing ? 'Playing' : 'Paused'}
     />
-    <SongName
-      {compact}
-      incoming
-      track={next?.track}
-      label={mixing ? 'Coming in' : next?.ready ? 'Next' : 'Next, loading'}
-    />
+    {#if named}
+      <SongName
+        {compact}
+        incoming
+        track={next?.track}
+        label={mixing ? 'Coming in' : next?.ready ? 'Next' : 'Next, loading'}
+      />
+    {/if}
   </div>
   <div class="wires" aria-hidden="true">
     <Wire deck={live} />
@@ -52,7 +55,7 @@
     </p>
     <p class="message" role="status">{message}</p>
     <p>
-      {#if next?.lengthS}
+      {#if named && next?.lengthS}
         {#if mixing}{minutes(next.positionS)} <span>/</span>{/if}
         <span>{minutes(next.lengthS)}</span>
       {/if}
@@ -70,6 +73,9 @@
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     column-gap: 20px;
     height: 148px;
+  }
+  .alone {
+    grid-template-columns: minmax(0, 1fr);
   }
   .wires {
     isolation: isolate;
@@ -125,6 +131,11 @@
       height: 28px;
     }
   }
+  @media (max-height: 360px) {
+    .compact .names {
+      height: 48px;
+    }
+  }
 
   @media (min-width: 700px) and (min-height: 600px) {
     .names {
@@ -143,10 +154,14 @@
       line-height: 36px;
       letter-spacing: -0.02em;
     }
-  }
-  @media (min-width: 700px) and (min-height: 600px) and (max-height: 799px) {
+    .alone {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .compact .names {
-      height: 140px;
+      height: 128px;
+    }
+    .compact .wires {
+      height: 48px;
     }
   }
 </style>

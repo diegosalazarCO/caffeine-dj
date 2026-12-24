@@ -1,57 +1,98 @@
 import { isSame } from '../lib/same.ts';
 import type { Feel } from '../track.ts';
 
-/** What can sound at once: one loop in each. `fx` is for the rises and hits that we made ourselves. */
-export const LAYERS = ['drums', 'shakers', 'bass', 'band', 'riff', 'voice', 'fx'] as const;
+/**
+ * What can sound at once: one loop in each. Kick, snare and hats are the drums of a song taken apart: snare is all that is
+ * neither a kick nor a hat, so claps, rims and congas too. `perc` is the drums of another song without their kick. `fx` is
+ * for the rises and hits that we made ourselves.
+ */
+export const LAYERS = [
+  'kick',
+  'snare',
+  'hats',
+  'perc',
+  'bass',
+  'band',
+  'riff',
+  'voice',
+  'fx',
+] as const;
 export type Layer = (typeof LAYERS)[number];
 /** The ones with a pad of their own. */
 export type PadLayer = Exclude<Layer, 'fx'>;
 export const PAD_LAYERS: readonly PadLayer[] = LAYERS.filter((layer) => layer !== 'fx');
+export const DRUM_LAYERS = ['kick', 'snare', 'hats', 'perc'] as const;
+export type DrumLayer = (typeof DRUM_LAYERS)[number];
+export const isDrum = (layer: Layer): layer is DrumLayer =>
+  DRUM_LAYERS.some((drum) => drum === layer);
+/** The two halves of a bed. */
+export const isInBed = (layer: Layer): layer is 'bass' | 'band' =>
+  layer === 'bass' || layer === 'band';
+/** These have to fit the bed. */
+export const liesOver = (layer: Layer): layer is 'riff' | 'voice' =>
+  layer === 'riff' || layer === 'voice';
 
 export const SAMPLE_RATE = 48_000;
 export const BAR_BEATS = 4;
-/** Every loop, and every phrase but the hinge between two rooms, has 8 bars. */
+/** Every phrase but the hinge between two rooms has 8 bars, and so has every loop but those of the drums. */
 export const LOOP_BEATS = 32;
+/** Drums say all they have to say in 4 bars, and take half the memory. */
+export const DRUM_BEATS = 16;
+export const beatsOf = (layer: PadLayer): number => (isDrum(layer) ? DRUM_BEATS : LOOP_BEATS);
 
-/** Two tempos with one common pulse of 6,912 frames: 3 bars of the slow room last as long as 4 of the fast one. */
-export type RoomId = 'slow' | 'fast';
+/**
+ * Four tempos in two pairs. In each pair 3 bars of the slower room last as long as 4 of the faster one, so the two share
+ * their echo.
+ */
+export type RoomId = 'slow' | 'fast' | 'dembow' | 'house';
 export interface Room {
   readonly beatFrames: number;
   readonly feel: Feel;
+  /** A quarter in the faster room of a pair and a dotted eighth in the slower one: in time on both sides of the hinge. */
+  readonly echoS: number;
 }
 export const ROOMS: Readonly<Record<RoomId, Room>> = {
   /** 104.17 BPM. Its songs are moved to F major or D minor. */
-  slow: { beatFrames: 27_648, feel: 'straight' },
+  slow: { beatFrames: 27_648, feel: 'straight', echoS: 20_736 / SAMPLE_RATE },
   /** 138.89 BPM. Its songs are moved to G major or E minor. */
-  fast: { beatFrames: 20_736, feel: 'straight' },
+  fast: { beatFrames: 20_736, feel: 'straight', echoS: 20_736 / SAMPLE_RATE },
+  /** 93.75 BPM. */
+  dembow: { beatFrames: 30_720, feel: 'straight', echoS: 23_040 / SAMPLE_RATE },
+  /** 125 BPM. */
+  house: { beatFrames: 23_040, feel: 'straight', echoS: 23_040 / SAMPLE_RATE },
 };
-/** A quarter in the fast room and a dotted eighth in the slow one, so an echo is in time on both sides of the hinge. */
-export const ECHO_S = 20_736 / SAMPLE_RATE;
+export const ROOM_IDS = Object.keys(ROOMS) as readonly RoomId[];
 
 export const STYLES = [
   'rock',
   'metal',
   'metalcore',
   'electronic',
+  'house',
   'tropical',
   'cumbia',
   'reggaeton',
+  'dembow',
 ] as const;
 export type StyleId = (typeof STYLES)[number];
 export interface Style {
   readonly name: string;
   readonly room: RoomId;
-  /** From calm, 0, to wild, 1. Neighbours follow each other more often. */
+  /** From calm, 0, to wild, 1. */
   readonly heat: number;
+  /** Where the DJ goes from here when it leaves the genre. Any other one would be a jump. */
+  readonly near: readonly StyleId[];
 }
 export const STYLE: Readonly<Record<StyleId, Style>> = {
-  rock: { name: 'Rock', room: 'fast', heat: 0.5 },
-  metal: { name: 'Metal', room: 'fast', heat: 0.85 },
-  metalcore: { name: 'Metalcore', room: 'fast', heat: 0.9 },
-  electronic: { name: 'Electronic', room: 'fast', heat: 0.1 },
-  tropical: { name: 'Tropical', room: 'fast', heat: 0.45 },
-  cumbia: { name: 'Cumbia', room: 'slow', heat: 0.35 },
-  reggaeton: { name: 'Reggaeton', room: 'slow', heat: 0.4 },
+  rock: { name: 'Rock', room: 'fast', heat: 0.5, near: ['metalcore', 'electronic', 'tropical'] },
+  metal: { name: 'Metal', room: 'fast', heat: 0.85, near: ['metalcore', 'rock'] },
+  metalcore: { name: 'Metalcore', room: 'fast', heat: 0.9, near: ['metal', 'rock', 'electronic'] },
+  electronic: { name: 'Electronic', room: 'fast', heat: 0.1, near: ['house', 'rock', 'metalcore'] },
+  house: { name: 'House', room: 'house', heat: 0.3, near: ['electronic', 'dembow', 'tropical'] },
+  tropical: { name: 'Tropical', room: 'fast', heat: 0.45, near: ['cumbia', 'reggaeton', 'house'] },
+  cumbia: { name: 'Cumbia', room: 'slow', heat: 0.35, near: ['reggaeton', 'tropical'] },
+  reggaeton: { name: 'Reggaeton', room: 'slow', heat: 0.4, near: ['dembow', 'cumbia'] },
+  dembow: { name: 'Dembow', room: 'dembow', heat: 0.55, near: ['reggaeton', 'house'] },
 };
 
 /** 16 characters out of A-Z, a-z, 0-9, `_` and `-`. Another content has another id, so a file never changes. */
@@ -104,34 +145,48 @@ export interface Pack {
   readonly styles: readonly StyleId[];
 }
 
-/** A loop as the Mac writes it: 8 bars, and without what follows from its style and layer. */
+/** A loop as the Mac writes it: without what follows from its style and layer, such as its length. */
 export type LoopFile = Omit<Loop, 'room' | 'once' | 'beats' | 'bed' | 'over' | 'enters'> &
   Partial<Pick<Loop, 'bed' | 'over' | 'enters'>>;
 
 /** `pack.json` as the Mac writes it. `parsePack` adds what follows from the rest. */
 export interface PackFile {
-  readonly version: 1;
+  readonly version: 2;
   /** Has to be that of `ROOMS`. A pack for other tempos is no pack. */
   readonly beatFrames: Readonly<Record<RoomId, number>>;
   readonly loops: readonly LoopFile[];
   readonly effects: readonly Omit<Effect, 'once'>[];
 }
 
-/** So many loops a style needs at least to take part. Bands are counted with their basses. */
-export const ENOUGH: Readonly<Record<Exclude<PadLayer, 'bass'>, number>> = {
-  drums: 5,
-  shakers: 4,
-  band: 6,
-  riff: 4,
-  voice: 6,
+/** What the listener can swap in the variation that comes next: one song for each. */
+export const PARTS = ['drums', 'hats', 'perc', 'bed', 'riff', 'voice'] as const;
+export type Part = (typeof PARTS)[number];
+export const LAYERS_OF: Readonly<Record<Part, readonly PadLayer[]>> = {
+  drums: ['kick', 'snare'],
+  hats: ['hats'],
+  perc: ['perc'],
+  bed: ['bass', 'band'],
+  riff: ['riff'],
+  voice: ['voice'],
 };
 
-/** Leaves out loops it does not understand and styles with too few. Null when fewer than two styles are left. */
+/** So many loops a style needs at least to take part. Bands are counted with their basses. */
+export const ENOUGH: Readonly<Record<Exclude<PadLayer, 'bass'>, number>> = {
+  kick: 4,
+  snare: 4,
+  hats: 4,
+  perc: 3,
+  band: 5,
+  riff: 3,
+  voice: 5,
+};
+
+/** Leaves out loops it does not understand and styles with too few. Null when no style is left. */
 export function parsePack(json: unknown): Pack | null {
-  if (!isObject(json) || json.version !== 1 || !isSame(json.beatFrames, BEAT_FRAMES)) return null;
+  if (!isObject(json) || json.version !== 2 || !isSame(json.beatFrames, BEAT_FRAMES)) return null;
   const loops = playable(listOf(json.loops).flatMap((file) => loopOf(file) ?? []));
   const styles = STYLES.filter((id) => loops.some(({ style }) => style === id));
-  if (styles.length < 2) return null;
+  if (!styles.length) return null;
   const effects = listOf(json.effects).flatMap((file) => effectOf(file) ?? []);
   return { loops: byId(loops), effects: byId(effects), styles };
 }
@@ -141,10 +196,9 @@ export function bytesOf({ room, beats, lead, tail, channels }: Sound): number {
   return (lead + beats * ROOMS[room].beatFrames + tail) * channels * 4;
 }
 
-const BEAT_FRAMES: PackFile['beatFrames'] = {
-  slow: ROOMS.slow.beatFrames,
-  fast: ROOMS.fast.beatFrames,
-};
+export const BEAT_FRAMES = Object.fromEntries(
+  ROOM_IDS.map((id) => [id, ROOMS[id].beatFrames]),
+) as PackFile['beatFrames'];
 const SOUND_ID = /^[\w-]{16}$/;
 /** A voice can come in at the start of either half, whatever the file says. */
 const HALVES = [0, 4];
@@ -176,9 +230,6 @@ function withPartners(loops: readonly Loop[]): readonly Loop[] {
   });
 }
 
-const isInBed = (layer: PadLayer) => layer === 'bass' || layer === 'band';
-const liesOver = (layer: PadLayer) => layer === 'voice' || layer === 'riff';
-
 function isEnough(loops: readonly Loop[]): boolean {
   return PAD_LAYERS.every(
     (part) => part === 'bass' || loops.filter(({ layer }) => layer === part).length >= ENOUGH[part],
@@ -199,7 +250,7 @@ function loopOf(json: unknown): Loop | null {
     ...sound,
     ...{ style, layer, song, songId, bar, bed },
     room: STYLE[style].room,
-    beats: LOOP_BEATS,
+    beats: beatsOf(layer),
     once: isVoice,
     over: liesOver(layer) ? over : [],
     enters: isVoice ? [...entries].sort((a, b) => a - b) : [],
@@ -210,8 +261,7 @@ function effectOf(json: unknown): Effect | null {
   const sound = soundOf(json);
   if (!sound) return null;
   const { room, kind, beats } = json as Fields;
-  if (!isOneOf(['slow', 'fast'] as const, room) || !isOneOf(['rise', 'hit'] as const, kind))
-    return null;
+  if (!isOneOf(ROOM_IDS, room) || !isOneOf(['rise', 'hit'] as const, kind)) return null;
   return isCount(beats) && beats > 0 ? { ...sound, room, kind, beats, once: true } : null;
 }
 

@@ -26,7 +26,7 @@ describe('the pack', () => {
     expect(cache).toBe('no-cache');
   });
 
-  it.each([null, { version: 2 }, [], 'pack'])('is none when the Mac says %j', async (answer) => {
+  it.each([null, { version: 1 }, [], 'pack'])('is none when the Mac says %j', async (answer) => {
     server.set(PADS, () => Response.json(answer));
     expect(await source.pack()).toBeNull();
   });

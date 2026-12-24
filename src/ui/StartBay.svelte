@@ -1,11 +1,11 @@
 <script lang="ts">
+  import type { Board } from '../app/player.ts';
   import type { SessionView } from '../app/view.ts';
   import type { Wish } from '../core/wish.ts';
-  import type { StyleId } from '../core/jam/loops.ts';
   import type { Mood } from '../core/mood.ts';
   import DjPads from './DjPads.svelte';
-  import { STYLE_TILES } from './lib/styles.ts';
-  import { parts, songs, styles } from './lib/words.ts';
+  import { genresHeld } from './lib/board.ts';
+  import { genres, parts, songs } from './lib/words.ts';
   import Plug from './Plug.svelte';
 
   interface Props {
@@ -20,8 +20,8 @@
     /** Something stands below. */
     footed?: boolean;
     onwish: (change: Partial<Wish>) => void;
-    /** A style was picked for the live Remixer. */
-    onstyle?: (style: StyleId) => void;
+    /** The pads of the live Remixer. */
+    board?: Board | null;
     onstart: () => void;
   }
   const {
@@ -32,7 +32,7 @@
     listening = false,
     footed = false,
     onwish,
-    onstyle = () => {},
+    board,
     onstart,
   }: Props = $props();
 
@@ -42,15 +42,15 @@
     if (opening) return looking;
     if (!view.jam) return remixer?.on ? parts(view.songs) : songs(view.songs);
     const { places } = view.jam;
-    const first = places.find(({ state }) => state === 'coming' || state === 'loading');
-    if (first) return `${STYLE_TILES[first.style].label} first`;
-    return styles(places.filter(({ state }) => state !== 'none').length);
+    const locked = places.filter(({ isLocked }) => isLocked).length;
+    if (locked === 1) return genresHeld(places);
+    return genres(locked || places.filter(({ state }) => state !== 'none').length);
   });
 </script>
 
 <div class={['bay', { footed, pair: remixer }]}>
   <div class="pads">
-    <DjPads {view} {moods} {opening} {listening} {onwish} {onstyle} />
+    <DjPads {view} {moods} {opening} {listening} {onwish} {board} />
   </div>
   <Plug goesIn disabled={!view.canStart} onclick={onstart}>
     <span class="start">Start Set</span>

@@ -1,18 +1,20 @@
 // Says how the DJ of the loops does with a real pack: whether its nights differ, whether they are monotonous, and whether
-// they keep the rules of the music. It plays 200 nights of half an hour for 200 listeners, and 200 for one.
+// they keep the rules of the music. It plays 200 nights of half an hour for 200 listeners, 200 for one, and hours in which
+// a single genre is locked in.
 //
 //   npm run score-jam -- ~/DJ-Packs/pack-all/pack.json [--nights 200]
 //
-// The numbers of the tests are those of the acceptance tests in the plan of the live remixer. Ends with an error when one
-// of them misses its limit. It reads numbers and no sound, so it cannot say how a night sounds. Nothing about the pack may
-// be committed.
+// Ends with an error when one of the numbers misses its limit. It reads numbers and no sound, so it cannot say how a night
+// sounds. Nothing about the pack may be committed.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { PAD_LAYERS, parsePack, type Pack } from '../../src/core/jam/loops.ts';
 import {
   isRowMet,
+  playLocked,
   playRegulars,
   playStrangers,
+  scoreLocked,
   scoreRegulars,
   scoreStrangers,
   type Row,
@@ -57,6 +59,7 @@ console.table(supplyOf(pack));
 const rows = [
   ...scoreStrangers(pack, playStrangers(pack, count)),
   ...scoreRegulars(pack, playRegulars(pack, count)),
+  ...scoreLocked(pack, playLocked(pack, Math.ceil(count / 40))),
 ].toSorted((a, b) => a.test - b.test);
 console.table(
   rows.map((row) => ({

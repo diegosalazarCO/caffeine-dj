@@ -17,6 +17,7 @@ interface Reading {
 /**
  * The loops of the live Remixer: `pack.json` and one file for each sound, in a folder of the library that is no crate
  * because its name begins with a dot. A tool outside this repository makes them, and nothing here ever writes there.
+ * The first version is in `.pads`, for a studio that still runs the old site.
  */
 export class Pads {
   readonly #library: string;
@@ -25,7 +26,7 @@ export class Pads {
 
   constructor(library: string) {
     this.#library = library;
-    this.#dir = path.join(library, '.pads');
+    this.#dir = path.join(library, '.pads-2');
   }
 
   /** `pack.json` as it is, or null when there is none that the site could play. */

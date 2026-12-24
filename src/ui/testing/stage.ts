@@ -3,16 +3,17 @@
 //
 // It shows the demo, or with `?studio=mac` and `?studio=phone` the owner's playlists. `library` names one
 // of those in libraries.ts, `leftout` the ids of playlists, and `mood` and `figure` what was chosen the last time.
-// `library=live` has the live Remixer, played by fake-booth.ts, and `dj=selector` begins with the other DJ. There, `held`
-// names styles and layers whose files are still on their way, and `missing` styles without enough loops. With `run` the
-// clock goes by itself, for somebody who looks.
+// `library=live` has the live Remixer, played by fake-booth.ts, and `dj=selector` begins with the other DJ. There, `locked`
+// names the genres that were locked in the last time, `held` layers whose files are still on their way, or the `next`
+// variation, `missing` genres without enough loops, and `single` parts with one song only. `titles=long` has long ones. With
+// `run` the clock goes by itself, for somebody who looks.
 import { mount } from 'svelte';
 import { writable } from 'svelte/store';
 import { DEMO_OPTIONS } from '../../app/demo.ts';
 import { Session } from '../../app/session.ts';
 import { WRONG_SONGS } from '../../app/view.ts';
 import { FakeMixer } from '../../core/fake-mixer.ts';
-import { fakePack } from '../../core/jam/fake-pack.ts';
+import { STYLES } from '../../core/jam/loops.ts';
 import { CHOSEN_SET, MOODS, sortByMood } from '../../core/mood.ts';
 import { SourceUnreachable, type Crate, type Mixer } from '../../core/ports.ts';
 import App from '../App.svelte';
@@ -84,10 +85,12 @@ mixer.releasePad = (neutralAtS: number) => {
 const booth =
   wants.get('library') === 'live'
     ? new FakeBooth(session, mixer, {
-        pack: fakePack(),
         on: wants.get('dj') !== 'selector',
+        locked: STYLES.filter((style) => wants.get('locked')?.split(',').includes(style)),
         held,
         missing: new Set(wants.get('missing')?.split(',')),
+        single: new Set(wants.get('single')?.split(',')),
+        hasLongTitles: wants.get('titles') === 'long',
         tapped: (...call) => void calls.push(call),
       })
     : null;

@@ -22,15 +22,17 @@ import {
 } from '../core/jam/loops.ts';
 import type { LoopPlayer, NightBook } from '../core/jam/ports.ts';
 import { beatOf, frameOf, type Beat } from '../core/jam/score.ts';
+import { isSame } from '../core/lib/same.ts';
 import type { Mixer } from '../core/ports.ts';
 import {
   describeBeforeStart,
   describeJam,
   describeJamMoment,
-  stylesHeard,
+  variationsHeard,
   type JamMoment,
+  type Stock,
 } from './describe-jam.ts';
-import type { JamReport, JamView } from './jam-view.ts';
+import type { JamView } from './jam-view.ts';
 import type { Shelf } from './shelf.ts';
 
 /** Least notice for the first score, and for the end. */
@@ -45,6 +47,8 @@ export interface JamParts {
   readonly shelf: Shelf;
   readonly nights: NightBook;
   readonly pack: Pack;
+  /** The genres that are locked in at first. None at all means every one. */
+  readonly locked: readonly StyleId[];
   /** Math.random. */
   readonly random: () => number;
 }
@@ -76,13 +80,8 @@ export class Jam {
   phase: 'waiting' | 'opening' | 'playing' | 'over' = 'waiting';
   private readonly parts: JamParts;
   private state: JamState;
-  /** Where the listener wants to begin, and where the evening does begin. */
-  private pickedStyle: StyleId | null = null;
-  private firstStyle: StyleId | null = null;
-  /** A song fades out already, so the opening that is held has to do. */
+  /** A song fades out already, so the evening can only open with what the phone holds. */
   private isUrgent = false;
-  /** What the choice of the opening was made of. */
-  private plannedFrom: readonly unknown[] = [];
   private build: RunningBuild | null = null;
   /** When the DJ looked last, and the longest it ever had to wait for that. */
   private lookedFrame: number | null = null;
@@ -92,22 +91,9 @@ export class Jam {
 
   constructor(parts: JamParts) {
     this.parts = parts;
-    const { pack, nights, random } = parts;
-    this.state = newJam({ pack, seed: Math.floor(random() * 2 ** 32), nights: nights.past() });
-    this.tick();
-  }
-
-  get picked(): StyleId | null {
-    return this.pickedStyle;
-  }
-
-  /**
-   * Chooses the first loops anew. Null: the DJ's own choice. When it is urgent, the loops that are held come first, and
-   * then this style.
-   */
-  pick(style: StyleId | null) {
-    this.pickedStyle = style;
-    if (!this.isUrgent) this.firstStyle = style;
+    const { pack, locked, nights, random } = parts;
+    const seed = Math.floor(random() * 2 ** 32);
+    this.state = newJam({ pack, seed, nights: nights.past(), locked });
     this.tick();
   }
 
@@ -132,26 +118,30 @@ export class Jam {
   /** The first beat is heard at this time, or as soon as possible. False while the opening is not decoded. */
   begin(notBeforeS = 0): boolean {
     const atFrame = Math.round(Math.max(notBeforeS, this.nowS() + LEAD_S) * SAMPLE_RATE);
-    if (!this.step({ type: 'start', style: this.firstStyle, atFrame })) return false;
-    const { picked } = this;
-    if (picked && picked !== this.firstStyle) this.tap({ type: 'style', style: picked });
-    return true;
+    this.step({ type: 'start', atFrame });
+    return this.phase === 'playing';
   }
 
   tick() {
     if (this.phase === 'playing') this.step({ type: 'tick' });
-    else if (this.phase !== 'over') this.plan();
+    // With nothing decoded the DJ cannot start, but it sees to it that what opens can be had.
+    else this.step({ type: 'start', atFrame: 0 }, NOTHING);
   }
 
+  /** Before the start, those that are about what comes next count for what opens. The others do nothing then. */
   tap(tap: Tap) {
-    if (this.phase === 'playing') this.step({ type: 'tap', tap });
+    this.step({ type: 'tap', tap });
+  }
+
+  /** From now on only these genres are played. None at all means every one. */
+  lock(styles: readonly StyleId[]) {
+    if (!isSame(styles, this.state.locked)) this.tap({ type: 'lock', styles });
   }
 
   /** Back to waiting, with nothing decoded. */
   callOff() {
     this.phase = 'waiting';
     this.isUrgent = false;
-    this.firstStyle = this.picked;
     this.parts.shelf.clear();
   }
 
@@ -185,17 +175,26 @@ export class Jam {
   }
 
   pads(): JamView {
-    const { player, shelf, pack } = this.parts;
+    const { player, shelf } = this.parts;
     const longestWaitS = this.longestWaitFrames / SAMPLE_RATE;
-    const report: JamReport = { ...player.report, longestWaitS };
-    if (this.phase !== 'playing') return describeBeforeStart(pack, this.picked, report);
-    const { ready, atHand } = shelf;
-    return describeJam(this.state, { ready, atHand, report }, player.nowFrame());
+    const stock: Stock = {
+      ...{ ready: shelf.ready, atHand: this.atHand, holds: (id) => shelf.holds(id) },
+      report: { ...player.report, longestWaitS },
+    };
+    if (this.phase !== 'playing') return describeBeforeStart(this.state, stock);
+    return describeJam(this.state, stock, player.nowFrame());
   }
 
   /** Cheaper than `moment`, for every frame of the screen. */
-  styles() {
-    return stylesHeard(this.state, this.parts.player.nowFrame());
+  heard() {
+    return variationsHeard(this.state, this.parts.player.nowFrame());
+  }
+
+  /** What the DJ may plan with. */
+  private get atHand(): ReadonlySet<SoundId> {
+    const { shelf } = this.parts;
+    if (this.phase === 'playing' || !this.isUrgent) return shelf.atHand;
+    return new Set([...shelf.atHand].filter((id) => shelf.holds(id)));
   }
 
   private nowS(): number {
@@ -208,47 +207,28 @@ export class Jam {
     return frameOf(this.state.tempo, beat) / SAMPLE_RATE;
   }
 
-  /** With nothing decoded the DJ cannot start, but it chooses what it would start with. */
-  private plan() {
-    const { shelf } = this.parts;
-    const { atHand } = shelf;
-    const plannedFrom = [atHand, this.firstStyle];
-    if (plannedFrom.some((each, i) => each !== this.plannedFrom[i])) {
-      this.plannedFrom = plannedFrom;
-      const start = { type: 'start', style: this.firstStyle, atFrame: 0 } as const;
-      const nowFrame = this.parts.player.nowFrame();
-      [this.state] = stepJam(this.state, { ...start, nowFrame, ready: NOTHING, atHand });
-    }
-    this.tend([]);
-  }
-
-  /** Whether it plays now. */
-  private step(happening: Happening): boolean {
+  private step(happening: Happening, ready = this.parts.shelf.ready) {
+    if (this.phase === 'over') return;
     const { player, shelf } = this.parts;
     const nowFrame = player.nowFrame();
-    const { ready, atHand } = shelf;
+    const { atHand } = this;
     const [state, score] = stepJam(this.state, { ...happening, nowFrame, ready, atHand });
     this.state = state;
     if (score) {
       this.phase = 'playing';
       player.play(score);
     }
-    if (this.phase !== 'playing') return false;
-    const waited = nowFrame - (this.lookedFrame ?? nowFrame);
-    this.longestWaitFrames = Math.max(this.longestWaitFrames, waited);
-    this.lookedFrame = nowFrame;
-    this.fitBuild();
-    this.note(nowFrame);
-    this.tend(state.clips.map(({ sound }) => sound));
-    return true;
-  }
-
-  private tend(played: readonly SoundId[]) {
-    const { player, shelf } = this.parts;
-    const nowFrame = player.nowFrame();
-    const keeps = keepsOf(this.state, nowFrame);
-    const wants = this.phase === 'waiting' ? [] : wantsOf(this.state, nowFrame);
-    shelf.tend({ keeps, wants, played });
+    if (this.phase === 'playing') {
+      const waited = nowFrame - (this.lookedFrame ?? nowFrame);
+      this.longestWaitFrames = Math.max(this.longestWaitFrames, waited);
+      this.lookedFrame = nowFrame;
+      this.note(nowFrame);
+    }
+    shelf.tend({
+      keeps: keepsOf(state, nowFrame),
+      wants: this.phase === 'waiting' ? [] : wantsOf(state, nowFrame),
+      played: state.clips.map(({ sound }) => sound),
+    });
   }
 
   /** Writes down with each new phrase what was heard. */
@@ -261,7 +241,10 @@ export class Jam {
     this.parts.nights.keep(nightOf(this.state, nowFrame));
   }
 
-  /** On the next beat. It ends by itself on the first bar line after 16 beats, or where the tempo changes. */
+  /**
+   * On the next beat. It ends by itself on the first bar line after 16 beats, or where the tempo changes. A tap cannot
+   * bring another tempo sooner than that: there are 2 bars of notice, and 2 bars between the two.
+   */
   private startBuild() {
     const { tempo } = this.state;
     const nowS = this.nowS();
@@ -282,13 +265,6 @@ export class Jam {
     const earliestS = Math.max(this.nowS(), this.timeOf(this.build.from)) + EFFECT_LEAD_S;
     const bar = barAfter(this.beatAt(earliestS));
     if (bar < this.build.end) this.endBuildAt(bar);
-  }
-
-  /** The roll is timed for the beats that were planned when it began. After a tap on a style they can be others. */
-  private fitBuild() {
-    if (!this.build) return;
-    const change = changeAfter(this.state, this.build.from);
-    if (change < this.build.end) this.endBuildAt(change);
   }
 
   private endBuildAt(beat: Beat) {

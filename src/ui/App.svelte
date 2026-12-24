@@ -7,9 +7,9 @@
   import type { StudioWatch } from '../app/studio.ts';
   import { LOST } from '../app/view.ts';
   import type { Wish } from '../core/wish.ts';
-  import type { StyleId } from '../core/jam/loops.ts';
   import type { Track } from '../core/ports.ts';
   import BoardPads from './Board.svelte';
+  import BoardPad from './BoardPad.svelte';
   import Controls from './Controls.svelte';
   import Crates from './Crates.svelte';
   import DjChoice from './DjChoice.svelte';
@@ -17,6 +17,7 @@
   import { Downloads } from './lib/downloads.svelte.ts';
   import { chosenFigure, designOf, FIGURES, type FigureName } from './leg/figures.ts';
   import Leg from './Leg.svelte';
+  import { asleep, canLock, dropLook, guestLook, MORE_LOOK, type PadLook } from './lib/board.ts';
   import { keyCommand, PRESETS } from './lib/keys.ts';
   import { HANDOVER, motion } from './lib/motion.ts';
   import { adviceFor } from './lib/mac.ts';
@@ -47,11 +48,14 @@
   /** Room for the moods on the main screen. The choice of the DJ is above them. */
   const roomyForMoods = new MediaQuery('(min-width: 1100px) and (min-height: 760px)');
   const roomyForBoth = new MediaQuery('(min-width: 1100px) and (min-height: 808px)');
+  /** The same for the genres of the live Remixer, below its other pads. */
+  const roomyForGenres = new MediaQuery('(min-height: 760px)');
 
   /** How soon a listing that failed is tried again. */
   const RETRY_MS = 5000;
 
-  const HOW_TO_PLAY = 'Tap a part to take it out or bring it in. Tap a style to go there.';
+  const HOW_TO_PLAY =
+    'Tap a part to take it out or bring it in. Tap a song on the card to swap it.';
 
   let opening = $state(true);
   let building = $state(false);
@@ -64,9 +68,11 @@
   let queued = $state<string[]>([]);
 
   const view = $derived($session);
-  const roomy = $derived((view.wish.remixer ? roomyForBoth : roomyForMoods).current);
   const idle = $derived(view.phase === 'IDLE');
   const jam = $derived(view.jam);
+  const roomy = $derived(
+    (jam ? roomyForGenres : view.wish.remixer ? roomyForBoth : roomyForMoods).current,
+  );
   const playing = $derived(!idle && !view.paused && !$interrupted);
   const canMixNext = $derived(playing && view.canMixNext);
   const audible = $derived(playing && view.live !== null);
@@ -97,7 +103,6 @@
   let drawn = $state(false);
 
   const wish = (change: Partial<Wish>) => session.setWish(change);
-  const goTo = (style: StyleId) => board?.goTo(style);
 
   function togglePlay() {
     if (idle) session.start();
@@ -162,7 +167,7 @@
     else if (command === 'build') build(true);
     else if (jam) {
       const place = jam.places[command - 1];
-      if (place) goTo(place.style);
+      if (place && canLock(place)) board?.lock(place.style);
     } else {
       const preset = PRESETS[command - 1];
       if (preset) session.setPreset(preset.value);
@@ -181,7 +186,22 @@
   <div class="dj"><DjChoice live brief wish={view.wish} onwish={wish} /></div>
 {/snippet}
 
-<main class={{ idle, live: jam && !idle }}>
+{#snippet pads()}
+  {#if jam && board}
+    {const awake = (look: PadLook) => (jam.hand.length ? look : asleep(look))}
+    <BoardPad strikes look={awake(guestLook(jam))} onpress={() => board.guest()} />
+    <BoardPad strikes look={awake(dropLook(jam))} onpress={() => board.drop()} />
+    <!-- Without room for the genres, their button opens the same. -->
+    {#if roomy}
+      <BoardPad look={MORE_LOOK} opens="dialog" onpress={() => (showsCrates = true)} />
+    {/if}
+  {/if}
+{/snippet}
+
+<main
+  class={{ idle, live: jam && !idle, mixing: view.phase === 'TRANSITIONING' }}
+  style:--beat={view.bpm && `${60 / view.bpm}s`}
+>
   <header class="clear">
     <h1>caffeine-dj</h1>
     {#if view.live}
@@ -196,11 +216,11 @@
     <StudioStart
       {view}
       {mac}
+      {board}
       {downloads}
       {opening}
       {lost}
       onwish={wish}
-      onstyle={goTo}
       onstart={() => session.start()}
       onretry={openLibrary}
     />
@@ -241,7 +261,6 @@
             moods={mac ? undefined : DEMO_MOODS}
             listening={mac !== null && mac.status.measuring !== null}
             onwish={wish}
-            onstyle={goTo}
           />
         </div>
       {/if}
@@ -263,7 +282,9 @@
         <BoardPads
           {jam}
           {board}
-          bpm={view.bpm}
+          canMix={canMixNext}
+          onmix={mixNext}
+          hasGenres={roomy}
           onplayed={() => (hasPlayed = true)}
           onmore={() => (showsCrates = true)}
         />
@@ -276,7 +297,7 @@
         canBuild={audible}
         {canMixNext}
         preset={view.preset}
-        instead={jam ? choiceOfDj : undefined}
+        live={jam ? { pads, aside: choiceOfDj } : undefined}
         chosen={roomy ? null : chosenTiles(view)}
         onplay={togglePlay}
         onbuild={build}
@@ -411,9 +432,13 @@
     grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   }
   .board {
-    --pads: 4;
     --gap: 5px;
-    --high: max(48px, 5.5dvh + 15.5px);
+    --high: clamp(46px, 6.4dvh, 76px);
+    /* Two lines for a title, twice. */
+    --song: calc(2 * max(51px, var(--high)) + var(--gap));
+    --genres: clamp(97px, 17dvh, 160px);
+    --columns: 5;
+    --rows: 2;
     grid-area: 4 / 1;
     padding: 4px var(--right) 0 var(--left);
   }
@@ -423,43 +448,72 @@
   .live .sheet {
     grid-row-end: 6;
   }
-  /* Only a Mac has room for it, in the place of the choices of the Selector. */
+  /* Only a wide page has room for it, in the place of the choices of the Selector. */
   .dj {
     display: none;
   }
-  @media (max-height: 559px) {
-    .board {
-      --high: 44px;
+  /* A phone needs every line. The tempo moves in beside the name, and between the names while there are two. */
+  @media (max-width: 699px), (max-height: 480px) {
+    .live header {
+      grid-row: 2;
+      justify-content: end;
+      height: 24px;
+    }
+    .mixing header {
+      justify-content: center;
+    }
+    .live :is(header, .songs) {
+      margin-top: 6px;
+    }
+    .live h1 {
+      display: none;
     }
   }
-  /* A phone held sideways, and a low window. */
-  @media (min-width: 600px) and (max-height: 699px) {
+  @media (max-width: 374px) {
+    .mixing header span {
+      display: none;
+    }
+  }
+  /* Held upright, the genres have the room for large names. */
+  @media (max-width: 699px) and (min-height: 830px) {
     .board {
-      --pads: 8;
-      --high: 48px;
+      --genres: 142px;
+      --columns: 3;
+      --rows: 3;
+      --tenth: none;
+    }
+  }
+  @media (max-height: 480px) {
+    .board {
+      --high: 46px;
+      /* Both rows and the gap between them. */
+      --song: minmax(93px, 1fr);
+    }
+  }
+  /* On the smallest phone two lines have to fit there. */
+  @media (max-height: 600px) {
+    .live .centre {
+      padding-block: 0;
+    }
+  }
+  /* The lowest windows, such as Safari on a small phone held sideways, have to the pixel what thumbs need. */
+  @media (max-height: 360px) {
+    .live :is(header, .songs) {
+      margin-top: 0;
+    }
+    .live .controls {
+      padding-block: 4px max(4px, env(safe-area-inset-bottom));
+    }
+    .board {
+      --gap: 4px;
+      --high: 44px;
+      --song: minmax(92px, 1fr);
+      padding-top: 0;
     }
   }
   @media (min-width: 700px) and (min-height: 600px) {
     .board {
       --gap: 8px;
-    }
-  }
-  /*
-   * The same in Safari, whose bars take some of the height. The tempo moves in between the names, so that the words about
-   * the pads still have a line above them.
-   */
-  @media (max-height: 374px) {
-    .live header {
-      grid-row: 2;
-      justify-content: center;
-      height: 24px;
-    }
-    .live h1 {
-      display: none;
-    }
-    .board {
-      --pads: 8;
-      --high: 44px;
     }
   }
   @media (min-width: 900px) and (min-height: 700px) and (min-aspect-ratio: 1) {
@@ -476,15 +530,26 @@
       grid-column: 2;
     }
     .board {
-      --high: minmax(0, 1fr);
+      --high: minmax(44px, 1fr);
+      --song: minmax(96px, 1fr);
+      --genres: minmax(96px, 1fr);
+      --share: 10fr 17fr 12fr;
       grid-area: 3 / 1;
-      padding: 16px 0 12px var(--left);
+      padding: 8px 0 8px var(--left);
     }
     .live .sheet {
       grid-area: 3 / 1 / 5 / 3;
     }
+  }
+  /* From here on, the buttons leave it a place beside them. */
+  @media (min-width: 1000px) and (min-height: 700px) and (min-aspect-ratio: 1) {
     .dj {
       display: block;
+    }
+  }
+  @media (min-width: 900px) and (min-height: 700px) and (max-height: 759px) and (min-aspect-ratio: 1) {
+    .board {
+      --share: 10fr 17fr auto;
     }
   }
 

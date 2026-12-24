@@ -182,25 +182,32 @@ The listener picks moods, and the app mixes from everything there is. Playlists 
 
 ## The board of the live Remixer
 
-While the live Remixer is chosen, `view.jam` is there and `Board.svelte` takes the place of the moods: 16 pads in two groups, 4 by 4 on a phone held upright,
-8 by 2 held sideways, on a Mac on the left with the effect pad on the right. "What plays" has the six layers, Guest and Drop, "Styles" the seven styles and More.
-`App` gets a `board` prop for the taps. It is null in the demo.
+While the live Remixer is chosen, `view.jam` is there and `Board.svelte` takes the place of the moods. From top to bottom on a phone held upright:
 
-- `src/ui/lib/board.ts` says what each pad shows, in words, colours and numbers. The components only draw it, so look there first.
-- **A layer pad wears the colour and the name of the style its loop comes from.** Grey means silent. The small word says the state: `add`, `out`,
-  `loading`, `none fits`, `playing`, `next`, `coming`, `in 3 bars`. Never colour alone.
+- **What plays:** eight pads, kick, snare, hats and perc over bass, chords, lead and voice, each with the song it is from.
+- **What comes next** (`NextCard.svelte`): the genre, in how many bars, back and another one, Mix now, and six parts with their songs. A tap on a part takes
+  another song for it. Nothing on this card is heard at once, and "Next, in 6 bars" says so.
+- **Which genres** (`Genres.svelte`): nine toggles like the moods, with a line in plain words: "Every genre", "Only House", "House and Dembow". In windows
+  lower than 760 px they are in the sheet, behind a button that wears their colours.
+- Guest and Drop sit beside Hold to Build.
+
+Before the start `JamStart.svelte` shows the genres and the same card with what will open. `App` gets a `board` prop for the taps. It is null in the demo.
+
+- `src/ui/lib/board.ts` says what each pad and the card show, in words, colours and numbers. The components only draw it, so look there first.
+- **A pad wears the colour of the genre its loop comes from,** so a guest has its own. Grey means silent. The small word says the state: the song, `add`,
+  `out`, `loading`, `none fits`. Never colour alone.
 - **It counts the beats:** 4 3 2 1, while the colour runs in from the left, one step for each beat, and is full when the sound is there.
-- **A jack plug marks what the listener did.** The narrower the pad, the less of it shows, so that it never lies on the longest word,
-  "Reggaeton". On the style pads, what the DJ plans has an outline instead. A layer that the DJ brings in has only the pale colour and the count.
+- **A jack plug marks what the listener did.** The narrower the pad, the less of it shows, so that it never lies on a word.
 - **Pads act on `pointerdown`,** because a browser makes a click only of the first of several fingers. Keys and screen readers still make a click, and the click
-  after a `pointerdown` counts for nothing. In the grid of More, which scrolls, pads act on click.
+  after a `pointerdown` counts for nothing. In the grid of the sheet, which scrolls, pads act on click.
 - **A pad answers from the tap on,** also when the sound comes 7 bars later: Guest and Drop have their own fields in `JamView` for that. A Guest pad that showed nothing
   was tapped again, and that sent the guest away.
 - The board takes no gesture of the browser (`touch-action: none`), or two thumbs that slip apart make the page larger. A key that is held presses once.
 - What had the focus can go with a change of DJ. `lib/focus.ts` finds the next best place.
-- An empty `jam.hand` means that the first parts are still loading: then only styles can be tapped.
-- The styles on the start page have the place and the size of the moods, so nothing moves when the DJ changes.
-- Keys 1 to 7 go to the styles. "When a song ends" is gone from the settings, because no song ends.
+- An empty `jam.hand` means that the first parts are still loading: then only what comes next can be tapped.
+- The genres on the start page have the place and the size of the moods, so nothing moves when the DJ changes.
+- Titles of songs are long. On the card they go over two lines and then end in dots, and the whole name is in what a screen reader says.
+- "When a song ends" is gone from the settings, because no song ends.
 - The line at the end of the settings is for the owner to read out after an evening.
 
 `src/ui/testing/stage.html?studio=mac` or `=phone` shows all this without a Mac. `library=huge` has 5,012 songs, and

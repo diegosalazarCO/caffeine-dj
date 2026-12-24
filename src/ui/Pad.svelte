@@ -309,6 +309,12 @@
       }
     }
   }
+  /* Two lines at most, and the smallest phone is not wide. */
+  @container (max-height: 45px) {
+    .optional ~ .corner {
+      font-size: 14px;
+    }
+  }
   /* Room for three lines, and the first sentence is the one that counts. */
   @container (max-height: 130px) {
     .optional ~ .corner .own + .own {

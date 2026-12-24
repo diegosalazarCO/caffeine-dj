@@ -1,75 +1,56 @@
 <script lang="ts">
   import type { PlaceView } from '../app/jam-view.ts';
   import type { StyleId } from '../core/jam/loops.ts';
-  import { STYLE_TILES } from './lib/styles.ts';
+  import { placeLooks } from './lib/board.ts';
   import TilePad from './TilePad.svelte';
 
   interface Props {
     places: readonly PlaceView[];
-    /** Where to begin, or not there after all. */
-    onpick: (style: StyleId) => void;
+    /** Locks it in, or lets it go. */
+    onlock: (style: StyleId) => void;
   }
-  const { places, onpick }: Props = $props();
+  const { places, onlock }: Props = $props();
 
-  const isPicked = ({ state }: PlaceView) => state === 'coming' || state === 'loading';
-  const picking = $derived(places.some(isPicked));
+  const looks = $derived(placeLooks(places));
 </script>
 
-<!-- Before the start: where the live Remixer begins. In the place of the moods, and as large as all of them. -->
+<!-- The genres, as the moods of the other DJ. Those that are plugged in are all it plays, and without any it plays every one. -->
 <div class="room">
-  <div class="styles" role="group" aria-label="Styles">
-    {#each places as place, i (place.style)}
-      {const tile = $derived(STYLE_TILES[place.style])}
-      {const none = $derived(place.state === 'none')}
+  <div class="genres" role="group" aria-label="Genres">
+    {#each looks as look, i (look.tile.label)}
       <div style:--i={i}>
-        <TilePad
-          {tile}
-          {none}
-          on={isPicked(place)}
-          pale={picking && !isPicked(place)}
-          canPress={!none}
-          small={none ? 'None' : ''}
-          spoken="{tile.label}{none ? ', none' : ''}"
-          onpress={() => onpick(place.style)}
-        />
+        <TilePad {...look} shortcut={`${i + 1}`} onpress={() => onlock(places[i]!.style)} />
       </div>
     {/each}
-    <!-- As on the board, where another pad has this place. -->
     <i></i>
   </div>
 </div>
 
 <style>
+  /* It fills the place around it, which says how many lie beside each other, in `--columns` and `--rows`. */
   .room {
     container-type: size;
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: min(var(--across), 1240px);
+    height: 100%;
   }
-  .styles {
-    --columns: 2;
-    --gap: 6px;
-    --rows: 4;
+  .genres {
     --wide: calc((100cqw + var(--gap)) / var(--columns) - var(--gap));
     --high: calc((100cqh + var(--gap)) / var(--rows) - var(--gap));
+    /* On the smallest pads only the tip of a plug shows, beside a small word. */
+    --tuck: max(0px, 84px - var(--wide));
+    --name: clamp(11.5px, min(var(--wide) * 0.18, var(--high) * 0.33), 24px);
     display: grid;
     height: 100%;
     grid-template: repeat(var(--rows), minmax(0, 1fr)) / repeat(var(--columns), minmax(0, 1fr));
     gap: var(--gap);
   }
-  .styles > div {
+  .genres > div {
     --column: mod(var(--i), var(--columns));
     min-width: 0;
   }
+  /* A pad without a name in the last place of two rows. Three rows of three have none. */
   i {
+    display: var(--tenth, block);
     border-radius: 8px;
     background: var(--blank);
-  }
-  @media (min-width: 700px), (orientation: landscape) {
-    .styles {
-      --columns: 4;
-      --rows: 2;
-      --gap: 10px;
-    }
   }
 </style>

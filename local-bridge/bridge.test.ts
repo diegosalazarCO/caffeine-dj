@@ -301,7 +301,7 @@ describe('reading', () => {
 describe('the loops of the live Remixer', () => {
   const FOR_GOOD = 'private, max-age=31536000, immutable';
   const ASKS_EACH_TIME = 'private, no-cache';
-  const soundFile = (id: string) => path.join(mac.library, '.pads', `${id}.webm`);
+  const soundFile = (id: string) => path.join(mac.library, '.pads-2', `${id}.webm`);
 
   it('are null without a pack, which is not an error', async () => {
     const { status, headers, json, body } = await ask('/api/pads');
@@ -319,7 +319,7 @@ describe('the loops of the live Remixer', () => {
     const known = { 'if-none-match': first.headers.etag! };
     expect(await ask('/api/pads', known)).toMatchObject({ status: 304, body: Buffer.alloc(0) });
 
-    rmSync(path.join(mac.library, '.pads'), { recursive: true });
+    rmSync(path.join(mac.library, '.pads-2'), { recursive: true });
     const other = writePads(mac.library, { seed: 2 });
     expect(await ask('/api/pads', known)).toMatchObject({ status: 200, json: other });
   });
@@ -352,9 +352,10 @@ describe('the loops of the live Remixer', () => {
       ...['pack.json', '..%2f..%2fsecret.txt', '../../secret.txt', '', '%00', `${loop}.webm`].map(
         (id) => `/api/pads/${id}`,
       ),
-      ...[`/api/pads/${loop}/`, `/api/pads/${loop}/analysis`, `/api/pads/..%2f.pads%2f${loop}`],
+      ...[`/api/pads/${loop}/`, `/api/pads/${loop}/analysis`, `/api/pads/..%2f.pads-2%2f${loop}`],
+      ...[`/api/pads-2/${loop}`, '/api/pads-2', '/api/.pads-2', '/.pads-2/pack.json'],
       // A loop is no song.
-      ...[`/api/tracks/${loop}`, `/api/tracks/${loop}/cover`, '/.pads/pack.json', '/api/.pads'],
+      ...[`/api/tracks/${loop}`, `/api/tracks/${loop}/cover`],
     ]) {
       const { status, headers, body } = await ask(target);
       expect([target, status === 404 || status === 400]).toEqual([target, true]);
@@ -365,19 +366,23 @@ describe('the loops of the live Remixer', () => {
     expect((await ask(`/api/pads/${loop}`)).status).toBe(200);
   });
 
-  it('are not served from a pack that is still being written', async () => {
-    const { id } = writePads(mac.library, { folder: '.pads-new' }).loops[0]!;
+  it.each([
+    ['is still being written', '.pads-2-new'],
+    ['is of the first version', '.pads'],
+  ])('are not served from a pack that %s', async (_, folder) => {
+    const { id } = writePads(mac.library, { folder }).loops[0]!;
     const targets = [
-      ...[`/api/pads/${id}`, `/api/pads/..%2f.pads-new%2f${id}`, `/api/pads-new/${id}`],
-      ...['/api/pads-new', '/.pads-new/pack.json', `/.pads-new/${id}.webm`, `/api/tracks/${id}`],
+      ...[`/api/pads/${id}`, `/api/pads/..%2f${folder}%2f${id}`, `/api/tracks/${id}`],
+      ...[`/api/${folder}`, `/api/${folder}/${id}`],
+      ...[`/${folder}/pack.json`, `/${folder}/${id}.webm`],
     ];
     const statuses = async () =>
       Promise.all(targets.map(async (target) => (await ask(target)).status));
     expect((await ask('/api/pads')).json).toBeNull();
     expect(await statuses()).toEqual(targets.map(() => 404));
-    // Nor while an older one is in use.
-    const old = writePads(mac.library, { seed: 2 });
-    expect((await ask('/api/pads')).json).toEqual(old);
+    // Nor while another one is in use.
+    const other = writePads(mac.library, { seed: 2 });
+    expect((await ask('/api/pads')).json).toEqual(other);
     expect(await statuses()).toEqual(targets.map(() => 404));
     expect((await crates()).map(({ name }) => name)).toEqual(['Años 80']);
   });

@@ -14,8 +14,8 @@
     canMixNext: boolean;
     preset: Preset;
     keepsEffect: boolean;
-    /** In the place of the choices, where the live Remixer plays. The pads have everything else. */
-    instead?: Snippet;
+    /** Where the live Remixer plays: pads in the place of Mix Next, and something else in that of the choices. */
+    live?: { readonly pads: Snippet; readonly aside: Snippet };
     /** What the listener is in the mood for. Null where that can be seen already. */
     chosen: readonly Tile[] | null;
     onplay: () => void;
@@ -31,7 +31,7 @@
     canMixNext,
     preset,
     keepsEffect = $bindable(),
-    instead,
+    live,
     chosen,
     onplay,
     onbuild,
@@ -53,8 +53,8 @@
         <path d={playing ? 'M4 3h5v18H4zM15 3h5v18h-5z' : 'M5 2 22 12 5 22z'} />
       </svg>
     </button>
-    {#if instead}
-      <!-- The pad called More opens the same. -->
+    {#if live}
+      <!-- One of the pads opens the same. -->
     {:else if chosen}
       <button
         class="crates"
@@ -83,17 +83,21 @@
     >
       Hold to Build
     </button>
-    <button class="mix" disabled={!canMixNext} aria-keyshortcuts="N" onclick={onmixnext}>
-      <span class="solid">Mix Next</span>
-      <svg viewBox="0 0 {JACK_BOX.width} {JACK_BOX.height}" aria-hidden="true">
-        <path d={JACK} />
-      </svg>
-    </button>
+    {#if live}
+      <div class="pads">{@render live.pads()}</div>
+    {:else}
+      <button class="mix" disabled={!canMixNext} aria-keyshortcuts="N" onclick={onmixnext}>
+        <span class="solid">Mix Next</span>
+        <svg viewBox="0 0 {JACK_BOX.width} {JACK_BOX.height}" aria-hidden="true">
+          <path d={JACK} />
+        </svg>
+      </button>
+    {/if}
   </div>
 
   <div>
-    {#if instead}
-      {@render instead()}
+    {#if live}
+      {@render live.aside()}
     {:else}
       <div class="presets">
         <Choices label="How to mix" options={PRESETS} chosen={preset} onchoose={onpreset} />
@@ -128,6 +132,7 @@
   }
   .play,
   .build,
+  .pads,
   .mix {
     order: 2;
   }
@@ -151,6 +156,26 @@
   .build.held {
     background: var(--ink);
     color: var(--page);
+  }
+  .pads {
+    display: grid;
+    flex: 2.4;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 5px;
+    height: 52px;
+    touch-action: none;
+  }
+  @media (max-height: 360px) {
+    .pads,
+    .controls:has(.pads) :is(.play, .build) {
+      height: 44px;
+      min-height: 0;
+    }
+  }
+  /* The pads leave it two short lines. */
+  .build:has(~ .pads) {
+    white-space: normal;
   }
   .mix {
     display: flex;
@@ -254,9 +279,13 @@
     }
     .play,
     .build,
+    .pads,
     .mix {
       flex: none;
       order: 0;
+    }
+    .pads {
+      grid-auto-columns: 84px;
     }
     .solid {
       padding: 0 20px;

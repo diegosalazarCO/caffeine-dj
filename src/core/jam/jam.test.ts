@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FakeEvening, PlayedEvening } from './fake-evening.ts';
-import { fakePack, fakePackFile } from './fake-pack.ts';
-import { fitsOver, openingOf } from './hand.ts';
-import { carries } from './arrange.ts';
+import { fakePack } from './fake-pack.ts';
+import { openingOf, soundsOf } from './hand.ts';
 import {
   keepsOf,
   newJam,
@@ -13,15 +12,16 @@ import {
   type JamState,
 } from './jam.ts';
 import { seededRandom } from '../lib/random.ts';
-import { bytesOf, PAD_LAYERS, parsePack, STYLE, STYLES } from './loops.ts';
+import { bytesOf, isDrum, PAD_LAYERS, STYLE, STYLES, type StyleId } from './loops.ts';
 import { MOST_DECODED_BYTES } from './ports.ts';
 import { beatOf, type Clip } from './score.ts';
+import { carries, layersIn } from './stacks.ts';
 
 const pack = fakePack();
 
 /** Up to the first score. */
-async function begin(seed: number): Promise<PlayedEvening> {
-  const evening = new PlayedEvening({ pack, seed, nights: [] });
+async function begin(seed: number, locked: readonly StyleId[] = []): Promise<PlayedEvening> {
+  const evening = new PlayedEvening({ pack, seed, nights: [], locked });
   while (!evening.start()) {
     evening.nowS += 0.1;
     await evening.fetch();
@@ -37,30 +37,32 @@ describe('before the start', () => {
     expect(() => evening({ seed: 0.5 })).toThrow('whole number');
   });
 
-  it('names the opening first, and a style that was tapped instead', () => {
+  it('names the opening first, and that of another genre once that is locked in', () => {
     const { state } = evening();
     const style = STYLES.find((each) => each !== state.next.style)!;
     const [picked, score] = stepJam(state, {
-      ...{ type: 'tap', tap: { type: 'style', style } },
-      ...{ nowFrame: 0, ready: new Set(), atHand: new Set() },
+      ...{ type: 'tap', tap: { type: 'lock', styles: [style] } },
+      ...{ nowFrame: 0, ready: new Set(), atHand: new Set(pack.loops.keys()) },
     });
     expect(score).toBeNull();
-    for (const each of [state, picked])
-      expect(wantsOf(each, 0).slice(0, 4)).toEqual(openingOf(pack, each.next.hand));
+    for (const each of [state, picked]) {
+      const opening = openingOf(pack, each.next.hand);
+      expect(wantsOf(each, 0).slice(0, opening.length)).toEqual(opening);
+    }
     expect(picked.next.style).toBe(style);
   });
 
   it('begins with the first downbeat once the opening is decoded, and not before', () => {
     const { state } = evening();
     const atHand = new Set(pack.loops.keys());
-    const start = { type: 'start', style: null, atFrame: 9600, nowFrame: 0, atHand } as const;
+    const start = { type: 'start', atFrame: 9600, nowFrame: 0, atHand } as const;
     const opening = openingOf(pack, state.next.hand);
     const [, early] = stepJam(state, { ...start, ready: new Set(opening.slice(1)) });
     expect(early).toBeNull();
     const [begun, score] = stepJam(state, { ...start, ready: new Set(opening) });
     expect(score).toMatchObject({ from: 0, tempo: [{ beat: 0, frame: 9600 }] });
     expect(begun.chapters[0]).toMatchObject({ style: state.next.style, way: 'open' });
-    // It plays with four loops for as long as nothing else comes.
+    // It plays with these few loops for as long as nothing else comes.
     const known = new Set(opening);
     expect(score!.clips.every(({ sound }) => known.has(sound))).toBe(true);
   });
@@ -71,7 +73,7 @@ describe('before the start', () => {
       [...pack.loops.values()].flatMap(({ id, style }) => (style === 'cumbia' ? [id] : [])),
     );
     const [begun] = stepJam(state, {
-      ...{ type: 'start', style: 'rock', atFrame: 9600, nowFrame: 0, ready: atHand, atHand },
+      ...{ type: 'start', atFrame: 9600, nowFrame: 0, ready: atHand, atHand },
     });
     expect(begun.chapters[0]!.style).toBe('cumbia');
   });
@@ -99,17 +101,18 @@ describe('what has to be there', () => {
     const wants = wantsOf(state, nowFrame);
     const written = new Set(state.clips.map(({ sound }) => sound));
     const { hand, style } = state.chapters.at(-1)!;
-    const hands = [...hand.drums, ...hand.shakers, ...hand.riffs, ...hand.voices];
-    const spare = hands.filter((id) => !written.has(id)).map((id) => wants.indexOf(id));
+    const spare = soundsOf(pack, hand)
+      .filter((id) => !written.has(id))
+      .map((id) => wants.indexOf(id));
     const { room } = STYLE[style];
-    const effects = [...pack.effects.values()].filter((e) => e.kind === 'hit' || e.room === room);
-    expect(spare.length).toBeGreaterThan(3);
+    const effects = [...pack.effects.values()].filter((effect) => effect.room === room);
+    expect(spare.length).toBeGreaterThan(0);
     expect(Math.max(...effects.map(({ id }) => wants.indexOf(id)))).toBeLessThan(
       Math.min(...spare),
     );
   });
 
-  it('keeps the drums of the style that plays, while the next one is written already', () => {
+  it('keeps the drums of the variation that plays, while the next one is written already', () => {
     const early = new FakeEvening({ pack, seed: 4, nights: [] });
     early.start();
     const beat = () => beatOf(early.state.tempo, early.nowFrame);
@@ -119,15 +122,42 @@ describe('what has to be there', () => {
     expect(coming!.from).toBeGreaterThan(beat());
     const wants = wantsOf(early.state, early.nowFrame);
     const written = new Set(early.state.clips.map(({ sound }) => sound));
-    expect(wants.slice(0, written.size + 1)).toContain(playing!.hand.drums[0]);
+    for (const layer of ['kick', 'hats'] as const)
+      expect(wants.slice(0, written.size + 4)).toContain(playing!.hand[layer][0]);
   });
 
-  it('holds an opening for every style as a file', () => {
-    const keeps = new Set(keepsOf(state, nowFrame));
-    for (const style of STYLES) {
-      const hand = state.places.get(style)!;
-      for (const id of openingOf(pack, hand)) expect(keeps).toContain(id);
-    }
+  it('has the next variation, and as files the ones that were shown beside it', () => {
+    const fork = evening.fork();
+    fork.tap({ type: 'browse', step: 1 });
+    const first = fork.state.next;
+    fork.tap({ type: 'browse', step: 1 });
+    const { next } = fork.state;
+    expect(wantsOf(fork.state, nowFrame)).toEqual(
+      expect.arrayContaining([...soundsOf(pack, next.hand)]),
+    );
+    expect(keepsOf(fork.state, nowFrame)).toEqual(
+      expect.arrayContaining([...openingOf(pack, first.hand)]),
+    );
+    fork.tap({ type: 'browse', step: -1 });
+    expect(fork.state.next.hand).toEqual(first.hand);
+    expect(keepsOf(fork.state, nowFrame)).toEqual(
+      expect.arrayContaining([...openingOf(pack, next.hand)]),
+    );
+  });
+
+  it('fits into the memory, but for a while in which one variation goes into the next', () => {
+    const sizes = [21, 22, 23, 24, 25, 26].flatMap((seed) => {
+      const other = new FakeEvening({ pack, seed, nights: [] });
+      other.start();
+      return Array.from({ length: 90 }, () => {
+        const { state: later } = other.goOn(20);
+        const isMixing = later.chapters.at(-1)!.turn[1] > beatOf(later.tempo, other.nowFrame);
+        const wants = isMixing ? [] : wantsOf(later, other.nowFrame);
+        return wants.reduce((sum, id) => sum + bytesOf(soundOf(id)), 0);
+      });
+    });
+    expect(sizes.filter((size) => size > 0).length).toBeGreaterThan(200);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(MOST_DECODED_BYTES);
   });
 
   it('remembers what was heard, and nothing that is only planned', () => {
@@ -156,19 +186,6 @@ describe('what has to be there', () => {
   });
 });
 
-it('never plays a riff over the very bars of the band that it was cut from', () => {
-  const file = fakePackFile();
-  const riff = file.loops.find(({ layer }) => layer === 'riff')!;
-  const band = file.loops.find(({ layer, bed }) => layer === 'band' && riff.over!.includes(bed!))!;
-  const over = (bar: number) => {
-    const same = { ...riff, song: band.song, songId: band.songId, bar };
-    const loops = file.loops.map((loop) => (loop === riff ? same : loop));
-    return fitsOver(parsePack({ ...file, loops })!, riff.id, band.bed!);
-  };
-  expect(over(band.bar)).toBe(false);
-  expect(over(band.bar + 8)).toBe(true);
-});
-
 describe('a session that nobody touches', () => {
   it.each([1, 2, 3, 4, 5, 6, 7, 8])(
     'plays for half an hour without a gap, night %i',
@@ -191,7 +208,8 @@ describe('a session that nobody touches', () => {
 describe('breaks and changes of tempo', () => {
   /** What the effects do, by the beat on which they begin, in a memory as small as that of a phone. */
   async function playEffects(seed: number, minutes: number, tapEveryS = Infinity) {
-    const evening = await begin(seed);
+    // Three genres that do not share a tempo.
+    const evening = await begin(seed, ['rock', 'house', 'cumbia']);
     const [endS, random] = [evening.nowS + 60 * minutes, seededRandom(seed)];
     let tapS = evening.nowS + tapEveryS;
     while (evening.nowS < endS) {
@@ -199,8 +217,9 @@ describe('breaks and changes of tempo', () => {
       await evening.fetch();
       if (evening.nowS < tapS) continue;
       tapS += tapEveryS;
-      const style = STYLES[Math.floor(random() * STYLES.length)]!;
-      evening.happens({ type: 'tap', tap: { type: 'style', style } });
+      const { style: now } = evening.state.chapters.at(-1)!;
+      const far = STYLES.filter((style) => STYLE[style].room !== STYLE[now].room);
+      evening.tap({ type: 'lock', styles: [far[Math.floor(random() * far.length)]!] });
     }
     const now = beatOf(evening.state.tempo, evening.nowFrame);
     const effects = new Set<string>(
@@ -233,13 +252,13 @@ describe('breaks and changes of tempo', () => {
           missing.push(`hit at the peak at ${phrase.from}`);
       }
     }
-    expect(heard.filter(({ way }) => way === 'hinge').length).toBeGreaterThan(1);
+    expect(heard.filter(({ way }) => way === 'hinge').length).toBeGreaterThan(4);
     expect(missing).toEqual([]);
   });
 
-  it('also do so when a tap asks for the other tempo', async () => {
+  it('also do so when a tap asks for another tempo', async () => {
     const { heard, has } = await playEffects(5, 30, 45);
-    const hinges = heard.filter(({ way, tapped }) => way === 'hinge' && tapped);
+    const hinges = heard.filter(({ way }) => way === 'hinge');
     expect(hinges.length).toBeGreaterThan(8);
     const without = hinges.filter(({ from, style }) => !has(`hit ${STYLE[style].room} ${from}`));
     expect(without).toEqual([]);
@@ -269,7 +288,7 @@ describe('breaks and changes of tempo', () => {
     let nowS = 0;
     const happens = (state: JamState, type: 'start' | 'tick', ready: ReadonlySet<string>) =>
       stepJam(state, {
-        ...(type === 'start' ? { type, style: null, atFrame: 9600 } : { type }),
+        ...(type === 'start' ? { type, atFrame: 9600 } : { type }),
         ...{ nowFrame: nowS * 48_000, ready, atHand },
       });
     let [state] = happens(newJam({ pack, seed: 3, nights: [] }), 'start', atHand);
@@ -292,8 +311,9 @@ describe('breaks and changes of tempo', () => {
     expect(after.clips.filter(isLoop)).toEqual(state.clips.filter(isLoop));
   });
 
-  it('let the bass go with the filter and not with the drums', async () => {
-    const evening = new FakeEvening({ pack, seed: 2, nights: [] });
+  it('let the bass go with the filter and not with the drums', () => {
+    const locked = ['metal', 'house', 'dembow'] as const;
+    const evening = new FakeEvening({ pack, seed: 2, nights: [], locked });
     evening.start();
     evening.goOn(1500);
     const { chapters } = evening.state;
@@ -304,12 +324,12 @@ describe('breaks and changes of tempo', () => {
           : [],
       ),
     );
-    expect(hinges.length).toBeGreaterThan(1);
+    expect(hinges.length).toBeGreaterThan(3);
     for (const [before, hinge] of hinges) {
-      const { bass, drums } = before!.halves.at(-1)!;
+      const { bass, kick } = before!.halves.at(-1)!;
       const stack = hinge!.halves[0]!;
-      expect(stack.drums).toBeUndefined();
-      if (bass && drums) expect(stack.bass).toBe(bass);
+      expect(layersIn(stack).filter((layer) => isDrum(layer) && layer !== 'hats')).toEqual([]);
+      if (bass && kick) expect(stack.bass).toBe(bass);
     }
   });
 });

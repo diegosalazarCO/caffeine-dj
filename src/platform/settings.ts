@@ -1,4 +1,5 @@
 import type { Leaving } from '../core/deck.ts';
+import { STYLES } from '../core/jam/loops.ts';
 import { MOODS } from '../core/mood.ts';
 import type { Preset } from '../core/style.ts';
 import type { Wish } from '../core/wish.ts';
@@ -36,6 +37,7 @@ export function createSettings() {
             remixer: {
               on: remixer.on,
               chosen: stringsIn(remixer.chosen),
+              ...(Array.isArray(remixer.styles) && { styles: knownIn(STYLES, remixer.styles) }),
             },
           }),
         },
@@ -75,12 +77,15 @@ function read(): Fields {
 type Fields = Record<string, unknown>;
 const fieldsOf = (value: unknown): Fields => Object(value);
 const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+/** Those of `possible` that are in the list, in the order of `possible`. */
+const knownIn = <T>(possible: readonly T[], value: unknown): T[] =>
+  possible.filter((one) => listOf(value).includes(one));
 const stringsIn = (value: unknown) => listOf(value).filter((id) => typeof id === 'string');
 
 function picksIn(value: unknown) {
   const { moods, leftOut } = fieldsOf(value);
   return {
-    moods: MOODS.filter((mood) => listOf(moods).includes(mood)),
+    moods: knownIn(MOODS, moods),
     leftOut: stringsIn(leftOut),
   };
 }

@@ -2,16 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakePack } from '../core/jam/fake-pack.ts';
 import { FakeLoopSource } from '../core/jam/fake-loop-source.ts';
 import { FakePlayer } from '../core/jam/fake-player.ts';
-import type { PadLayer, SoundId } from '../core/jam/loops.ts';
+import { isDrum, type PadLayer, type SoundId } from '../core/jam/loops.ts';
 import { MOST_DECODED_BYTES } from '../core/jam/ports.ts';
 import { SoundNotStarted, SourceUnreachable } from '../core/ports.ts';
 import { Shelf } from './shelf.ts';
 
 const pack = fakePack();
 const all = [...pack.loops.keys(), ...pack.effects.keys()];
-/** Loops of the fast room in stereo have 5.4 MB each, so 21 of them fit. */
+/** Loops of 8 bars in stereo have 5.4 MB each in the fast room, so 21 of them fit. */
 const stereo = [...pack.loops.values()]
-  .filter(({ room, channels }) => room === 'fast' && channels === 2)
+  .filter(({ room, channels, layer }) => room === 'fast' && channels === 2 && !isDrum(layer))
   .map(({ id }) => id);
 const rock = (layer: PadLayer) =>
   [...pack.loops.values()].find((loop) => loop.style === 'rock' && loop.layer === layer)!.id;

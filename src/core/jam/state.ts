@@ -1,13 +1,13 @@
 // What the DJ of the loops knows and plans. Its parts share these types, and `jam.ts` hands them on to everybody else.
-import type { Pack, PadLayer, SoundId, StyleId } from './loops.ts';
+import type { Pack, PadLayer, Part, SoundId, StyleId } from './loops.ts';
 import type { Night } from './ports.ts';
 import type { Beat, Clip, Gesture, Stretch } from './score.ts';
 
 export type PhraseKind = 'open' | 'groove' | 'sing' | 'thin' | 'break' | 'peak' | 'turn' | 'hinge';
-/** What the last beats of a phrase do. */
-export type Ending = 'none' | 'gap' | 'stop' | 'stutter' | 'throw';
-/** How a chapter begins. `now` is for a tap. */
-export type Way = 'open' | 'carry' | 'guest' | 'drop' | 'cut' | 'hinge' | 'now';
+/** What the end of a phrase does. For its last bar `lift` leaves out the kick, and `hats` every drum but the hats. */
+export type Ending = 'none' | 'gap' | 'lift' | 'hats' | 'stop' | 'stutter' | 'throw';
+/** How a chapter begins. */
+export type Way = 'open' | 'carry' | 'guest' | 'drop' | 'cut' | 'hinge';
 
 /** What sounds in each layer. */
 export type Stack = Readonly<Partial<Record<PadLayer, SoundId>>>;
@@ -33,37 +33,45 @@ export interface Line {
   readonly bed: string;
   /** Where the loops have their first beat. */
   readonly anchor: Beat;
-  /** The same for drums and shakers. After a tap on a style they already play towards its first phrase. */
-  readonly beatAnchor: Beat;
 }
 
-/** The loops out of which one chapter is made, so that things come back and the chapter has a face. */
-export interface Hand {
-  /** `Loop.bed` of two bands with their basses. */
+/**
+ * The loops out of which one variation is made: few songs that fit each other, so that it has a face. The first of each
+ * layer is the one that it is about. The others are there for a change.
+ */
+export type Hand = Readonly<Record<Exclude<PadLayer, 'bass' | 'band'>, readonly SoundId[]>> & {
+  /** `Loop.bed` of two bands with their basses, of one song where it has two. They can be the same. */
   readonly beds: readonly [string, string];
-  readonly drums: readonly SoundId[];
-  readonly shakers: readonly SoundId[];
-  readonly riffs: readonly SoundId[];
-  /** One is a guest from another style of the room, where one fits. */
-  readonly voices: readonly SoundId[];
+};
+
+/** A genre and the songs it is played with. */
+export interface Variation {
+  readonly style: StyleId;
+  readonly hand: Hand;
 }
 
-/** One style, from the first beat that is its own. */
-export interface Chapter {
+/** A variation in its place, and those that the listener has seen there. */
+export interface Shown extends Variation {
+  /** The listener chose it, or something in it. */
+  readonly tapped: boolean;
+  /** This one included, for the way back. */
+  readonly seen: readonly Variation[];
+  /** Which of them it is. */
+  readonly at: number;
+}
+
+/** One variation, from the first beat that is its own. The next one is often of the same style. */
+export interface Chapter extends Shown {
   /** Counted from 0. */
   readonly number: number;
-  readonly style: StyleId;
   readonly way: Way;
   readonly from: Beat;
   /**
-   * From where to where the screen shows both styles as one mix. The old one is live up to its end. It lies before `from`
-   * in a drop, a cut and a hinge, and after it otherwise.
+   * From where to where the screen shows both variations as one mix. The old one is live up to its end. It lies before
+   * `from` in a drop, a cut and a hinge, and after it otherwise.
    */
   readonly turn: readonly [Beat, Beat];
-  readonly hand: Hand;
   readonly phrases: readonly Phrase[];
-  /** The listener asked for it. */
-  readonly tapped: boolean;
 }
 
 /** The listener decided this. The DJ works around it until then. */
@@ -78,6 +86,8 @@ export interface JamState {
   readonly pack: Pack;
   readonly seed: number;
   readonly nights: readonly Night[];
+  /** The styles that the listener has locked in, in the order of `STYLES`. None at all means every one. */
+  readonly locked: readonly StyleId[];
   /** Taps so far. They are part of the seed of each draw, so that the same taps give the same night. */
   readonly taps: number;
   readonly tempo: readonly Stretch[];
@@ -85,8 +95,6 @@ export interface JamState {
   readonly chapters: readonly Chapter[];
   /** The one after the last of `chapters`. Before the start it is the one that will open. */
   readonly next: NextChapter;
-  /** A hand for each style, in case it is tapped now. Known from the start of a chapter on, so its files can be there. */
-  readonly places: ReadonlyMap<StyleId, Hand>;
   readonly holds: readonly Hold[];
   /** Taps that count as soon as their loops are decoded. */
   readonly waiting: readonly Wait[];
@@ -102,34 +110,46 @@ export interface JamState {
   readonly writtenTo: Beat;
 }
 
-export interface NextChapter {
-  readonly style: StyleId;
+export interface NextChapter extends Shown {
+  /** Moves on by a phrase at a time while its loops are late. */
   readonly from: Beat;
-  readonly hand: Hand;
   /** Known only once the end of the chapter before leads up to it. */
   readonly way: Way | null;
-  readonly tapped: boolean;
-  /** It was open already when a tap took it back. So `places` are dealt for it, and the phone may hold their files. */
-  readonly isDealt?: boolean;
+  /** What comes after it, where that was known before a tap took back what was written. */
+  readonly after: NextChapter | null;
 }
 
 export interface Wait {
-  readonly tap: Tap;
+  readonly tap: LiveTap;
   readonly sounds: readonly SoundId[];
-  /** Only for a style: the hand that these loops are of. */
-  readonly hand?: Hand;
 }
 
 export interface Asked {
-  readonly tap: Tap;
+  readonly tap: LiveTap;
   /** Null for a drop. */
   readonly layer: PadLayer | null;
   readonly from: Beat;
 }
 
-export type Tap =
-  | { readonly type: 'style'; readonly style: StyleId }
+/** About what comes next. Nothing of it is heard at once. */
+export type Wish =
+  /**
+   * Which styles are locked in from now on. When the one that plays is not among them, the DJ goes to one that is, at the
+   * next good place.
+   */
+  | { readonly type: 'lock'; readonly styles: readonly StyleId[] }
+  /** Another next variation, or back to the one that was shown before it. */
+  | { readonly type: 'browse'; readonly step: 1 | -1 }
+  /** Another song for one part of the next variation. */
+  | { readonly type: 'swap'; readonly part: Part }
+  /** The next variation comes at the next line between two phrases. */
+  | { readonly type: 'next' };
+
+/** About what plays. */
+export type LiveTap =
   | { readonly type: 'layer'; readonly layer: PadLayer }
-  /** One of the hand, from the grid in the sheet. */
+  /** One loop, from the grid in the sheet. */
   | { readonly type: 'loop'; readonly sound: SoundId }
-  | { readonly type: 'guest' | 'drop' | 'next' };
+  | { readonly type: 'guest' | 'drop' };
+
+export type Tap = Wish | LiveTap;

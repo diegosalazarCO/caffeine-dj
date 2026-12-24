@@ -2,7 +2,10 @@
 // are no files behind its sounds. The app never imports this.
 import { drawnInTurn, seededRandom } from '../lib/random.ts';
 import {
+  BEAT_FRAMES,
+  liesOver,
   parsePack,
+  ROOM_IDS,
   ROOMS,
   STYLE,
   STYLES,
@@ -10,50 +13,71 @@ import {
   type Pack,
   type PackFile,
   type PadLayer,
-  type RoomId,
   type StyleId,
 } from './loops.ts';
 
-type Part = Exclude<PadLayer, 'bass'>;
+/** What is cut out of a song in one go: `beat` is its kick, snare and hats, and a band comes with its bass. */
+type Source = 'beat' | 'perc' | 'band' | 'riff' | 'voice';
 
-/** Loops of each layer, as the plan of the real pack has them. A band counts with its bass. */
-const USUAL: Readonly<Record<Part, number>> = {
-  drums: 10,
-  shakers: 8,
+/** How often each is cut in a style, as the plan of the real pack has it. */
+const USUAL: Readonly<Record<Source, number>> = {
+  beat: 10,
+  perc: 8,
   band: 14,
   riff: 10,
   voice: 16,
 };
-export const LOOP_COUNTS: Readonly<Record<StyleId, Readonly<Record<Part, number>>>> = {
+/** These have a room of their own, and are meant to fill an hour alone. */
+const MANY: Readonly<Record<Source, number>> = {
+  beat: 20,
+  perc: 14,
+  band: 26,
+  riff: 18,
+  voice: 24,
+};
+const SOURCE_COUNTS: Readonly<Record<StyleId, Readonly<Record<Source, number>>>> = {
   rock: USUAL,
   metal: USUAL,
   metalcore: USUAL,
-  electronic: { ...USUAL, shakers: 7, riff: 8, voice: 9 },
+  electronic: { ...USUAL, perc: 7, riff: 8, voice: 9 },
+  house: MANY,
   tropical: USUAL,
   cumbia: USUAL,
   reggaeton: USUAL,
+  dembow: MANY,
 };
 const SONG_COUNTS: Readonly<Record<StyleId, number>> = {
   rock: 16,
   metal: 13,
   metalcore: 16,
   electronic: 9,
+  house: 20,
   tropical: 15,
   cumbia: 16,
   reggaeton: 17,
+  dembow: 20,
 };
-/** So many loops of a layer come from one song at most. */
-const MOST_OF_A_SONG: Readonly<Record<Part, number>> = {
-  drums: 2,
-  shakers: 1,
+/** In each style one beat has no snare that is worth keeping, and one has no hats. */
+const WITHOUT: readonly PadLayer[] = ['snare', 'hats'];
+/** Loops of each layer. */
+export const loopCountsOf = (style: StyleId): Readonly<Record<PadLayer, number>> => {
+  const { beat, perc, band, riff, voice } = SOURCE_COUNTS[style];
+  return { kick: beat, snare: beat - 1, hats: beat - 1, perc, bass: band, band, riff, voice };
+};
+/** So many come from one song at most. */
+const MOST_OF_A_SONG: Readonly<Record<Source, number>> = {
+  beat: 2,
+  perc: 1,
   band: 2,
   riff: 1,
   voice: 2,
 };
+const STEREO: readonly PadLayer[] = ['snare', 'hats', 'perc', 'band', 'riff'];
 /** Of the songs of a style, about so many are good enough for one layer. */
 const GOOD_SHARE = 0.7;
-/** Of the beds of its room, a voice or a riff fits at least and at most so many. */
+/** Of the beds of its room, a voice or a riff fits at least and at most so many, and nearly always those of its own song. */
 const FITS = [0.25, 0.6] as const;
+const OWN_FITS = 0.8;
 /** The loop goes on so far on both sides. Outside the pickup and the ending of a voice it is silence. */
 const EDGE_FRAMES = 4_800;
 const MOST_PICKUP_BEATS = 2;
@@ -100,15 +124,15 @@ export function fakePackFile(seed = 1): PackFile {
     return loopsOf(style, songs, () => idOf(16), random);
   };
   const loops = STYLES.flatMap(cutLoops);
-  const effects = (['slow', 'fast'] as const).flatMap((room) =>
+  const effects = ROOM_IDS.flatMap((room) =>
     (['rise', 'rise', 'hit', 'hit'] as const).map((kind) => ({
       ...{ id: idOf(16), room, kind, beats: kind === 'rise' ? 8 : 4 },
       ...{ lead: EDGE_FRAMES, tail: EDGE_FRAMES, channels: 2 as const },
     })),
   );
   return {
-    version: 1,
-    beatFrames: { slow: ROOMS.slow.beatFrames, fast: ROOMS.fast.beatFrames },
+    version: 2,
+    beatFrames: BEAT_FRAMES,
     loops: withFits(loops, random),
     effects,
   };
@@ -121,9 +145,9 @@ function loopsOf(
   newId: () => string,
   random: () => number,
 ): LoopFile[] {
-  /** The songs from which the loops of a layer come: one of each first, and then a second one. */
-  const sourcesOf = (layer: Part) => {
-    const [count, most] = [LOOP_COUNTS[style][layer], MOST_OF_A_SONG[layer]];
+  /** The songs that are cut for it: one time each first, and then a second time. */
+  const sourcesOf = (source: Source) => {
+    const [count, most] = [SOURCE_COUNTS[style][source], MOST_OF_A_SONG[source]];
     const good = Math.max(Math.ceil(count / most), Math.round(GOOD_SHARE * songs.length));
     const chosen = shuffled(songs, random).slice(0, good);
     return Array.from({ length: count }, (_, i) => ({
@@ -134,10 +158,10 @@ function loopsOf(
   const cut = (layer: PadLayer, song: Song, bar: number): LoopFile => ({
     ...{ id: newId(), style, layer, song: song.title, songId: song.id, bar },
     ...{ lead: EDGE_FRAMES, tail: EDGE_FRAMES },
-    channels: layer === 'drums' || layer === 'band' || layer === 'riff' ? 2 : 1,
+    channels: STEREO.includes(layer) ? 2 : 1,
   });
   const bedOf = (song: Song, bar: number) => `${song.id}-${bar}`;
-  // Each layer has passages of its own, so that nothing is heard twice at once. Only a voice shares those of the beds.
+  // Each has passages of its own, so that nothing is heard twice at once. Only a voice shares those of the beds.
   const beds = sourcesOf('band').map(({ song, turn }) => ({ song, bar: song.bars[turn]! }));
   const passageOf = (song: Song, turn: number) =>
     beds.filter((bed) => bed.song === song)[turn]?.bar ?? song.bars[6 + turn]!;
@@ -145,8 +169,12 @@ function loopsOf(
   const outside = () => EDGE_FRAMES + Math.round(random() * MOST_PICKUP_BEATS * beatFrames);
 
   return [
-    ...sourcesOf('drums').map(({ song, turn }) => cut('drums', song, song.bars[2 + turn]!)),
-    ...sourcesOf('shakers').map(({ song }) => cut('shakers', song, song.bars[4]!)),
+    ...sourcesOf('beat').flatMap(({ song, turn }, i) =>
+      (['kick', 'snare', 'hats'] as const)
+        .filter((layer) => layer !== WITHOUT[i])
+        .map((layer) => cut(layer, song, song.bars[2 + turn]!)),
+    ),
+    ...sourcesOf('perc').map(({ song }) => cut('perc', song, song.bars[4]!)),
     ...beds.flatMap(({ song, bar }) =>
       (['bass', 'band'] as const).map((layer) => ({
         ...cut(layer, song, bar),
@@ -167,23 +195,23 @@ function loopsOf(
   ];
 }
 
-/** Says of each voice and riff which beds of its room it fits. Its own is always one of them. */
+/** Says of each voice and riff which beds of its room it fits. The one that it was cut with is always one of them. */
 function withFits(loops: readonly LoopFile[], random: () => number): LoopFile[] {
-  const bedsOf = (room: RoomId) =>
-    loops.flatMap(({ layer, style, bed }) =>
-      layer === 'band' && bed && STYLE[style].room === room ? [bed] : [],
-    );
-  const beds = { slow: bedsOf('slow'), fast: bedsOf('fast') };
+  const bands = loops.filter(({ layer }) => layer === 'band');
   return loops.map((loop) => {
-    if (loop.layer !== 'voice' && loop.layer !== 'riff') return loop;
-    const all = beds[STYLE[loop.style].room];
+    if (!liesOver(loop.layer)) return loop;
+    const { room } = STYLE[loop.style];
+    const all = bands.filter(({ style }) => STYLE[style].room === room);
     const [least, most] = [Math.ceil(FITS[0] * all.length), Math.floor(FITS[1] * all.length)];
     const count = least + Math.floor(random() * (most - least + 1));
+    const isOwn = ({ songId }: LoopFile) => songId === loop.songId && random() < OWN_FITS;
+    const own = all.filter((band) => band.bed !== loop.bed && isOwn(band));
     const others = shuffled(
-      all.filter((bed) => bed !== loop.bed),
+      all.filter((band) => band.bed !== loop.bed && !own.includes(band)),
       random,
     );
-    return { ...loop, over: [...(loop.bed ? [loop.bed] : []), ...others].slice(0, count) };
+    const beds = [...own, ...others].map(({ bed }) => bed!);
+    return { ...loop, over: [...(loop.bed ? [loop.bed] : []), ...beds].slice(0, count) };
   });
 }
 

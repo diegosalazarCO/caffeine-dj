@@ -22,7 +22,9 @@ export type Made =
   /** A single sample of 1 on each beat and nothing else. */
   | { readonly kind: 'ticks' }
   /** A drum of so many Hz on each beat. */
-  | { readonly kind: 'drum'; readonly hz: number; readonly everyBeats: number };
+  | { readonly kind: 'drum'; readonly hz: number; readonly everyBeats: number }
+  /** Several at once, each as loud as it says. */
+  | { readonly kind: 'sum'; readonly parts: readonly (readonly [gain: number, made: Made])[] };
 
 export interface MadeSound extends Sound {
   readonly made: Made;
@@ -103,6 +105,12 @@ function bodyOf(made: Made, frames: number, beatFrames: number): (frame: number)
         const fade = Math.min(1, age / 0.001, Math.max(0, DRUM_S - age) / 0.05);
         return fade * Math.exp(-age * 14) * Math.sin(2 * Math.PI * made.hz * age);
       };
+    case 'sum': {
+      const parts = made.parts.map(
+        ([gain, part]) => [gain, bodyOf(part, frames, beatFrames)] as const,
+      );
+      return (frame) => parts.reduce((sum, [gain, body]) => sum + gain * body(frame), 0);
+    }
   }
 }
 

@@ -220,19 +220,19 @@ export async function fakeStudio({
 }
 export type FakeStudio = Awaited<ReturnType<typeof fakeStudio>>;
 
-/** At the end of a phrase everything may rest for two beats. In the slow room they last 1.15 s: 24 looks at most. */
-export const TWO_BEATS_S = 24.5 * LOOK_S;
+/** At the end of a phrase everything may rest for two beats. In a dembow they last 1.28 s: 26 looks at most. */
+export const TWO_BEATS_S = 26.5 * LOOK_S;
 
-/** Whoever takes out the last layer by hand hears nothing for 4 bars at most, which last 9.2 s in the slow room. */
-const FOUR_BARS_S = 9.3;
+/** Whoever takes out the last layer by hand hears nothing for 4 bars at most, which last 10.24 s in a dembow. */
+const FOUR_BARS_S = 10.3;
 
 /** What somebody notices who listens all the time, and what the phone has to hold for it. */
 export function listenTo({ heard, mixer, player, booth, shown }: FakeStudio) {
   const found = {
     /** The longest time without any sound, and when it was too long. */
     ...{ silentS: 0, silences: [] as string[] },
-    /** For so long a song and the drums of the loops were heard at once. */
-    bothDrumsS: 0,
+    /** For so long a song and the kick of the loops were heard at once. */
+    twoKicksS: 0,
     /** Decoded songs, and the loops as one more. */
     inMemory: 0,
     ...{ bytes: 0, fileBytes: 0 },
@@ -259,7 +259,7 @@ export function listenTo({ heard, mixer, player, booth, shown }: FakeStudio) {
     if (silentS > (isWanted() ? FOUR_BARS_S : TWO_BEATS_S))
       found.silences.push(`${mixer.timeS.toFixed(2)} s`);
     found.silentS = Math.max(found.silentS, silentS);
-    if (songs.length && layers.includes('drums')) found.bothDrumsS += LOOK_S;
+    if (songs.length && layers.includes('kick')) found.twoKicksS += LOOK_S;
     if (songs.length > 0 !== found.songs > 0) found.takeovers++;
     [found.songs, found.loops] = [songs.length, layers.length];
     const { bytes } = player.report;

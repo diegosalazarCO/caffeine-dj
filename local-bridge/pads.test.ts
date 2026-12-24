@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } fr
 import { symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakePackFile } from '../src/core/jam/fake-pack.ts';
+import type { PackFile } from '../src/core/jam/loops.ts';
 import { summarise } from './account.ts';
 import { listCrates } from './audio-files.ts';
 import { chooseCrate, findCrate } from './crate.ts';
@@ -25,7 +25,7 @@ beforeEach(() => {
   mac = new FakeMac();
   vi.stubEnv('PATH', mac.bin);
   pads = new Pads(mac.library);
-  packJson = path.join(mac.library, '.pads', 'pack.json');
+  packJson = path.join(mac.library, '.pads-2', 'pack.json');
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -33,20 +33,22 @@ afterEach(() => {
   mac.destroy();
 });
 
+const ofHouse = ({ loops }: PackFile) => loops.filter(({ style }) => style === 'house');
+
 describe('Pads', () => {
   it('has no pack until there is one, and then finds each of its sounds', async () => {
     expect(await pads.pack()).toBeNull();
     const pack = writePads(mac.library);
     expect(await pads.pack()).toEqual(pack);
     const sounds = [...pack.loops, ...pack.effects];
-    expect(sounds.length).toBeGreaterThan(400);
+    expect(sounds.length).toBeGreaterThan(300);
     for (const { id } of sounds)
-      expect(await pads.find(id)).toBe(path.join(mac.library, '.pads', `${id}.webm`));
+      expect(await pads.find(id)).toBe(path.join(mac.library, '.pads-2', `${id}.webm`));
   });
 
   it('finds nothing that the pack does not list, not even a file that lies beside it', async () => {
     writePads(mac.library);
-    writeFileSync(path.join(mac.library, '.pads', 'AAAAAAAAAAAAAAAA.webm'), 'left over');
+    writeFileSync(path.join(mac.library, '.pads-2', 'AAAAAAAAAAAAAAAA.webm'), 'left over');
     for (const id of ['AAAAAAAAAAAAAAAA', 'pack.json', '../bpm-cache', '__proto__', ''])
       expect(await pads.find(id)).toBeNull();
   });
@@ -59,16 +61,40 @@ describe('Pads', () => {
     expect(await pads.find(bad.id)).toBeNull();
   });
 
-  it.each([
-    ['cut off', JSON.stringify(fakePackFile()).slice(0, -1)],
-    ['empty', ''],
-    ['of another kind', '[1, 2]'],
-    ['with too few loops', JSON.stringify({ ...fakePackFile(), loops: [] })],
-    ['for other tempos', JSON.stringify({ ...fakePackFile(), beatFrames: { slow: 1, fast: 2 } })],
-  ])('has none when pack.json is %s, and says so once in the terminal', async (_, text) => {
+  it('leaves the first version to a studio that still runs the old site', async () => {
+    const errors = vi.spyOn(console, 'error');
+    const { id } = writePads(mac.library, { folder: '.pads' }).loops[0]!;
+    expect([await pads.pack(), await pads.find(id)]).toEqual([null, null]);
+    const second = writePads(mac.library, { seed: 2 });
+    expect(await pads.pack()).toEqual(second);
+    expect(await pads.find(id)).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('takes a pack with a single style', async () => {
+    const pack = writePads(mac.library);
+    const house = ofHouse(pack);
+    writeFileSync(packJson, JSON.stringify({ ...pack, loops: house }));
+    expect(await pads.pack()).toEqual({ ...pack, loops: house });
+    for (const { id } of house) expect(await pads.find(id)).not.toBeNull();
+  });
+
+  it.each<[string, (pack: PackFile) => string]>([
+    ['cut off', (pack) => JSON.stringify(pack).slice(0, -1)],
+    ['empty', () => ''],
+    ['of another kind', () => '[1, 2]'],
+    ['of the first version', (pack) => JSON.stringify({ ...pack, version: 1 })],
+    ['one loop short', (pack) => JSON.stringify({ ...pack, loops: ofHouse(pack).slice(1) })],
+    [
+      'for other tempos',
+      ({ beatFrames, ...pack }) =>
+        JSON.stringify({ ...pack, beatFrames: { ...beatFrames, house: 1 } }),
+    ],
+  ])('has none when pack.json is %s, and says so once in the terminal', async (_, textOf) => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { id } = writePads(mac.library).loops[0]!;
-    writeFileSync(packJson, text);
+    const pack = writePads(mac.library);
+    const { id } = ofHouse(pack).at(-1)!;
+    writeFileSync(packJson, textOf(pack));
     expect([await pads.pack(), await pads.find(id), await pads.pack()]).toEqual([null, null, null]);
     expect(errors).toHaveBeenCalledOnce();
     expect(errors.mock.calls[0]![0]).toMatch(/cannot be used.*Make them again\.$/);
@@ -85,24 +111,24 @@ describe('Pads', () => {
     expect(await pads.pack()).toEqual(first);
 
     // As the tool does it: written beside the old one, and then renamed.
-    const second = writePads(mac.library, { seed: 2, folder: '.pads-new' });
+    const second = writePads(mac.library, { seed: 2, folder: '.pads-2-new' });
     expect(await pads.pack()).toEqual(first);
     expect(await pads.find(second.loops[0]!.id)).toBeNull();
-    renameSync(path.join(mac.library, '.pads'), path.join(mac.library, '.pads-old'));
+    renameSync(path.join(mac.library, '.pads-2'), path.join(mac.library, '.pads-2-old'));
     expect(await pads.pack()).toBeNull();
-    renameSync(path.join(mac.library, '.pads-new'), path.join(mac.library, '.pads'));
+    renameSync(path.join(mac.library, '.pads-2-new'), path.join(mac.library, '.pads-2'));
     expect(await pads.pack()).toEqual(second);
     expect(await pads.find(second.loops[0]!.id)).not.toBeNull();
     expect(await pads.find(first.loops[0]!.id)).toBeNull();
   });
 
   it('follows no link, neither to a pack nor to a folder with one', async () => {
-    writePads(mac.library, { folder: '.pads-new' });
-    const elsewhere = path.join(mac.library, '.pads-new');
-    symlinkSync(elsewhere, path.join(mac.library, '.pads'));
+    writePads(mac.library, { folder: '.pads-2-new' });
+    const elsewhere = path.join(mac.library, '.pads-2-new');
+    symlinkSync(elsewhere, path.join(mac.library, '.pads-2'));
     expect(await pads.pack()).toBeNull();
-    rmSync(path.join(mac.library, '.pads'));
-    mkdirSync(path.join(mac.library, '.pads'));
+    rmSync(path.join(mac.library, '.pads-2'));
+    mkdirSync(path.join(mac.library, '.pads-2'));
     symlinkSync(path.join(elsewhere, 'pack.json'), packJson);
     expect(await pads.pack()).toBeNull();
   });
@@ -120,10 +146,10 @@ describe('Pads', () => {
 
 describe('the folders of the loops, beside the playlists', () => {
   const never = new AbortController().signal;
-  const FOLDERS = ['.pads', '.pads-new'];
+  const FOLDERS = ['.pads', '.pads-2', '.pads-2-new'];
   const LINK = 'https://music.youtube.com/playlist?list=PL1';
 
-  /** Every file of both folders, with what is in it and when it was written. */
+  /** Every file of these folders, with what is in it and when it was written. */
   const snapshot = () =>
     FOLDERS.flatMap((folder) =>
       readdirSync(path.join(mac.library, folder)).map((name) => {
@@ -146,10 +172,9 @@ describe('the folders of the loops, beside the playlists', () => {
 
   let before: ReturnType<typeof snapshot>;
   beforeEach(() => {
-    writePads(mac.library);
-    writePads(mac.library, { seed: 2, folder: '.pads-new' });
+    for (const [i, folder] of FOLDERS.entries()) writePads(mac.library, { seed: i + 1, folder });
     before = snapshot();
-    expect(before.length).toBeGreaterThan(1000);
+    expect(before.length).toBeGreaterThan(900);
   });
   afterEach(() => expect(snapshot()).toEqual(before));
 
@@ -192,16 +217,16 @@ describe('the folders of the loops, beside the playlists', () => {
   });
 
   it('are never a crate, whatever a playlist is called or somebody asks for', async () => {
-    mac.playlist({ title: '.pads', tracks: [track('1')] });
-    expect(await sync()).toMatchObject({ crate: 'pads', stopped: null });
-    for (const name of [...FOLDERS, '.PADS', './.pads', 'House/../.pads', ' .pads'])
+    mac.playlist({ title: '.pads-2', tracks: [track('1')] });
+    expect(await sync()).toMatchObject({ crate: 'pads-2', stopped: null });
+    for (const name of [...FOLDERS, '.PADS-2', './.pads-2', 'House/../.pads-2', ' .pads-2'])
       await expect(findCrate(mac.library, name)).rejects.toThrow(Problem);
-    await expect(sync({ crate: '.pads' })).rejects.toThrow(Problem);
+    await expect(sync({ crate: '.pads-2' })).rejects.toThrow(Problem);
   });
 
   it('count for the limit of the library, and never make room for a song', async () => {
     const { usedBytes } = await measureRoom(mac.library);
-    // A few bytes too little for one more song. Without either folder there would be enough.
+    // A few bytes too little for one more song. Without any one of the folders there would be enough.
     const limitBytes = usedBytes + LARGEST_DOWNLOAD_MB * 1024 * 1024 - 100;
     const hasRoomNow = async () => hasRoom(await measureRoom(mac.library, limitBytes));
     expect(await hasRoomNow()).toBe(false);

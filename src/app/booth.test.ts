@@ -1,10 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
 import { steadyTrack } from '../core/fake-tracks.ts';
+import { chapterAt } from '../core/jam/course.ts';
 import { fakePack } from '../core/jam/fake-pack.ts';
-import { openingOf } from '../core/jam/hand.ts';
-import { PAD_LAYERS, STYLES } from '../core/jam/loops.ts';
+import { openingOf, soundOf, soundsOf } from '../core/jam/hand.ts';
+import { momentAt, nextVariation } from '../core/jam/jam.ts';
+import {
+  PAD_LAYERS,
+  PARTS,
+  ROOM_IDS,
+  ROOMS,
+  STYLE,
+  STYLES,
+  type Part,
+  type StyleId,
+} from '../core/jam/loops.ts';
 import { MOST_DECODED_BYTES } from '../core/jam/ports.ts';
-import { frameOf } from '../core/jam/score.ts';
+import { beatOf, frameOf } from '../core/jam/score.ts';
 import { seededRandom } from '../core/lib/random.ts';
 import { SoundNotStarted, SourceUnreachable, type Crate, type TrackFile } from '../core/ports.ts';
 import { REMIX_PREFIX } from '../core/wish.ts';
@@ -45,6 +56,13 @@ async function bandGoesOn(studio: FakeStudio, seconds: number) {
   await studio.wait(seconds, look);
   expect(found).toMatchObject({ silences: [], songs: 0, takeovers: 0 });
 }
+const placeOf = ({ shown }: FakeStudio, style: StyleId) =>
+  shown.view.jam!.places.find((place) => place.style === style)!;
+const nextOf = ({ shown }: FakeStudio) => shown.view.jam!.next;
+const brainOf = ({ booth }: FakeStudio) => booth['jam']!['state'];
+/** Another genre than the one that plays and the next one. */
+const farOf = (studio: FakeStudio) =>
+  STYLES.find((style) => placeOf(studio, style).state === 'away')!;
 const buildsOf = ({ mixer }: FakeStudio) =>
   mixer.commands.filter(({ type }) => type === 'startBuild' || type === 'endBuild');
 const remixesOf = (count: number): Crate => ({
@@ -131,8 +149,8 @@ describe('an evening of the live Remixer', () => {
     const { booth, shown, mixer, player, session } = studio;
     expect(shown.view).toMatchObject({
       ...{ phase: 'IDLE', canStart: true, canMixNext: false, message: null, live: null },
-      ...{ tracks: [], section: null, wish: { remixer: { on: true, chosen: [] } } },
-      jam: { hand: [], guest: null },
+      ...{ tracks: [], section: null, wish: { remixer: { on: true, chosen: [], styles: [] } } },
+      jam: { hand: [], guest: null, next: { inBars: null, canGoOn: true, canGoBack: false } },
     });
     // The files come before the tap, but no memory is taken.
     await studio.wait(5);
@@ -146,24 +164,50 @@ describe('an evening of the live Remixer', () => {
     await studio.wait(1);
     expect(shown.view).toMatchObject({ phase: 'CRUISING', canStart: false });
     expect(shown.view.live!.track.id).toBe('jam-0');
-    expect(layersOf(studio)).toEqual(expect.arrayContaining(['shakers', 'band']));
+    expect(layersOf(studio)).toEqual(expect.arrayContaining(['hats', 'band']));
     expect(session.view().phase).toBe('IDLE');
     expect(mixer.loaded.size).toBe(0);
   });
 
-  it('begins with the style that was picked, until it is taken back', async () => {
+  it('begins with a genre that is locked in, and any may follow when it is taken back', async () => {
     for (const style of ['cumbia', 'metal'] as const) {
       const studio = await fakeStudio();
-      studio.booth.goTo(style);
-      const placeOf = () => studio.shown.view.jam!.places.find((place) => place.style === style)!;
-      expect(placeOf().state).toBe('coming');
-      studio.booth.goTo(style);
-      expect(placeOf().state).toBe('away');
-      studio.booth.goTo(style);
+      const { booth } = studio;
+      booth.lock(style);
+      expect(placeOf(studio, style)).toEqual({ style, state: 'next', isLocked: true });
+      booth.lock(style);
+      expect(placeOf(studio, style).isLocked).toBe(false);
+      booth.lock(style);
       await studio.start();
       await studio.until(() => studio.shown.view.live !== null);
-      expect(placeOf().state).toBe('here');
+      expect(placeOf(studio, style)).toEqual({ style, state: 'here', isLocked: true });
+      // Nothing else is allowed.
+      expect(nextOf(studio).style).toBe(style);
     }
+  });
+
+  it('begins with what the listener put on the card', async () => {
+    const studio = await fakeStudio();
+    const { booth, player } = studio;
+    const first = nextOf(studio);
+    booth.browse(1);
+    expect(nextOf(studio)).toMatchObject({ canGoBack: true, mine: true });
+    expect(nextOf(studio).parts).not.toEqual(first.parts);
+    booth.browse(-1);
+    expect(nextOf(studio).parts).toEqual(first.parts);
+    booth.browse(1);
+    const songOf = (part: Part) => nextOf(studio).parts.find((each) => each.part === part)!.song;
+    const before = songOf('drums');
+    booth.swap('drums');
+    expect(songOf('drums')).not.toBe(before);
+    const { hand } = brainOf(studio).next;
+    // There is nothing to bring forward yet.
+    booth.mixNext();
+    await studio.start();
+    await studio.until(() => layersOf(studio).length > 0);
+    expect(brainOf(studio).chapters[0]!.hand).toEqual(hand);
+    const played = player.scores[0]!.clips.map(({ sound }) => sound);
+    expect(played).toContain(soundOf(fakePack(), hand, 'drums'));
   });
 
   it('is another one each time, and is written down phrase by phrase', async () => {
@@ -204,9 +248,50 @@ describe('the wish that is shown', () => {
     expect(shown.view.wish).toBe(wish);
     expect(booth.choices.wish).toBe(wish);
     await studio.choose(false);
-    expect(shown.view.wish).toEqual({ ...wish, remixer: { on: false, chosen: [] } });
+    expect(shown.view.wish).toEqual({ ...wish, remixer: { on: false, chosen: [], styles: [] } });
     booth.setWish({ leftOut: ['song-1'] });
     expect(shown.view.wish.leftOut).toEqual(['song-1']);
+  });
+
+  it('has the genres that are locked in, in their order, so that they come back after a reload', async () => {
+    const studio = await playing({}, 1);
+    const { booth, shown } = studio;
+    const { wish } = shown.view;
+    for (const style of ['cumbia', 'rock', 'house'] as const) booth.lock(style);
+    booth.lock('rock');
+    const { remixer } = booth.choices.wish!;
+    expect(remixer).toEqual({ on: true, chosen: [], styles: ['house', 'cumbia'] });
+    expect(shown.view.wish).toEqual({ ...wish, remixer });
+    const reloaded = await fakeStudio({ wish: booth.choices.wish!, seed: 7 });
+    const locked = reloaded.shown.view.jam!.places.filter(({ isLocked }) => isLocked);
+    expect(locked.map(({ style }) => style)).toEqual(['house', 'cumbia']);
+    expect(['house', 'cumbia']).toContain(nextOf(reloaded).style);
+  });
+
+  it('keeps them whatever else is wished, and in a library without loops', async () => {
+    const studio = await playing({}, 1);
+    const { booth, loops } = studio;
+    const stylesOf = (each: FakeStudio) => each.booth.choices.wish!.remixer?.styles;
+    booth.lock('house');
+    // Whoever chooses the DJ says nothing about the genres.
+    await studio.choose(false);
+    await studio.wait(10);
+    expect(stylesOf(studio)).toEqual(['house']);
+    loops.shelf = null;
+    await booth.refresh();
+    await studio.wait(1);
+    booth.setWish({ moods: [] });
+    expect(stylesOf(studio)).toEqual(['house']);
+    const asleep = await fakeStudio({ wish: booth.choices.wish!, isAwake: false });
+    expect(stylesOf(asleep)).toEqual(['house']);
+    asleep.setAwake(true);
+    await asleep.booth.refresh();
+    await settle();
+    await asleep.choose(true);
+    expect(nextOf(asleep).style).toBe('house');
+    // Only an empty list lets them all go.
+    asleep.booth.setWish({ remixer: { on: true, chosen: [], styles: [] } });
+    expect(stylesOf(asleep)).toEqual([]);
   });
 });
 
@@ -253,7 +338,7 @@ describe('an evening that cannot begin', () => {
 });
 
 describe('what moves with the sound', () => {
-  it('hears both styles in the one mix there is', async () => {
+  it('hears both variations in the one mix there is', async () => {
     const studio = await playing();
     const { booth, mixer, shown } = studio;
     mixer.sound.A = new Float32Array([1, 2]);
@@ -369,8 +454,8 @@ describe('a Mac that goes away', () => {
     const studio = await fakeStudio({ isAwake: false });
     const { shown, booth } = studio;
     expect(shown.view).toMatchObject({ jam: null, offline: true, canStart: false });
-    expect(shown.view.wish.remixer).toEqual({ on: true, chosen: [] });
-    expect(studio.booth.choices.wish!.remixer).toEqual({ on: true, chosen: [] });
+    expect(shown.view.wish.remixer).toEqual({ on: true, chosen: [], styles: [] });
+    expect(booth.choices.wish!.remixer).toEqual({ on: true, chosen: [], styles: [] });
     studio.setAwake(true);
     // The clock of the sound stands still, so whoever shows the page asks again.
     await booth.refresh();
@@ -417,7 +502,7 @@ describe('loops that the Mac has only later', () => {
     loops.shelf = fakePack();
     await booth.refresh();
     await settle();
-    expect(shown.view.wish.remixer).toEqual({ on: true, chosen: [] });
+    expect(shown.view.wish.remixer).toEqual({ on: true, chosen: [], styles: [] });
     expect(shown.view.jam).not.toBeNull();
     await studio.start();
     await studio.until(() => layersOf(studio).length > 0);
@@ -519,20 +604,25 @@ describe('Build', () => {
     expect(end.atS - mixer.timeS).toBeLessThan(5 * (beatTimesS[1]! - beatTimesS[0]!));
   });
 
+  /** Only a genre in another tempo may come from now on, and soon. */
+  function askForOtherTempo(studio: FakeStudio) {
+    const { room } = STYLE[brainOf(studio).chapters.at(-1)!.style];
+    studio.booth.lock(STYLES.find((style) => STYLE[style].room !== room)!);
+    studio.booth.mixNext();
+  }
+
   it('ends where the DJ changes the tempo', async () => {
-    let changes = 0;
-    for (let seed = 1; seed <= 6; seed++) {
+    for (let seed = 1; seed <= 4; seed++) {
       const studio = await playing({ seed }, 1);
       const { booth, player, mixer } = studio;
+      askForOtherTempo(studio);
       const changeS = () =>
         player.scores
           .at(-1)!
           .tempo.map(({ frame }) => frame / 48_000)
-          .find((atS) => atS > mixer.timeS + 0.1 && atS < mixer.timeS + 7) ?? null;
-      await studio.until(() => changeS() !== null, 900).catch(() => {});
-      const endS = changeS();
-      if (endS === null) continue;
-      changes++;
+          .find((atS) => atS > mixer.timeS + 0.1 && atS < mixer.timeS + 7);
+      await studio.until(() => changeS() !== undefined);
+      const endS = changeS()!;
       booth.holdBuild(true);
       const [build] = buildsOf(studio);
       if (build?.type !== 'startBuild') throw new Error('no roll');
@@ -543,37 +633,28 @@ describe('Build', () => {
       booth.holdBuild(true);
       const next = buildsOf(studio).at(-1)!;
       if (next.type !== 'startBuild') throw new Error('no second roll');
-      const [before, after] = [build, next].map(
-        ({ build: { beatTimesS } }) => beatTimesS[1]! - beatTimesS[0]!,
-      );
-      expect(after! / before!).toSatisfy((ratio: number) =>
-        [3 / 4, 4 / 3].some((each) => Math.abs(ratio - each) < 1e-6),
-      );
+      const roomOf = ({ build: { beatTimesS } }: typeof build) => {
+        const beatFrames = (beatTimesS[1]! - beatTimesS[0]!) * 48_000;
+        return ROOM_IDS.find((id) => Math.abs(ROOMS[id].beatFrames - beatFrames) < 0.1);
+      };
+      expect(roomOf(next)).toBeDefined();
+      expect(roomOf(next)).not.toBe(roomOf(build));
     }
-    expect(changes).toBeGreaterThan(1);
   });
 
-  it('ends where the tempo changes, also when a tap brings that about while it is held', async () => {
-    for (const isHeldFirst of [true, false]) {
-      const studio = await playing();
-      const { booth, player, shown } = studio;
-      const { style } = shown.view.jam!.places.find(({ state }) => state === 'here')!;
-      const isSlow = ['tropical', 'cumbia', 'reggaeton'].includes(style);
-      if (isHeldFirst) booth.holdBuild(true);
-      booth.goTo(isSlow ? 'rock' : 'cumbia');
-      await studio.wait(0.3);
-      if (!isHeldFirst) booth.holdBuild(true);
-      await studio.wait(1);
-      const change = player.scores.at(-1)!.tempo.at(-1)!;
-      const changeS = change.frame / 48_000;
-      const [build, ...ends] = buildsOf(studio);
+  it('never runs over a change of tempo, also when a tap brings that about while it is held', async () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const studio = await playing({ seed }, 9 * seed);
+      const { booth, player } = studio;
+      const { length } = player.scores.at(-1)!.tempo;
+      booth.holdBuild(true);
+      const [build] = buildsOf(studio);
       if (build?.type !== 'startBuild') throw new Error('no roll');
-      const endS = ends.reduce(
-        (atS, end) => (end.type === 'endBuild' ? Math.min(atS, end.atS) : atS),
-        build.build.endS,
-      );
-      expect(endS).toBeLessThanOrEqual(changeS + 1e-6);
-      await bandGoesOn(studio, 20);
+      await studio.wait(0.1);
+      askForOtherTempo(studio);
+      await studio.until(() => player.scores.at(-1)!.tempo.length > length);
+      const change = player.scores.at(-1)!.tempo[length]!;
+      expect(build.build.endS).toBeLessThanOrEqual(change.frame / 48_000 + 1e-6);
     }
   });
 
@@ -591,59 +672,188 @@ describe('Build', () => {
 describe('taps on the pads', () => {
   const padsOf = ({ shown }: FakeStudio) => shown.view.jam!.layers;
 
-  it('take out one layer after the other, and drums come back after 4 bars of nothing', async () => {
+  it('take out one layer after the other, and the kick comes back after 4 bars of nothing', async () => {
     const studio = await playing();
     const { booth } = studio;
     const barS = beatS(studio, 4) - beatS(studio, 0);
     const isSilent = () => layersOf(studio).filter(isPad).length === 0;
-    // The DJ goes on with whatever is left, until the listener has taken out all six.
+    // The DJ goes on with whatever is left, until the listener has taken out all of them.
     const isAllMine = () => padsOf(studio).every(({ mine }) => mine);
-    for (let tap = 0; tap < 20 && !(isAllMine() && isSilent()); tap++) {
+    for (let tap = 0; tap < 30 && !(isAllMine() && isSilent()); tap++) {
       const sounding = padsOf(studio).find(({ state }) => state === 'in' || state === 'leaving');
       if (sounding) booth.toggle(sounding.layer);
       await studio.wait(1);
     }
     expect(isAllMine() && isSilent()).toBe(true);
     const quietS = await studio.until(() => !isSilent());
-    expect(layersOf(studio).filter(isPad)).toEqual(['drums']);
+    expect(layersOf(studio).filter(isPad)).toContain('kick');
     expect(quietS).toBeLessThanOrEqual(4 * barS);
     expect(quietS).toBeGreaterThan(2 * barS);
   });
   const isPad = (layer: string) => (PAD_LAYERS as readonly string[]).includes(layer);
 
-  it('show a style as loading until its first loops are decoded, and go there then', async () => {
+  it('bring in what they asked for as soon as its loop is decoded, without any tick', async () => {
     const studio = await playing();
-    const { booth, shown, player } = studio;
-    const placeOf = (style: string) =>
-      shown.view.jam!.places.find((place) => place.style === style)!.state;
-    const [away] = STYLES.filter((style) => placeOf(style) === 'away');
-    booth.goTo(away!);
-    // Its files are held, but nothing of it is decoded.
-    expect(placeOf(away!)).toBe('loading');
+    const { booth, loops, shown, player } = studio;
+    const loopsOf = (state: string) =>
+      shown.view.jam!.hand.flatMap((row) => row.loops.filter((loop) => loop.state === state));
+    loops.isSlow = true;
+    const far = loopsOf('out').find(({ sound }) => !booth['shelf'].holds(sound))!;
+    booth.put(far.sound);
+    expect(loopsOf('loading')).toEqual([{ ...far, state: 'loading' }]);
     const { length } = player.scores;
-    // Without any tick, which would come only after a second on a locked phone.
+    loops.deliver();
+    // On a locked phone the next tick would come only after a second.
     for (let i = 0; i < 6; i++) {
       studio.mixer.timeS += 0.05;
       studio.mixer.alarms.ring();
       await settle();
     }
     expect(player.scores.length).toBeGreaterThan(length);
-    expect(placeOf(away!)).toBe('coming');
-    await studio.until(() => placeOf(away!) === 'here', 30);
-    await bandGoesOn(studio, 10);
+    expect(loopsOf('loading')).toEqual([]);
+    await studio.until(() => loopsOf('in').some(({ sound }) => sound === far.sound), 10);
   });
 
   it('do nothing while the other DJ plays', async () => {
     const { booth, player, shown, mixer } = await playingSongs();
     const { commands } = mixer;
     const before = commands.length;
-    booth.goTo('rock');
-    booth.toggle('drums');
+    const { wish } = shown.view;
+    booth.lock('rock');
+    booth.browse(1);
+    booth.swap('drums');
+    booth.toggle('kick');
     booth.drop();
     booth.guest();
     expect(player.scores).toHaveLength(0);
     expect(commands).toHaveLength(before);
     expect(shown.view.jam).toBeNull();
+    expect(booth.choices.wish).toBe(wish);
+  });
+});
+
+describe('the card of what comes next', () => {
+  /** Every file takes so long. */
+  const slowly = ({ loops, mixer }: FakeStudio, fileS: number) => {
+    loops.isSlow = true;
+    let atS = mixer.timeS;
+    return () => {
+      if (mixer.timeS < atS + fileS) return;
+      atS = mixer.timeS;
+      loops.deliver();
+    };
+  };
+
+  it('shows a genre that is locked in at once, also when its files are still on their way', async () => {
+    const studio = await playing();
+    const { booth, loops } = studio;
+    loops.isSlow = true;
+    const far = farOf(studio);
+    booth.lock(far);
+    expect(nextOf(studio)).toMatchObject({ style: far, state: 'loading', mine: false });
+    expect(placeOf(studio, far)).toMatchObject({ state: 'next', isLocked: true });
+    loops.isSlow = false;
+    loops.deliver();
+    await studio.wait(1);
+    expect(nextOf(studio)).toMatchObject({ style: far, state: 'ready' });
+    await studio.until(() => placeOf(studio, far).state === 'here', 60);
+    await bandGoesOn(studio, 10);
+  });
+
+  it('brings what it shows, sooner after Mix Next', async () => {
+    const studio = await playing();
+    const { booth, shown } = studio;
+    booth.browse(1);
+    booth.swap('voice');
+    const { hand } = brainOf(studio).next;
+    const { inBars } = nextOf(studio);
+    expect(shown.view.canMixNext).toBe(true);
+    booth.mixNext();
+    expect(nextOf(studio).inBars).toBeLessThan(inBars!);
+    expect(shown.view.canMixNext).toBe(false);
+    await studio.until(() => shown.view.live!.track.id === 'jam-1', 60);
+    expect(brainOf(studio).chapters[1]!.hand).toEqual(hand);
+  });
+
+  it.each([
+    ['on and on', [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
+    ['back and forth', [1, 1, -1, 1, 1, -1, 1, 1, -1, 1]],
+    ['there and back again', [1, 1, 1, 1, 1, -1, -1, -1, -1, -1]],
+  ] as const)(
+    'can be browsed %s, ten taps in two seconds, while files take long',
+    async (_, steps) => {
+      for (const [seed, startS] of [
+        [1, 5],
+        [2, 40],
+        [3, 80],
+      ] as const) {
+        const studio = await playing({ seed }, startS);
+        const { booth, loops, shown } = studio;
+        const { found, look } = listenTo(studio);
+        const deliver = slowly(studio, 0.4);
+        const lookAndDeliver = () => {
+          look();
+          deliver();
+        };
+        const { length } = loops.reads;
+        for (const step of steps) {
+          booth.browse(step);
+          await studio.wait(0.2, lookAndDeliver);
+        }
+        const { hand } = nextVariationOf(studio);
+        // What was passed by does not hold up what is shown: at most 3 files of it are on their way.
+        const tookS = await studio.until(
+          () => nextOf(studio).state === 'ready',
+          20,
+          lookAndDeliver,
+        );
+        expect(tookS).toBeLessThan(4);
+        const reads = loops.reads.slice(length);
+        expect(new Set(reads).size).toBe(reads.length);
+        await studio.wait(1);
+        const shelf = booth['shelf'];
+        const isThere = soundsOf(fakePack(), hand).every((id) => shelf.ready.has(id));
+        expect(isThere).toBe(true);
+        const { number } = chapterAt(brainOf(studio), beatNow(studio));
+        await studio.until(
+          () => shown.view.live!.track.id === `jam-${number + 1}`,
+          180,
+          lookAndDeliver,
+        );
+        expect(brainOf(studio).chapters[number + 1]!.hand).toEqual(hand);
+        expect(found).toMatchObject({ silences: [], songs: 0 });
+        expect(found.bytes).toBeLessThanOrEqual(MOST_DECODED_BYTES);
+      }
+    },
+  );
+  const beatNow = (studio: FakeStudio) => beatOf(brainOf(studio).tempo, studio.player.nowFrame());
+  const nextVariationOf = (studio: FakeStudio) =>
+    nextVariation(brainOf(studio), momentAt(brainOf(studio), studio.player.nowFrame()).beat);
+
+  it('gives up the files of what was passed by, never those of what plays and of what comes next', async () => {
+    const studio = await fakeStudio();
+    const { booth, loops } = studio;
+    // So large that 48 of them fit.
+    loops.fileBytes = 1_000_000;
+    await studio.start();
+    await studio.wait(10);
+    const shelf = booth['shelf'];
+    const passedBy = new Set<string>();
+    for (let tap = 0; tap < 20; tap++) {
+      soundsOf(fakePack(), nextVariationOf(studio).hand).forEach((id) => passedBy.add(id));
+      booth.browse(1);
+      if (tap % 5 === 0) booth.swap(PARTS[tap % PARTS.length]!);
+      await studio.wait(0.5);
+      const { chapters } = brainOf(studio);
+      const needed = [chapters[0]!, nextVariationOf(studio)].flatMap(({ hand }) =>
+        soundsOf(fakePack(), hand),
+      );
+      expect(needed.filter((id) => !shelf.holds(id))).toEqual([]);
+      expect(shelf.fileBytes).toBeLessThanOrEqual(48e6);
+      expect(studio.player.report.bytes).toBeLessThanOrEqual(MOST_DECODED_BYTES);
+      for (const id of needed) passedBy.delete(id);
+    }
+    expect([...passedBy].filter((id) => !shelf.holds(id)).length).toBeGreaterThan(20);
   });
 });
 
@@ -659,7 +869,7 @@ describe('a change of DJ', () => {
       expect(found, `after ${startS} s`).toMatchObject({ songs: 0 });
       expect(found.loops).toBeGreaterThan(0);
       expect(found.silentS).toBeLessThanOrEqual(TWO_BEATS_S);
-      expect(found.bothDrumsS).toBeLessThanOrEqual(0.7);
+      expect(found.twoKicksS).toBeLessThanOrEqual(0.7);
       expect(found.inMemory).toBeLessThanOrEqual(2);
       expect(studio.mixer.loaded.size).toBe(0);
     }
@@ -674,7 +884,7 @@ describe('a change of DJ', () => {
       await studio.wait(12, look);
       expect(found, `after ${startS} s`).toMatchObject({ songs: 1, loops: 0 });
       expect(found.silentS).toBeLessThanOrEqual(TWO_BEATS_S);
-      expect(found.bothDrumsS).toBeLessThanOrEqual(0.7);
+      expect(found.twoKicksS).toBeLessThanOrEqual(0.7);
       expect(found.inMemory).toBeLessThanOrEqual(2);
       // The second song has come since.
       expect(studio.mixer.loaded.size).toBe(2);
@@ -758,28 +968,32 @@ describe('a change of DJ', () => {
     expect(studio.mac.reads.length).toBeLessThanOrEqual(2);
   });
 
-  it('begins with the loops it has, although another style is tapped while the song fades', async () => {
+  it('begins with the loops it has, whatever is tapped while the song fades', async () => {
     const studio = await playingSongs();
-    const { booth, loops, shown } = studio;
+    const { booth, loops } = studio;
     loops.isSlow = true;
     await studio.choose(true);
     // Only the files of the opening come.
     const jam = booth['jam']!;
-    const opening = openingOf(fakePack(), jam['state'].next.hand);
-    const deliver = () => opening.forEach((id) => loops.deliver(id));
+    const { style, hand } = brainOf(studio).next;
+    const deliver = () => openingOf(fakePack(), hand).forEach((id) => loops.deliver(id));
     await studio.until(() => jam.isHeld, 5, deliver);
     const { found, look } = listenTo(studio);
     await studio.until(() => studio.session.view().phase === 'IDLE', 5, look);
-    const placeOf = (style: string) =>
-      shown.view.jam!.places.find((place) => place.style === style)!.state;
-    const far = STYLES.find((style) => style !== jam['state'].next.style)!;
-    booth.goTo(far);
-    expect(placeOf(far)).toBe('coming');
+    const far = STYLES.find((each) => each !== style)!;
+    // The card says itself that it cannot be changed any more.
+    expect(nextOf(studio).canGoOn).toBe(false);
+    booth.lock(far);
+    booth.browse(1);
+    for (const part of PARTS) booth.swap(part);
+    expect(jam.isHeld).toBe(true);
     await studio.wait(20, look);
     expect(found).toMatchObject({ silences: [], songs: 0 });
+    expect(placeOf(studio, style).state).toBe('here');
+    expect(nextOf(studio).style).toBe(far);
     loops.isSlow = false;
     loops.deliver();
-    await studio.until(() => placeOf(far) === 'here', 30);
+    await studio.until(() => placeOf(studio, far).state === 'here', 60);
   });
 
   it('waits for the next song when Build was about to drop into it', async () => {

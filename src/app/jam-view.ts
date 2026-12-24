@@ -1,6 +1,6 @@
 // `view.ts` imports these types, so this file may not import `view.ts`: what fills a whole SessionView for the live
 // Remixer needs a file of its own.
-import type { PadLayer, SoundId, StyleId } from '../core/jam/loops.ts';
+import type { PadLayer, Part, SoundId, StyleId } from '../core/jam/loops.ts';
 import type { PlayerReport } from '../core/jam/ports.ts';
 
 export type PadState =
@@ -16,7 +16,7 @@ export type PadState =
   /** The hand has nothing that fits now. */
   | 'none';
 
-/** One of the six pads that show what is heard. */
+/** One of the eight pads that show what is heard. */
 export interface LayerView {
   readonly layer: PadLayer;
   readonly state: PadState;
@@ -29,19 +29,48 @@ export interface LayerView {
   readonly mine: boolean;
 }
 
-/** One of the pads that say where to go. */
+/** One of the pads of the genres. A tap locks it in, or lets it go again. */
 export interface PlaceView {
   readonly style: StyleId;
   /**
-   * `here` plays. `coming` was tapped, or is being mixed in. `next` is what the DJ plans. Before the start, `coming` is
-   * the one that was picked. `none`: the pack has too little of it.
+   * `here` plays. `next` is what comes after it, up to the end of the mix, unless it is the same genre. Before the start it
+   * is what opens. `none`: the pack has too little of it.
    */
-  readonly state: 'here' | 'coming' | 'next' | 'away' | 'loading' | 'none';
-  /** The listener asked for it, and it is not there yet. */
+  readonly state: 'here' | 'next' | 'away' | 'none';
+  /** Locked in. When none is, the DJ plays all of them. */
+  readonly isLocked: boolean;
+}
+
+/** One part of the next variation, and the song it is from. */
+export interface PartView {
+  readonly part: Part;
+  /** Null: it is played without this part. */
+  readonly song: string | null;
+  /** Of that song. A guest has another one than the variation. */
+  readonly style: StyleId | null;
+  /** There is another song for it. */
+  readonly canSwap: boolean;
+}
+
+/**
+ * The variation that comes next. While it is being mixed in, this is the one after it already. Before the start it is the
+ * one that opens.
+ */
+export interface NextView {
+  readonly style: StyleId;
+  /** `loading`: some of its files are not on the phone yet. It comes later when those it begins with are late. */
+  readonly state: 'ready' | 'loading';
+  /** Whole bars until it comes in. Null before the start. */
+  readonly inBars: number | null;
+  /** In the order of `PARTS`, all of them. */
+  readonly parts: readonly PartView[];
+  readonly canGoOn: boolean;
+  readonly canGoBack: boolean;
+  /** The listener chose it, or something in it. */
   readonly mine: boolean;
 }
 
-/** The loops of this chapter in one layer, for the grid in the sheet. */
+/** The loops that can sound in one layer now, for the grid in the sheet. */
 export interface HandRow {
   readonly layer: PadLayer;
   readonly loops: readonly {
@@ -58,7 +87,7 @@ export interface JamReport extends PlayerReport {
   readonly longestWaitS: number;
 }
 
-/** A voice or riff of another style, from the tap that asked for it to its last beat. */
+/** A voice or riff of a song that the variation is not made of, from the tap that asked for it to its last beat. */
 export type GuestView = { readonly style: StyleId } & (
   | { readonly state: 'loading' }
   | { readonly state: 'coming'; readonly inBeats: number }
@@ -70,6 +99,7 @@ export interface JamView {
   readonly layers: readonly LayerView[];
   /** In the order of `STYLES`, all of them. */
   readonly places: readonly PlaceView[];
+  readonly next: NextView;
   readonly guest: GuestView | null;
   /** A drop is on its way, by the DJ or a tap. */
   readonly dropInBars: number | null;

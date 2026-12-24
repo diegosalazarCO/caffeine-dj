@@ -26,7 +26,7 @@ export interface LoopPlayer {
   /** Must not wait for anything. A clip whose sound is not loaded is left out and counted as late. */
   play(score: Score): void;
   /**
-   * The end: drums, shakers, bass and effects stop at the frame, the others go into the echo there. Resolves 3 s later,
+   * The end: all drums, bass and effects stop at the frame, the others go into the echo there. Resolves 3 s later,
    * when nothing is heard and no sound is held any more. The next score starts afresh.
    */
   leave(atFrame: number): Promise<void>;

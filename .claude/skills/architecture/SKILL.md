@@ -90,16 +90,16 @@ core never holds an audio node, and the audio layer never decides when to mix.
 a loop. Without loops on the Mac the Booth hands everything on to its `Session`, and the tests of `Session` run
 through a Booth too (`*-in-booth.test.ts`).
 
-| Part of the live Remixer                           | Where                                                                        |
-| -------------------------------------------------- | ---------------------------------------------------------------------------- |
-| What a pack is, and which loops fit each other     | `src/core/jam/loops.ts`                                                      |
-| The DJ, a pure function                            | `src/core/jam/`, see `references/jam.md` in the `conductor` skill            |
-| Its ports: `LoopPlayer`, `LoopSource`, `NightBook` | `src/core/jam/ports.ts`                                                      |
-| One evening: files, decoding, taps, Build          | `src/app/jam.ts`, `shelf.ts`                                                 |
-| What the screen gets                               | `src/app/jam-view.ts` has the types, `describe-jam.ts` fills them            |
-| The sound                                          | `src/audio/loop-rig.ts`, `evening.ts`, `strand.ts`, `strand-plan.ts`         |
-| Loops from the Mac, and the last evenings          | `src/sources/pad-source.ts`, `src/platform/nights.ts`                        |
-| The pads                                           | `src/ui/Board.svelte`, `BoardPad.svelte`, `StylePads.svelte`, `lib/board.ts` |
+| Part of the live Remixer                           | Where                                                                     |
+| -------------------------------------------------- | ------------------------------------------------------------------------- |
+| What a pack is, and which loops fit each other     | `src/core/jam/loops.ts`                                                   |
+| The DJ, a pure function                            | `src/core/jam/`, see `references/jam.md` in the `conductor` skill         |
+| Its ports: `LoopPlayer`, `LoopSource`, `NightBook` | `src/core/jam/ports.ts`                                                   |
+| One evening: files, decoding, taps, Build          | `src/app/jam.ts`, `shelf.ts`                                              |
+| What the screen gets                               | `src/app/jam-view.ts` has the types, `describe-jam.ts` fills them         |
+| The sound                                          | `src/audio/loop-rig.ts`, `evening.ts`, `strand.ts`, `strand-plan.ts`      |
+| Loops from the Mac, and the last evenings          | `src/sources/pad-source.ts`, `src/platform/nights.ts`                     |
+| The screen                                         | `src/ui/Board.svelte`, `NextCard.svelte`, `Genres.svelte`, `lib/board.ts` |
 
 ## Conventions
 

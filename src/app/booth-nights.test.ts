@@ -1,7 +1,7 @@
 // Nights in which everything happens at once: files that come late, a Mac that goes away, pauses, taps, changes of DJ, and
 // a clock that is looked at ten times a second or only once. Whatever happens, the music goes on.
 import { describe, expect, it } from 'vitest';
-import { PAD_LAYERS, STYLES } from '../core/jam/loops.ts';
+import { PAD_LAYERS, PARTS, STYLES } from '../core/jam/loops.ts';
 import { MOST_DECODED_BYTES } from '../core/jam/ports.ts';
 import { seededRandom } from '../core/lib/random.ts';
 import { fakeStudio, listenTo } from './fake-studio.ts';
@@ -28,7 +28,11 @@ async function night(seed: number, { changesDj }: { readonly changesDj: boolean 
   let remixes = true;
   const happenings: Readonly<Record<string, () => unknown>> = {
     toggle: () => booth.toggle(pick(PAD_LAYERS)),
-    goTo: () => booth.goTo(pick(STYLES)),
+    lock: () => booth.lock(pick(STYLES)),
+    browse: async () => {
+      for (; random() < 0.7; await studio.wait(0.2, look)) booth.browse(random() < 0.7 ? 1 : -1);
+    },
+    swap: () => booth.swap(pick(PARTS)),
     put: () => {
       const loops = studio.shown.view.jam?.hand.flatMap((row) => row.loops) ?? [];
       if (loops.length) booth.put(pick(loops).sound);

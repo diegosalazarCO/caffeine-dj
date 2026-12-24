@@ -1,29 +1,57 @@
-// The loops of one chapter: which ones are dealt, and which of them fit each other.
-import { freshness, draw, type Random } from './journey.ts';
+// The loops of one variation: a base song, and few others that fit it. Which ones are dealt, and which fit each other.
+import { drawnInTurn } from '../lib/random.ts';
+import { draw, freshness, type Random } from './journey.ts';
 import {
+  bytesOf,
+  liesOver,
+  ROOM_IDS,
   STYLE,
   type Loop,
   type Pack,
   type PadLayer,
+  type Part,
   type RoomId,
   type SoundId,
   type StyleId,
 } from './loops.ts';
 import type { Night } from './ports.ts';
-import type { Hand } from './state.ts';
+import type { Hand, Variation } from './state.ts';
 
-interface Contents {
-  /** Bass and band of each bed. */
-  readonly beds: ReadonlyMap<string, Bed>;
-  /** By style and layer. */
-  readonly piles: ReadonlyMap<string, readonly Loop[]>;
-}
 export interface Bed {
   readonly bass: SoundId;
   readonly band: SoundId;
 }
+/** A song with chords and a bass, on which a variation can be built. */
+interface Base {
+  readonly songId: string;
+  readonly beds: readonly string[];
+}
+interface Contents {
+  readonly beds: ReadonlyMap<string, Bed>;
+  readonly bases: ReadonlyMap<StyleId, readonly Base[]>;
+  /** By style and layer. */
+  readonly piles: ReadonlyMap<string, readonly Loop[]>;
+  readonly mostHandBytes: number;
+}
+
+function sortedInto(
+  loops: readonly Loop[],
+  placeOf: (loop: Loop) => string,
+): ReadonlyMap<string, readonly Loop[]> {
+  const places = new Map<string, Loop[]>();
+  for (const loop of loops) {
+    const place = placeOf(loop);
+    const pile = places.get(place);
+    if (pile) pile.push(loop);
+    else places.set(place, [loop]);
+  }
+  return places;
+}
 
 const pileOf = (style: StyleId, layer: PadLayer) => `${style} ${layer}`;
+
+/** The hand that plays, the next one and the effects of both rooms have to fit into the memory together. */
+const TWO_HANDS_BYTES = 110_000_000;
 
 /** A pack never changes, so it is sorted only once. */
 const sorted = new WeakMap<Pack, Contents>();
@@ -35,145 +63,320 @@ function contentsOf(pack: Pack): Contents {
     new Map(loops.flatMap(({ layer: its, bed, id }) => (its === layer && bed ? [[bed, id]] : [])));
   const [basses, bands] = [idsOf('bass'), idsOf('band')];
   const beds = new Map([...bands].map(([bed, band]) => [bed, { band, bass: basses.get(bed)! }]));
-  const piles = new Map<string, Loop[]>();
-  for (const loop of loops) {
-    const place = pileOf(loop.style, loop.layer);
-    piles.set(place, [...(piles.get(place) ?? []), loop]);
-  }
-  const contents = { beds, piles };
+  const piles = sortedInto(loops, ({ style, layer }) => pileOf(style, layer));
+  const basesOf = (style: StyleId): readonly Base[] =>
+    [...sortedInto(piles.get(pileOf(style, 'band')) ?? [], ({ songId }) => songId)].map(
+      ([songId, bands]) => ({ songId, beds: bands.map(({ bed }) => bed!) }),
+    );
+  const bytesIn = (room: RoomId) =>
+    [...pack.effects.values()].reduce(
+      (sum, effect) => sum + (effect.room === room ? bytesOf(effect) : 0),
+      0,
+    );
+  const [most = 0, second = 0] = ROOM_IDS.map(bytesIn).toSorted((a, b) => b - a);
+  const contents: Contents = {
+    ...{ beds, piles },
+    bases: new Map(pack.styles.map((style) => [style, basesOf(style)])),
+    mostHandBytes: (TWO_HANDS_BYTES - most - second) / 2,
+  };
   sorted.set(pack, contents);
   return contents;
 }
 
 export const bedOf = (pack: Pack, bed: string): Bed => contentsOf(pack).beds.get(bed)!;
 
+export const songOf = (pack: Pack, sound: SoundId): string => pack.loops.get(sound)!.songId;
+export const isOneSong = (pack: Pack, a: SoundId, b: SoundId): boolean =>
+  songOf(pack, a) === songOf(pack, b);
+
+/** The song that a variation is built around. */
+export const baseOf = (pack: Pack, { beds }: Hand): string =>
+  songOf(pack, bedOf(pack, beds[0]).band);
+
+/** What a variation is about in one part. Nothing where it does without. */
+export function soundOf(pack: Pack, hand: Hand, part: Part): SoundId | undefined {
+  if (part === 'bed') return bedOf(pack, hand.beds[0]).band;
+  return hand[part === 'drums' ? 'kick' : part][0];
+}
+
 /** Whether a voice or a riff may sound while this bed carries the harmony. The other layers do not care. */
 export function fitsOver(pack: Pack, sound: SoundId, bed: string): boolean {
   const loop = pack.loops.get(sound)!;
-  if (loop.layer !== 'voice' && loop.layer !== 'riff') return true;
+  if (!liesOver(loop.layer)) return true;
   // A riff is cut from a band, so over the same bars of the same song it would be the same thing twice.
   const band = pack.loops.get(bedOf(pack, bed).band)!;
   const isTwice = loop.layer === 'riff' && loop.songId === band.songId && loop.bar === band.bar;
   return loop.over.includes(bed) && !isTwice;
 }
 
-/** Drums and shakers of one song are the same drums twice. */
-export const isOneSong = (pack: Pack, a: SoundId, b: SoundId): boolean =>
-  pack.loops.get(a)!.songId === pack.loops.get(b)!.songId;
-
-/** The chance of a second loop out of the same song in the same layer. */
-const SAME_SONG = 0.2;
-/** How often a riff of another style is dealt, and how often the guest already comes from the style after this one. */
-const STRANGE_RIFF = 0.35;
-const FORETASTE = 0.5;
-const VOICES = 3;
+// ===== Dealing =====
 
 export interface Deal {
   readonly pack: Pack;
   readonly style: StyleId;
-  /** The style that comes after this one, as far as it is known. */
-  readonly after: StyleId | null;
   readonly atHand: ReadonlySet<SoundId>;
   readonly nights: readonly Night[];
-  readonly tonight: ReadonlySet<SoundId>;
+  /** The variations of tonight up to the one that this follows. */
+  readonly past: readonly Variation[];
+  /** Those that were shown in this place already, the latest last. */
+  readonly seen: readonly Variation[];
 }
+
+type Check = (loop: Loop) => boolean;
+
+/** Every loop that a style has in a layer, and those of them that are at hand. */
+export const loopsOf = (pack: Pack, layer: PadLayer, style: StyleId): readonly Loop[] =>
+  contentsOf(pack).piles.get(pileOf(style, layer)) ?? [];
+export const loopsIn = ({ pack, atHand }: Deal, layer: PadLayer, style: StyleId): readonly Loop[] =>
+  loopsOf(pack, layer, style).filter(({ id }) => atHand.has(id));
+
+/** The styles whose voices and riffs may come as a guest: its own, and the near ones of its room. */
+export const hostsOf = (style: StyleId): readonly StyleId[] => [
+  style,
+  ...STYLE[style].near.filter((id) => STYLE[id].room === STYLE[style].room),
+];
+
+/** The beds of a song that are at hand. */
+export function bedsAtHand({ pack, atHand }: Deal, { beds }: Base): readonly string[] {
+  return beds.filter((bed) => Object.values(bedOf(pack, bed)).every((id) => atHand.has(id)));
+}
+
+export const basesOf = ({ pack, style }: Deal): readonly Base[] =>
+  contentsOf(pack).bases.get(style) ?? [];
+
+/** The loop of another layer that was cut from the same bars of the same song. */
+export const mateOf = (
+  deal: Deal,
+  { style, songId, bar }: Loop,
+  layer: PadLayer,
+): Loop | undefined =>
+  loopsIn(deal, layer, style).find((loop) => loop.songId === songId && loop.bar === bar);
 
 /** Null when too little of the style is at hand to open with it. */
 export function dealHand(deal: Deal, random: Random): Hand | null {
-  const { pack, style, after, atHand } = deal;
-  const chanceOf = freshness(deal.nights, deal.tonight);
-  const take = (
-    layer: PadLayer,
-    from: StyleId,
-    count: number,
-    fits: (loop: Loop) => boolean = () => true,
-    had: readonly SoundId[] = [],
-  ) => {
-    const pile = contentsOf(pack).piles.get(pileOf(from, layer)) ?? [];
-    const free = pile.filter(({ id }) => atHand.has(id) && !had.includes(id)).filter(fits);
-    const taken: Loop[] = [];
-    while (taken.length < count) {
-      const songs = new Set(taken.map(({ songId }) => songId));
-      const rest = free.filter((loop) => !taken.includes(loop));
-      const weightOf = ({ id, songId }: Loop) => chanceOf(id) * (songs.has(songId) ? SAME_SONG : 1);
-      const loop = draw(rest, weightOf, random);
-      if (!loop) break;
-      taken.push(loop);
-    }
-    return taken.map(({ id }) => id);
-  };
-
-  const [first, second = first] = take('band', style, 2, ({ bed }) =>
-    atHand.has(bedOf(pack, bed!).bass),
-  ).map((band) => pack.loops.get(band)!.bed!);
-  // First the shakers, because there are fewer of them, and enough drums are left whatever they are.
-  const shakers = take('shakers', style, 2);
-  const drums = take(
-    'drums',
-    style,
-    2,
-    ({ id }) => !shakers.some((other) => isOneSong(pack, id, other)),
+  const { pack, past, seen, nights } = deal;
+  const chanceOf = freshness(
+    nights,
+    [...past, ...seen].map(({ hand }) => new Set(soundsOf(pack, hand))),
   );
-  if (!first || !second || !shakers.length || !drums.length) return null;
-
-  const over =
-    (...beds: readonly string[]) =>
-    ({ id }: Loop) =>
-      beds.some((bed) => fitsOver(pack, id, bed));
-  const mates = pack.styles.filter((id) => id !== style && STYLE[id].room === STYLE[style].room);
-  const oneOf = (styles: readonly StyleId[]) => draw(styles, () => 1, random);
-
-  const voices = take('voice', style, 1, over(first));
-  voices.push(...take('voice', style, 1, over(second), voices));
-  const host = after && mates.includes(after) && random() < FORETASTE ? after : oneOf(mates);
-  if (host) voices.push(...take('voice', host, 1, over(first, second)));
-  voices.push(...take('voice', style, VOICES - voices.length, over(first, second), voices));
-
-  const riffs = take('riff', style, 1, over(first));
-  riffs.push(...take('riff', style, 1, over(second), riffs));
-  const stranger = random() < STRANGE_RIFF ? oneOf(mates) : undefined;
-  if (stranger) riffs.push(...take('riff', stranger, 1, over(first, second)));
-  return { beds: [first, second], drums, shakers, riffs, voices };
+  const base = drawBase(deal, chanceOf, random);
+  const beat = base && drawBeat(deal, base.songId, chanceOf, random);
+  if (!beat) return null;
+  const [first, second = first] = drawnInTurn(bedsAtHand(deal, base), () => 1, random);
+  const beds = [first!, second!] as const;
+  return lean(pack, { beds, ...beat, ...drawLeads(deal, beds, chanceOf, random) });
 }
 
-/** What has to be there before a chapter can begin with this hand. */
-export function openingOf(pack: Pack, { beds, drums, shakers }: Hand): readonly SoundId[] {
+type Chances = (id: SoundId) => number;
+
+/** Every song has its turn before one of them is the base again, and then the ones that were first come first. */
+function drawBase(deal: Deal, chanceOf: Chances, random: Random): Base | undefined {
+  const { pack, past, seen } = deal;
+  const all = basesOf(deal).filter((base) => bedsAtHand(deal, base).length > 0);
+  const [played, shown] = [past, seen].map((each) => each.map(({ hand }) => baseOf(pack, hand)));
+  const heard = [...played!, ...shown!];
+  const turnsOf = ({ songId }: Base) => heard.filter((id) => id === songId).length;
+  const least = (bases: readonly Base[]) => Math.min(...bases.map(turnsOf));
+  const recent = heard.slice(heard.length - Math.floor(all.length / 2));
+  const wishes: readonly ((base: Base) => boolean)[] = [
+    ({ songId }) => songId !== played!.at(-1) && songId !== shown!.at(-1),
+    ({ songId }) => songId !== shown!.at(-1),
+    () => true,
+  ];
+  const open =
+    wishes.map((isWanted) => all.filter(isWanted)).find(({ length }) => length > 0) ?? [];
+  const due = open.filter((base) => turnsOf(base) === least(open));
+  // A song that gave its drums to the last one would not be heard as a new one.
+  const last = past.at(-1) ? songsIn(pack, past.at(-1)!.hand) : [];
+  const rested = due.filter(({ songId }) => !recent.includes(songId) && !last.includes(songId));
+  const chanceOfBase = (base: Base) =>
+    Math.max(...bedsAtHand(deal, base).map((bed) => chanceOf(bedOf(pack, bed).band)));
+  return draw(rested.length ? rested : due, chanceOfBase, random);
+}
+
+/** Kick, snare and hats out of one song, rather out of the base itself, and the percussion of another one. */
+function drawBeat(
+  deal: Deal,
+  base: string,
+  chanceOf: Chances,
+  random: Random,
+): Pick<Hand, 'kick' | 'snare' | 'hats' | 'perc'> | null {
+  /** The first wish that some loop meets decides. */
+  const take = (layer: PadLayer, ...wishes: readonly Check[]): Loop | undefined => {
+    const all = loopsIn(deal, layer, deal.style);
+    const options = wishes.map((isWanted) => all.filter(isWanted)).find(({ length }) => length > 0);
+    return draw(options ?? [], ({ id }) => chanceOf(id), random);
+  };
+  const has = (loop: Loop, layer: PadLayer) => mateOf(deal, loop, layer) !== undefined;
+  const isOwn: Check = ({ songId }) => songId === base;
+  const kick = take(
+    'kick',
+    (loop) => isOwn(loop) && has(loop, 'hats'),
+    (loop) => has(loop, 'hats') && has(loop, 'snare'),
+    (loop) => has(loop, 'hats'),
+    () => true,
+  );
+  if (!kick) return null;
+  const isOther: Check = ({ songId }) => songId !== kick.songId;
+  // When the drums are strangers, the percussion of the base itself keeps the number of songs small.
+  const perc = take('perc', (loop) => isOther(loop) && isOwn(loop), isOther);
+  const hats =
+    mateOf(deal, kick, 'hats') ??
+    take(
+      'hats',
+      ({ songId }) => songId !== perc?.songId,
+      () => true,
+    );
+  if (!hats) return null;
+  return {
+    kick: [kick.id],
+    snare: idsOf(mateOf(deal, kick, 'snare')),
+    hats: idsOf(hats, perc && hatsOf(deal, perc)),
+    perc: idsOf(perc),
+  };
+}
+
+/** The hats of the song that the percussion is from, for a change half way. */
+export const hatsOf = (deal: Deal, { style, songId }: Loop): Loop | undefined =>
+  loopsIn(deal, 'hats', style).find((loop) => loop.songId === songId);
+
+/** Each loop once. */
+export const idsOf = (...loops: readonly (Loop | undefined)[]): readonly SoundId[] => [
+  ...new Set(loops.flatMap((loop) => loop?.id ?? [])),
+];
+
+/** The chance of a guest next to the base's own voice: often a riff where it has none, and else now and then a voice. */
+const GUEST_RIFF = 0.6;
+const GUEST_VOICE = 0.3;
+/** A guest out of a near genre is a colour, and not the rule. */
+const NEAR_GUEST = 0.35;
+const FITS_BOTH = 2;
+
+/** The voice and the riff of the base where they fit, and one guest at most. */
+function drawLeads(
+  deal: Deal,
+  beds: Hand['beds'],
+  chanceOf: Chances,
+  random: Random,
+): Pick<Hand, 'riff' | 'voice'> {
+  const [voice, riff] = [ownLeads(deal, beds, 'voice'), ownLeads(deal, beds, 'riff')];
+  const guest = (layer: 'voice' | 'riff') =>
+    idsOf(
+      draw(
+        guestsOver(deal, beds, layer),
+        ({ id, style }) =>
+          chanceOf(id) *
+          (style === deal.style ? 1 : NEAR_GUEST) *
+          (fitsOver(deal.pack, id, beds[1]) ? FITS_BOTH : 1),
+        random,
+      ),
+    );
+  const luck = random();
+  if (!voice.length) {
+    const singer = guest('voice');
+    return { voice: singer, riff: singer.length || riff.length ? riff : guest('riff') };
+  }
+  if (!riff.length && luck < GUEST_RIFF) return { voice, riff: guest('riff') };
+  if (luck < GUEST_VOICE) return { voice: [...voice, ...guest('voice')], riff };
+  return { voice, riff };
+}
+
+/** Two at most, and first the one that fits the first bed. */
+export function ownLeads(
+  deal: Deal,
+  beds: Hand['beds'],
+  layer: 'voice' | 'riff',
+): readonly SoundId[] {
+  const { pack } = deal;
+  const base = songOf(pack, bedOf(pack, beds[0]).band);
+  const fits = (bed: string) =>
+    loopsIn(deal, layer, deal.style).filter(
+      ({ id, songId }) => songId === base && fitsOver(pack, id, bed),
+    );
+  return idsOf(...beds.flatMap(fits)).slice(0, 2);
+}
+
+/** Voices or riffs of other songs over the first bed. */
+export function guestsOver(
+  deal: Deal,
+  [bed]: Hand['beds'],
+  layer: 'voice' | 'riff',
+): readonly Loop[] {
+  const { pack, style } = deal;
+  const base = songOf(pack, bedOf(pack, bed).band);
+  return hostsOf(style).flatMap((host) =>
+    loopsIn(deal, layer, host).filter(
+      ({ id, songId }) => songId !== base && fitsOver(pack, id, bed),
+    ),
+  );
+}
+
+/** Leaves out what is missed least, until two hands and the effects fit into the memory. */
+export function lean(pack: Pack, hand: Hand): Hand {
+  const { mostHandBytes } = contentsOf(pack);
+  const first = (layer: 'riff' | 'voice' | 'hats') => (from: Hand) => ({
+    ...from,
+    [layer]: from[layer].slice(0, 1),
+  });
+  const steps: readonly ((from: Hand) => Hand)[] = [
+    first('riff'),
+    first('voice'),
+    first('hats'),
+    (from) => {
+      const [bed] = from.beds;
+      const fitting = (layer: 'riff' | 'voice') =>
+        from[layer].filter((id) => fitsOver(pack, id, bed));
+      return { ...from, beds: [bed, bed], riff: fitting('riff'), voice: fitting('voice') };
+    },
+  ];
+  let left = hand;
+  for (const step of steps) {
+    if (bytesOfHand(pack, left) <= mostHandBytes) break;
+    left = step(left);
+  }
+  return left;
+}
+
+const bytesOfHand = (pack: Pack, hand: Hand): number =>
+  soundsOf(pack, hand).reduce((sum, id) => sum + bytesOf(pack.loops.get(id)!), 0);
+
+// ===== What a hand holds =====
+
+export const songsIn = (pack: Pack, hand: Hand): readonly string[] => [
+  ...new Set(soundsOf(pack, hand).map((id) => songOf(pack, id))),
+];
+
+/** What has to be there before a variation can begin. */
+export function openingOf(pack: Pack, { beds, kick, snare, hats }: Hand): readonly SoundId[] {
   const { bass, band } = bedOf(pack, beds[0]);
-  return [drums[0]!, shakers[0]!, band, bass];
+  return [kick[0]!, hats[0]!, band, bass, ...snare.slice(0, 1)];
 }
 
 /** Every loop of a hand, those first that are heard first. */
 export function soundsOf(pack: Pack, hand: Hand): readonly SoundId[] {
   const { bass, band } = bedOf(pack, hand.beds[1]);
-  const [drums, shakers] = [hand.drums.slice(1), hand.shakers.slice(1)];
+  const { voice, riff, perc, hats } = hand;
   return [
-    ...openingOf(pack, hand),
-    ...[hand.voices.slice(0, 1), hand.riffs.slice(0, 1), [band, bass], drums, shakers].flat(),
-    ...[hand.voices.slice(1), hand.riffs.slice(1)].flat(),
+    ...new Set([
+      ...openingOf(pack, hand),
+      ...[voice.slice(0, 1), perc, riff.slice(0, 1), [band, bass], hats.slice(1)].flat(),
+      ...[voice.slice(1), riff.slice(1)].flat(),
+    ]),
   ];
 }
 
 /** The part of a hand that can sound now. */
-export interface Choice {
-  readonly beds: readonly string[];
-  readonly drums: readonly SoundId[];
-  readonly shakers: readonly SoundId[];
-  readonly riffs: readonly SoundId[];
-  readonly voices: readonly SoundId[];
-}
+export type Choice = Omit<Hand, 'beds'> & { readonly beds: readonly string[] };
 
 export function choiceOf(pack: Pack, hand: Hand, ready: ReadonlySet<SoundId>): Choice {
-  const only = (ids: readonly SoundId[]) => ids.filter((id) => ready.has(id));
-  const beds = [...new Set(hand.beds)].filter((id) => {
-    const { bass, band } = bedOf(pack, id);
-    return ready.has(bass) && ready.has(band);
-  });
+  const only = (layer: Exclude<PadLayer, 'bass' | 'band'>) =>
+    hand[layer].filter((id) => ready.has(id));
   return {
-    beds,
-    drums: only(hand.drums),
-    shakers: only(hand.shakers),
-    riffs: only(hand.riffs),
-    voices: only(hand.voices),
+    ...{ kick: only('kick'), snare: only('snare'), hats: only('hats'), perc: only('perc') },
+    ...{ riff: only('riff'), voice: only('voice') },
+    beds: [...new Set(hand.beds)].filter((bed) =>
+      Object.values(bedOf(pack, bed)).every((id) => ready.has(id)),
+    ),
   };
 }
 

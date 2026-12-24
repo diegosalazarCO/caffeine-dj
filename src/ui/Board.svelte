@@ -2,76 +2,122 @@
   import type { JamView } from '../app/jam-view.ts';
   import type { Board } from '../app/player.ts';
   import BoardPad from './BoardPad.svelte';
-  import {
-    asleep,
-    dropLook,
-    guestLook,
-    layerLook,
-    MORE_LOOK,
-    placeLook,
-    type PadLook,
-  } from './lib/board.ts';
+  import Genres from './Genres.svelte';
+  import { asleep, genresHeld, layerLook } from './lib/board.ts';
+  import { STYLE_TILES } from './lib/styles.ts';
+  import NextCard from './NextCard.svelte';
 
   interface Props {
     jam: JamView;
-    /** Of the music that is heard. The colours move with it. */
-    bpm: number | null;
     board: Board;
+    canMix: boolean;
+    onmix: () => void;
+    /** There is room for the genres. Without it a button that wears their colours opens the sheet that has them. */
+    hasGenres: boolean;
     /** Any pad was pressed, so nobody has to explain them any more. */
     onplayed: () => void;
     onmore: () => void;
   }
-  const { jam, bpm, board, onplayed, onmore }: Props = $props();
+  const { jam, board, canMix, onmix, hasGenres, onplayed, onmore }: Props = $props();
+
+  const press =
+    <What extends unknown[]>(act: (...what: What) => void) =>
+    (...what: What) => {
+      onplayed();
+      act(...what);
+    };
 
   const isAwake = $derived(jam.hand.length > 0);
-  const awake = (look: PadLook) => (isAwake ? look : asleep(look));
-
-  const press = (act: () => void) => () => {
-    onplayed();
-    act();
-  };
+  const held = $derived(genresHeld(jam.places));
+  const isChoosing = $derived(jam.places.some(({ isLocked }) => isLocked));
+  /** Those that may play. */
+  const lights = $derived(
+    jam.places
+      .filter(({ isLocked }) => isLocked || !isChoosing)
+      .map(({ style }) => STYLE_TILES[style].colour),
+  );
 </script>
 
-<!-- What is heard on top, and where to go below. -->
-<div class="board" style:--beat={bpm && `${60 / bpm}s`}>
-  <div class="group" role="group" aria-label="What plays">
+<!-- What is heard on top, what comes next below it, and what the DJ may choose from. -->
+<div class="board">
+  <div class="now" role="group" aria-label="What plays">
     {#each jam.layers as view (view.layer)}
+      {const look = $derived(layerLook(view))}
       <BoardPad
         strikes
-        look={awake(layerLook(view))}
+        look={isAwake ? look : asleep(look)}
         onpress={press(() => board.toggle(view.layer))}
       />
     {/each}
-    <BoardPad strikes look={awake(guestLook(jam))} onpress={press(() => board.guest())} />
-    <BoardPad strikes look={awake(dropLook(jam))} onpress={press(() => board.drop())} />
   </div>
-  <div class="group" role="group" aria-label="Styles">
-    {#each jam.places as view, i (view.style)}
-      <BoardPad
-        strikes
-        look={placeLook(view)}
-        shortcut={`${i + 1}`}
-        onpress={press(() => board.goTo(view.style))}
-      />
-    {/each}
-    <BoardPad look={MORE_LOOK} opens="dialog" onpress={onmore} />
+  <div class="next">
+    <NextCard
+      next={jam.next}
+      onbrowse={press((step) => board.browse(step))}
+      onswap={press((part) => board.swap(part))}
+      {onmix}
+      {canMix}
+    />
   </div>
+  {#if hasGenres}
+    <Genres places={jam.places} onlock={press((style) => board.lock(style))} />
+  {:else}
+    <button class="held" aria-haspopup="dialog" aria-label="Genres: {held}" onclick={onmore}>
+      <span>{held}</span>
+      <span class="lights">
+        {#each lights as colour (colour)}<i style:background={colour}></i>{/each}
+      </span>
+    </button>
+  {/if}
 </div>
 
 <style>
-  /* The place around it says how high a pad is, in `--high`, and how many lie beside each other, in `--pads`. */
+  /*
+   * The place around it says how high a pad is in `--high`, how high both rows of songs are in `--song`, and those of the
+   * genres in `--genres`.
+   */
   .board {
     display: grid;
-    grid-auto-rows: 1fr;
-    gap: calc(2.5 * var(--gap));
+    grid-template-rows: var(--share, none);
+    gap: calc(2 * var(--gap));
     height: 100%;
     /* It never scrolls, and two thumbs that slip apart would make the page larger. */
     touch-action: none;
   }
-  .group {
+  .now {
     display: grid;
-    grid-template-columns: repeat(var(--pads), minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-auto-rows: var(--high);
     gap: var(--gap);
+  }
+  .held {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: var(--blank);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .lights {
+    display: flex;
+    flex: 0 1 150px;
+    height: 14px;
+  }
+  .lights i {
+    flex: 1;
+  }
+  /* A phone held sideways, and a low window: what comes next stands beside what plays. */
+  @media (max-height: 480px), (min-width: 600px) and (max-height: 699px) {
+    .board {
+      grid-template: auto auto / repeat(2, minmax(0, 1fr));
+      column-gap: 12px;
+    }
+    .next {
+      grid-area: 1 / 2 / 3 / 3;
+    }
   }
 </style>

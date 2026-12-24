@@ -2,7 +2,7 @@ import { bytesOf, SAMPLE_RATE, type Pack, type Sound, type SoundId } from '../co
 import { MOST_DECODED_BYTES, type LoopPlayer, type LoopSource } from '../core/jam/ports.ts';
 import { SoundNotStarted, SourceUnreachable } from '../core/ports.ts';
 
-/** Half an hour needs about 28 MB of files. */
+/** Half an hour needs about 35 MB of files. After many taps it is more, and then the oldest have to come again. */
 const MOST_FILE_BYTES = 48_000_000;
 /** So many files are on their way at once, and so many are decoded at once. More would hold up the urgent ones. */
 const AT_ONCE = 3;

@@ -45,6 +45,25 @@ it('knows which DJ played, and which remixes', () => {
   }
 });
 
+it('knows which genres were locked in, and takes only those that there are', () => {
+  for (const styles of [[], ['house', 'dembow']] as const) {
+    const wish = { moods: [], leftOut: [], remixer: { on: true, chosen: [], styles } };
+    createSettings().save({ wish });
+    expect(createSettings().load()).toEqual({ wish });
+  }
+  for (const [styles, known] of [
+    [
+      ['dembow', 'a genre of last year', 7, 'house'],
+      ['house', 'dembow'],
+    ],
+    [{ 0: 'house' }, undefined],
+    ['house', undefined],
+  ]) {
+    getItem.mockReturnValue(JSON.stringify({ wish: { remixer: { on: true, styles } } }));
+    expect(createSettings().load().wish!.remixer!.styles).toEqual(known);
+  }
+});
+
 it.each([7, null, {}, { on: 'yes' }])('takes %j for no choice of DJ', (remixer) => {
   getItem.mockReturnValue(JSON.stringify({ wish: { remixer } }));
   expect(createSettings().load().wish).not.toHaveProperty('remixer');

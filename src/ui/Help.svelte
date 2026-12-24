@@ -9,7 +9,7 @@
 <p>No sound? Turn it up, then close this page and open it again.</p>
 <p class="keys">
   Keys: space plays and pauses, N mixes next, B builds while you hold it,
-  {live ? '1 to 7 go to a style' : '1 to 4 choose how to mix'}.
+  {live ? '1 to 9 lock a genre in' : '1 to 4 choose how to mix'}.
 </p>
 
 <style>

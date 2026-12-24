@@ -1,3 +1,4 @@
+import type { StyleId } from './jam/loops.ts';
 import type { Mood } from './mood.ts';
 import type { Crate } from './ports.ts';
 
@@ -24,6 +25,8 @@ export interface Wish extends Picks {
     readonly on: boolean;
     /** Ids of the crates that play. None at all means every remix. */
     readonly chosen: readonly string[];
+    /** The genres that are locked in while it plays live. None at all means every one. */
+    readonly styles?: readonly StyleId[];
   };
 }
 
@@ -101,7 +104,8 @@ function withRemixer(crates: readonly Crate[], { remixer, ...wish }: Wish): Wish
   const remixes = remixesIn(crates).map(({ id }) => id);
   if (!remixes.length) return wish;
   const chosen = remixer?.chosen.filter((id) => remixes.includes(id)) ?? [];
-  return { ...wish, remixer: { on: remixer?.on ?? !cratesOfDj(crates, wish).length, chosen } };
+  const on = remixer?.on ?? !cratesOfDj(crates, wish).length;
+  return { ...wish, remixer: { ...remixer, on, chosen } };
 }
 
 /**

@@ -3,7 +3,7 @@ import { Booth, HeldSource } from '../../../src/app/booth.ts';
 import { Session } from '../../../src/app/session.ts';
 import { STUDIO_OPTIONS } from '../../../src/app/studio.ts';
 import { WebMixer } from '../../../src/audio/web-mixer.ts';
-import { parsePack, type PadLayer, type StyleId } from '../../../src/core/jam/loops.ts';
+import { parsePack, type PadLayer, type Part, type StyleId } from '../../../src/core/jam/loops.ts';
 import type { LoopPlayer, LoopSource, Night, PlayerReport } from '../../../src/core/jam/ports.ts';
 import type { Clip, Gesture, Score, Stretch } from '../../../src/core/jam/score.ts';
 import { seededRandom } from '../../../src/core/lib/random.ts';
@@ -15,7 +15,9 @@ const TICK_S = 0.25;
 /** Something the listener does. */
 export type JamTouch = { readonly atS: number } & (
   | { readonly type: 'guest' | 'drop' | 'next' | 'buildDown' | 'buildUp' | 'padUp' }
-  | { readonly type: 'style'; readonly style: StyleId }
+  | { readonly type: 'lock'; readonly style: StyleId }
+  | { readonly type: 'browse'; readonly step: 1 | -1 }
+  | { readonly type: 'swap'; readonly part: Part }
   | { readonly type: 'layer'; readonly layer: PadLayer }
   | { readonly type: 'pad'; readonly x: number; readonly y: number }
 );
@@ -96,8 +98,12 @@ function obey(booth: Booth, touch: JamTouch): void {
     case 'buildDown':
     case 'buildUp':
       return booth.holdBuild(touch.type === 'buildDown');
-    case 'style':
-      return booth.goTo(touch.style);
+    case 'lock':
+      return booth.lock(touch.style);
+    case 'browse':
+      return booth.browse(touch.step);
+    case 'swap':
+      return booth.swap(touch.part);
     case 'layer':
       return booth.toggle(touch.layer);
     case 'pad':
