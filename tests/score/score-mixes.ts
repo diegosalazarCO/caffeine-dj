@@ -16,7 +16,7 @@ import type { SoundCommand } from '../../src/core/conductor/state.ts';
 import type { Deck } from '../../src/core/deck.ts';
 import { dipOf } from '../../src/core/foresight.ts';
 import { PHRASE_BARS, sourceAtBeat } from '../../src/core/grid.ts';
-import { mean, quantile, roundTo } from '../../src/core/lib/stats.ts';
+import { quantile, roundTo } from '../../src/core/lib/stats.ts';
 import type { DeckStart, Mix, PlanStyle } from '../../src/core/plan.ts';
 import type { Cues, TrackAnalysis } from '../../src/core/track.ts';
 import { openHarness, type OpenHarness } from '../e2e/audio/open-harness.ts';
@@ -170,14 +170,16 @@ function summary(scores: readonly MixScore[]): Record<string, number> {
   }
   const flams = scores.flatMap(({ flam }) => flam ?? []);
   const apartMs = flams.flatMap(({ ms }) => (ms === undefined ? [] : Math.abs(ms)));
-  if (apartMs.length) {
-    numbers['drums clear in both'] = apartMs.length;
-    numbers['tight, %'] = roundTo(100 * mean(apartMs.map((ms) => Number(ms <= TIGHT_MS))), 0);
-  }
-  if (flams.length)
+  if (apartMs.length) numbers['drums clear in both'] = apartMs.length;
+  if (flams.length) {
+    const tight = apartMs.filter((ms) => ms <= TIGHT_MS).length;
+    if (apartMs.length) numbers['tight, %'] = roundTo((100 * tight) / apartMs.length, 0);
+    // Songs that run apart have no clear strokes on the beats of the mix, just like songs without drums.
+    numbers['tight of all overlaps, %'] = roundTo((100 * tight) / flams.length, 0);
     numbers['maybe half a beat off'] = flams.filter(
       ({ halfBeatPeak = 0 }) => halfBeatPeak > AUDIBLE_PEAK,
     ).length;
+  }
   return numbers;
 }
 
