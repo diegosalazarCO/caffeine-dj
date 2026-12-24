@@ -43,9 +43,9 @@ async function playHour(seed: number) {
   while (evening.nowS < HOUR_S) {
     const isAsleep = random() < 0.001;
     const passedS = isAsleep ? 5 + 55 * random() : 0.1 + 0.9 * random();
-    // Between two ticks somebody listens, too.
+    // Between two ticks somebody listens, too, also while the phone sleeps.
     const nextS = evening.nowS + passedS;
-    for (; startedAt() && !isAsleep && evening.nowS < nextS; evening.nowS += 0.05) {
+    for (; startedAt() && evening.nowS < nextS; evening.nowS += 0.05) {
       const beat = beatOf(evening.state.tempo, evening.nowFrame);
       const heard = evening.player.heardAt(evening.nowFrame);
       if (beat < 0 || LAYERS.some((layer) => heard[layer])) continue;
