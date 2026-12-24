@@ -281,6 +281,25 @@ describe('taking out one layer after the other', () => {
   );
 });
 
+describe('drums that came back by themselves', () => {
+  it('stay when the only other layer is taken out', () => {
+    const evening = new FakeEvening({ pack, seed: 1, nights: [] });
+    evening.start();
+    evening.goOn(30);
+    const { beat } = momentOf(evening);
+    const { hand } = chapterAt(evening.state, beat);
+    const [bed] = hand.beds;
+    const drums = hand.drums[0]!;
+    const { band } = bedOf(pack, bed);
+    const lines = evening.state.lines.map((line) => ({ ...line, bed, stack: { drums, band } }));
+    const outs = PAD_LAYERS.filter((layer) => layer !== 'band');
+    const holds = outs.map((layer) => ({ layer, sound: null, until: beat + 60 }));
+    evening.state = { ...evening.state, lines, holds };
+    evening.happens({ type: 'tap', tap: { type: 'layer', layer: 'band' } });
+    expect(lineAt(evening.state, beat).stack).toEqual({ drums });
+  });
+});
+
 describe('taking out the bass while only a voice sounds with it, which soon has to rest', () => {
   const layersAt = (state: JamState, beat: Beat) =>
     Object.keys(lineAt(state, beat).stack).toSorted();

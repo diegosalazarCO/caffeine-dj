@@ -4,7 +4,6 @@ import {
   HALF_BEATS,
   HINGE_BEATS,
   isKept,
-  isOut,
   isSilent,
   lastIn,
   settle,
@@ -192,9 +191,7 @@ function takeOut({ state: before, loops, moment: { beat } }: Ask, layer: PadLaye
   const holds: readonly Hold[] = [...others, { layer, sound: null, until: beat + OUT_BEATS }];
   const state = { ...cutAt(before, endOf(phraseAt(before, beat))), holds };
   const lines = changeFrom(state, beat, leaving(state, layer, loops));
-  const { stack } = lineAt({ lines }, beat);
-  // Drums that sound although they were taken out are all that is left.
-  if (!isSilent(stack) && !(stack.drums && isOut(holds, 'drums', beat))) return { ...state, lines };
+  if (!isSilent(lineAt({ lines }, beat).stack)) return { ...state, lines };
 
   const back = BAR_BEATS * Math.floor((beat + SILENCE_BEATS) / BAR_BEATS);
   const drums = spareBeat(sceneAt(state, back, loops), 'drums');
