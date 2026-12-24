@@ -120,9 +120,10 @@ of, 10 have a few beats 25 to 50 ms off and 4 are wrong: three with three agains
 
 The tables above are from before version 5, which changed the confidence of beat maps and, with `slips.ts`, moved the beats
 of songs that leave their grid: 95 of the owner's 1,268 by more than 20 ms. On 303 songs of the owner's library that were
-made to drift (`npm run score-drift`, seeds 1 to 3), 273 are sure. Of those, 76 % are on the beat both where they come in and
-where they leave, 91 % in the last bars that our band plays over, and 54 % all through. Where the DJ comes in or leaves, 1 of
-the 1,013 songs that could be judged is more than 20 ms off, and 13 were before `slips.ts`.
+made to drift (`npm run score-drift`, seeds 1 to 3), 273 are sure. Of those, about 85 % are on the beat both where they come in
+and where they leave, 92 % in the last bars that our band plays over, and 58 % all through. The script draws its songs from
+the cache, so compare only runs with the same one: with the version 4 cache the same code gives 78 %. Where the DJ comes in or
+leaves, 1 of the 1,013 songs that could be judged is more than 20 ms off, and 13 were before `slips.ts`.
 
 One song has no known beat, hence 56. What is wrong and sure is half a beat off, all but a few times.
 

@@ -74,6 +74,13 @@ describe('the depth of a mix', () => {
     expect(Math.min(...Object.values(others))).toBeGreaterThan(-3);
   });
 
+  it('is that of the bar which a roll repeats, whatever the live song does after it', () => {
+    // The roll of a glitch begins two bars before the end.
+    expect(dips(breaksOff, song()).glitch).toBeLessThan(-7);
+    const breaksOffLater = song((bar) => (bar === START_BAR + 7 ? -30 : 0));
+    expect(dips(breaksOffLater, song()).glitch).toBeGreaterThan(-1);
+  });
+
   it('is unknown without the levels of both songs', () => {
     expect(mixed(song(), steadyTrack(120), ['blend']).dipLu).toBeUndefined();
     expect(mixed(steadyTrack(120), song(), ['blend']).dipLu).toBeUndefined();

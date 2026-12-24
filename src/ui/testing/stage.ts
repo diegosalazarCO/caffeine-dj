@@ -2,7 +2,7 @@
 // the clock by hand, through `stage` on the window. The public build does not contain this page.
 //
 // It shows the demo, or with `?studio=mac` and `?studio=phone` the owner's playlists. `library` names one
-// of those in libraries.ts, and `leftout` the ids of playlists.
+// of those in libraries.ts, `leftout` the ids of playlists, and `mood` one that was chosen the last time.
 import { mount } from 'svelte';
 import { writable } from 'svelte/store';
 import { DEMO_OPTIONS } from '../../app/demo.ts';
@@ -57,9 +57,10 @@ const source = {
 };
 
 const leftOut = wants.get('leftout')?.split(',') ?? [];
+const moods = MOODS.filter((mood) => mood === wants.get('mood'));
 const options = {
   ...(studio ? { maxSoloBars: 32, nothingPlays: WRONG_SONGS } : DEMO_OPTIONS),
-  wish: { moods: [], leftOut },
+  wish: { moods, leftOut },
 };
 const session = new Session({ mixer, source }, options);
 (mixer as Mixer).movePad = (x, y) => void calls.push(['movePad', x, y]);

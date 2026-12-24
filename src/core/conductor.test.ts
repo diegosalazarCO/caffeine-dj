@@ -132,6 +132,43 @@ it('decides again when the live song glides out of reach of the next one', () =>
   }
 });
 
+describe('where every style would sink at the usual line', () => {
+  /** An outro from some bar on, and a hole in the music. The keys clash, so every style takes 8 bars. */
+  const startBarOf = (outroBar: number, [from, to]: readonly [number, number], preset: Preset) => {
+    const bars = 128;
+    const loudness = (isQuiet: (bar: number) => boolean) => {
+      const all = Array.from({ length: bars }, (_, bar) => (isQuiet(bar) ? -30 : -5));
+      return { low: all, mid: all, high: all };
+    };
+    const inKey = (camelot: string) => ({ bars, key: { camelot, confidence: 1 } });
+    const live = steadyTrack(120, {
+      ...inKey('8A'),
+      cues: { outroBar },
+      levels: loudness((bar) => bar >= from && bar < to),
+    });
+    const next = steadyTrack(120, { ...inKey('2A'), levels: loudness(() => false) });
+    return (play(live, { next, untilS: 200, preset }).mixes[0]!.startS - 0.2) / 2;
+  };
+
+  it('begins 4 bars earlier, or else 4 bars later', () => {
+    expect(startBarOf(96, [0, 0], 'auto')).toBeCloseTo(88, 9);
+    expect(startBarOf(96, [88, 90], 'auto')).toBeCloseTo(84, 9);
+    expect(startBarOf(96, [84, 90], 'auto')).toBeCloseTo(92, 9);
+  });
+
+  it('stays there with a style that the listener chose', () => {
+    for (const hole of [
+      [88, 90],
+      [84, 90],
+    ] as const)
+      expect(startBarOf(96, hole, 'blend')).toBeCloseTo(88, 9);
+  });
+
+  it('leaves the live song a phrase alone', () => {
+    expect(startBarOf(16, [8, 12], 'auto')).toBeCloseTo(12, 9);
+  });
+});
+
 describe('a song that cannot overlap the next one', () => {
   const at100 = steadyTrack(100);
   const cooling = steadyTrack(120, { cues: { mixOutBar: 61 } });

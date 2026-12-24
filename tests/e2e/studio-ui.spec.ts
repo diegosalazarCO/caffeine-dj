@@ -126,6 +126,18 @@ test('a mood without songs says so and why, and nothing moves when they arrive',
   expect(await places()).toEqual(before);
 });
 
+test('a mood from the last time says that its songs are still to come', async ({ page }) => {
+  await open(page, 'phone&library=fresh&mood=hacker');
+  await say(page, { measuring: { done: 5, total: 340 } });
+  await expect(page.getByText('No songs for this mood yet')).toBeVisible();
+  await expect(page.getByText('Still listening to your songs: 5 of 340.')).toBeVisible();
+  await expect(page.getByText('You can start already')).toBeHidden();
+  await expect(startSet(page)).toBeDisabled();
+  await pad(page, 'Hacker').tap();
+  await expect(page.getByText('You can start already')).toBeVisible();
+  await expect(startSet(page)).toBeEnabled();
+});
+
 test('on the phone another mood is two taps away, and the next song is from it', async ({
   page,
 }) => {

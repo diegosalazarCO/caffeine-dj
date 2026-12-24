@@ -53,8 +53,8 @@ it('counts complete bars of the right metre', () => {
 it.each([
   ['its drop', { dropBar: 16, liftBars: [16, 24] }, 16],
   [
-    'an earlier lift, when the drop comes late',
-    { mixInBar: 8, dropBar: 60, liftBars: [24, 60] },
+    'the last lift up to bar 32, when the drop comes late',
+    { mixInBar: 8, dropBar: 60, liftBars: [12, 24, 60] },
     24,
   ],
   ['a late drop, when nothing before it is full', { mixInBar: 60, dropBar: 60 }, 60],

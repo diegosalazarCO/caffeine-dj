@@ -52,10 +52,10 @@
       </p>
       {#if hasPads && allLeftOut}
         <button class="link" onclick={() => onwish({ leftOut: [] })}>Use all playlists</button>
-      {:else if hasPads && !view.message && measuring}
+      {:else if hasPads && measuring && (!view.message || !view.songs)}
         <p>
           Still listening to your songs: {grouped(measuring.done)} of {grouped(measuring.total)}.
-          You can start already.
+          {#if view.canStart}You can start already.{/if}
         </p>
       {/if}
     </div>
@@ -102,6 +102,7 @@
     flex-wrap: wrap;
     place-content: start;
     align-items: baseline;
+    column-gap: 16px;
     height: 40px;
     margin-top: -10px;
     text-wrap: balance;
@@ -109,7 +110,7 @@
 
   /* As high as a thumb needs, and still on the line of the words. */
   .kept .link {
-    margin: -14px 0 -14px 16px;
+    margin: -14px 0;
   }
 
   .foot {

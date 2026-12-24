@@ -153,6 +153,8 @@ describe('relay', () => {
     expect(openAt('outgoing', 32)).toEqual(['mid']);
     expect(openAt('incoming', 40)).toEqual(['high', 'low', 'mid']);
     expect(openAt('outgoing', 40)).toEqual([]);
+    // The new voices are there under the old ones by then, or the music would sink.
+    expect(laneAt(plan, 'incoming', 'mid', 32)).toBeCloseTo(-12);
   });
 
   it('sends the last beat of each band into the echo', () => {

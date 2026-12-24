@@ -93,7 +93,7 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 - Ignore names starting with a dot (`.DS_Store`, `._Title.webm`) and symbolic links. `sendFile` opens none either.
 - The analysis is the core's, run on the samples of `decodeMonoWithLog` from `shared/ffmpeg.ts`, with loudness from ffmpeg's
   `ebur128=peak=true:dualmono=true` (without `dualmono`, mono files read 3 LU too quiet). Digital silence measures
-  minus infinity, which JSON turns into `null`. The browser and the Mac must
+  minus infinity, which JSON turns into `null`. The Mac and the scripts must
   agree on where a beat is, so never write a second analyser here.
 - Types and validators for the API live in `src/core/bridge-api.ts`, so the site and the bridge cannot
   drift apart.
