@@ -13,7 +13,13 @@ import { LoopRig } from './loop-rig.ts';
 
 /** Every sound that was ever started, and every strip that was ever made. */
 const { sources, strips, clock } = vi.hoisted(() => ({
-  sources: [] as { loopStart?: number; loopEnd?: number; startS: number; offsetS: number }[],
+  sources: [] as {
+    loopStart?: number;
+    loopEnd?: number;
+    startS: number;
+    offsetS: number;
+    stopS: number;
+  }[],
   strips: [] as {
     isConnected: boolean;
     followed: number;
@@ -74,6 +80,7 @@ vi.stubGlobal(
   class {
     startS = 0;
     offsetS = 0;
+    stopS = Infinity;
     constructor(_: unknown, options: object) {
       Object.assign(this, options);
       sources.push(this);
@@ -82,7 +89,9 @@ vi.stubGlobal(
     start(startS: number, offsetS: number) {
       Object.assign(this, { startS, offsetS });
     }
-    stop() {}
+    stop(stopS: number) {
+      this.stopS = stopS;
+    }
   },
 );
 vi.stubGlobal(
@@ -202,6 +211,17 @@ it('takes back what has not begun, and puts it in order again', async () => {
   ]);
   void rig.leave(SAMPLE_RATE + 7 * BEAT);
   expect(strips[0]!.moves).toHaveLength(3);
+});
+
+it('ends a riff that the new score leaves out where the pickup of its voice begins', async () => {
+  const { rig, at } = openRig();
+  const sung: Sound = { ...loop('sung'), once: true, lead: 4800 + 2 * BEAT };
+  await Promise.all([loop('a'), sung].map((sound) => rig.load(sound, fileOf(sound))));
+  rig.play(score([clip('riff', 'a')]));
+  at(5);
+  rig.play(score([clip('voice', 'sung', 8)], 8));
+  // It is heard from beat 6 on, and takes 30 ms to come in.
+  expect(sources[0]!.stopS * SAMPLE_RATE - SAMPLE_RATE).toBeCloseTo(6 * BEAT + 1440, 2);
 });
 
 it('counts once what is not there or comes too late, and plays it as soon as it can', async () => {

@@ -188,7 +188,7 @@
 
 {#snippet pads()}
   {#if jam && board}
-    {const awake = (look: PadLook) => (jam.hand.length ? look : asleep(look))}
+    {const awake = (look: PadLook) => (jam.isAwake ? look : asleep(look))}
     <BoardPad strikes look={awake(guestLook(jam))} onpress={() => board.guest()} />
     <BoardPad strikes look={awake(dropLook(jam))} onpress={() => board.drop()} />
     <!-- Without room for the genres, their button opens the same. -->

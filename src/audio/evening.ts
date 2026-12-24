@@ -1,5 +1,6 @@
 import {
   BAR_BEATS,
+  liesOver,
   ROOMS,
   SAMPLE_RATE,
   type Layer,
@@ -127,8 +128,8 @@ export class Evening {
     for (const strand of this.strands) {
       if (going.has(strand)) continue;
       this.cut(strand, lineFrame, nowFrame);
-      // The last word of a voice that is over may still be heard.
-      if (voice && strand.plan.layer === 'voice' && strand.endFrame > goneFor(voice))
+      // A riff plays up to its line, and the last word of a voice that is over even longer.
+      if (voice && liesOver(strand.plan.layer) && strand.endFrame > goneFor(voice))
         strand.endAt(goneFor(voice), nowFrame);
     }
     const started = fresh.map((plan) => this.start(plan, held.get(plan.sound)!.buffer!, nowFrame));

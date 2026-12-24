@@ -19,7 +19,7 @@ type Tonight = Pick<JamState, 'pack' | 'seed' | 'nights' | 'locked' | 'taps' | '
 const MOST_SEEN = 12;
 
 /** The styles that may be played: those that are locked in, as far as the pack has them. */
-export function allowedIn({ pack, locked }: Pick<JamState, 'pack' | 'locked'>): readonly StyleId[] {
+function allowedIn({ pack, locked }: Pick<JamState, 'pack' | 'locked'>): readonly StyleId[] {
   const styles = pack.styles.filter((style) => locked.includes(style));
   return styles.length ? styles : pack.styles;
 }
@@ -58,7 +58,8 @@ function styleFrom(tonight: Tonight, styles: readonly StyleId[]): StyleId | unde
   const route = chapters.map(({ style }) => style);
   const since = route.findLastIndex((style) => style !== route.at(-1)) + 1;
   const stay = drawStay(locked.length > 0, steadyDiceFor(tonight, 'stay', since));
-  return nextStyle({ styles, nights, route }, stay, diceFor(tonight, 'style', route.length));
+  const journey = { styles, nights, route, areLocked: locked.length > 0 };
+  return nextStyle(journey, stay, diceFor(tonight, 'style', route.length));
 }
 
 const dealOf = (
@@ -96,7 +97,7 @@ export function browsed(
 /** The same variation with another song for one part. Null when no other one fits. */
 export function withSwap(
   tonight: Tonight,
-  { style, hand, seen, at }: Shown,
+  { style, hand, swapped: before = [], seen, at }: Shown,
   part: Part,
   atHand: ReadonlySet<SoundId>,
 ): Shown | null {
@@ -104,5 +105,6 @@ export function withSwap(
   const order: Random = steadyDiceFor(tonight, 'order', PARTS.indexOf(part));
   const other = swapped(deal, hand, part, order, diceFor(tonight, 'tap', 0));
   if (!other) return null;
-  return { style, hand: other, tapped: true, seen: seen.with(at, { style, hand: other }), at };
+  const now = { style, hand: other, swapped: [...new Set([...before, part])] };
+  return { ...now, tapped: true, seen: seen.with(at, now), at };
 }

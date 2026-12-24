@@ -3,11 +3,15 @@ import { buildPlan } from '../core/conductor/build.ts';
 import { EFFECT_LEAD_S } from '../core/conductor/state.ts';
 import { openingOf } from '../core/jam/hand.ts';
 import {
+  canBrowse,
   keepsOf,
+  momentAt,
   newJam,
+  nextVariation,
   nightOf,
   stepJam,
   wantsOf,
+  type Hand,
   type JamEvent,
   type JamState,
   type Tap,
@@ -88,6 +92,8 @@ export class Jam {
   private longestWaitFrames = 0;
   /** The phrase in which the night book was written last. */
   private notedAt: Beat | null = null;
+  /** Came for one that could not be had any more, so the listener did not choose it. */
+  private standIn: Hand | null = null;
 
   constructor(parts: JamParts) {
     this.parts = parts;
@@ -123,9 +129,17 @@ export class Jam {
   }
 
   tick() {
-    if (this.phase === 'playing') this.step({ type: 'tick' });
+    // Nobody is in a hurry yet, so what the listener put together waits for a Mac that is only away for a moment.
+    const isPatient = this.phase === 'waiting' && this.parts.shelf.isAway;
+    if (this.phase !== 'playing' && !isPatient) return this.makeDo();
+    this.step({ type: 'tick' });
+    if (this.phase === 'playing') this.replaceLost();
+  }
+
+  /** Before the start: opens with something else if a part of the opening cannot be had now. */
+  makeDo() {
     // With nothing decoded the DJ cannot start, but it sees to it that what opens can be had.
-    else this.step({ type: 'start', atFrame: 0 }, NOTHING);
+    this.step({ type: 'start', atFrame: 0 }, NOTHING);
   }
 
   /** Before the start, those that are about what comes next count for what opens. The others do nothing then. */
@@ -179,7 +193,7 @@ export class Jam {
     const longestWaitS = this.longestWaitFrames / SAMPLE_RATE;
     const stock: Stock = {
       ...{ ready: shelf.ready, atHand: this.atHand, holds: (id) => shelf.holds(id) },
-      report: { ...player.report, longestWaitS },
+      ...{ standIn: this.standIn, report: { ...player.report, longestWaitS } },
     };
     if (this.phase !== 'playing') return describeBeforeStart(this.state, stock);
     return describeJam(this.state, stock, player.nowFrame());
@@ -195,6 +209,23 @@ export class Jam {
     const { shelf } = this.parts;
     if (this.phase === 'playing' || !this.isUrgent) return shelf.atHand;
     return new Set([...shelf.atHand].filter((id) => shelf.holds(id)));
+  }
+
+  /**
+   * The DJ itself looks only shortly before the turn of the next variation whether it can be had. When one of the files that
+   * it opens with is gone for good, nobody has to wait for that. While the Mac is only away, it can still come.
+   */
+  private replaceLost() {
+    const { state, atHand } = this;
+    const { shelf, player } = this.parts;
+    const { hand } = state.next;
+    if (shelf.isAway || openingOf(state.pack, hand).every((id) => atHand.has(id))) return;
+    const moment = momentAt(state, player.nowFrame());
+    // One that is written already can be played, and the arrows are about that one.
+    if (nextVariation(state, moment.beat) !== state.next) return;
+    if (!canBrowse(state, 1, { ready: shelf.ready, atHand }, moment)) return;
+    this.tap({ type: 'browse', step: 1 });
+    this.standIn = this.state.next.hand;
   }
 
   private nowS(): number {

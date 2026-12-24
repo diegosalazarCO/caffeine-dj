@@ -5,8 +5,8 @@
 // of those in libraries.ts, `leftout` the ids of playlists, and `mood` and `figure` what was chosen the last time.
 // `library=live` has the live Remixer, played by fake-booth.ts, and `dj=selector` begins with the other DJ. There, `locked`
 // names the genres that were locked in the last time, `held` layers whose files are still on their way, or the `next`
-// variation, `missing` genres without enough loops, and `single` parts with one song only. `titles=long` has long ones. With
-// `run` the clock goes by itself, for somebody who looks.
+// variation, `missing` genres without enough loops, and `single` parts with one song only. `titles=long` has long ones, and
+// with `guest=none` no song fits as a guest. With `run` the clock goes by itself, for somebody who looks.
 import { mount } from 'svelte';
 import { writable } from 'svelte/store';
 import { DEMO_OPTIONS } from '../../app/demo.ts';
@@ -91,6 +91,7 @@ const booth =
         missing: new Set(wants.get('missing')?.split(',')),
         single: new Set(wants.get('single')?.split(',')),
         hasLongTitles: wants.get('titles') === 'long',
+        hasGuests: wants.get('guest') !== 'none',
         tapped: (...call) => void calls.push(call),
       })
     : null;
@@ -110,6 +111,8 @@ const stage = {
   calls,
   commands: () => mixer.commands.map(({ type }) => type),
   view: () => player.view(),
+  /** How often the rows of the grid were worked out. */
+  handReads: () => booth?.handReads,
   async advance(seconds: number) {
     for (let left = seconds; left > 1e-9; left -= TICK_S) {
       mixer.timeS += Math.min(TICK_S, left);

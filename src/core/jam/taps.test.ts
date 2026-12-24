@@ -2,6 +2,7 @@
 // judged by the scores alone, so by what a listener would hear.
 import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../lib/random.ts';
+import { isSame } from '../lib/same.ts';
 import { chapterAt, lineAt, phraseAt, phrasesOf, soundingAt } from './course.ts';
 import { anyTap, FakeEvening } from './fake-evening.ts';
 import {
@@ -17,9 +18,17 @@ import {
   soundsAt,
 } from './fake-moments.ts';
 import { fakePack } from './fake-pack.ts';
-import { bedOf, fitsOver } from './hand.ts';
-import { canBringIn, isGuest, loopsFor, nextVariation, wantsOf, type JamState } from './jam.ts';
-import { isDrum, isInBed, PAD_LAYERS, type PadLayer } from './loops.ts';
+import { bedOf, fitsOver, hostsOf, soundsOf } from './hand.ts';
+import {
+  canBringIn,
+  canCallGuest,
+  isGuest,
+  loopsFor,
+  nextVariation,
+  wantsOf,
+  type JamState,
+} from './jam.ts';
+import { isDrum, isInBed, PAD_LAYERS, STYLES, type PadLayer, type SoundId } from './loops.ts';
 import { heardAt, heardIn, newKeysOverEcho, nightFrom } from './measures.ts';
 import type { Beat } from './score.ts';
 import { isKept } from './stacks.ts';
@@ -111,10 +120,15 @@ describe('1,000 taps on layers at any moment', () => {
     for (const { layer, from, bar, after } of between) {
       expect(from - bar).toBeLessThanOrEqual(isDrum(layer) ? 8 : layer === 'voice' ? 28 : 16);
       const tempo = after.tempo.findLast((each) => each.beat <= from)!;
-      if (!isDrum(layer) && tempo.beat > 0) starts.push(from - tempo.beat);
+      if (isDrum(layer) || tempo.beat === 0) continue;
+      const wait = from - tempo.beat;
+      starts.push(wait);
+      if (phraseAt(after, tempo.beat - 1).ending === 'throw')
+        expect(wait).toBeGreaterThanOrEqual(8);
     }
     expect(starts.length).toBeGreaterThan(4);
-    expect(Math.min(...starts)).toBe(8);
+    // Without a throw at the end of the old tempo nothing rings on, and there is nothing to wait for.
+    expect(Math.min(...starts)).toBe(0);
   });
 
   it('keep a layer in for 16 bars, unless the music moves on to where it does not fit', () => {
@@ -394,16 +408,18 @@ describe('200 taps on Drop at any moment', () => {
   });
   const usual = tries.filter(({ isAway }) => !isAway);
 
-  it('leave the band and a riff from the next bar line on, for 4 to 7 bars', () => {
+  it('leave the band with a riff or percussion from the next bar line on, for 4 to 7 bars', () => {
     expect(usual.length).toBeGreaterThan(100);
     for (const { bar, heard, after, before } of usual) {
       const drop = phraseAt(after, bar);
       expect(drop).toMatchObject({ kind: 'break', from: bar, ending: 'stop' });
       expect([16, 20, 24, 28]).toContain(drop.beats);
       for (let at = bar; at < bar + drop.beats - 2; at++) {
-        const { band, hats, riff: _, fx: __, ...others } = soundsAt(heard, at);
+        const { band, hats, riff, perc, fx: _, ...others } = soundsAt(heard, at);
         expect(others).toEqual({});
-        expect(band ?? hats).toBeDefined();
+        expect(band ?? hats ?? perc).toBeDefined();
+        // The percussion is there where no riff fits.
+        expect(riff && perc).toBeUndefined();
         if (lineAt(before, bar - 1).stack.band) expect(band).toBeDefined();
       }
     }
@@ -486,15 +502,16 @@ describe('200 taps on Guest at any moment', () => {
     expect(answered).toBeGreaterThan(0.9 * calls.length);
   });
 
-  it('bring one of another style, but where a style is alone in its tempo', () => {
+  it('bring one of another style, but where a style has no other one for a host', () => {
     let count = 0;
     for (const { bar, guestAt, after } of calls) {
       const from = firstBeat(bar, (at) => guestAt(at) !== undefined);
       if (from > bar + 12) continue;
       const { style } = chapterAt(after, from);
-      const isAlone = style === 'house' || style === 'dembow';
-      const isOther = pack.loops.get(guestAt(from)!)!.style !== style;
-      if (isOther === !isAlone) count++;
+      const hosts = hostsOf(style);
+      const guest = pack.loops.get(guestAt(from)!)!.style;
+      expect(hosts).toContain(guest);
+      if (guest !== style || hosts.length === 1) count++;
     }
     expect(count).toBeGreaterThan(0.85 * calls.length);
   });
@@ -503,6 +520,163 @@ describe('200 taps on Guest at any moment', () => {
     const goodbyes = tries.filter(({ wasHere }) => wasHere);
     expect(goodbyes.length).toBeGreaterThan(5);
     for (const { beat, guestAt } of goodbyes) expect(guestAt(beat)).toBeUndefined();
+  });
+});
+
+/** Moments in evenings of one genre each, and with the Mac there or away. */
+const guestMoments = (count: number, isAway: boolean) =>
+  Array.from({ length: count }, (_, i) => {
+    const evening = new (isAway ? CutOffEvening : FakeEvening)({
+      ...night(50_000 + i),
+      ...(i % 10 < 9 && { locked: [STYLES[i % 10]!] }),
+    });
+    evening.start();
+    evening.goOn(40 + ((i * 37) % 400));
+    return { evening, state: evening.state, moment: momentOf(evening) };
+  });
+/** The Mac is away, and beside what plays only one loop in forty is left. */
+class CutOffEvening extends FakeEvening {
+  override get atHand(): ReadonlySet<SoundId> {
+    const { pack: all, seed } = this.state;
+    const left = [...all.loops.keys()].filter((_, i) => i % 40 === seed % 40);
+    return new Set([...wantsOf(this.state, this.nowFrame), ...left]);
+  }
+}
+const guestTap = { type: 'guest' } as const;
+
+describe('Guest in one genre after the other', () => {
+  it('only ever is of a style that is a host of the one that plays', () => {
+    const strangers: string[] = [];
+    let count = 0;
+    for (const { evening } of guestMoments(300, false)) {
+      evening.tap(guestTap);
+      const { asked, holds } = evening.state;
+      const call = asked.find(({ tap }) => tap.type === 'guest');
+      const sound = holds.find(({ layer }) => layer === call?.layer)?.sound;
+      if (!call || !sound) continue;
+      count++;
+      const { style } = chapterAt(evening.state, call.from);
+      const { style: from } = pack.loops.get(sound)!;
+      if (!hostsOf(style).includes(from)) strangers.push(`${from} in ${style}`);
+    }
+    expect(count).toBeGreaterThan(200);
+    expect(strangers).toEqual([]);
+  });
+
+  it.each([
+    ['there', false],
+    ['away', true],
+  ] as const)('can be tapped exactly where it does something, with the Mac %s', (_, isAway) => {
+    const count = { can: 0, cannot: 0 };
+    for (const { evening, state, moment } of guestMoments(300, isAway)) {
+      const can = canCallGuest(state, evening, moment);
+      evening.tap(guestTap);
+      const wishesOf = ({ holds, waiting }: JamState) => [holds, waiting];
+      expect(can).toBe(!isSame(wishesOf(evening.state), wishesOf(state)));
+      count[can ? 'can' : 'cannot']++;
+    }
+    expect(count.can).toBeGreaterThan(30);
+    if (isAway) expect(count.cannot).toBeGreaterThan(30);
+  });
+
+  it('can be tapped while one is on its way, and while it waits for its loop', () => {
+    for (const { evening, state, moment } of guestMoments(40, false)) {
+      if (!canCallGuest(state, evening, moment)) continue;
+      evening.tap(guestTap);
+      // Not even a Mac that is gone by now changes that: it can still be sent away.
+      const nothing = { ready: new Set<SoundId>(), atHand: new Set<SoundId>() };
+      expect(canCallGuest(evening.state, nothing, momentOf(evening))).toBe(true);
+      const waiting = [{ tap: guestTap, sounds: [] }];
+      expect(canCallGuest({ ...state, holds: [], waiting }, nothing, moment)).toBe(true);
+    }
+  });
+
+  it('cannot be tapped before the start', () => {
+    const evening = new FakeEvening(night(1));
+    expect(canCallGuest(evening.state, evening, momentOf(evening))).toBe(false);
+  });
+});
+
+describe('Drop, tapped after a layer was taken out', () => {
+  it.each(['band', 'riff', 'hats'] as const)('leaves the %s out until all comes back', (layer) => {
+    const random = seededRandom(6);
+    let count = 0;
+    for (const { evening, beat } of moments(night(50000), 150, random)) {
+      if (!isIn(evening.state, layer, beat)) continue;
+      evening.tap({ type: 'layer', layer });
+      evening.goOn(3);
+      const moment = momentOf(evening);
+      if (phraseAt(evening.state, moment.beat).kind === 'break') continue;
+      const heard = heardAfter({ ...moment, evening }, { type: 'drop' }, 40);
+      const drop = phrasesOf(evening.state).find(
+        ({ kind, from }) => kind === 'break' && from >= moment.bar,
+      )!;
+      const back = drop.from + drop.beats;
+      for (let at = drop.from; at < back; at++)
+        expect(soundsAt(heard, at)[layer], `beat ${at} of ${drop.from}`).toBeUndefined();
+      if (layer !== 'riff') expect(soundsAt(heard, back)[layer]).toBeDefined();
+      count++;
+    }
+    expect(count).toBeGreaterThan(layer === 'riff' ? 5 : 40);
+  });
+});
+
+describe('Drop, tapped between two tempos', () => {
+  it('leaves everything as it is while the next variation is not decoded', () => {
+    let count = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const evening = new SlowEvening({ ...night(seed), locked: ['rock', 'house', 'dembow'] });
+      evening.start();
+      while (evening.nowS < 1500) {
+        const { state } = evening;
+        const { beat, bar } = momentOf(evening);
+        const hinge = phraseAt(state, beat);
+        // On its first beat it is a line like any other.
+        if (hinge.kind !== 'hinge' || bar === hinge.from) {
+          evening.goOn(1, 1);
+          continue;
+        }
+        const heard = new Set(soundsOf(pack, chapterAt(state, beat).hand));
+        evening.missing = new Set([...pack.loops.keys()].filter((id) => !heard.has(id)));
+        expect(evening.tap({ type: 'drop' })).toBeNull();
+        expect(evening.state.lines).toEqual(state.lines);
+        evening.missing = new Set();
+        count++;
+        evening.goOn(10);
+      }
+    }
+    expect(count).toBeGreaterThan(20);
+  });
+});
+
+describe('Guest, tapped twice', () => {
+  it('sends away the one that was called, also when it comes only with the next variation', () => {
+    const others: string[] = [];
+    let count = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const evening = new FakeEvening(night(seed));
+      evening.start();
+      while (evening.nowS < 1500) {
+        evening.goOn(3);
+        const { beat } = momentOf(evening);
+        const { from } = nextVariation(evening.state, beat);
+        if (from - beat > 16) continue;
+        const twice = evening.fork();
+        const calledIn = ({ asked, holds }: JamState) =>
+          asked.flatMap(({ tap, layer }) =>
+            tap.type === 'guest' ? (holds.find((h) => h.layer === layer && h.sound) ?? []) : [],
+          );
+        twice.tap({ type: 'guest' });
+        const [first] = calledIn(twice.state);
+        if (!first) continue;
+        count++;
+        twice.tap({ type: 'guest' });
+        const [second] = calledIn(twice.state);
+        if (second) others.push(`${seed}, beat ${beat}: ${first.sound}, then ${second.sound}`);
+      }
+    }
+    expect(count).toBeGreaterThan(300);
+    expect(others).toEqual([]);
   });
 });
 
@@ -583,7 +757,9 @@ describe('Guest, tapped one bar before the tempo changes', () => {
         const from = other.state.asked.find(({ tap }) => tap.type === 'guest')?.from;
         if (from === undefined) continue;
         answered++;
-        expect(from === bar || from >= hinge.from + hinge.beats + 8, `${bar}: ${from}`).toBe(true);
+        const echo = hinge.ending === 'throw' ? 8 : 0;
+        const isAfterIt = from >= hinge.from + hinge.beats + echo;
+        expect(from === bar || isAfterIt, `${bar}: ${from}`).toBe(true);
       }
     }
     expect(count).toBeGreaterThan(40);
@@ -657,7 +833,7 @@ describe('the grid with the loops of a layer', () => {
 });
 
 describe('a bed that was tapped in', () => {
-  const nights = Array.from({ length: 12 }, (_, i) => {
+  const nights = Array.from({ length: 15 }, (_, i) => {
     const evening = new FakeEvening(night(90 + i));
     evening.start();
     return evening;

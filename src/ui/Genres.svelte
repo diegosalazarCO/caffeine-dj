@@ -6,9 +6,11 @@
 
   interface Props {
     places: readonly PlaceView[];
+    /** They act as soon as a finger comes down. Not where a finger may want to scroll. */
+    strikes?: boolean;
     onlock: (style: StyleId) => void;
   }
-  const { places, onlock }: Props = $props();
+  const { places, strikes = false, onlock }: Props = $props();
 </script>
 
 <!-- What the DJ may play while the music is on, in words and as pads. The place around it says how high those are. -->
@@ -17,7 +19,7 @@
     <b>{genresHeld(places)}</b>{#if !places.some(({ isLocked }) => isLocked)}, or tap the ones you
       want{/if}
   </p>
-  <StylePads {places} {onlock} />
+  <StylePads {places} {strikes} {onlock} />
 </div>
 
 <style>

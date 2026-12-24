@@ -186,8 +186,8 @@ them while they played, as in Launchpad or Remixlive. The DJ should also change 
   can go and still sound like themselves. A beat is a whole number of samples, 27,648 or 20,736, so loops never drift apart, and
   three bars of the slow tempo are exactly four of the fast one.
 - **Every loop has 8 bars,** or 4 for drums. The owner heard parts of 4, 6 and 8 bars that did not meet. A loop that joins in bar 5 plays its own bar 5.
-- **The tempo changes in two bars of its own**, the "hinge" in the code. Drums, riff and voice leave, the band rings on under a filter that opens
-  upwards, a rise leads into the new tempo, and a hit lands on its first beat. The new band enters later, when the echo of the old
+- **The tempo changes in two bars of its own**, the "hinge" in the code. Kick, snare, percussion, riff and voice leave, the band and the hats go on under a
+  filter that opens upwards, a rise leads into the new tempo, and a hit lands on its first beat. The new band enters later, when the echo of the old
   key has gone. In the first version the bass left at once and there was no rise and no hit: the level fell by up to 11.9 LU.
   Now it is 6.4 at most in the same evenings, less than in some breaks.
 - **Bass and band always come from the same bars of the same song,** and a voice or riff sounds only over the bands that the Mac
@@ -200,8 +200,8 @@ them while they played, as in Launchpad or Remixlive. The DJ should also change 
   change over, a song is the other one.
 - **Silence is allowed when the listener makes it.** Whoever takes out the last layer hears up to four bars of nothing, and then the drums
   come back. Anything else would bring in something nobody asked for.
-- **An evening opens without drums** for four bars, so that two kicks never meet when one DJ takes over from the other.
-- **A tapped layer waits between two tempos** until the new one has begun, and what has a key two bars more.
+- **An evening opens without a kick** for four bars, so that two kicks never meet when one DJ takes over from the other.
+- **A tapped layer waits between two tempos** until the new one has begun, and what has a key two bars more where the echo of the old tempo rings on.
 - **A change of DJ waits one second,** so that a change of mind is not heard. Once a song fades for the loops, they always come in first,
   even if the listener changes back: the other way there could be a long silence while the Mac was away.
 - **When loops appear on the Mac while a remix plays,** the remix goes on until the set stops or the DJ is changed. With loops there, the
@@ -210,7 +210,7 @@ them while they played, as in Launchpad or Remixlive. The DJ should also change 
 - **The last 10 ms of a loop are blended into its beginning** (`closeSeam`). Opus writes the two ends a little differently, and going
   round clicked at 4.9e-4, above our limit of 3e-4. Chromium also decodes every loop 24 samples short and as much too early, and Safari
   does not, so every file has a margin on both sides.
-- **Which loops there are** is up to the Mac: 503 loops from 120 songs at the moment. A loop the owner does not like can be banned by name.
+- **Which loops there are** is up to the Mac. A loop the owner does not like can be banned by name.
 
 ### The second version
 
@@ -236,10 +236,23 @@ hi-hats and the like as layers of their own, "like Remixlive".
   off there passed everywhere. Now such a voice is left out, and a guest needs a good score by itself.
 - **The spec wanted two things that exclude each other:** 3 to 5 variations in each genre, and 3 to 6 changes of genre in an hour. We keep the
   first, so it is 3 to 5 changes in half an hour. Whoever wants fewer locks some genres in, and with one of them there is no change at all.
-- **After a change of tempo only drums play for two bars.** So a new key never sounds over the echo of the old one, and between two rooms with
-  another echo the old one is cut on the line.
-- **A guest in House or Dembow is another song of the same genre,** because each of them is alone in its tempo. In the other rooms it is a voice or
-  a riff of a near genre, and only now and then: a colour and not the rule.
+- **After a change of tempo nothing with a key plays while the echo of the old one rings,** which is two bars, whatever is tapped. Between two rooms with
+  another echo the old one is cut on the line, so there is no throw and no wait. The DJ itself always begins with four bars of drums.
+- **A guest in House, Dembow or Tropical is another song of the same genre,** because no near genre has their tempo. In the other rooms it is a voice or
+  a riff of a near genre, one guest in five, or more where only those fit: a colour and not the rule. A guest that the listener calls is of a near
+  genre whenever one fits. At first the pad brought any voice of the tempo, so in Tropical always one of a rock or metal genre.
+- **The card is true.** A song that the listener swaps in goes before every other wish of the DJ, so it is always heard. In the first draft a lead was
+  not, one time in seven. No voice sounds that the card does not name. Swapping may bring more than four songs together, because a limit would leave
+  two songs to choose from and not eleven.
+- **Each genre that is locked in gets its turn.** The wish for a near genre alone kept one of three out for a whole hour, in half of all sets of three.
+- **Three hard cuts an hour at most,** with 700 bars between two of them. The owner wants smooth changes, and 400 bars still allowed more in the
+  fast genres. The price is that two carries follow each other more often, and about once an hour three or more: the smoothest way
+  there is, so we take that over a cut.
+- **A quiet place still has something over the chords:** a lead, a voice, the bass or percussion. Since the drums are split, chords with hats alone were
+  7 LU below the evening, and up to 17. Breaks weigh more than before, or this rule would have made them rare. The Mac leaves out chords that
+  almost stop for a bar, and lifts those of all club songs, which lie 10 LU below their kick.
+- **When the Mac gets other loops during an evening,** it goes on with what is in both packs or already on the phone, and opens the new pack with the
+  next evening. A next variation that needs a file that is gone for good is replaced at once. While the Mac is only away, what the listener chose waits.
 - **"Mix now" lets a variation that has just begun play one phrase first.** Otherwise two quick taps would sound like zapping.
 - **Kick, snare and hats come from two methods that decide together:** a small network, trained on the Mac with single strokes that came with Logic,
   and one that learns the sounds of a loop from the loop itself. On 17 loops with known parts they reach 24.9, 9.9 and 6.9 dB for kick,

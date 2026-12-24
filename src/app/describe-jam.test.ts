@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chapterAt, phrasesOf } from '../core/jam/course.ts';
+import { chapterAt, endOf, phrasesOf } from '../core/jam/course.ts';
 import { anyTap, FakeEvening } from '../core/jam/fake-evening.ts';
 import { fakePack } from '../core/jam/fake-pack.ts';
 import { bedOf, openingOf, soundOf, soundsOf } from '../core/jam/hand.ts';
@@ -26,7 +26,7 @@ import {
 import { beatOf, frameOf, type Beat, type Clip, type Stretch } from '../core/jam/score.ts';
 import { seededRandom } from '../core/lib/random.ts';
 import { describeBeforeStart, describeJam, describeJamMoment, type Stock } from './describe-jam.ts';
-import type { JamView, PartView } from './jam-view.ts';
+import type { JamView, PadState, PartView } from './jam-view.ts';
 
 const pack = fakePack();
 const REPORT = { late: 0, longestWaitS: 1, bytes: 84e6 };
@@ -151,7 +151,7 @@ describe('a variation', () => {
   });
 
   it('says when a drop comes', () => {
-    expect(moment(jam(), 63).message).toBeNull();
+    expect(moment(jam(), 62).message).toBeNull();
     expect(moment(jam(), 80).message).toBe('Drop in 4 bars');
     expect(moment(jam(), 93).message).toBe('Drop in 1 bar');
     expect(pads(jam(), 80).dropInBars).toBe(4);
@@ -222,7 +222,7 @@ describe('the next variation', () => {
     ['guest', 'Handing over'],
     ['drop', 'Dropping'],
     ['cut', 'Dropping'],
-    ['hinge', 'Echoing out'],
+    ['hinge', 'Sweeping'],
   ] as const)('that comes by %s has its own words', (way, words) => {
     const state = { ...changing, chapters: [opening, { ...carry, way }] };
     expect(moment(state, 170).message).toBe(words);
@@ -310,12 +310,39 @@ describe('the pads of the layers', () => {
     expect(layer(state, 101, 'bass').mine).toBe(false);
   });
 
+  it('are the listener’s only while they do what the listener wanted', () => {
+    const [mine, other] = rock.hats;
+    const [own, second] = rock.beds.map((bed) => partOf(bed, 'bass').id);
+    const holding = (layer: PadLayer, sound: SoundId | null, ...clips: Clip[]) =>
+      jam({ holds: [{ layer, sound, until: 100 }], clips });
+    const hats = holding('hats', mine!, clip('hats', mine!, 0, 32), clip('hats', other!, 32, 64));
+    expect(layer(hats, 8, 'hats').mine).toBe(true);
+    // The loop had to go. What the DJ plays there now is its own choice, and so is the rest after it.
+    expect(layer(hats, 40, 'hats')).toMatchObject({ state: 'in', mine: false });
+    expect(layer(hats, 70, 'hats')).toMatchObject({ state: 'out', mine: false });
+    const back = holding('hats', mine!, clip('hats', mine!, 64));
+    expect(layer(back, 50, 'hats')).toMatchObject({ state: 'coming', mine: true });
+
+    // From the tap on, also while the loop before it goes on up to the next bar line.
+    const asked = [{ tap: { type: 'loop', sound: mine! }, layer: 'hats', from: 12 }] as const;
+    const clips = [clip('hats', other!, 0, 12), clip('hats', mine!, 12)];
+    const tapped = { ...holding('hats', mine!, ...clips), asked };
+    expect(layer(tapped, 9, 'hats')).toMatchObject({ state: 'in', inBeats: 3, mine: true });
+
+    // A bass changes with its bed and stays wanted.
+    const bass = holding('bass', own!, clip('bass', second!, 0, 32));
+    expect(layer(bass, 8, 'bass').mine).toBe(true);
+    expect(layer(bass, 40, 'bass')).toMatchObject({ state: 'out', mine: false });
+    expect(layer(holding('bass', null), 40, 'bass')).toMatchObject({ state: 'out', mine: true });
+  });
+
   it('show a guest that is still on its way on the pad on which it will play', () => {
     const riff = loopsOf('metal', 'riff')[0]!.id;
     const state = jam({ waiting: [{ tap: { type: 'guest' }, sounds: [riff] }] });
     expect(layer(state, 8, 'riff')).toMatchObject({ state: 'loading', style: 'metal' });
     expect(layer(state, 8, 'voice').state).toBe('out');
-    expect(pads(state, 8).guest).toEqual({ style: 'metal', state: 'loading' });
+    const { song } = pack.loops.get(riff)!;
+    expect(pads(state, 8).guest).toEqual({ style: 'metal', song, state: 'loading' });
   });
 
   it('say when there is nothing that fits', () => {
@@ -326,11 +353,11 @@ describe('the pads of the layers', () => {
   });
 
   it('tell of a guest from another style, up to the end of the phrase if nobody says when it goes', () => {
-    const guest = loopsOf('metal', 'voice')[0]!.id;
+    const { id: guest, song } = loopsOf('metal', 'voice')[0]!;
     const state = jam({ clips: [...band(rock, 0), clip('voice', guest, 32, 64)] });
     expect(pads(state, 15).guest).toBeNull();
-    expect(pads(state, 20).guest).toEqual({ style: 'metal', state: 'coming', inBeats: 12 });
-    const here = { style: 'metal', state: 'in', barsLeft: 6 };
+    expect(pads(state, 20).guest).toEqual({ style: 'metal', song, state: 'coming', inBeats: 12 });
+    const here = { style: 'metal', song, state: 'in', barsLeft: 6 };
     expect(pads(state, 41).guest).toEqual(here);
     const open = jam({ clips: [...band(rock, 0), clip('voice', guest, 32)] });
     expect(pads(open, 41).guest).toEqual(here);
@@ -450,6 +477,23 @@ describe('the grid', () => {
     expect(kick!.loops[0]).toMatchObject({ style: 'rock', song: songOf(rock.kick[0]!) });
   });
   const songOf = (id: SoundId) => pack.loops.get(id)!.song;
+
+  it('is worked out only when somebody reads it, and only once', () => {
+    let looks = 0;
+    class Watched extends Set<SoundId> {
+      override has(id: SoundId) {
+        looks++;
+        return super.has(id);
+      }
+    }
+    const view = describeJam(jam(), stockOf(everything, new Watched(everything)), at(jam(), 8));
+    const untilRead = looks;
+    const { hand } = view;
+    expect(looks).toBeGreaterThan(untilRead);
+    const once = looks;
+    expect(view.hand).toBe(hand);
+    expect(looks).toBe(once);
+  });
 });
 
 describe('a tap at any moment of an evening', () => {
@@ -477,27 +521,29 @@ describe('a tap at any moment of an evening', () => {
     return other.state.holds.some((hold) => hold.sound !== null && !holds.includes(hold));
   };
 
-  it('does something exactly where a silent layer or loop says so', () => {
+  type Tapped = readonly (readonly [Tap, PadState])[];
+  const layersOf = ({ layers }: JamView): Tapped =>
+    layers.map(({ layer, state }) => [{ type: 'layer', layer }, state]);
+  const loopsOf = ({ hand }: JamView): Tapped =>
+    hand.flatMap(({ loops }) =>
+      loops.map(({ sound, state }) => [{ type: 'loop', sound }, state] as const),
+    );
+  it.each([
+    ['layer', layersOf, { out: 500, none: 0 }, 1],
+    // The grid has about 60 loops at each moment. Nearly all of them can come in, so a part of those is enough.
+    ['loop', loopsOf, { out: 1000, none: 10 }, 0.2],
+  ] as const)('does something exactly where a silent %s says so', (_, tapsOf, least, share) => {
     const seen = { out: 0, none: 0 };
-    for (const evening of moments(400)) {
-      const { layers, hand } = viewOf(evening);
-      const taps = [
-        ...layers.map(({ layer, state }) => [{ type: 'layer', layer }, state] as const),
-        ...hand.flatMap(({ loops }) =>
-          loops.map(({ sound, state }) => [{ type: 'loop', sound }, state] as const),
-        ),
-      ];
-      for (const [tap, state] of taps) {
-        if (state !== 'out' && state !== 'none') continue;
+    for (const evening of moments(400))
+      for (const [tap, state] of tapsOf(viewOf(evening))) {
+        if (state !== 'none' && (state !== 'out' || random() > share)) continue;
         seen[state]++;
         expect(isAnswered(evening, tap), `${JSON.stringify(tap)} is ${state}`).toBe(
           state === 'out',
         );
       }
-    }
-    // The grid has only loops that can come in, but a layer can be without any, and some have to wait for other chords.
-    expect(seen.none).toBeGreaterThan(10);
-    expect(seen.out).toBeGreaterThan(1000);
+    expect(seen.none).toBeGreaterThanOrEqual(least.none);
+    expect(seen.out).toBeGreaterThan(least.out);
   });
 
   it('shows a guest or a drop at once', () => {
@@ -514,6 +560,25 @@ describe('a tap at any moment of an evening', () => {
       }
     expect(count.guest).toBeGreaterThan(100);
     expect(count.drop).toBeGreaterThan(100);
+  });
+
+  it('counts down to a drop from the tap on, up to the beat on which it lands', () => {
+    const count = { drop: 0, atOnce: 0 };
+    for (const evening of moments(200)) {
+      if (viewOf(evening).dropInBars !== null) continue;
+      const { beat } = momentAt(evening.state, evening.nowFrame);
+      evening.tap({ type: 'drop' });
+      const { state } = evening;
+      const drop = phrasesOf(state).find(({ kind, from }) => kind === 'break' && from >= beat)!;
+      const left = () => endOf(drop) - beatOf(state.tempo, evening.nowFrame);
+      for (; left() > 1e-6; evening.goOn(0.2, 0.2))
+        expect(viewOf(evening).dropInBars).toBe(Math.ceil(left() / 4 - 1e-6));
+      count.drop++;
+      if (drop.from === beat) count.atOnce++;
+    }
+    expect(count.drop).toBeGreaterThan(100);
+    // Tapped in the last beat before the line on which it begins.
+    expect(count.atOnce).toBeGreaterThan(20);
   });
 
   it('shows on the card what the listener chose there, and can do what it offers', () => {

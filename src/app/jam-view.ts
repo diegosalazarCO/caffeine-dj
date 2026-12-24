@@ -88,7 +88,7 @@ export interface JamReport extends PlayerReport {
 }
 
 /** A voice or riff of a song that the variation is not made of, from the tap that asked for it to its last beat. */
-export type GuestView = { readonly style: StyleId } & (
+export type GuestView = { readonly style: StyleId; readonly song: string } & (
   | { readonly state: 'loading' }
   | { readonly state: 'coming'; readonly inBeats: number }
   | { readonly state: 'in'; readonly barsLeft: number }
@@ -101,9 +101,13 @@ export interface JamView {
   readonly places: readonly PlaceView[];
   readonly next: NextView;
   readonly guest: GuestView | null;
+  /** A tap on Guest would do something now: bring one in, or take out the one that is there or on its way. */
+  readonly canCallGuest: boolean;
   /** A drop is on its way, by the DJ or a tap. */
   readonly dropInBars: number | null;
-  /** Empty before the start. */
+  /** Something plays, so the pads of the layers can be tapped. False before the start. */
+  readonly isAwake: boolean;
+  /** Empty before the start. It is worked out when it is read, so only the sheet that shows it may read it. */
   readonly hand: readonly HandRow[];
   readonly report: JamReport;
 }

@@ -22,7 +22,10 @@ import { draw, freshness, type Random } from './journey.ts';
 import { liesOver, type Loop, type PadLayer, type Part, type SoundId } from './loops.ts';
 import type { Hand } from './state.ts';
 
-/** With more songs at once nobody can tell what a variation is made of. */
+/**
+ * So many songs the DJ deals at most, and with another bed the riff gives way before a fifth one comes in. Whoever swaps
+ * single parts can go beyond it: they chose each song and see it on the card.
+ */
 const MOST_SONGS = 4;
 
 /**

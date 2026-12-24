@@ -12,6 +12,7 @@ import {
   type DrumLayer,
   type Pack,
   type PadLayer,
+  type Part,
   type RoomId,
   type SoundId,
 } from './loops.ts';
@@ -27,6 +28,8 @@ export interface Scene {
   readonly temper: Temper;
   /** The loops of the hand that can sound now. */
   readonly choice: Choice;
+  /** The parts for which the listener chose the song. */
+  readonly swapped: readonly Part[];
   readonly ready: ReadonlySet<SoundId>;
   readonly holds: readonly Hold[];
   /** What was heard and written so far. Empty only before the first phrase. */
@@ -41,11 +44,14 @@ export interface Scene {
 
 /** The echo of the old key has to be gone before a new bed, voice or riff comes in. */
 export const ECHO_BEATS = 2 * BAR_BEATS;
-/** The new tempo has begun, and the throw at the end of the old one still rings. Only drums may sound with it. */
-export function isEchoing({ phrases }: Pick<Scene, 'phrases'>, at: Beat): boolean {
+/** When that echo is gone, as heard from this beat. 0 where the last change of tempo ended without a throw. */
+export function echoEndAt(phrases: readonly Phrase[], at: Beat): Beat {
   const last = phrases.findLast(({ kind, from, beats }) => kind === 'hinge' && from + beats <= at);
-  return last?.ending === 'throw' && at < last.from + last.beats + ECHO_BEATS;
+  return last?.ending === 'throw' ? last.from + last.beats + ECHO_BEATS : 0;
 }
+/** The new tempo has begun, and the throw at the end of the old one still rings. Only drums may sound with it. */
+export const isEchoing = ({ phrases }: Pick<Scene, 'phrases'>, at: Beat): boolean =>
+  at < echoEndAt(phrases, at);
 
 export const NOTHING: Stack = {};
 
@@ -63,13 +69,14 @@ export const isSilent = (stack: Stack): boolean => !layersIn(stack).length;
 export const drumsIn = (stack: Stack): number => layersIn(stack).filter(isDrum).length;
 
 /**
- * Whether this can stand alone for some bars. Hats alone are a hole and not a quiet place, and so is a band without drums
- * that has nothing over it: by itself it is 5 to 11 LU below the whole stack.
+ * Whether this can stand alone for some bars. Without a kick it takes the band and something with a body of its own.
+ * Snare and hats have none, since the drums are split into thin layers: with a band they are 6 to 7 LU below the evening,
+ * and up to 17. That is a hole and not a quiet place. With a riff, a voice, a bass or percussion it is 1 to 3.
  */
 export function carries(stack: Stack): boolean {
-  const { kick, snare, bass, band, riff, voice } = stack;
-  const hasBeat = drumsIn(stack) > 1 || ((kick ?? snare) && layersIn(stack).length > 1);
-  return !!hasBeat || (band !== undefined && (riff ?? voice ?? bass) !== undefined);
+  const { kick, perc, bass, band, riff, voice } = stack;
+  if (kick) return layersIn(stack).length > 1;
+  return band !== undefined && (riff ?? voice ?? bass ?? perc) !== undefined;
 }
 
 /** The percussion is a whole beat without its kick, so these two of its own song would sound twice with it. */

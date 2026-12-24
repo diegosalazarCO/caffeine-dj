@@ -82,7 +82,7 @@ the grid of beats begins anew after a change of tempo.
 - `player.late` has to be 0 and `mostBytes` under 115,000,000.
 - In a break the band plays with a riff or a voice, usually 1 to 4 LU below the median and 7 at the lowest, and a peak is up to 5 above. That is the
   form of the music. A band alone is a hole, unless the listener made it or it is the two bars between two tempos.
-- The only silences are the first half second, the two beats before a cut into another style, 0.8 to 1.1 s, and up to 4 bars after the listener took out the last
+- The only silences are the first half second, the two beats before a cut into another variation, 0.8 to 1.3 s, and up to 4 bars after the listener took out the last
   layer. Before a drop a rise fills the two beats: a silence there means that the rise is missing.
 - `score-jam` makes no sound: 400 evenings in twenty seconds, for how varied they are and whether a rule breaks.
 - A pack with sounds of the owner's songs lies outside the repository, and so must the WAV and the report.

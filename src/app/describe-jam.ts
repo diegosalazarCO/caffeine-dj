@@ -1,9 +1,10 @@
 // What the screen gets of the live Remixer. A variation is shown as if it were a song, so everything that knows songs
 // works for it as well.
-import { phraseAt } from '../core/jam/course.ts';
+import { endOf, phraseAt } from '../core/jam/course.ts';
 import { openingOf, soundOf, soundsOf } from '../core/jam/hand.ts';
 import {
   canBringIn,
+  canCallGuest,
   canBrowse,
   canHurry,
   canSwap,
@@ -34,6 +35,7 @@ import {
   type StyleId,
 } from '../core/jam/loops.ts';
 import { beatOf, frameOf, type Beat, type Clip } from '../core/jam/score.ts';
+import { isKept } from '../core/jam/stacks.ts';
 import { asShare } from '../core/lib/share.ts';
 import type { PlanStyle } from '../core/plan.ts';
 import type { Track } from '../core/ports.ts';
@@ -62,7 +64,8 @@ const LIKE: Readonly<Record<Way, PlanStyle>> = {
   guest: 'relay',
   drop: 'dropCut',
   cut: 'dropCut',
-  hinge: 'echo',
+  // The old band leaves under a filter that opens. Only some changes of tempo have an echo.
+  hinge: 'sweep',
 };
 
 export type JamMoment = Pick<
@@ -74,6 +77,8 @@ export type JamMoment = Pick<
 export interface Stock extends Loops {
   /** On the phone, as a file at least. */
   readonly holds: (sound: SoundId) => boolean;
+  /** The hand that took the place of one that cannot be had any more, which was not the choice of the listener. */
+  readonly standIn?: Hand | null;
   readonly report: JamReport;
 }
 
@@ -84,11 +89,12 @@ export function describeJamMoment(
   nowFrame: number,
 ): JamMoment {
   const beat = beatOf(state.tempo, nowFrame);
+  const moment = momentAt(state, nowFrame);
   const { live, coming } = onStage(state, beat);
   const near = coming && beat >= coming.turn[0] - NEAR_BEATS ? coming : null;
   const phase = !near ? 'CRUISING' : beat < near.turn[0] ? 'PHASE_LOCKING' : 'TRANSITIONING';
   const next = nextView(state, live, coming, ready);
-  const drop = dropAt(state, beat);
+  const drop = dropAt(state, beat, moment);
   // What comes next, and when, is on its own card.
   const announced = () => {
     if (drop !== null) return inBars('Drop', drop - beat);
@@ -105,7 +111,7 @@ export function describeJamMoment(
       lengthS: secondsBetween(state, ...near.turn),
     },
     message: announced(),
-    canMixNext: canHurry(state, momentAt(state, nowFrame)),
+    canMixNext: canHurry(state, moment),
   };
 }
 
@@ -125,14 +131,20 @@ export function describeJam(state: JamState, stock: Stock, nowFrame: number): Ja
   const moment = momentAt(state, nowFrame);
   const now: Now = { state, loops: stock, moment, beat };
   const { live, coming } = onStage(state, beat);
-  const drop = dropAt(state, beat);
+  const drop = dropAt(state, beat, moment);
+  let rows: readonly HandRow[] | undefined;
   return {
     layers: PAD_LAYERS.map((layer) => layerView(now, layer)),
     places: placesOf(state, live.style, (coming ?? state.next).style),
     next: cardOf(state, stock, moment),
     guest: guestOf(state, beat),
+    canCallGuest: canCallGuest(state, stock, moment),
+    isAwake: true,
     dropInBars: drop === null ? null : barsIn(drop - beat),
-    hand: PAD_LAYERS.map((layer) => handRow(now, layer)),
+    // Most of the work here, for a grid that is seldom on the screen. So only whoever reads it pays for it, and only once.
+    get hand() {
+      return (rows ??= PAD_LAYERS.map((layer) => handRow(now, layer)));
+    },
     report: stock.report,
   };
 }
@@ -146,7 +158,8 @@ export function describeBeforeStart(state: JamState, stock: Stock): JamView {
     })),
     places: placesOf(state, null, state.next.style),
     next: cardOf(state, stock, momentAt(state, 0)),
-    ...{ guest: null, dropInBars: null, hand: [], report: stock.report },
+    ...{ guest: null, canCallGuest: false, isAwake: false, dropInBars: null, hand: [] },
+    report: stock.report,
   };
 }
 
@@ -176,10 +189,14 @@ function onStage({ chapters }: JamState, beat: Beat) {
 }
 
 /** The line on which everything comes back, while a break leads there or one was tapped. */
-function dropAt(state: JamState, beat: Beat): Beat | null {
+function dropAt(state: JamState, now: Beat, { beat }: Moment): Beat | null {
   const tapped = state.asked.find(({ tap }) => tap.type === 'drop');
-  const { kind, from, beats } = phraseAt(state, Math.max(beat, tapped?.from ?? beat));
-  return kind === 'break' && beat < from + beats ? from + beats : null;
+  // What is heard counts first, or the countdown would be gone before the drop. A break that is tapped in the last beat
+  // before a line begins at once, so it is written and no longer asked for.
+  const drop = [Math.max(now, tapped?.from ?? now), beat]
+    .map((at) => phraseAt(state, at))
+    .find(({ kind }) => kind === 'break');
+  return drop && now < endOf(drop) ? endOf(drop) : null;
 }
 
 const idOf = (number: number) => `jam-${number}`;
@@ -291,23 +308,31 @@ const isNear = (at: Beat | null, { beat }: Now) => at !== null && at - beat <= N
 
 /** What the listener asked for is announced from the tap on: between two tempos it can take 7 bars. */
 const isAnnounced = (now: Now, clip: Clip | null): clip is Clip =>
-  clip !== null &&
-  (isNear(clip.from, now) ||
-    now.state.asked.some(({ layer, from }) => layer === clip.layer && from > now.beat));
+  clip !== null && (isNear(clip.from, now) || isAsked(now, clip.layer));
 
-function holdOn({ state, beat }: Now, layer: PadLayer) {
-  return state.holds.find((hold) => hold.layer === layer && hold.until > beat);
+/** Tapped in, and not heard yet. */
+const isAsked = ({ state, beat }: Now, layer: Clip['layer']) =>
+  state.asked.some((each) => each.layer === layer && each.from > beat);
+
+/**
+ * The listener took this layer out, or put in the loop that is shown there or about to come. Once their loop had to go, what
+ * the DJ plays there is its own choice, and so is a rest.
+ */
+function isMine(now: Now, layer: PadLayer, shown: SoundId | undefined): boolean {
+  const { state, beat } = now;
+  const hold = state.holds.find((each) => each.layer === layer && each.until > beat);
+  if (!hold) return false;
+  return hold.sound === null || isAsked(now, layer) || isKept(hold, { [layer]: shown });
 }
 
 function layerView(now: Now, layer: PadLayer): LayerView {
   const { sounding, following } = clipsIn(now, layer);
-  const hold = holdOn(now, layer);
   const show = (state: PadState, sound?: SoundId, changeAt?: Beat): LayerView => {
     const loop = now.state.pack.loops.get(sound ?? '');
     return {
       ...{ layer, state, style: loop?.style ?? null, song: loop?.song ?? null },
       inBeats: changeAt === undefined ? null : wholeOf(changeAt - now.beat),
-      mine: hold !== undefined,
+      mine: isMine(now, layer, sound),
     };
   };
   if (sounding) {
@@ -381,7 +406,7 @@ function cardOf(state: JamState, stock: Stock, moment: Moment): NextView {
     }),
     canGoOn: canBrowse(state, 1, stock, moment),
     canGoBack: canBrowse(state, -1, stock, moment),
-    mine: tapped,
+    mine: tapped && hand !== stock.standIn,
   };
 }
 
@@ -392,24 +417,26 @@ function isOnItsWay(pack: Pack, hand: Hand, { holds, atHand }: Stock): boolean {
 }
 
 function guestOf(state: JamState, beat: Beat): GuestView | null {
-  const styleOf = (sound: SoundId | null | undefined) => state.pack.loops.get(sound ?? '')?.style;
+  const loopOf = (sound: SoundId | null | undefined) => {
+    const loop = state.pack.loops.get(sound ?? '');
+    return loop && { style: loop.style, song: loop.song };
+  };
   const isGuestTap = ({ tap }: { readonly tap: Tap }) => tap.type === 'guest';
   // The DJ remembers a tap for a while after it is heard.
   const asked = state.asked.find((each) => isGuestTap(each) && each.from > beat);
-  const called = styleOf(state.holds.find(({ layer }) => layer === asked?.layer)?.sound);
-  if (asked && called)
-    return { style: called, state: 'coming', inBeats: wholeOf(asked.from - beat) };
-  const awaited = styleOf(state.waiting.find(isGuestTap)?.sounds[0]);
-  if (awaited) return { style: awaited, state: 'loading' };
+  const called = loopOf(state.holds.find(({ layer }) => layer === asked?.layer)?.sound);
+  if (asked && called) return { ...called, state: 'coming', inBeats: wholeOf(asked.from - beat) };
+  const awaited = loopOf(state.waiting.find(isGuestTap)?.sounds[0]);
+  if (awaited) return { ...awaited, state: 'loading' };
 
   const guest = state.clips
     .filter(({ layer, to }) => liesOver(layer) && (to ?? Infinity) > beat)
     .toSorted((a, b) => a.from - b.from)
     .find(({ sound, from }) => isGuest(state, sound, Math.max(from, beat)));
-  const style = styleOf(guest?.sound);
-  if (!guest || !style || guest.from - beat > NEAR_BEATS) return null;
-  if (guest.from > beat) return { style, state: 'coming', inBeats: wholeOf(guest.from - beat) };
+  const named = loopOf(guest?.sound);
+  if (!guest || !named || guest.from - beat > NEAR_BEATS) return null;
+  if (guest.from > beat) return { ...named, state: 'coming', inBeats: wholeOf(guest.from - beat) };
   const phrase = phraseAt(state, beat);
   const end = guest.to ?? phrase.from + phrase.beats;
-  return { style, state: 'in', barsLeft: Math.max(0, barsIn(end - beat)) };
+  return { ...named, state: 'in', barsLeft: Math.max(0, barsIn(end - beat)) };
 }

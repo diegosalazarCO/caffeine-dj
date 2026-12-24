@@ -54,6 +54,18 @@ export function cutKnots(knots: readonly Knot[], atS: number, rest: number): Kno
   return [...kept, [almostS, valueAtTime(knots, almostS, rest)], [atS, rest]];
 }
 
+/**
+ * The same lines for a parameter that others move until `freeAtS`. What had to be reached by then is reached 5 ms later,
+ * as two values at one time are a jump, and a jump clicks.
+ */
+export function waitKnots([first, ...rest]: readonly Knot[], freeAtS: number): Knot[] {
+  if (!first) return [];
+  return [
+    [Math.max(first[0], freeAtS), first[1]],
+    ...rest.map(([atS, value]): Knot => [Math.max(atS, freeAtS + STEP_S), value]),
+  ];
+}
+
 function valueAtTime(knots: readonly Knot[], timeS: number, before: number): number {
   if (timeS < (knots[0]?.[0] ?? Infinity)) return before;
   const times = knots.map(([atS]) => atS);

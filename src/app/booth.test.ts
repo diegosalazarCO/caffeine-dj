@@ -20,6 +20,7 @@ import { seededRandom } from '../core/lib/random.ts';
 import { SoundNotStarted, SourceUnreachable, type Crate, type TrackFile } from '../core/ports.ts';
 import { REMIX_PREFIX } from '../core/wish.ts';
 import { HeldSource } from './booth.ts';
+import type { JamView } from './jam-view.ts';
 import {
   fakeStudio,
   listenTo,
@@ -337,6 +338,25 @@ describe('an evening that cannot begin', () => {
   });
 });
 
+describe('the grid in the sheet', () => {
+  it('is read by nobody on the way to the screen, so a tick does not work it out', async () => {
+    const studio = await playing({}, 5);
+    const jam = studio.booth['jam']!;
+    const describePads = jam.pads.bind(jam);
+    let reads = 0;
+    const get = (view: JamView, key: string) => {
+      if (key === 'hand') reads++;
+      return Reflect.get(view, key);
+    };
+    vi.spyOn(jam, 'pads').mockImplementation(() => new Proxy(describePads(), { get }));
+    await studio.wait(3);
+    studio.booth.toggle('kick');
+    expect(reads).toBe(0);
+    expect(studio.shown.view.jam!.hand).toHaveLength(PAD_LAYERS.length);
+    expect(reads).toBe(1);
+  });
+});
+
 describe('what moves with the sound', () => {
   it('hears both variations in the one mix there is', async () => {
     const studio = await playing();
@@ -450,6 +470,52 @@ describe('a Mac that goes away', () => {
     expect(await studio.until(() => layersOf(studio).length > 0)).toBeLessThan(7);
   });
 
+  it('for a moment leaves the opening that the listener put together', async () => {
+    const studio = await fakeStudio();
+    const { booth, loops, shown } = studio;
+    await studio.wait(1);
+    booth.browse(1);
+    loops.isSlow = true;
+    booth.browse(1);
+    booth.swap('bed');
+    const { hand } = brainOf(studio).next;
+    loops.isAwake = false;
+    loops.deliver();
+    await studio.wait(1);
+    expect(shown.view.offline).toBe(true);
+    expect(nextOf(studio)).toMatchObject({ state: 'loading', mine: true });
+    loops.isAwake = true;
+    loops.isSlow = false;
+    // The clock of the sound stands still, so the page asks.
+    await booth.refresh();
+    await studio.wait(1);
+    expect(shown.view.offline).toBe(false);
+    expect(brainOf(studio).next.hand).toBe(hand);
+    expect(nextOf(studio)).toMatchObject({ state: 'ready', mine: true, canGoBack: true });
+  });
+
+  it('is not waited for by a start, nor by a song that plays: the phone opens with what it holds', async () => {
+    for (const isSinging of [false, true]) {
+      const studio = await playing({ songs: 2 }, 60);
+      const { booth } = studio;
+      await studio.choose(false);
+      await studio.until(() => studio.heard().songs.length > 0, 20);
+      await studio.wait(10);
+      if (!isSinging) {
+        void studio.session.leave();
+        await studio.wait(3);
+      }
+      studio.setAwake(false);
+      booth.lose();
+      await studio.choose(true);
+      const { found, look } = listenTo(studio);
+      if (!isSinging) await studio.start();
+      const tookS = await studio.until(() => layersOf(studio).length > 0, 20, look);
+      expect(tookS).toBeLessThan(5);
+      if (isSinging) expect(found.silences).toEqual([]);
+    }
+  });
+
   it('before the loops are known keeps the choice, and finds them when it is back', async () => {
     const studio = await fakeStudio({ isAwake: false });
     const { shown, booth } = studio;
@@ -530,8 +596,23 @@ describe('loops that the Mac has only later', () => {
     const studio = await playing();
     const { booth, loops, player } = studio;
     loops.shelf = fakePack(2);
+    const reads = loops.reads.length;
     await booth.refresh();
-    await bandGoesOn(studio, 30);
+    await studio.wait(1);
+    // The evening goes on with what the phone holds of the old ones, and nobody asks for the others.
+    expect(loops.reads).toHaveLength(reads);
+    const chapters = () => brainOf(studio).chapters.length;
+    const before = chapters();
+    const { found, look } = listenTo(studio);
+    let loading = 0;
+    await studio.wait(300, () => {
+      look();
+      if (nextOf(studio).state === 'loading') loading++;
+    });
+    expect(found).toMatchObject({ silences: [], songs: 0 });
+    expect(loading).toBe(0);
+    expect(chapters() - before).toBeGreaterThan(1);
+    expect(loops.reads).toHaveLength(reads);
     const { sound } = player.scores.at(-1)!.clips[0]!;
     expect(fakePack().loops.has(sound) || fakePack().effects.has(sound)).toBe(true);
     // The same ones again are no news.
@@ -539,6 +620,50 @@ describe('loops that the Mac has only later', () => {
     await booth.refresh();
     await studio.wait(5);
     expect(studio.shown.view.phase).not.toBe('IDLE');
+  });
+});
+
+describe('a file that is gone for good', () => {
+  /** A next variation whose kick the phone does not hold yet. */
+  async function choosing(seed: number) {
+    const studio = await playing({ seed }, 3);
+    const { booth, loops } = studio;
+    loops.isSlow = true;
+    do booth.browse(1);
+    while (booth['shelf'].holds(brainOf(studio).next.hand.kick[0]!));
+    return { studio, hand: brainOf(studio).next.hand };
+  }
+
+  it('gives its variation up at once for another one of the genre', async () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const { studio, hand } = await choosing(seed);
+      const { loops } = studio;
+      const { style } = nextOf(studio);
+      loops.missing.add(hand.kick[0]!);
+      loops.isSlow = false;
+      loops.deliver();
+      await studio.wait(1);
+      expect(brainOf(studio).next.hand.kick).not.toContain(hand.kick[0]);
+      // The listener did not choose this one.
+      expect(nextOf(studio)).toMatchObject({ style, state: 'ready', mine: false });
+      studio.booth.swap('drums');
+      expect(nextOf(studio).mine).toBe(true);
+    }
+  });
+
+  it('is not one that waits for the Mac to come back', async () => {
+    const { studio, hand } = await choosing(1);
+    const { loops } = studio;
+    loops.isAwake = false;
+    loops.deliver();
+    await studio.wait(4);
+    expect(studio.shown.view.offline).toBe(true);
+    expect(brainOf(studio).next.hand).toBe(hand);
+    loops.isAwake = true;
+    loops.isSlow = false;
+    await studio.wait(6);
+    expect(brainOf(studio).next.hand).toBe(hand);
+    expect(nextOf(studio)).toMatchObject({ state: 'ready', mine: true });
   });
 });
 
@@ -810,10 +935,10 @@ describe('the card of what comes next', () => {
         expect(tookS).toBeLessThan(4);
         const reads = loops.reads.slice(length);
         expect(new Set(reads).size).toBe(reads.length);
-        await studio.wait(1);
-        const shelf = booth['shelf'];
-        const isThere = soundsOf(fakePack(), hand).every((id) => shelf.ready.has(id));
-        expect(isThere).toBe(true);
+        // What the change of variation needs at the same moment can come first.
+        const isThere = () =>
+          soundsOf(fakePack(), hand).every((id) => booth['shelf'].ready.has(id));
+        expect(await studio.until(isThere, 20, lookAndDeliver)).toBeLessThan(3);
         const { number } = chapterAt(brainOf(studio), beatNow(studio));
         await studio.until(
           () => shown.view.live!.track.id === `jam-${number + 1}`,

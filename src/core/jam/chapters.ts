@@ -56,12 +56,12 @@ const movedTo = (next: NextChapter, from: Beat): NextChapter => {
 /** What the DJ sees from here on: tonight so far, and the hand of this variation. */
 export function sceneFor(
   state: JamState,
-  { style, hand, from }: Pick<Chapter, 'style' | 'hand' | 'from'>,
+  { style, hand, from, swapped = [] }: Pick<Chapter, 'style' | 'hand' | 'from' | 'swapped'>,
   { ready }: Loops,
 ): Scene {
   const { pack, seed, holds, lines, writtenTo } = state;
   return {
-    ...{ pack, holds, lines, ready, since: from },
+    ...{ pack, holds, lines, ready, swapped, since: from },
     room: STYLE[style].room,
     temper: temperOf(seed),
     choice: choiceOf(pack, hand, ready),
@@ -222,7 +222,8 @@ export function beginChapter(state: JamState, loops: Loops, way: Way): JamState 
 /** Two bars in which the old tempo rings out. The next chapter begins right behind them, in its own one. */
 function writeHinge(state: JamState, loops: Loops): JamState {
   const scene = sceneFor(state, state.chapters.at(-1)!, loops);
-  const draft = drawHinge(scene, diceFor(state, 'phrase', scene.at));
+  const { room } = STYLE[state.next.style];
+  const draft = drawHinge(scene, room, diceFor(state, 'phrase', scene.at));
   return addPhrase(state, scene, draft, state.lines.at(-1)!.anchor);
 }
 
@@ -235,18 +236,21 @@ export function endingWith(state: JamState, ending: Phrase['ending']): JamState 
 
 // ===== Which way =====
 
-/** A cut is the hardest way, so it is rare. */
+/** A cut is the hardest way, so it is rare: with this rest no hour has more than three, not even in the fastest room. */
 const COMMON_CUT = 0.4;
-const CUT_REST_BEATS = 400 * BAR_BEATS;
+const CUT_REST_BEATS = 700 * BAR_BEATS;
+/** Whether the last cut before this beat is so near that no other one may come. */
+export const isCutResting = (chapters: readonly Chapter[], beat: Beat): boolean =>
+  chapters.some(({ way, from }) => way === 'cut' && from < beat && beat - from < CUT_REST_BEATS);
 
 /** Before the last phrase of a chapter: whether it already has to lead up to a drop or a cut. */
 function drawEarlyWay(state: JamState, scene: Scene, random: Random): Way | null {
   const { temper, phrases, at } = scene;
   const last = state.chapters.at(-1)!.way;
   const isAfterStop = phrases.at(-1)?.ending === 'stop';
-  const lastCut = state.chapters.findLast(({ way }) => way === 'cut')?.from ?? -Infinity;
+  const isResting = isCutResting(state.chapters, at + LOOP_BEATS);
   const canDrop = last !== 'drop' && sincePeak(scene) >= 1 && canBreak(scene);
-  const canCut = last !== 'cut' && !isAfterStop && at + LOOP_BEATS - lastCut >= CUT_REST_BEATS;
+  const canCut = last !== 'cut' && !isAfterStop && !isResting;
   const canGuest = last !== 'guest' && isGuestLikely(state, scene);
   const options = [
     ['drop', canDrop ? temper.drop : 0],
@@ -271,8 +275,9 @@ function drawLateWay(state: JamState, loops: Loops): Way {
     ['carry', last === 'carry' ? 0 : carry],
     ['guest', last !== 'guest' && canGuest ? guest : 0],
   ] as const;
-  // Twice the same way in a row is a habit, and a cut can always be made.
-  return draw(options, ([, chance]) => chance, diceFor(state, 'way', scene.at))?.[0] ?? 'cut';
+  // Twice the same way in a row is a habit, but better than two cuts that are near each other.
+  const other = isCutResting(state.chapters, scene.at) ? 'carry' : 'cut';
+  return draw(options, ([, chance]) => chance, diceFor(state, 'way', scene.at))?.[0] ?? other;
 }
 
 function beginNext(state: JamState, loops: Loops): JamState {
@@ -337,7 +342,7 @@ function writePhrase(state: JamState, loops: Loops, left: number, isLate: boolea
     ...afterTurn(chapter),
     ...(way === 'drop' && { kind: 'break' }),
     ...(way === 'cut' && { ending: 'stop' }),
-    noBreak: left === 2 && !isOther && chapter.way === 'carry',
+    noBreak: (left === 2 || left === 3) && !isOther && chapter.way === 'carry',
     // The hinge ends with one.
     ...(isOther && left === 1 && { notEnding: 'throw' }),
   };
@@ -384,9 +389,26 @@ function withArrival(state: JamState, loops: Loops, beat: Beat): JamState {
   return line < state.writtenTo && isReady(state, loops) ? cutAt(moved, line) : moved;
 }
 
+/** So long before a hinge there is still time to take it back. */
+const LAST_CHANCE_BEATS = BAR_BEATS;
+
+/**
+ * A hinge that is about to begin, and behind which the old tempo goes on, because the next variation was swapped and is
+ * not there yet. It is taken back, and only then, because files that come in time still find it in its place.
+ */
+function withoutLostHinge(state: JamState, beat: Beat): JamState {
+  const lost = state.chapters
+    .at(-1)!
+    .phrases.find(
+      ({ kind, from }) => kind === 'hinge' && from >= beat && from <= beat + LAST_CHANCE_BEATS,
+    );
+  if (!lost || endOf(lost) >= state.writtenTo) return state;
+  return withLine(cutAt(state, lost.from), lost.from);
+}
+
 /** Whatever happens at this beat, the next bars are always written down. */
 export function writeAhead(state: JamState, loops: Loops, beat: Beat): JamState {
-  let written = withArrival(catchUp(state, beat), loops, beat);
+  let written = withoutLostHinge(withArrival(catchUp(state, beat), loops, beat), beat);
   while (written.writtenTo < beat + AHEAD_BEATS) written = writeNext(written, loops);
   return written;
 }

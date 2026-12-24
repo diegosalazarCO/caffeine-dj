@@ -2,7 +2,7 @@
   import type { HandRow, JamView } from '../app/jam-view.ts';
   import type { Board } from '../app/player.ts';
   import BoardPad from './BoardPad.svelte';
-  import { loopLook } from './lib/board.ts';
+  import { loopLook, styleHere } from './lib/board.ts';
   import { LAYER_NAMES } from './lib/styles.ts';
 
   interface Props {
@@ -11,7 +11,7 @@
   }
   const { jam, board }: Props = $props();
 
-  const here = $derived(jam.places.find(({ state }) => state === 'here')?.style ?? null);
+  const here = $derived(styleHere(jam.places));
   /** What sounds goes out, as on the board. Everything else comes in. */
   function press({ layer }: HandRow, { sound, state }: HandRow['loops'][number]) {
     if (state === 'in') board.toggle(layer);

@@ -247,6 +247,44 @@ describe('what is at hand', () => {
   });
 });
 
+describe('another pack on the Mac, while the first one is still in use', () => {
+  const [held, gone, kept] = [stereo.slice(0, 3), stereo.slice(3, 6), stereo.slice(6, 8)];
+  const isOld = (id: SoundId) => held.includes(id) || gone.includes(id);
+  const other = { ...pack, loops: new Map([...pack.loops].filter(([id]) => !isOld(id))) };
+
+  it('leaves what is in both and what is held, and nobody asks for the rest', async () => {
+    await tend(held);
+    shelf.offer(other);
+    const left = all.filter((id) => !gone.includes(id));
+    expect([...shelf.atHand].toSorted()).toEqual(left.toSorted());
+    await tend([...held, ...gone, ...kept]);
+    expect(source.reads).toEqual([...held, ...kept]);
+    expect(shelf.brokenCount).toBe(0);
+    shelf.offer(null);
+    expect([...shelf.atHand].toSorted()).toEqual([...held, ...kept].toSorted());
+    // Or the first one is back.
+    shelf.offer(pack);
+    expect(shelf.atHand.size).toBe(all.length);
+  });
+
+  it('cannot bring back a file that had to make room', async () => {
+    source.fileBytes = 1_000_000;
+    await tend(held);
+    shelf.offer(other);
+    expect(shelf.atHand.has(held[0]!)).toBe(true);
+    await tend(all.filter((id) => !isOld(id)).slice(0, 46));
+    expect(held.map((id) => shelf.atHand.has(id))).toEqual([false, true, true]);
+  });
+
+  it('counts only until that pack is opened', async () => {
+    shelf.offer(other);
+    shelf.open(other);
+    expect(shelf.atHand.size).toBe(all.length - 6);
+    shelf.open(pack);
+    expect(shelf.atHand.size).toBe(all.length);
+  });
+});
+
 describe('a player that cannot start', () => {
   it('is no fault of the loop, and is asked again only after another tap', async () => {
     const load = vi.spyOn(player, 'load').mockRejectedValueOnce(new SoundNotStarted());

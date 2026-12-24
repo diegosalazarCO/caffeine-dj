@@ -10,7 +10,7 @@ const DEMO_DIR = 'public/demo-tracks/';
 const DEMO_LIMIT_BYTES = 20_000_000;
 const AUDIO = /\.(mp3|ogg|oga|opus|m4a|m4b|aac|wav|aiff?|flac|webm|wma)$/i;
 const PRIVATE =
-  /(^|\/)(local-crates|DJ-Crates|\.pads(-new)?)\/|(^|\/)(pack\.json|bpm-cache\.jsonl?|\.playlist\.json|\.download-archive\.txt|\.env[^/]*)$/;
+  /(^|\/)(local-crates|DJ-Crates|\.pads(-\d+)?(-new)?)\/|(^|\/)(pack\.json|bpm-cache\.jsonl?|\.playlist\.json|\.download-archive\.txt|\.env[^/]*)$/;
 const DOWNLOADER = /yt-dlp|youtube-dl|sync-playlist/i;
 const PURE = /^src\/(core|app)\/.*(?<!\.test)\.ts$/;
 const HIDDEN_INPUT = /\bnew Date\(|\bDate\.now\(|\bMath\.random\(/;

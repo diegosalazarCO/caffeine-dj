@@ -5,6 +5,7 @@ import {
   bedOf,
   dealHand,
   fitsOver,
+  hostsOf,
   openingOf,
   songOf,
   songsIn,
@@ -98,6 +99,23 @@ describe.each(STYLES)('a variation of %s', (style) => {
       );
       if (own.length) expect(songOf(pack, hand.voice[0]!)).toBe(base);
     }
+  });
+
+  it('has voices of one song only, the one that the card names', () => {
+    for (const { voice } of hands)
+      expect(new Set(voice.map((id) => songOf(pack, id))).size).toBeLessThanOrEqual(1);
+  });
+
+  it('has a guest of a near style in about one of five variations with a guest', () => {
+    const guests = hands.flatMap((hand) => {
+      const base = baseOf(pack, hand);
+      const [guest] = [...hand.voice, ...hand.riff].filter((id) => songOf(pack, id) !== base);
+      return guest ? [loopOf(guest).style !== style] : [];
+    });
+    const share = guests.filter(Boolean).length / guests.length;
+    if (hostsOf(style).length === 1) expect(share).toBe(0);
+    // Where only a near style has a loop that fits, it comes more often than it was drawn.
+    else expect(share).toBeLessThan(0.4);
   });
 
   it('has each song as its base once before any is again', () => {

@@ -6,10 +6,12 @@
 
   interface Props {
     places: readonly PlaceView[];
+    /** They act as soon as a finger comes down. Not where a finger may want to scroll. */
+    strikes?: boolean;
     /** Locks it in, or lets it go. */
     onlock: (style: StyleId) => void;
   }
-  const { places, onlock }: Props = $props();
+  const { places, strikes = false, onlock }: Props = $props();
 
   const looks = $derived(placeLooks(places));
 </script>
@@ -19,7 +21,12 @@
   <div class="genres" role="group" aria-label="Genres">
     {#each looks as look, i (look.tile.label)}
       <div style:--i={i}>
-        <TilePad {...look} shortcut={`${i + 1}`} onpress={() => onlock(places[i]!.style)} />
+        <TilePad
+          {...look}
+          {strikes}
+          shortcut={`${i + 1}`}
+          onpress={() => onlock(places[i]!.style)}
+        />
       </div>
     {/each}
     <i></i>

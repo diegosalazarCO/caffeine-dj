@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { PadLook } from './lib/board.ts';
   import { JACK, JACK_BOX } from './lib/plug.ts';
+  import { press } from './lib/press.ts';
 
   interface Props {
     look: PadLook;
-    /** It acts as soon as a finger comes down, as a drum does. Not where a finger may want to scroll. */
+    /** It acts as soon as a finger comes down. Not where a finger may want to scroll. */
     strikes?: boolean;
     /** Its name is that of a song. It stands below the small word, and takes two lines. */
     wraps?: boolean;
@@ -16,22 +17,11 @@
 
   /** Under a finger. A phone shows `:active` late, or not at all. */
   let held = $state(false);
-  /** It acted when the finger came down, so the click that follows is not another press. */
-  let struck = false;
   const letGo = () => (held = false);
-
-  function onpointerdown({ button }: PointerEvent) {
-    if (button !== 0) return;
-    held = true;
-    struck = strikes;
-    if (strikes && look.canPress) onpress();
-  }
-  /** Of several fingers, a browser makes a click only of the first. A key or a screen reader makes nothing but a click. */
-  function onclick({ detail }: MouseEvent) {
-    const isSecond = struck && detail > 0;
-    struck = false;
-    if (look.canPress && !isSecond) onpress();
-  }
+  const pressing = press(
+    () => look.canPress && onpress(),
+    () => strikes,
+  );
 </script>
 
 <svelte:window onpointerup={letGo} onpointercancel={letGo} />
@@ -69,8 +59,8 @@
     aria-disabled={!look.canPress}
     aria-label={look.spoken}
     aria-haspopup={opens}
-    {onpointerdown}
-    {onclick}
+    onpointerdown={({ button }) => (held = button === 0)}
+    {@attach pressing}
   >
     <span class="face">{@render face()}</span>
     <!-- The same once more in colour. It is uncovered from the left, so every letter fits what is behind it. -->

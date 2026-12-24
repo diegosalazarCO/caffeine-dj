@@ -4,7 +4,7 @@ import type { Night } from './ports.ts';
 import type { Beat, Clip, Gesture, Stretch } from './score.ts';
 
 export type PhraseKind = 'open' | 'groove' | 'sing' | 'thin' | 'break' | 'peak' | 'turn' | 'hinge';
-/** What the end of a phrase does. For its last bar `lift` leaves out the kick, and `hats` every drum but the hats. */
+/** What the end of a phrase does. For its last bar `lift` leaves out the kick, and `hats` the bass and every drum but the hats. */
 export type Ending = 'none' | 'gap' | 'lift' | 'hats' | 'stop' | 'stutter' | 'throw';
 /** How a chapter begins. */
 export type Way = 'open' | 'carry' | 'guest' | 'drop' | 'cut' | 'hinge';
@@ -48,6 +48,8 @@ export type Hand = Readonly<Record<Exclude<PadLayer, 'bass' | 'band'>, readonly 
 export interface Variation {
   readonly style: StyleId;
   readonly hand: Hand;
+  /** For these the listener chose the song, so they wait to hear it. Missing where they chose none. */
+  readonly swapped?: readonly Part[];
 }
 
 /** A variation in its place, and those that the listener has seen there. */

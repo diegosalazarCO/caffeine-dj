@@ -33,7 +33,11 @@ export const endOf = ({ from, beats }: Phrase): Beat => from + beats;
 const at = <T extends { readonly from: Beat }>(all: readonly T[], beat: Beat): T =>
   all.findLast(({ from }) => from <= beat) ?? all[0]!;
 export const lineAt = ({ lines }: Pick<JamState, 'lines'>, beat: Beat): Line => at(lines, beat);
-export const phraseAt = (state: JamState, beat: Beat): Phrase => at(phrasesOf(state), beat);
+/** The screen asks ten times a second, so this looks into one chapter and not through the whole evening. */
+export function phraseAt({ chapters }: Pick<JamState, 'chapters'>, beat: Beat): Phrase {
+  const isBegun = ({ phrases }: Chapter) => phrases.length > 0 && phrases[0]!.from <= beat;
+  return at((chapters.findLast(isBegun) ?? chapters[0]!).phrases, beat);
+}
 export const chapterAt = ({ chapters }: JamState, beat: Beat): Chapter => at(chapters, beat);
 
 /** The next tempo has begun exactly here, and nothing is written in it yet. */

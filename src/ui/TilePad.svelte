@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Tile } from './lib/moods.ts';
   import { JACK, JACK_BOX } from './lib/plug.ts';
+  import { press } from './lib/press.ts';
 
   interface Props {
     tile: Tile;
@@ -19,6 +20,8 @@
     /** The key that does the same. */
     shortcut?: string;
     canPress: boolean;
+    /** It acts as soon as a finger comes down. Not where a finger may want to scroll. */
+    strikes?: boolean;
     onpress: () => void;
   }
   const {
@@ -31,12 +34,17 @@
     here = false,
     shortcut,
     canPress,
+    strikes = false,
     onpress,
   }: Props = $props();
 
   /** Under a finger. A phone shows `:active` late, or not at all. */
   let held = $state(false);
   const letGo = () => (held = false);
+  const pressing = press(
+    () => canPress && onpress(),
+    () => strikes,
+  );
 </script>
 
 <svelte:window onpointerup={letGo} onpointercancel={letGo} />
@@ -49,8 +57,8 @@
     aria-disabled={!canPress}
     aria-label={spoken}
     aria-keyshortcuts={shortcut}
-    onpointerdown={() => (held = true)}
-    onclick={() => canPress && onpress()}
+    onpointerdown={({ button }) => (held = button === 0)}
+    {@attach pressing}
   >
     <small>{small}</small>
     <span>{tile.label}</span>
@@ -72,7 +80,8 @@
     --plug: max(14px, min(var(--wide) * 0.16, var(--high) * 0.22));
     /* What is free above the name. */
     --free: calc(var(--high) - var(--wide) * 0.3 - var(--plug) - 2px);
-    --lower: min(var(--lead, 0px) * 1.6, var(--free) / (var(--columns) - 1));
+    /* On a pad that is wide and low nothing is free, and then all of them are at the top. */
+    --lower: max(0px, min(var(--lead, 0px) * 1.6, var(--free) / (var(--columns) - 1)));
     --at: calc(var(--wide) * 0.06 + var(--column) * var(--lower));
     position: relative;
     height: 100%;

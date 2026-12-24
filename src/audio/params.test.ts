@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { laneAt, type Plan, type Point } from '../core/plan.ts';
 import { blend } from '../core/plans.ts';
-import { cutKnots, laneKnots, STEP_S, type Knot } from './params.ts';
+import { cutKnots, laneKnots, STEP_S, waitKnots, type Knot } from './params.ts';
 
 /** What the audio parameter does between two knots. */
 function heardAt(knots: readonly Knot[], timeS: number): number {
@@ -60,6 +60,29 @@ describe('laneKnots', () => {
     expect(knots.at(-1)).toEqual([11, 1]);
     expect(knots.at(-2)![0]).toBeCloseTo(11 - STEP_S);
     expect(knots.at(-2)![1]).toBeCloseTo(0.2, 1);
+  });
+});
+
+describe('waitKnots', () => {
+  const thrown: Knot[] = [
+    [10 - STEP_S, 0],
+    [10, 0.6],
+    [11 - STEP_S, 0.6],
+    [11, 0],
+  ];
+
+  it('moves in 5 ms and not at once where another move has just ended', () => {
+    expect(waitKnots(thrown, 10)).toEqual([[10, 0], [10 + STEP_S, 0.6], ...thrown.slice(2)]);
+    for (const freeAtS of [10 - STEP_S / 2, 10, 10.5, 12]) {
+      const times = waitKnots(thrown, freeAtS).map(([atS]) => atS);
+      expect(times[0]).toBe(freeAtS);
+      expect(times[1]! - freeAtS).toBeCloseTo(STEP_S, 9);
+    }
+  });
+
+  it('changes nothing where there is time enough', () => {
+    expect(waitKnots(thrown, 0)).toEqual(thrown);
+    expect(waitKnots([], 5)).toEqual([]);
   });
 });
 

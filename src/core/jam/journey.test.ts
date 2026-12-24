@@ -146,6 +146,48 @@ it('counts a genre once for as long as it stays', () => {
   expect(genresOf([])).toEqual([]);
 });
 
+describe('the genre that follows where some are locked in', () => {
+  /** The genres of a night, one after the other: with one variation each, they follow each other as fast as they can. */
+  const genresAfter = (styles: readonly StyleId[], seed: number, count: number) => {
+    const route = [styles[seed % styles.length]!];
+    for (let i = 1; i < count; i++)
+      route.push(nextStyle({ styles, nights: [], route, areLocked: true }, 1, diceOf(seed, i))!);
+    return route;
+  };
+  const setsOf = (
+    count: number,
+    from: readonly StyleId[] = STYLES,
+  ): readonly (readonly StyleId[])[] =>
+    count === 0
+      ? [[]]
+      : from.flatMap((style, i) =>
+          setsOf(count - 1, from.slice(i + 1)).map((rest): readonly StyleId[] => [style, ...rest]),
+        );
+
+  it.each([3, 4])('gives each its turn, in every set of %i', (count) => {
+    const sets = setsOf(count);
+    expect(sets).toHaveLength(count === 3 ? 84 : 126);
+    const late = sets.flatMap((styles) =>
+      [1, 2, 3].flatMap((seed) => {
+        const genres = genresAfter(styles, seed, 40);
+        // Nobody waits for longer than the others need for two turns each.
+        const isLeftOut = genres
+          .slice(0, -2 * count)
+          .some((_, i) => new Set(genres.slice(i, i + 2 * count)).size < count);
+        return isLeftOut ? [`${styles.join()} ${seed}`] : [];
+      }),
+    );
+    expect(late).toEqual([]);
+  });
+
+  it('is not always the same order', () => {
+    const orders = [1, 5, 9, 13, 17, 21, 25, 29].map((seed) =>
+      genresAfter(['rock', 'house', 'tropical', 'dembow'], seed, 12).join(),
+    );
+    expect(new Set(orders).size).toBeGreaterThan(3);
+  });
+});
+
 describe('how long it stays', () => {
   const rangeOf = (drawn: (seed: number) => number) => {
     const all = seeds.slice(0, 500).map(drawn);
@@ -181,13 +223,31 @@ describe('loops that were heard already', () => {
     expect(['a', 'b', 'c', 'd', 'e'].map(freshness(nights, []))).toEqual([0.05, 0.2, 0.5, 1, 1]);
   });
 
-  it('have 0.08 after they were heard tonight, and next to none right after it', () => {
-    const chanceOf = freshness(
-      [{ ...night(), sounds: ['a'] }],
-      [new Set(['a', 'b']), new Set('c')],
-    );
-    expect(chanceOf('a')).toBeCloseTo(0.05 * 0.08, 6);
-    expect(['b', 'c', 'd'].map(chanceOf)).toEqual([0.08, 0.002, 1]);
+  /** The chance of `a` when it was in these variations of tonight, the last one of which was so long ago. */
+  const chanceAfter = (uses: number, ago: number, nights: readonly Night[] = []) => {
+    const tonight = [...Array(uses).fill('a'), ...Array(ago - 1).fill('b')];
+    return freshness(
+      nights,
+      tonight.map((id: string) => new Set(id)),
+    )('a');
+  };
+
+  it('come back bit by bit after they were heard tonight, over eight variations', () => {
+    expect(chanceAfter(1, 8)).toBeCloseTo(0.08, 6);
+    expect(chanceAfter(1, 20)).toBeCloseTo(0.08, 6);
+    expect(chanceAfter(1, 4)).toBeCloseTo(0.08 / 4, 6);
+    expect(chanceAfter(1, 2)).toBeCloseTo(0.08 / 16, 6);
+    expect(chanceAfter(1, 4, [{ ...night(), sounds: ['a'] }])).toBeCloseTo(0.05 * 0.02, 6);
+  });
+
+  it('have less chance the more often they were heard tonight', () => {
+    expect([1, 2, 4].map((uses) => chanceAfter(uses, 8))).toEqual([0.08, 0.04, 0.02]);
+  });
+
+  it('have next to none right after they were heard, and still less than any other one', () => {
+    expect(chanceAfter(1, 1)).toBe(0.0001);
+    // One that was heard in ten variations tonight, the last time two ago, still comes first.
+    expect(chanceAfter(10, 2)).toBeGreaterThan(chanceAfter(1, 1));
   });
 });
 

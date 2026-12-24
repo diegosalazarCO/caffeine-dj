@@ -871,7 +871,7 @@ const CUT_PADS = `[...document.querySelectorAll('button:has(.face)')].flatMap((p
   const isOver = word.textContent && lower.top < upper.bottom - 2;
   return isCut || isCovered || isOver ? [pad.innerText] : [];
 })`;
-/** Genres whose name, or the word above it, runs into something. */
+/** Genres whose name, or the word above it, runs into something, and those whose plug is not on their pad. */
 const CUT_GENRES = `[...document.querySelectorAll('[role="group"][aria-label="Genres"] button')].flatMap((pad) => {
   const [word, name] = ['small', 'span'].map((part) => {
     const range = document.createRange();
@@ -882,7 +882,8 @@ const CUT_GENRES = `[...document.querySelectorAll('[role="group"][aria-label="Ge
   const plug = pad.getAttribute('aria-pressed') === 'true' ? pad.querySelector('svg').getBoundingClientRect() : null;
   const isCut = name.right > box.right - 2 || name.bottom > box.bottom || (word.width && word.bottom > name.top + 3);
   const isCovered = plug && (word.right > plug.left || (name.right > plug.left && name.top < plug.bottom - 3));
-  return isCut || isCovered ? [pad.innerText] : [];
+  const isOff = plug && (plug.top < box.top || plug.bottom > box.bottom || plug.left < box.left);
+  return isCut || isCovered || isOff ? [pad.innerText] : [];
 })`;
 /** Buttons without words too. */
 const SMALL_BUTTONS = `[...document.querySelectorAll('[aria-label^="Next"] button')].filter((one) => {
@@ -957,6 +958,9 @@ test('a genre without enough parts cannot be locked in, before or later', async 
   await genre(page, 'Metal').tap({ force: true });
   await page.keyboard.press('2');
   expect(await taps(page)).toEqual([]);
+  // Where a button stands for all of them, it does not wear the colour of this one either.
+  await page.setViewportSize({ width: 390, height: 664 });
+  await expect(button(page, 'Genres: Every genre').locator('i')).toHaveCount(8);
 });
 
 test('a tap on a genre changes what comes, and never what plays', async ({ page }) => {
@@ -1087,6 +1091,60 @@ test('a pad answers when the finger comes down, and several at once', async ({ p
   expect((await taps(page)).slice(2)).toEqual(['toggle kick', 'guest', 'drop', 'swap hats']);
 });
 
+test('while one finger holds Build, another one picks a genre, looks further and mixes', async ({
+  page,
+}) => {
+  await playLive(page);
+  await advance(page, 12);
+  const finger = await fingers(page);
+  const build = await middleOf(button(page, 'Hold to Build'));
+  await finger.press(1, build.x, build.y);
+  const wanted = [
+    [genre(page, 'Metal'), 'lock metal'],
+    [button(page, 'Another one'), 'browse 1'],
+    [button(page, 'Back to the one before'), 'browse -1'],
+    [button(page, 'Mix now'), 'mixNext'],
+  ] as const;
+  const heard: string[] = [];
+  for (const [pad, tap] of wanted) {
+    const { x, y } = await middleOf(pad);
+    await finger.press(2, x, y);
+    heard.push(tap);
+    // It is not lifted yet, and lifting it is not another tap.
+    expect(await taps(page)).toEqual(heard);
+    await finger.lift(2);
+    expect(await taps(page)).toEqual(heard);
+  }
+  await finger.lift(1);
+});
+
+test('a genre, an arrow and Mix now act once for a finger, a mouse, a key and a screen reader', async ({
+  page,
+}) => {
+  await playLive(page);
+  await advance(page, 12);
+  const ways: readonly ((pad: Locator) => Promise<unknown>)[] = [
+    (pad) => pad.tap(),
+    (pad) => pad.click(),
+    (pad) => pad.press('Enter'),
+    // A click without a pointer before it.
+    (pad) => pad.dispatchEvent('click'),
+  ];
+  for (const [i, way] of ways.entries()) {
+    await way(genre(page, 'Metal'));
+    await way(button(page, 'Another one'));
+    expect((await taps(page)).slice(2 * i)).toEqual(['lock metal', 'browse 1']);
+  }
+  const mix = button(page, 'Mix now');
+  for (const [i, way] of ways.entries()) {
+    await open(page, 'phone&library=live');
+    await play(page);
+    await advance(page, 12);
+    await way(mix);
+    expect(await taps(page), `way ${i}`).toEqual(['mixNext']);
+  }
+});
+
 test('a finger holds Build beside the pads, and a call lets go of it', async ({ page }) => {
   await playLive(page);
   const build = await middleOf(button(page, 'Hold to Build'));
@@ -1123,6 +1181,51 @@ test('a pad counts the last beats, and is full on the line', async ({ page }) =>
   expect(covers).toEqual(['0.25', '0.5', '0.75', '1']);
   await expect(countIn(kick)).toHaveCount(0);
   await expect(kick).toHaveAccessibleName(/^Kick, [^,]+, Rock$/);
+});
+
+test('a part that has to wait says for how long, so that nobody taps again and sends it away', async ({
+  page,
+}) => {
+  await playLive(page);
+  await advance(page, 14);
+  const voice = part(page, 'Voice');
+  await expect(voice).toContainText('add');
+  await voice.tap();
+  await expect(voice).toContainText('in 4 bars');
+  await expect(voice).toHaveAttribute('aria-pressed', 'true');
+  await voice.tap();
+  await expect(voice).toContainText('add');
+  await expect(voice).toHaveAttribute('aria-pressed', 'false');
+  await voice.tap();
+  await advance(page, 2);
+  await expect(voice).toContainText('in 3 bars');
+  await expect(countIn(voice)).toHaveCount(0);
+  await advance(page, 2.4);
+  await expect(countIn(voice)).toHaveText(/^[1-4]$/);
+  await expect(voice).not.toContainText('bar');
+  const title = (await voice.locator('small').first().textContent())!;
+  await expect(voice).toHaveAccessibleName(`Voice, ${title}, Rock, coming in`);
+});
+
+test('Guest says when no song fits, and names the song where its genre plays already', async ({
+  page,
+}) => {
+  const guest = button(page, 'Guest');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await playLive(page, '&guest=none');
+  await expect(guest).toContainText('none fits');
+  await expect(guest).toBeDisabled();
+  await expectBoardToFit(page);
+  await guest.tap({ force: true });
+  expect(await taps(page)).toEqual([]);
+
+  await playLive(page, '&locked=house&titles=long');
+  await guest.tap();
+  await expect(guest).toContainText('on the Slow Train');
+  await expect(guest).toHaveAccessibleName(
+    /^Guest, a voice or a lead of another song, .+ \(Live\), House, coming in$/,
+  );
+  await expectBoardToFit(page);
 });
 
 test('without motion the numbers stay, and no colour runs through a pad', async ({ page }) => {
@@ -1323,6 +1426,24 @@ test('More has every loop that can sound now, and what else can be set', async (
   await expect(pads(page)).toBeVisible();
 });
 
+test('the rows of the grid are worked out only while the sheet shows them', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await playLive(page);
+  const reads = () => page.evaluate('stage.handReads()') as Promise<number>;
+  await part(page, 'Hats').tap();
+  await advance(page, 4);
+  expect(await reads()).toBe(0);
+  await openMore(page).tap();
+  await expect(sheet(page).getByRole('group', { name: 'Kick' })).toBeVisible();
+  await advance(page, 1);
+  expect(await reads()).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  const closed = await reads();
+  await advance(page, 4);
+  expect(await reads()).toBe(closed);
+});
+
 test('an effect that was kept does not stay when the pads come', async ({ page }) => {
   await page.setViewportSize(MAC);
   await open(page, 'mac&library=live&dj=selector');
@@ -1410,6 +1531,25 @@ for (const [width, height, who] of [
     expect(await page.evaluate(CUT_GENRES)).toEqual([]);
     expect(Math.min(...((await page.evaluate(FACES)) as number[]))).toBeGreaterThan(4.5);
   });
+
+test('in the sheet of a low window the plug of a genre stays on its pad', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, 'mac&library=live&locked=house,dembow');
+  await play(page);
+  await button(page, 'Genres: House and Dembow').click();
+  await expect(sheet(page)).toBeVisible();
+  for (const [width, height] of [
+    [1280, 720],
+    [1000, 720],
+    [844, 390],
+    [667, 331],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(genres(page).getByRole('button', { pressed: true })).toHaveCount(2);
+    expect(await page.evaluate(CUT_GENRES), `${width}x${height}`).toEqual([]);
+  }
+});
 
 test('in low windows the pads stay as high as a thumb, and nothing lies on them', async ({
   page,

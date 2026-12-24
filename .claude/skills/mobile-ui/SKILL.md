@@ -194,17 +194,20 @@ While the live Remixer is chosen, `view.jam` is there and `Board.svelte` takes t
 Before the start `JamStart.svelte` shows the genres and the same card with what will open. `App` gets a `board` prop for the taps. It is null in the demo.
 
 - `src/ui/lib/board.ts` says what each pad and the card show, in words, colours and numbers. The components only draw it, so look there first.
-- **A pad wears the colour of the genre its loop comes from,** so a guest has its own. Grey means silent. The small word says the state: the song, `add`,
-  `out`, `loading`, `none fits`. Never colour alone.
+- **A pad wears the colour of the genre its loop comes from,** so a guest of another genre has its own. One of the genre that plays has
+  the same, and then its pad shows the title of its song in place of the genre. Grey means silent. The small word says the state: the song, `add`,
+  `out`, `loading`, `none fits`, or `in 3 bars` for a part that comes, up to its last 4 beats. Never colour alone.
 - **It counts the beats:** 4 3 2 1, while the colour runs in from the left, one step for each beat, and is full when the sound is there.
-- **A jack plug marks what the listener did.** The narrower the pad, the less of it shows, so that it never lies on a word.
+- **A jack plug marks what the listener did.** It goes when their loop had to go and the DJ plays its own one there, or nothing. The narrower the pad, the less of it shows, so that it never lies on a word.
 - **Pads act on `pointerdown`,** because a browser makes a click only of the first of several fingers. Keys and screen readers still make a click, and the click
-  after a `pointerdown` counts for nothing. In the grid of the sheet, which scrolls, pads act on click.
+  after a `pointerdown` counts for nothing. The genres on the board, the two arrows and Mix now do the same, all through
+  `press` in `lib/press.ts`. Everything in the sheet, which scrolls, acts on click, and so do the genres on the start page and the moods.
 - **A pad answers from the tap on,** also when the sound comes 7 bars later: Guest and Drop have their own fields in `JamView` for that. A Guest pad that showed nothing
   was tapped again, and that sent the guest away.
 - The board takes no gesture of the browser (`touch-action: none`), or two thumbs that slip apart make the page larger. A key that is held presses once.
 - What had the focus can go with a change of DJ. `lib/focus.ts` finds the next best place.
-- An empty `jam.hand` means that the first parts are still loading: then only what comes next can be tapped.
+- `jam.isAwake` is false while the first parts are still loading: then only what comes next can be tapped. `jam.hand` is worked out when it is read, which takes
+  time, so only the open sheet may read it. Never spread, copy or compare a `JamView`.
 - The genres on the start page have the place and the size of the moods, so nothing moves when the DJ changes.
 - Titles of songs are long. On the card they go over two lines and then end in dots, and the whole name is in what a screen reader says.
 - "When a song ends" is gone from the settings, because no song ends.

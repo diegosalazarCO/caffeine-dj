@@ -4,7 +4,7 @@ import { KILL_DB, NEUTRAL, type Lane, type Lanes } from '../core/plan.ts';
 import { createBrake, createFlanger, createRepeats, createRoll } from './effects.ts';
 import { createHighPass, highPassHz } from './filters.ts';
 import { createIsolator } from './isolator.ts';
-import { follow, laneKnots, settle, unfollow, type Knot } from './params.ts';
+import { follow, laneKnots, settle, unfollow, waitKnots, type Knot } from './params.ts';
 
 type SmoothLane = Exclude<Lane, 'roll'>;
 
@@ -104,11 +104,9 @@ export class DeckStrip {
       const points = lanes[lane];
       if (!points?.length) continue;
       const freeAtS = this.settledAtS[lane] ?? 0;
-      // A mix may begin where a touch ends. Until then the touch still moves this lane, and a jump would click.
-      const knots = laneKnots(points, beatTimesS, this.settled[lane]).map(([atS, value]): Knot => [
-        Math.max(atS, freeAtS),
-        toParam(value),
-      ]);
+      const drawn = laneKnots(points, beatTimesS, this.settled[lane]);
+      // A mix or a goodbye may begin where a touch ends, and until then the touch still moves this lane.
+      const knots = waitKnots(drawn, freeAtS).map(([atS, value]): Knot => [atS, toParam(value)]);
       follow(param, knots);
       undo.push(() => unfollow(param, knots, settledAtS[lane]));
       this.settled[lane] = points.at(-1)![1];

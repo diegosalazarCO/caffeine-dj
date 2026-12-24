@@ -25,7 +25,7 @@ import { isWish, withWish } from './wishes.ts';
 export type * from './state.ts';
 export type { Loops } from './chapters.ts';
 export type { Moment } from './course.ts';
-export { canBringIn, isGuest, loopsFor } from './taps.ts';
+export { canBringIn, canCallGuest, isGuest, loopsFor } from './taps.ts';
 export { canBrowse, canHurry, canSwap, nextVariation } from './wishes.ts';
 
 type Happening =

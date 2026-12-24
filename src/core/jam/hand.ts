@@ -17,7 +17,7 @@ import {
 import type { Night } from './ports.ts';
 import type { Hand, Variation } from './state.ts';
 
-export interface Bed {
+interface Bed {
   readonly bass: SoundId;
   readonly band: SoundId;
 }
@@ -245,14 +245,16 @@ export const idsOf = (...loops: readonly (Loop | undefined)[]): readonly SoundId
   ...new Set(loops.flatMap((loop) => loop?.id ?? [])),
 ];
 
-/** The chance of a guest next to the base's own voice: often a riff where it has none, and else now and then a voice. */
+/** Where the base has a voice and no riff, another song often lends one. */
 const GUEST_RIFF = 0.6;
-const GUEST_VOICE = 0.3;
-/** A guest out of a near genre is a colour, and not the rule. */
-const NEAR_GUEST = 0.35;
+/** So often a guest may be of a near genre: a colour, and not the rule. The near ones have many more loops than the own one. */
+const NEAR_GUEST = 0.2;
 const FITS_BOTH = 2;
 
-/** The voice and the riff of the base where they fit, and one guest at most. */
+/**
+ * The voice and the riff of the base where they fit, and one guest at most. It never sings next to the base's own voice,
+ * because the card names one song for each part.
+ */
 function drawLeads(
   deal: Deal,
   beds: Hand['beds'],
@@ -260,25 +262,19 @@ function drawLeads(
   random: Random,
 ): Pick<Hand, 'riff' | 'voice'> {
   const [voice, riff] = [ownLeads(deal, beds, 'voice'), ownLeads(deal, beds, 'riff')];
-  const guest = (layer: 'voice' | 'riff') =>
-    idsOf(
-      draw(
-        guestsOver(deal, beds, layer),
-        ({ id, style }) =>
-          chanceOf(id) *
-          (style === deal.style ? 1 : NEAR_GUEST) *
-          (fitsOver(deal.pack, id, beds[1]) ? FITS_BOTH : 1),
-        random,
-      ),
-    );
-  const luck = random();
+  const isColour = random() < NEAR_GUEST;
+  const guest = (layer: 'voice' | 'riff') => {
+    const all = guestsOver(deal, beds, layer);
+    const wanted = all.filter(({ style }) => (style !== deal.style) === isColour);
+    const chanceOfGuest = ({ id }: Loop) =>
+      chanceOf(id) * (fitsOver(deal.pack, id, beds[1]) ? FITS_BOTH : 1);
+    return idsOf(draw(wanted.length ? wanted : all, chanceOfGuest, random));
+  };
   if (!voice.length) {
     const singer = guest('voice');
     return { voice: singer, riff: singer.length || riff.length ? riff : guest('riff') };
   }
-  if (!riff.length && luck < GUEST_RIFF) return { voice, riff: guest('riff') };
-  if (luck < GUEST_VOICE) return { voice: [...voice, ...guest('voice')], riff };
-  return { voice, riff };
+  return { voice, riff: riff.length || random() >= GUEST_RIFF ? riff : guest('riff') };
 }
 
 /** Two at most, and first the one that fits the first bed. */

@@ -4,6 +4,7 @@
   import BoardPad from './BoardPad.svelte';
   import { cardLook } from './lib/board.ts';
   import { JACK, JACK_BOX } from './lib/plug.ts';
+  import { press } from './lib/press.ts';
 
   interface Props {
     next: NextView;
@@ -50,13 +51,18 @@
           class="step"
           aria-label={spoken}
           aria-disabled={!can}
-          onclick={() => can && onbrowse(by)}
+          {@attach press(() => can && onbrowse(by))}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d={path} /></svg>
         </button>
       {/each}
       {#if onmix}
-        <button class="mix" disabled={!canMix} aria-keyshortcuts="N" onclick={onmix}>
+        <button
+          class="mix"
+          disabled={!canMix}
+          aria-keyshortcuts="N"
+          {@attach press(() => canMix && onmix())}
+        >
           Mix now
         </button>
       {/if}

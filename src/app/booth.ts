@@ -461,6 +461,8 @@ export class Booth implements Runner, Board {
       return;
     }
     if (phase !== 'IDLE') {
+      // The song that plays waits for the opening, so now it has to be one that can be had.
+      if (live && this.isSettled && !jam.isHeld) jam.makeDo();
       if (live && !(this.isSettled && jam.isHeld && session.canLeave && !this.isRinging)) return;
       // A roll would go on over the first loops. Without it the next song can come in at once, and then it is too late.
       session.holdBuild(false);
@@ -557,11 +559,15 @@ export class Booth implements Runner, Board {
     return new Jam({ player, mixer, nights, random, shelf, pack: pack!, locked });
   }
 
-  /** Changes to the loops that the Mac offers now, unless something plays that would break off. */
+  /**
+   * Changes to the loops that the Mac offers now, unless something plays that would break off. An evening goes on with its
+   * own loops, as far as they can still be had.
+   */
   private takePack() {
     const { offered, pack, session } = this;
     const { phase, wish } = session.view();
     const isBusy = this.isRinging || (this.jam !== null && this.jam.phase !== 'waiting');
+    if (this.jam?.phase === 'playing') this.shelf.offer(offered);
     if (isBusy || offered === pack) return this.keepRecordingsOut();
     // A recorded remix plays to its end, or until the listener chooses the other DJ.
     if (!pack && phase !== 'IDLE' && wish.remixer?.on) return;

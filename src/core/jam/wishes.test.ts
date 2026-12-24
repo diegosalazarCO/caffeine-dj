@@ -297,6 +297,64 @@ describe('another song for one part', () => {
   });
 });
 
+describe('a song that was swapped in', () => {
+  it.each(['perc', 'riff', 'voice'] as const)(
+    'is heard in the variation that it was chosen for: %s, 120 times',
+    (part) => {
+      const missing: string[] = [];
+      let count = 0;
+      for (let seed = 1; count < 120 && seed < 500; seed++) {
+        const evening = begun(3000 + seed, [STYLES[seed % 9]!], 60 + (seed % 9) * 30);
+        const { hand } = shownIn(evening);
+        evening.tap({ type: 'swap', part });
+        const { hand: chosen } = shownIn(evening);
+        const song = songAt(chosen, part);
+        if (!song || song === songAt(hand, part)) continue;
+        evening.goOn(300, 5);
+        const { chapters, lines } = evening.state;
+        const i = chapters.findIndex((chapter) => isSame(chapter.hand, chosen));
+        const end = chapters[i + 1]?.from;
+        if (i < 0 || end === undefined) continue;
+        count++;
+        const isHeard = lines.some(({ from, stack }) => {
+          const sound = stack[part];
+          const isIn = from >= chapters[i]!.from && from < end;
+          return isIn && sound !== undefined && songOf(pack, sound) === song;
+        });
+        if (!isHeard) missing.push(`${chapters[i]!.style} ${seed}`);
+      }
+      expect(count).toBe(120);
+      // Hardly ever a voice has to rest for as long as its variation lasts, or nothing of it fits any more.
+      expect(missing.length, missing.join()).toBeLessThanOrEqual(0.02 * count);
+    },
+  );
+
+  it('is remembered as chosen by the listener, also on the way back from another variation', () => {
+    const evening = begun(7);
+    evening.tap({ type: 'swap', part: 'voice' });
+    evening.tap({ type: 'swap', part: 'perc' });
+    expect(evening.state.next.swapped).toEqual(['voice', 'perc']);
+    evening.tap({ type: 'browse', step: 1 });
+    expect(evening.state.next.swapped ?? []).toEqual([]);
+    evening.tap({ type: 'browse', step: -1 });
+    expect(evening.state.next.swapped).toEqual(['voice', 'perc']);
+    const { hand } = evening.state.next;
+    evening.goOn(200, 5);
+    const chapter = evening.state.chapters.find((each) => isSame(each.hand, hand));
+    expect(chapter?.swapped).toEqual(['voice', 'perc']);
+    // The one after it is the choice of the DJ again.
+    expect(evening.state.chapters.at(-1)!.swapped ?? []).toEqual([]);
+  });
+
+  it('counts for nothing once another genre is locked in', () => {
+    const evening = begun(7, ['rock']);
+    evening.tap({ type: 'swap', part: 'perc' });
+    evening.tap({ type: 'lock', styles: ['house'] });
+    expect(evening.state.next.style).toBe('house');
+    expect(evening.state.next.swapped ?? []).toEqual([]);
+  });
+});
+
 describe('genres that are locked in', () => {
   it('change nothing else while the next variation is one of them', () => {
     for (const seed of seeds(10)) {

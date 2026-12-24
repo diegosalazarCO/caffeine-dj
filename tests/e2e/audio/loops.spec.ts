@@ -557,24 +557,64 @@ test('a score that comes too late is played in phase, and counted', async ({ pag
   expect(late).toEqual([0, 2, 2, 2]);
 });
 
+/** Which of two tones goes into the strip in each half beat from 12 to 24: the low one, the high one, or both. */
+const singersIn = (bare: Float32Array) =>
+  Array.from({ length: 24 }, (_, half) => {
+    const part = between(bare, 12.1 + half / 2, 12.45 + half / 2);
+    const [low, high] = [440, 1250].map((hz) => toneLevel(part, hz) > 0.05);
+    return low && high ? 'X' : low ? 'o' : high ? 'n' : '-';
+  }).join('');
+
+for (const [name, first, tap, line] of [
+  [
+    'makes room',
+    [clip('riff', 'riff', 0, 16), clip('voice', 'sung', 16, 32)],
+    null,
+    'oooonnnnnnnnnnnnnnnnnnnn',
+  ],
+  [
+    'makes room after a tap',
+    [clip('riff', 'riff', 0)],
+    [clip('voice', 'sung', 16, 32)],
+    'oooonnnnnnnnnnnnnnnnnnnn',
+  ],
+  // The last word is not cut.
+  [
+    'waits for nothing after it',
+    [clip('voice', 'sung', 0, 16), clip('riff', 'riff', 16)],
+    null,
+    'nnnnnnnnXXXXoooooooooooo',
+  ],
+] as const)
+  test(`a riff beside a voice ${name}`, async ({ page }, info) => {
+    // The pickup and the ending of the voice have two beats each.
+    const margin = 4800 + 2 * FAST_BEAT;
+    const sounds = [
+      tone('riff', 440, { beats: 8 }),
+      tone('sung', 1250, { beats: 16, once: true, lead: margin, tail: margin }),
+    ];
+    const acts: LoopsOptions['acts'][number][] = [{ type: 'play', atS: 0, score: score(first) }];
+    if (tap) acts.push({ type: 'play', atS: before(13, 0.2), score: score(tap, 16) });
+    const { heard, bare } = await render(page, { durationS: secondsAt(25), sounds, acts });
+    const [singers, clicks] = [singersIn(bare[0]!), click(between(heard[0]!, 11, 24.5))];
+    report(info, { singers, clicks });
+    expect(singers).toBe(line);
+    expect(clicks).toBeLessThan(CLICK);
+  });
+
 test.describe('a score that comes in the middle of a pickup', () => {
   const pickup = 2 * FAST_BEAT;
   const long = { beats: 16, once: true, lead: 4800 + pickup, tail: 4800 + pickup };
   const sounds = [tone('old', 440, long), tone('new', 1250, long)];
   const old = clip('voice', 'old', 0, 16);
   const first = [old, clip('voice', 'new', 16, 32)];
-  /** Which of the two is heard in each half beat from 12 to 24. */
   const singers = async (page: Page, clips: readonly Clip[] | null) => {
     const acts: LoopsOptions['acts'][number][] = [{ type: 'play', atS: 0, score: score(first) }];
     // On beat 14 the pickup has begun, and the old voice has made room for it.
     if (clips) acts.push({ type: 'play', atS: before(15, 0.2), score: score(clips, 15) });
     const { heard, bare, reports } = await render(page, { durationS: secondsAt(25), sounds, acts });
-    const line = Array.from({ length: 24 }, (_, half) => {
-      const part = between(bare[0]!, 12.1 + half / 2, 12.45 + half / 2);
-      const [low, high] = [440, 1250].map((hz) => toneLevel(part, hz) > 0.05);
-      return low && high ? 'X' : low ? 'o' : high ? 'n' : '-';
-    }).join('');
-    return { line, click: click(between(heard[0]!, 11, 24.5)), late: reports.at(-1)!.late };
+    const clicks = click(between(heard[0]!, 11, 24.5));
+    return { line: singersIn(bare[0]!), click: clicks, late: reports.at(-1)!.late };
   };
 
   for (const [name, clips, line] of [
@@ -671,6 +711,7 @@ for (const [name, room, gestures] of [
   ['', 'fast', []],
   [', also with a throw on its way', 'fast', [gesture('throw', 15)]],
   [', also with a longer echo', 'house', []],
+  [', also where a throw ends', 'house', [gesture('throw', 11)]],
 ] as const)
   test(`the end: the drums stop, the band goes into the echo, and after 3 s nothing is left${name}`, async ({
     page,

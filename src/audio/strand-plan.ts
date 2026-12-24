@@ -60,13 +60,17 @@ export function strandsOf(
     const at = (beat: Beat) => frameOf(score.tempo, beat);
     return sound.once ? passesOf(clip, sound, from, at) : [loopOf(clip, sound, from, at)];
   });
+  const voices = strands
+    .filter(({ layer }) => layer === 'voice')
+    .toSorted((a, b) => a.lineFrame - b.lineFrame);
+  const others = strands.filter(({ layer }) => layer !== 'voice');
   return [
-    ...strands.filter(({ layer }) => layer !== 'voice'),
-    ...oneAtATime(strands.filter(({ layer }) => layer === 'voice')),
+    ...others.map((one) => (one.layer === 'riff' ? makeRoom(one, voiceAfter(one, voices)) : one)),
+    ...voices.map((voice, i) => makeRoom(voice, voices[i + 1])),
   ];
 }
 
-/** Where an old voice has to be gone when this one is heard. */
+/** Where a riff or another voice has to be gone when this voice is heard. */
 export const goneFor = ({ layer, heardFrame }: StrandPlan): number =>
   heardFrame + EDGE_FRAMES[layer];
 
@@ -121,11 +125,10 @@ function passOf(
   };
 }
 
-/** Two voices are never heard together, so each one leaves where the pickup of the next begins. */
-function oneAtATime(voices: readonly StrandPlan[]): StrandPlan[] {
-  const inOrder = voices.toSorted((a, b) => a.lineFrame - b.lineFrame);
-  return inOrder.map((voice, i) => {
-    const next = inOrder[i + 1];
-    return next ? { ...voice, endFrame: Math.min(voice.endFrame, goneFor(next)) } : voice;
-  });
-}
+/** The first one that comes when a riff is over. Where a score wants both at once, the riff stays. */
+const voiceAfter = ({ endFrame }: StrandPlan, voices: readonly StrandPlan[]) =>
+  voices.find(({ lineFrame }) => lineFrame >= endFrame);
+
+/** Nothing else sings during the pickup of a voice, so what comes before it leaves there and not on its line. */
+const makeRoom = (strand: StrandPlan, voice: StrandPlan | undefined): StrandPlan =>
+  voice ? { ...strand, endFrame: Math.min(strand.endFrame, goneFor(voice)) } : strand;

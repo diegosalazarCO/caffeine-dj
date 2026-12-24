@@ -52,6 +52,10 @@ export class Shelf {
   private readonly playedAtS = new Map<SoundId, number>();
   /** Files that are gone, or that will not play. */
   private readonly broken = new Set<SoundId>();
+  /** What the Mac has now. Null: no loops at all. */
+  private offered: Pack | null = null;
+  /** Opened, and not among the loops that the Mac has now. Only what is held of them can still be had. */
+  private withdrawn: ReadonlySet<SoundId> = new Set();
   private retryAtS = -Infinity;
   /** The worklets of the mixer come from the Mac as well. */
   private decodeAtS = -Infinity;
@@ -69,9 +73,20 @@ export class Shelf {
   }
 
   /** From now on these are the loops there are. Files of another pack can stay, as their ids say what is in them. */
-  open({ loops, effects }: Pack) {
-    this.sounds = new Map<SoundId, Sound>([...loops, ...effects]);
+  open(pack: Pack) {
+    this.sounds = new Map<SoundId, Sound>([...pack.loops, ...pack.effects]);
     this.broken.clear();
+    this.offered = pack;
+    this.withdrawn = new Set();
+    this.atHandSounds = null;
+  }
+
+  /** The Mac has these loops now, but those that were opened are still in use. */
+  offer(pack: Pack | null) {
+    if (pack === this.offered) return;
+    this.offered = pack;
+    const isThere = (id: SoundId) => pack?.loops.has(id) || pack?.effects.has(id);
+    this.withdrawn = new Set([...this.sounds.keys()].filter((id) => !isThere(id)));
     this.atHandSounds = null;
   }
 
@@ -84,7 +99,8 @@ export class Shelf {
 
   /** Decoded, held as a file, or to be had from the Mac. */
   get atHand(): ReadonlySet<SoundId> {
-    const isThere = (id: SoundId) => !this.broken.has(id) && (!this.isAway || this.holds(id));
+    const canCome = (id: SoundId) => !this.isAway && !this.withdrawn.has(id);
+    const isThere = (id: SoundId) => !this.broken.has(id) && (canCome(id) || this.holds(id));
     return (this.atHandSounds ??= new Set([...this.sounds.keys()].filter(isThere)));
   }
 
@@ -168,16 +184,16 @@ export class Shelf {
     this.atHandSounds = null;
   }
 
-  /** What the phone holds has changed. While the Mac answers, that is not all there is. */
+  /** What the phone holds has changed. While the Mac has all the others, that makes no difference to what is at hand. */
   private forget() {
     this.readySounds = null;
-    if (this.isAway) this.atHandSounds = null;
+    if (this.isAway || this.withdrawn.size) this.atHandSounds = null;
   }
 
   private fetchMore() {
     if (this.isAway && this.nowS() < this.retryAtS) return;
-    const isMissing = (id: SoundId) =>
-      !this.files.has(id) && !this.fetching.has(id) && !this.broken.has(id);
+    const isLost = (id: SoundId) => this.broken.has(id) || this.withdrawn.has(id);
+    const isMissing = (id: SoundId) => !this.files.has(id) && !this.fetching.has(id) && !isLost(id);
     let missing = [...this.keptFiles()].filter(isMissing);
     // Any file will do to find out whether the Mac is back.
     if (this.isAway && !missing.length) missing = [...this.sounds.keys()].filter(isMissing);

@@ -2,7 +2,9 @@
 // monotonous, and whether they are smooth. For the tests and for `score-jam`. The app never imports this. None of it says
 // that something sounds good.
 import { mean, quantile, roundTo } from '../lib/stats.ts';
-import { FakeEvening } from './fake-evening.ts';
+import { isCutResting } from './chapters.ts';
+import { endOf } from './course.ts';
+import { FakeEvening, type Out } from './fake-evening.ts';
 import { baseOf, fitsOver, songsIn } from './hand.ts';
 import {
   nightOf,
@@ -30,7 +32,7 @@ import {
 } from './loops.ts';
 import { frameOf, type Beat, type Clip, type Score, type Stretch } from './score.ts';
 import type { Night as LastNight } from './ports.ts';
-import { carries, changesBetween, drumsIn, isSameStack, layersIn } from './stacks.ts';
+import { carries, changesBetween, drumsIn, isEchoing, isSameStack, layersIn } from './stacks.ts';
 
 /** What a listener would have heard, put together from the scores alone. */
 export interface Heard {
@@ -108,10 +110,12 @@ export interface Night {
   /** Those that began in time. The last one goes on. */
   readonly chapters: readonly Chapter[];
   readonly route: readonly StyleId[];
+  /** When the listener wanted a layer to be silent. */
+  readonly outs: readonly Out[];
 }
 
 /** An evening of so many minutes, bar by bar. */
-export function nightFrom({ state, scores }: FakeEvening, minutes: number): Night {
+export function nightFrom({ state, scores, outs }: FakeEvening, minutes: number): Night {
   const heard = heardIn(scores);
   const startFrame = heard.tempo[0]!.frame;
   const secondsTo = (beat: Beat) => (frameOf(heard.tempo, beat) - startFrame) / SAMPLE_RATE;
@@ -133,7 +137,7 @@ export function nightFrom({ state, scores }: FakeEvening, minutes: number): Nigh
   const chapters = state.chapters.filter(({ from }) => from <= end);
   return {
     seed: state.seed,
-    ...{ heard, bars, chapters },
+    ...{ heard, bars, chapters, outs },
     phrases: parts.map(({ phrase }) => phrase).filter(({ from }) => from <= end),
     route: chapters.map(({ style }) => style),
   };
@@ -174,8 +178,6 @@ export const playLocked = (pack: Pack, count: number): readonly Night[] =>
       return nightFrom(played({ pack, seed, nights: [], locked: [style] }, HOUR), HOUR);
     }),
   );
-
-const endOf = ({ from, beats }: Phrase): Beat => from + beats;
 
 /** Bass and band come and go as one, so on a quiet line they count as one change. */
 const movesBetween = (a: Stack, b: Stack): number =>
@@ -278,7 +280,7 @@ export const brokenChords = (pack: Pack, { heard, bars }: Night): readonly strin
 /** Every place where a rule of the music is broken, in words. The DJ alone never breaks one. */
 export function brokenRules(pack: Pack, night: Night): readonly string[] {
   const { bars, heard, chapters, phrases } = night;
-  const broken: string[] = [...newKeysOverEcho(night), ...brokenLines(pack, night)];
+  const broken = [...newKeysOverEcho(night), ...brokenLines(pack, night), ...holes(pack, night)];
   for (const { layer, sound, from, anchor } of heard.clips) {
     if (layer === 'fx' || from > bars.at(-1)!.beat) continue;
     const phrase = phrases.findLast((each) => each.from <= from);
@@ -297,8 +299,11 @@ export function brokenRules(pack: Pack, night: Night): readonly string[] {
   for (const [i, { ending, from }] of phrases.entries())
     if (ending !== 'none' && phrases[i - 1]?.ending === ending)
       broken.push(`${ending} twice at beat ${from}`);
-  for (const [i, { way, number }] of chapters.entries())
-    if (way !== 'hinge' && chapters[i - 1]?.way === way) broken.push(`${way} twice at ${number}`);
+  for (const [i, { way, number, from }] of chapters.entries()) {
+    // Between two cuts that would be near each other, another carry is the lesser evil.
+    const isMeant = way === 'hinge' || (way === 'carry' && isCutResting(chapters, from));
+    if (!isMeant && chapters[i - 1]?.way === way) broken.push(`${way} twice at ${number}`);
+  }
   return [...broken, ...brokenChords(pack, night), ...silences(night)];
 }
 
@@ -329,8 +334,6 @@ const CORE = ['kick', 'hats', 'bass', 'band'] as const;
 function brokenKinds(heard: Heard, { stack, phrase, beat }: Bar): readonly string[] {
   const { kind, ending } = phrase;
   const broken: string[] = [];
-  // The first bars have no kick on purpose, and two tempos have a rule of their own.
-  if (kind !== 'open' && kind !== 'hinge' && !carries(stack)) broken.push('too little');
   if (kind === 'groove' && CORE.some((layer) => !stack[layer])) broken.push('half a groove');
   if (kind === 'break' && (stack.kick || stack.bass)) broken.push('kick or bass in a break');
   if (FILLS.includes(ending) && beat === endOf(phrase) - BAR_BEATS) {
@@ -339,6 +342,40 @@ function brokenKinds(heard: Heard, { stack, phrase, beat }: Bar): readonly strin
     if (!isLess || layersIn(left).length < 2) broken.push('a hole before the line');
   }
   return broken.map((what) => `${what} at beat ${beat}`);
+}
+
+/** A single bar is a breath. From two on it is a hole. */
+const HOLE_BARS = 2;
+
+/**
+ * Every place where for two bars or more too little sounds to carry. Meant are a hinge, the last bars before a stop, and
+ * whatever the listener took out.
+ */
+export function holes(
+  pack: Pack,
+  { bars, phrases, outs }: Pick<Night, 'bars' | 'phrases' | 'outs'>,
+): readonly string[] {
+  const isMeant = ({ beat, phrase }: Bar) =>
+    phrase.kind === 'hinge' ||
+    (phrase.ending === 'stop' && endOf(phrase) - beat <= HOLE_BARS * BAR_BEATS) ||
+    outs.some(({ from, to }) => from < beat + BAR_BEATS && beat < to);
+  const isHole = (bar: Bar) =>
+    !carries(bar.stack) && !isMeant(bar) && !isEchoing({ phrases }, bar.beat) && hasMore(pack, bar);
+  return bars.flatMap((bar, i) => {
+    if (!isHole(bar) || (i > 0 && isHole(bars[i - 1]!))) return [];
+    const end = bars.findIndex((each, j) => j > i && !isHole(each));
+    const length = (end < 0 ? bars.length : end) - i;
+    const what = layersIn(bar.stack).join(' and ');
+    return length < HOLE_BARS ? [] : [`only ${what} for ${length} bars at beat ${bar.beat}`];
+  });
+}
+
+/** Whether the hand has something that could fill this up. In a break kick and bass are out, so there it can have nothing. */
+function hasMore(pack: Pack, { stack, phrase, chapter: { hand } }: Bar): boolean {
+  const bed = stack.band && pack.loops.get(stack.band)!.bed;
+  if (phrase.kind !== 'break' || !bed) return true;
+  const fitting = hand.riff.filter((id) => fitsOver(pack, id, bed));
+  return fitting.length + hand.perc.length > 0;
 }
 
 /** For how many bars each stack goes on, with the last one. */
@@ -498,7 +535,8 @@ export function scoreStrangers(pack: Pack, nights: readonly Night[]): readonly R
     row(5, 'same loops in 10 min, median', quantile(sameLoops, 0.5), { most: 0.2 }),
     row(5, 'same loops in 10 min, 95 %', quantile(sameLoops, 0.95), { most: 0.4 }),
     row(7, 'same loop at the same moment, median', quantile(sameMoment, 0.5), { most: 0.02 }),
-    row(7, 'same loop at the same moment, most', largest(sameMoment), { most: 0.3 }),
+    // Two listeners who get the same first two songs by chance hear the same loops of them, as a song on the card is heard.
+    row(7, 'same loop at the same moment, most', largest(sameMoment), { most: 0.35 }),
     row(8, 'same form, median', quantile(sameForm, 0.5), { most: 0.3 }),
     row(8, 'same form, 95 %', quantile(sameForm, 0.95), { most: 0.45 }),
     row(9, 'share of pairs with the same order of styles', sameRoute / sameForm.length, {
@@ -597,6 +635,11 @@ export function scoreRegulars(pack: Pack, nights: readonly Night[]): readonly Ro
 
 /** Hours of a single genre. */
 export function scoreLocked(pack: Pack, nights: readonly Night[]): readonly Row[] {
+  const cuts = nights.map((night) => cutsIn(night).length);
+  const between = nights.flatMap((night) => {
+    const beats = cutsIn(night);
+    return beats.slice(1).map((beat, i) => (beat - beats[i]!) / BAR_BEATS);
+  });
   const strangers = nights.filter(({ route }) => new Set(route).size > 1);
   const early: string[] = [];
   const shares = nights.map(({ chapters, route }) => {
@@ -617,5 +660,11 @@ export function scoreLocked(pack: Pack, nights: readonly Night[]): readonly Row[
     row(17, 'songs that are the base again before the others', early.length, { most: 0 }),
     row(17, 'share of its songs that are the base, least', Math.min(...shares), { least: 0.8 }),
     row(17, 'broken rules, one genre', broken.length, { most: 0 }),
+    row(17, 'cuts in an hour, most', Math.max(...cuts), { most: 3 }),
+    row(17, 'bars between two cuts, least', Math.min(...between), { least: 400 }),
   ];
 }
+
+/** Where a variation begins with a hard cut. */
+const cutsIn = ({ chapters }: Pick<Night, 'chapters'>): readonly Beat[] =>
+  chapters.filter(({ way }) => way === 'cut').map(({ from }) => from);

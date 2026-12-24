@@ -57,6 +57,8 @@ export interface Journey {
   readonly nights: readonly Night[];
   /** The style of each variation of tonight, up to the one that plays. */
   readonly route: readonly StyleId[];
+  /** The listener locked these styles in, so they want to hear each of them. */
+  readonly areLocked?: boolean;
 }
 
 /** How little a style wants to open again that opened last night, the night before, or the one before that. */
@@ -91,11 +93,16 @@ const NEW_TONIGHT = 1.6;
 const OTHER_ROOM = 0.6;
 /** So many styles make a beginning that somebody would recognise, in so many nights. */
 const BEGINNING = 3;
+/** Turns count for so many rounds. If they counted all night, one that is locked in late would have to catch up. */
+const TURNS_COUNTED = 2;
 const NIGHTS_REMEMBERED = 10;
 
-/** The style of the next variation: mostly the same one, for `stay` variations, and then one that is near. */
+/**
+ * The style of the next variation: mostly the same one, for `stay` variations, and then one that is near. Of those that are
+ * locked in, one that had the fewest turns lately comes first, or two that are near each other would leave out a third.
+ */
 export function nextStyle(
-  { styles, nights, route }: Journey,
+  { styles, nights, route, areLocked = false }: Journey,
   stay: number,
   random: Random,
 ): StyleId | undefined {
@@ -105,6 +112,10 @@ export function nextStyle(
   if (styles.includes(now) && (stayed < stay || !others.length)) return now;
 
   const genres = genresOf(route);
+  const lately = genres.slice(-TURNS_COUNTED * styles.length);
+  const turnsOf = (style: StyleId) => lately.filter((genre) => genre === style).length;
+  const fewest = Math.min(...others.map(turnsOf));
+  const due = areLocked ? others.filter((style) => turnsOf(style) === fewest) : others;
   const isFree = (style: StyleId) => !isKnown([...genres, style], nights);
   const isNear = (style: StyleId) => STYLE[now].near.includes(style);
   const wishes: readonly ((style: StyleId) => boolean)[] = [
@@ -113,7 +124,7 @@ export function nextStyle(
     isNear,
     () => true,
   ];
-  const options = wishes.map((isWanted) => others.filter(isWanted)).find(({ length }) => length);
+  const options = wishes.map((isWanted) => due.filter(isWanted)).find(({ length }) => length);
   const chanceOf = (style: StyleId) => {
     const last = genres.lastIndexOf(style);
     const gone = last < 0 ? NEW_TONIGHT : Math.min(1, (genres.length - last) / RESTED_AFTER) ** 2;
@@ -144,9 +155,11 @@ export function drawLength(style: StyleId, isFirst: boolean, random: Random): nu
 
 /** How little the DJ wants a loop that was heard last night, the night before, or the one before that. */
 const HEARD = [0.05, 0.2, 0.5];
+/** For a loop that was used once tonight. More uses share it, and it comes back bit by bit over so many variations. */
 const USED_TONIGHT = 0.08;
-/** With the same drums again nobody would hear that anything has changed. */
-const USED_JUST_NOW = 0.002;
+const RESTED_LOOP_AFTER = 8;
+/** With the same drums again nobody would hear that anything has changed. Far below all others, also below a tired one. */
+const USED_JUST_NOW = 0.0001;
 
 /** The chance of each loop to be dealt: things that were just heard rest. `tonight` has the latest variation last. */
 export function freshness(
@@ -156,7 +169,10 @@ export function freshness(
   const heard = nights.slice(0, HEARD.length).map(({ sounds }) => new Set(sounds));
   const tonightOf = (id: SoundId) => {
     if (tonight.at(-1)?.has(id)) return USED_JUST_NOW;
-    return tonight.some((sounds) => sounds.has(id)) ? USED_TONIGHT : 1;
+    const uses = tonight.filter((sounds) => sounds.has(id)).length;
+    if (!uses) return 1;
+    const ago = tonight.length - tonight.findLastIndex((sounds) => sounds.has(id));
+    return (USED_TONIGHT / uses) * Math.min(1, ago / RESTED_LOOP_AFTER) ** 2;
   };
   return (id) => (HEARD[heard.findIndex((sounds) => sounds.has(id))] ?? 1) * tonightOf(id);
 }

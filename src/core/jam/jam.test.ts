@@ -275,7 +275,7 @@ describe('breaks and changes of tempo', () => {
       const { chapters } = evening.state;
       const phrases = chapters.flatMap((chapter) => chapter.phrases);
       const alone = phrases
-        .filter(({ kind }) => kind !== 'open' && kind !== 'hinge')
+        .filter(({ kind }) => kind !== 'hinge')
         .filter(({ halves }) => !halves.every(carries));
       expect(alone).toEqual([]);
       expect(phrases.filter(({ kind }) => kind === 'break').length).toBeGreaterThan(5);

@@ -16,6 +16,7 @@ import {
   guestLook,
   layerLook,
   loopLook,
+  mayPlay,
   placeLooks,
 } from './board.ts';
 import { STYLE_TILES } from './styles.ts';
@@ -43,7 +44,7 @@ const jam = (more: Partial<JamView> = {}): JamView => ({
   layers: PAD_LAYERS.map(silent),
   places: places(),
   next: next(),
-  ...{ guest: null, dropInBars: null, hand: [] },
+  ...{ guest: null, canCallGuest: true, isAwake: true, dropInBars: null, hand: [] },
   report: { late: 0, longestWaitS: 0, bytes: 0 },
   ...more,
 });
@@ -63,6 +64,15 @@ describe('the pad of a layer', () => {
     expect(looks.map(({ lit }) => lit)).toEqual([0, 0, 0.25, 0.5, 0.75, 1]);
   });
 
+  it('says when a part comes that has to wait, and names its song for the last four beats', () => {
+    const words = [28, 13, 12, 5, 4, 1].map(
+      (inBeats) => layerLook(layer('coming', { inBeats, mine: true })).word,
+    );
+    expect(words).toEqual([
+      ...['in 7 bars', 'in 4 bars', 'in 3 bars', 'in 2 bars', 'Paper Lantern', 'Paper Lantern'],
+    ]);
+  });
+
   it('runs empty in the same way, and says so', () => {
     const looks = [null, 16, 4, 3, 2, 1].map((inBeats) => layerLook(layer('leaving', { inBeats })));
     expect(looks.map(({ lit }) => lit)).toEqual([1, 1, 0.75, 0.5, 0.25, 0]);
@@ -71,10 +81,12 @@ describe('the pad of a layer', () => {
 
   it('can be pressed in every state but one, and never says anything by colour alone', () => {
     const states = ['in', 'coming', 'leaving', 'loading', 'out', 'none'] as const;
-    const looks = states.map((state) => layerLook(layer(state)));
+    const looks = states.map((state) =>
+      layerLook(layer(state, { inBeats: state === 'coming' ? 12 : null })),
+    );
     expect(looks.map(({ canPress }) => canPress)).toEqual([true, true, true, true, true, false]);
     expect(looks.map(({ word }) => word)).toEqual([
-      ...['Paper Lantern', 'Paper Lantern', 'out', 'loading', 'add', 'none fits'],
+      ...['Paper Lantern', 'in 3 bars', 'out', 'loading', 'add', 'none fits'],
     ]);
     expect(new Set(looks.map(({ spoken }) => spoken)).size).toBe(states.length);
   });
@@ -166,6 +178,16 @@ describe('the genres', () => {
     expect([true, false].map(canPress)).toEqual([true, false]);
   });
 
+  it('light up the button that stands for them, but not those that the pack does not have', () => {
+    const lights = (locked: readonly StyleId[], state: PlaceView['state']) =>
+      mayPlay(places(locked, { state })).map(({ label }) => label);
+    expect(lights([], 'away')).toHaveLength(STYLES.length);
+    expect(lights([], 'none')).toHaveLength(STYLES.length - 1);
+    expect(lights([], 'none')).not.toContain('Metal');
+    expect(lights(['house', 'metal'], 'away')).toEqual(['Metal', 'House']);
+    expect(lights(['house', 'metal'], 'none')).toEqual(['House']);
+  });
+
   it('are named in plain words, as long as somebody would read them', () => {
     const words = (...locked: StyleId[]) => genresHeld(places(locked));
     expect(words()).toBe('Every genre');
@@ -178,19 +200,45 @@ describe('the genres', () => {
 
 describe('the guest', () => {
   const lookOf = (guest: JamView['guest']) => guestLook(jam({ guest }));
-  const [style, tile] = ['metal', STYLE_TILES.metal] as const;
+  const metal = { style: 'metal', song: 'Velvet Compass' } as const;
+  const tile = STYLE_TILES.metal;
 
   it('has the colour of its own style, from the tap on', () => {
-    expect(lookOf({ style, state: 'loading' })).toMatchObject({
+    expect(lookOf({ ...metal, state: 'loading' })).toMatchObject({
       word: 'loading',
       tile,
       waits: true,
     });
-    expect(lookOf({ style, state: 'coming', inBeats: 2 })).toMatchObject({
+    expect(lookOf({ ...metal, state: 'coming', inBeats: 2 })).toMatchObject({
       ...{ word: 'Metal', tile, count: 2, lit: 0.75 },
-      spoken: 'Guest, a voice of another genre, Metal, coming in',
+      spoken: 'Guest, a voice or a lead of another song, Velvet Compass, Metal, coming in',
     });
-    expect(lookOf({ style, state: 'in', barsLeft: 6 })).toMatchObject({ word: 'Metal', lit: 1 });
+    expect(lookOf({ ...metal, state: 'in', barsLeft: 6 })).toMatchObject({ word: 'Metal', lit: 1 });
+  });
+
+  it('says when it comes, if it has to wait', () => {
+    const words = [28, 12, 4].map((inBeats) => lookOf({ ...metal, state: 'coming', inBeats }).word);
+    expect(words).toEqual(['in 7 bars', 'in 3 bars', 'Metal']);
+  });
+
+  it('has the title of its song where its genre is the one that plays', () => {
+    const own = { ...metal, style: 'rock' } as const;
+    expect(lookOf({ ...own, state: 'coming', inBeats: 3 }).word).toBe('Velvet Compass');
+    expect(lookOf({ ...own, state: 'in', barsLeft: 6 })).toMatchObject({
+      ...{ word: 'Velvet Compass', tile: STYLE_TILES.rock },
+      spoken: 'Guest, a voice or a lead of another song, Velvet Compass, Rock',
+    });
+  });
+
+  it('cannot be called when no song fits as one, and says so', () => {
+    expect(guestLook(jam({ canCallGuest: false }))).toMatchObject({
+      ...{ word: 'none fits', ground: 'blank', tile: null, canPress: false },
+      spoken: 'Guest, a voice or a lead of another song, nothing fits now',
+    });
+    expect(guestLook(jam())).toMatchObject({
+      ...{ word: 'add', ground: 'action', canPress: true },
+      spoken: 'Guest, a voice or a lead of another song',
+    });
   });
 
   it('can be called while there is none, whatever comes into the layers', () => {

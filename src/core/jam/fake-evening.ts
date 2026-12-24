@@ -3,6 +3,7 @@
 import { FakePlayer } from './fake-player.ts';
 import { soundsOf } from './hand.ts';
 import {
+  momentAt,
   newJam,
   stepJam,
   wantsOf,
@@ -15,7 +16,7 @@ import {
 import type { Random } from './journey.ts';
 import { bytesOf, PAD_LAYERS, PARTS, SAMPLE_RATE, type SoundId } from './loops.ts';
 import { MOST_DECODED_BYTES } from './ports.ts';
-import type { Score } from './score.ts';
+import type { Beat, Score } from './score.ts';
 
 type Asked =
   | Extract<JamEvent, { type: 'tick' }>
@@ -59,9 +60,16 @@ function anyLoop({ pack, chapters, next }: JamState, random: Random): SoundId {
   return oneOf(random() < 0.5 ? soundsOf(pack, hand) : others.map(({ id }) => id), random);
 }
 
+export interface Out {
+  readonly from: Beat;
+  readonly to: Beat;
+}
+
 /** Every loop is decoded all the time, so that only the DJ decides what is heard. */
 export class FakeEvening {
   readonly scores: Score[] = [];
+  /** From when to when the listener wanted a layer to be silent. The state forgets it once it is over. */
+  readonly outs: Out[] = [];
   state: JamState;
   nowS = 0;
   protected readonly everything: ReadonlySet<SoundId>;
@@ -86,13 +94,18 @@ export class FakeEvening {
     const { pack, seed, nights } = this.state;
     const other = new FakeEvening({ pack, seed, nights });
     other.scores.push(...this.scores);
+    other.outs.push(...this.outs);
     return Object.assign(other, { state: this.state, nowS: this.nowS });
   }
 
   happens(happening: Happening): Score | null {
     const { nowFrame, ready, atHand } = this;
+    const { holds } = this.state;
     const [state, score] = stepJam(this.state, { ...happening, nowFrame, ready, atHand });
     this.state = state;
+    const { beat } = momentAt(state, nowFrame);
+    for (const hold of state.holds)
+      if (!hold.sound && !holds.includes(hold)) this.outs.push({ from: beat, to: hold.until });
     if (score) this.sent(score);
     return score;
   }

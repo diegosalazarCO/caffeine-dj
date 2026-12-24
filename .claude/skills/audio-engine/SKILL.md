@@ -46,7 +46,8 @@ Ears (change nothing, for what moves with the sound)
 - **Plan points sit on beats, and beats may be uneven.** Turn a beat into a time only with `mix.beatTimesS`
   (`laneKnots`, `rollJumps`), never with a tempo.
 - **Segments carry a rate and no tempo.** `DeckStart.bpm` gives the tempo at rate 1, and the echo needs both.
-- **A sudden step** becomes a 5 ms ramp that ends on the beat, so that the beat itself is whole.
+- **A sudden step** becomes a 5 ms ramp that ends on the beat, so that the beat itself is whole. Only where another move of the same lane ends on that
+  beat does it begin there and end 5 ms later.
 
 ## Native node or worklet
 
@@ -98,7 +99,8 @@ A high-pass at rest sits at 10 Hz: sending it to 0 clicks loudly a third of a se
   Chromium jumps to the target. In a gain nobody hears that. In the time of an echo it was one whole sample and
   clicked at 1.2e-3, so the echo of a deck changes its pace in a straight line.
 - One plan may begin on the beat where another ends. The last 5 ms before it still belong to the first, so
-  `DeckStrip` starts a lane no earlier than it came to rest. Without that the bass jumped at 3.9e-2.
+  `DeckStrip` starts a lane no earlier than it came to rest, and a step there takes 5 ms after that (`waitKnots`). Without the first the bass jumped
+  at 3.9e-2, without the second the echo clicked at 2.9e-2 when the band left where a throw ends.
 
 ## Loops of the live Remixer
 
@@ -109,7 +111,7 @@ share one strip into `drummer.output`, so the pad, Build, the limiter and the ea
   fades out just before its first beat.
 - **Native loop points, rate 1.** A beat is a whole number of frames, and a start gets 1/4096 of a frame more, or rounding would begin it one frame early.
   Over ten minutes with three changes of tempo all 1152 beats were on their frame.
-- **An edge ends on the line:** 5 ms for most layers, 8 for a kick, 12 for bass, 30 for a voice. With 5 ms a kick that a tap took out while it rang clicked at 4.4e-4. The old sound is silent when the new one is at full level.
+- **An edge ends on the line:** 5 ms for most layers, 8 for a kick, 12 for bass, 30 for a voice. A riff or a voice before another voice leaves earlier, where the pickup of that voice begins (`goneFor`). With 5 ms a kick that a tap took out while it rang clicked at 4.4e-4. The old sound is silent when the new one is at full level.
 - **What is less than 20 ms away is late.** It starts in the middle, in phase with the others, and counts in `report.late`.
 - **Chromium decodes Opus in WebM 24 frames short and 24 frames early,** Safari's engine does not. Each file has 0.1 s on both sides for that. A decoded loop has to hold
   `lead + beats`, and nothing may rely on the frames after it.

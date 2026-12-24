@@ -3,8 +3,7 @@
   import type { Board } from '../app/player.ts';
   import BoardPad from './BoardPad.svelte';
   import Genres from './Genres.svelte';
-  import { asleep, genresHeld, layerLook } from './lib/board.ts';
-  import { STYLE_TILES } from './lib/styles.ts';
+  import { asleep, genresHeld, layerLook, mayPlay } from './lib/board.ts';
   import NextCard from './NextCard.svelte';
 
   interface Props {
@@ -27,15 +26,7 @@
       act(...what);
     };
 
-  const isAwake = $derived(jam.hand.length > 0);
   const held = $derived(genresHeld(jam.places));
-  const isChoosing = $derived(jam.places.some(({ isLocked }) => isLocked));
-  /** Those that may play. */
-  const lights = $derived(
-    jam.places
-      .filter(({ isLocked }) => isLocked || !isChoosing)
-      .map(({ style }) => STYLE_TILES[style].colour),
-  );
 </script>
 
 <!-- What is heard on top, what comes next below it, and what the DJ may choose from. -->
@@ -45,7 +36,7 @@
       {const look = $derived(layerLook(view))}
       <BoardPad
         strikes
-        look={isAwake ? look : asleep(look)}
+        look={jam.isAwake ? look : asleep(look)}
         onpress={press(() => board.toggle(view.layer))}
       />
     {/each}
@@ -60,12 +51,14 @@
     />
   </div>
   {#if hasGenres}
-    <Genres places={jam.places} onlock={press((style) => board.lock(style))} />
+    <Genres strikes places={jam.places} onlock={press((style) => board.lock(style))} />
   {:else}
     <button class="held" aria-haspopup="dialog" aria-label="Genres: {held}" onclick={onmore}>
       <span>{held}</span>
       <span class="lights">
-        {#each lights as colour (colour)}<i style:background={colour}></i>{/each}
+        {#each mayPlay(jam.places) as { label, colour } (label)}
+          <i style:background={colour}></i>
+        {/each}
       </span>
     </button>
   {/if}

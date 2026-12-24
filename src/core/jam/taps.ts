@@ -22,7 +22,7 @@ import {
   soundingAt,
   type Moment,
 } from './course.ts';
-import { bedOf, fitsOver, loopsOf, songsIn } from './hand.ts';
+import { bedOf, fitsOver, hostsOf, loopsOf, songsIn } from './hand.ts';
 import { diceFor, draw, freshness, steadyDiceFor } from './journey.ts';
 import {
   BAR_BEATS,
@@ -33,6 +33,7 @@ import {
   PAD_LAYERS,
   PARTS,
   STYLE,
+  type Loop,
   type PadLayer,
   type SoundId,
 } from './loops.ts';
@@ -41,6 +42,7 @@ import type { Beat } from './score.ts';
 import {
   BACK,
   ECHO_BEATS,
+  echoEndAt,
   HALF_BEATS,
   IN_PERC,
   isKept,
@@ -50,6 +52,7 @@ import {
   NOTHING,
   settle,
   spareDrums,
+  type Scene,
 } from './stacks.ts';
 import type { Asked, Hold, JamState, Line, LiveTap, Stack, Tap, Wait } from './state.ts';
 import { thinOut } from './ways.ts';
@@ -238,13 +241,17 @@ function openFrom({ state, moment: { now, beat, bar } }: Ask, layer: PadLayer): 
   const wish = isDrum(layer) && isFirstBeat ? beat : bar;
   const phrase = phraseAt(state, wish);
   const from = phrase.kind === 'hinge' ? endOf(phrase) : wish;
-  return isDrum(layer) ? from : Math.max(from, echoEndAt(state, from));
+  return isDrum(layer) ? from : Math.max(from, echoGoneAt(state, from));
 }
 
-/** When the echo of the tempo before is gone, as heard from this beat. */
-function echoEndAt({ tempo }: JamState, beat: Beat): Beat {
-  const last = tempo.findLast((each) => each.beat <= beat && each.beat > 0);
-  return last ? last.beat + ECHO_BEATS : 0;
+/** When the echo of the tempo before is gone, as heard from this beat. A hinge is the last phrase of its chapter. */
+function echoGoneAt(state: JamState, beat: Beat): Beat {
+  const { number } = chapterAt(state, beat);
+  const near = state.chapters.slice(Math.max(0, number - 1), number + 1);
+  return echoEndAt(
+    near.flatMap(({ phrases }) => phrases.slice(-1)),
+    beat,
+  );
 }
 
 /** Where this loop can come in, if it can, over the bed that sounds there or over this one. */
@@ -254,11 +261,11 @@ function entryOf(ask: Ask, sound: SoundId, otherBed?: string): Entry | null {
   const { layer, room, enters } = pack.loops.get(sound)!;
   const start = openFrom(ask, layer);
   const wait = liesOver(layer) ? LEAD_WAIT_BEATS : 0;
-  // Where the tempo changes meanwhile, it waits for the end of that echo too.
+  // Where the tempo changes meanwhile, it waits for the end of that echo too, if there is one.
   const isTurn = state.tempo.some(({ beat }) => beat > start && beat <= start + wait);
   const last = start + wait + (isTurn ? ECHO_BEATS : 0);
   for (let from = start; from <= last; from += BAR_BEATS) {
-    if (!isDrum(layer) && from < echoEndAt(state, from)) continue;
+    if (!isDrum(layer) && from < echoGoneAt(state, from)) continue;
     const line = lineAt(state, from);
     const bed = otherBed ?? line.bed;
     const bar = ((from - line.anchor) / BAR_BEATS) % (LOOP_BEATS / BAR_BEATS);
@@ -468,31 +475,60 @@ export function isGuest(state: JamState, sound: SoundId, beat: Beat): boolean {
   return liesOver(layer) && !hosts.some(({ hand }) => songsIn(pack, hand).includes(songId));
 }
 
+const LEADS = ['voice', 'riff'] as const;
+
+/** The layer in which a guest sounds, or was called and is still on its way. */
+function guestIn(state: JamState, beat: Beat): PadLayer | undefined {
+  const { stack } = lineAt(state, beat);
+  const isIts = (sound: SoundId | undefined | null) =>
+    sound ? isGuest(state, sound, beat) : false;
+  const heldSound = (layer: PadLayer) => state.holds.find((hold) => hold.layer === layer)?.sound;
+  // One that comes only with the next variation can be of the song that still plays, and is a guest all the same.
+  const isCalled = (layer: PadLayer) =>
+    state.asked.some(
+      (each) => each.tap.type === 'guest' && each.layer === layer && each.from > beat,
+    );
+  return (
+    LEADS.find((layer) => isIts(stack[layer])) ??
+    LEADS.find((layer) => isIts(heldSound(layer)) && isIn(state, layer, beat)) ??
+    LEADS.find((layer) => heldSound(layer) && isCalled(layer))
+  );
+}
+
 /**
- * A voice of another style, or a riff if none fits, or else one of another song: some styles are alone in their tempo. It
- * stays up to a line between two phrases, for 8 bars at least.
+ * Where this loop can come in as a guest, if it can: only where the variation that plays by then has its style for a host,
+ * because the others fit the chords and not the mood.
+ */
+function guestEntryOf(ask: Ask, { id, style }: Loop): Entry | null {
+  const { state, loops } = ask;
+  const entry = loops.atHand.has(id) ? entryOf(ask, id) : null;
+  if (!entry || !isGuest(state, id, entry.from)) return null;
+  return hostsOf(chapterAt(state, entry.from).style).includes(style) ? entry : null;
+}
+
+/** All voices and riffs that could come as a guest: those of the hosts of this variation, and of the ones written after it. */
+function guestsFor({ state, moment }: Ask): readonly Loop[] {
+  const { pack, chapters } = state;
+  const soon = chapters.slice(chapterAt(state, moment.beat).number);
+  const hosts = new Set(soon.flatMap(({ style }) => hostsOf(style)));
+  return LEADS.flatMap((lead) => [...hosts].flatMap((host) => loopsOf(pack, lead, host)));
+}
+
+/**
+ * A voice of a near style, or a riff if none fits, or else one of another song of the same style: some styles have no near
+ * one in their tempo. It stays up to a line between two phrases, for 8 bars at least.
  */
 function callGuest(ask: Ask): Outcome {
-  const { state, loops, moment, isLate } = ask;
+  const { state, moment, isLate } = ask;
   const { pack } = state;
-  const { stack } = lineAt(state, moment.beat);
-  const leads = ['voice', 'riff'] as const;
-  const isGuestNow = (sound: SoundId | undefined | null) =>
-    sound ? isGuest(state, sound, moment.beat) : false;
-  const heldSound = (layer: PadLayer) => state.holds.find((hold) => hold.layer === layer)?.sound;
-  const out =
-    leads.find((layer) => isGuestNow(stack[layer])) ??
-    leads.find((layer) => isGuestNow(heldSound(layer)) && isIn(state, layer, moment.beat));
+  const out = guestIn(state, moment.beat);
   if (out) return { state: isLate ? state : takeOut(ask, out) };
 
   const untilOf = (from: Beat) => {
     const end = endOf(phraseAt(state, from));
     return end - from >= LOOP_BEATS ? end : end + LOOP_BEATS;
   };
-  const guests = [...pack.loops.values()]
-    .filter(({ layer, id }) => liesOver(layer) && loops.atHand.has(id))
-    .flatMap(({ id }) => entryOf(ask, id) ?? [])
-    .filter(({ sound, from }) => isGuest(state, sound, from));
+  const guests = guestsFor(ask).flatMap((loop) => guestEntryOf(ask, loop) ?? []);
   const isAtHome = ({ sound, from }: Entry) =>
     pack.loops.get(sound)!.style === chapterAt(state, from).style;
   // The chords can change before its 8 bars are over.
@@ -501,12 +537,22 @@ function callGuest(ask: Ask): Outcome {
     return !bed || fitsOver(pack, sound, bed);
   };
   for (const isFar of [true, false])
-    for (const lead of leads) {
+    for (const lead of LEADS) {
       const entries = guests.filter((each) => each.layer === lead && isAtHome(each) !== isFar);
       const lasting = entries.filter(canStay);
       if (entries.length) return choose(ask, lasting.length ? lasting : entries, untilOf);
     }
   return { state };
+}
+
+/** Whether a tap on Guest would do anything: bring one in, or take out the one that is there or on its way. */
+export function canCallGuest(state: JamState, loops: Loops, moment: Moment): boolean {
+  if (!state.chapters.length) return false;
+  const tap = { type: 'guest' } as const;
+  if (state.waiting.some((wait) => isSame(wait.tap, tap)) || guestIn(state, moment.beat))
+    return true;
+  const ask: Ask = { state, tap, loops, moment, isLate: false };
+  return guestsFor(ask).some((loop) => guestEntryOf(ask, loop) !== null);
 }
 
 // ===== Drop =====
@@ -515,7 +561,7 @@ function callGuest(ask: Ask): Outcome {
 const lineOfFour = (anchor: Beat, beat: Beat): Beat =>
   anchor + HALF_BEATS * Math.ceil((beat - anchor) / HALF_BEATS);
 
-/** Everything but the band leaves, and comes back at once on a line of 4 bars, at least 4 bars later. */
+/** Everything but the band, a riff and the hats leaves, and comes back at once on a line of 4 bars, at least 4 bars later. */
 function dropAt({ state, tap, loops, moment: { beat, bar }, isLate }: Ask): JamState {
   // One is on its way already.
   if (phraseAt(state, beat).kind === 'break') return state;
@@ -525,14 +571,20 @@ function dropAt({ state, tap, loops, moment: { beat, bar }, isLate }: Ask): JamS
   const open: JamState = isLate
     ? { ...state, asked: [...state.asked, asked] }
     : { ...state, asked: [asked], holds: short, waiting: [] };
+  // What the listener took out just before stays out until everything comes back.
+  const outs = state.holds.filter(({ sound }) => sound === null);
+  const thinned = (scene: Scene, beats: number, isNew: boolean) =>
+    thinOut({ ...scene, holds: [...scene.holds, ...outs] }, beats, isNew);
   const hinge = phrasesOf(state).find(
     (phrase) => phrase.kind === 'hinge' && phrase.from < bar && endOf(phrase) >= bar,
   );
   if (hinge) {
-    // The new tempo begins first, with nothing but its hats.
-    const opened = openChapter(cutAt(open, endOf(hinge)), loops, 'hinge');
+    // The new tempo begins first, and right with the break. If its loops are late, it does not begin after this hinge.
+    const cut = cutAt(open, endOf(hinge));
+    if (!canOpen(cut.pack, cut.next.hand, loops.ready)) return state;
+    const opened = openChapter(cut, loops, 'hinge');
     const scene = sceneFor(opened, opened.chapters.at(-1)!, loops);
-    const thin = addPhrase(opened, scene, thinOut(scene, DROP_BEATS, true));
+    const thin = addPhrase(opened, scene, thinned(scene, DROP_BEATS, true));
     return { ...shifted(thin), asked: open.asked.with(-1, { ...asked, from: scene.at }) };
   }
   const from = Math.max(bar, BAR_BEATS);
@@ -541,7 +593,7 @@ function dropAt({ state, tap, loops, moment: { beat, bar }, isLate }: Ask): JamS
   const end = lineOfFour(anchor, from + DROP_BEATS);
   const chapter = cut.chapters.at(-1)!;
   const scene = sceneFor(cut, chapter, loops);
-  const draft = thinOut(scene, end - from, false);
+  const draft = thinned(scene, end - from, false);
   const thin = addPhrase(cut, scene, draft, anchor);
   // If the next variation was to come meanwhile, or right after it, it comes with the drop.
   const isWithIt =

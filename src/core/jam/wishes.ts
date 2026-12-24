@@ -129,7 +129,7 @@ function withLocked(before: JamState, loops: Loops, moment: Moment): JamState {
     const following = dealNext(state, loops.atHand);
     if (following)
       state = withLine(
-        { ...state, next: { ...next, ...following, way: null, after: null } },
+        { ...state, next: { ...following, from: next.from, way: null, after: null } },
         lineAhead(state),
       );
   }

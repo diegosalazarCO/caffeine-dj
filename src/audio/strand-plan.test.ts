@@ -58,6 +58,29 @@ describe('strandsOf', () => {
     expect(second!.endFrame).toBe(at(64) + 4800 + 2 * BEAT);
   });
 
+  it('ends a riff where the pickup of the next voice begins', () => {
+    const [riff, voice] = plan([clip('riff', 'loop', 0, 32), clip('voice', 'sung', 32, 64)]);
+    expect(voice!.heardFrame).toBe(at(31));
+    expect(riff!.endFrame).toBe(at(31) + EDGE_FRAMES.voice);
+    // One that is over by then has room enough.
+    const over = plan([clip('riff', 'loop', 0, 28), clip('voice', 'sung', 32, 64)]);
+    expect(over[0]!.endFrame).toBe(at(28));
+  });
+
+  it('lets a voice say its last word over a riff', () => {
+    const strands = plan([clip('riff', 'loop', 32, null), clip('voice', 'sung', 0, 32)]);
+    expect(strands.map(({ layer, endFrame }) => [layer, endFrame])).toEqual([
+      ['riff', Infinity],
+      ['voice', at(32) + 4800 + 2 * BEAT],
+    ]);
+  });
+
+  it('keeps a riff that the score wants together with a voice', () => {
+    // The voice has a second pass, and a pickup before it.
+    const [riff] = plan([clip('riff', 'loop', 0, 48), clip('voice', 'sung', 0, 64)]);
+    expect(riff!.endFrame).toBe(at(48));
+  });
+
   it('cuts the ending of a voice that has to leave earlier', () => {
     expect(plan([clip('voice', 'sung', 0, 20)])).toMatchObject([{ endFrame: at(20) }]);
   });

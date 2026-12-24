@@ -7,7 +7,7 @@ import type {
   PartView,
   PlaceView,
 } from '../../app/jam-view.ts';
-import { STYLE, type StyleId } from '../../core/jam/loops.ts';
+import { BAR_BEATS, STYLE, type StyleId } from '../../core/jam/loops.ts';
 import { asShare } from '../../core/lib/share.ts';
 import type { Tile } from './moods.ts';
 import { LAYER_NAMES, PART_NAMES, STYLE_TILES } from './styles.ts';
@@ -59,7 +59,10 @@ const bars = (count: number) => `in ${count} ${count === 1 ? 'bar' : 'bars'}`;
 
 type Sounding = Pick<LayerView, 'state' | 'style' | 'inBeats'>;
 
-/** What the state of a sound does to its pad. `word` is what the pad says while it sounds or is about to. */
+/**
+ * What the state of a sound does to its pad. `word` is what the pad says while it sounds or is about to. Up to the last beats
+ * before it comes, the pad says when instead: one that looks as if it played already gets tapped again, and that takes it out.
+ */
 function lookOf(
   { state, style, inBeats }: Sounding,
   word: string,
@@ -70,7 +73,8 @@ function lookOf(
       return { ...PLAIN, tile, lit: 1, word, pressed: true };
     case 'coming':
       return {
-        ...{ ...PLAIN, tile, word, pressed: true, moves: 'in' },
+        ...{ ...PLAIN, tile, pressed: true, moves: 'in' },
+        word: inBeats !== null && inBeats > STEPS ? bars(Math.ceil(inBeats / BAR_BEATS)) : word,
         ...{ ground: 'pale', lit: filled(inBeats), count: counted(inBeats) },
       };
     case 'leaving':
@@ -114,19 +118,25 @@ export const asleep = ({ name, spoken }: PadLook): PadLook => ({
   ...{ name, spoken, canPress: false },
 });
 
-/** A voice or riff of another style. */
-export function guestLook({ guest }: JamView): PadLook {
+/** The genre that plays. */
+export const styleHere = (places: readonly PlaceView[]): StyleId | null =>
+  places.find(({ state }) => state === 'here')?.style ?? null;
+
+/** A voice or riff of another song. Its genre says more than its title, unless it is the one that plays. */
+export function guestLook({ guest, canCallGuest, places }: JamView): PadLook {
+  const genre = guest && STYLE[guest.style].name;
+  const word = guest?.style === styleHere(places) ? guest?.song : genre;
+  const state = guest?.state ?? (canCallGuest ? 'out' : 'none');
   return {
-    ...PLAIN,
-    ...(guest ? lookOf({ inBeats: null, ...guest }, STYLE[guest.style].name) : { word: 'add' }),
-    ground: 'action',
+    ...lookOf({ style: null, inBeats: null, ...guest, state }, word ?? ''),
+    ground: canCallGuest ? 'action' : 'blank',
     name: 'Guest',
     spoken: said(
-      'Guest, a voice of another genre',
-      guest && STYLE[guest.style].name,
-      guest && HOW[guest.state],
+      ...['Guest, a voice or a lead of another song', guest?.song, genre],
+      state !== 'out' && HOW[state],
     ),
     pressed: undefined,
+    canPress: canCallGuest,
   };
 }
 
@@ -245,6 +255,14 @@ export function placeLooks(places: readonly PlaceView[]): readonly PlaceLook[] {
       ...{ none: state === 'none', here: state === 'here', canPress: canLock(view) },
     };
   });
+}
+
+/** The colours of those that the DJ may play. */
+export function mayPlay(places: readonly PlaceView[]): readonly Tile[] {
+  const isAnyLocked = places.some(({ isLocked }) => isLocked);
+  return places
+    .filter(({ state, isLocked }) => state !== 'none' && (isLocked || !isAnyLocked))
+    .map(({ style }) => STYLE_TILES[style]);
 }
 
 /** With more names than this nobody reads them, and the pads say it too. */

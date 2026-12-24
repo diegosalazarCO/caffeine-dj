@@ -1,10 +1,11 @@
 // What a phrase sounds like: its kind, its two halves and its end.
-import { fitsOver } from './hand.ts';
+import { fitsOver, isOneSong } from './hand.ts';
 import { draw, type Random } from './journey.ts';
 import {
   BAR_BEATS,
   DRUM_LAYERS,
   isInBed,
+  LAYERS_OF,
   LOOP_BEATS,
   PAD_LAYERS,
   type PadLayer,
@@ -33,7 +34,10 @@ import {
 } from './stacks.ts';
 import type { Ending, Line, PhraseKind, Stack } from './state.ts';
 
-/** Every 4 or 8 bars something changes, and on a line two layers at most: more at once sounds like another song. */
+/**
+ * Every 4 or 8 bars something changes, and on a line two layers at most: more at once sounds like another song. Exempt are a
+ * drop or a cut, the way into another variation up to its own bed, and the hinge.
+ */
 const LONGEST_STILL_BEATS = 8 * BAR_BEATS;
 const MOST_CHANGES = 2;
 /** So long a voice sings at most, and then it rests for so long at least. */
@@ -78,7 +82,8 @@ const isThin = (stack: Stack): boolean =>
 
 /** The first half of each kind. */
 const FIRST: Readonly<Record<Common, Shape>> = {
-  groove: { needs: CORE, never: ['voice'], odds: { snare: 5, perc: 1, riff: 0.9 } },
+  // Percussion or a riff over it also makes a break possible: only what is there already can carry one.
+  groove: { needs: CORE, never: ['voice'], odds: { snare: 5, perc: 1.8, riff: 1.4 } },
   sing: {
     needs: ['kick', 'bass', 'voice'],
     never: ['riff'],
@@ -178,8 +183,56 @@ const NEEDED = 8;
 const SWAPPED_AGAIN = 0.03;
 const SWAP_LASTS_BEATS = 16 * BAR_BEATS;
 
+/** A song on the card has to be heard. One that the listener chose comes as soon as it may, and all others give way. */
+const CHOSEN = 100;
+
+/** Whether this loop is of the song that the card names for its layer. The bed always comes, so it does not count here. */
+function isNamed({ pack, choice }: Scene, layer: PadLayer, sound: SoundId): boolean {
+  const first = isInBed(layer) ? undefined : choice[layer][0];
+  return first !== undefined && isOneSong(pack, sound, first);
+}
+
+/** Whether the variation has a song for this layer that nobody has heard yet. */
+function isUnheard(scene: Scene, layer: PadLayer): boolean {
+  const { choice, lines, since } = scene;
+  if (isInBed(layer) || !choice[layer].length) return false;
+  return !lines.some(({ from, stack }) => {
+    const sound = stack[layer];
+    return from >= since && sound !== undefined && isNamed(scene, layer, sound);
+  });
+}
+
+/** The layers whose song the listener chose and has not heard yet. */
+const chosenIn = (scene: Scene): readonly PadLayer[] =>
+  scene.swapped.flatMap((part) => LAYERS_OF[part]).filter((layer) => isUnheard(scene, layer));
+
+/** What has to come soon. Drums and hats come by themselves. */
+function dueIn(scene: Scene): readonly PadLayer[] {
+  // After one phrase it is time for a riff and percussion, before the bed changes once more.
+  const isLate = scene.at >= scene.since + LOOP_BEATS;
+  const isDue = {
+    // A break needs a band and something over it that is there already.
+    band: isPeakNear(scene),
+    riff: isPeakNear(scene) || (isLate && isUnheard(scene, 'riff')),
+    perc: isPeakNear(scene) || (isLate && isUnheard(scene, 'perc')),
+    voice: isVoiceDue(scene),
+  };
+  return (['band', 'riff', 'perc', 'voice'] as const).filter((layer) => isDue[layer]);
+}
+
+/** How much more gladly than usual the DJ takes a loop, because it is due, or its song was chosen and not heard yet. */
+function waitsOf(scene: Scene): (layer: PadLayer, sound: SoundId) => number {
+  const [chosen, due] = [chosenIn(scene), dueIn(scene)];
+  return (layer, sound) => {
+    if (!isInBed(layer) && !isNamed(scene, layer, sound)) return 1;
+    if (chosen.includes(layer)) return CHOSEN;
+    return due.includes(layer) ? NEEDED : 1;
+  };
+}
+
 function chancesAfter(scene: Scene, shape: Shape): (stack: Stack) => number {
   const { lines, at } = scene;
+  const waitOf = waitsOf(scene);
   const before = stackBefore(scene);
   const oddsOf = (layer: PadLayer): number => {
     if (shape.needs.includes(layer)) return NEEDED;
@@ -192,7 +245,8 @@ function chancesAfter(scene: Scene, shape: Shape): (stack: Stack) => number {
     const chances = PAD_LAYERS.map((layer) => {
       const [now, last] = [stack[layer], before[layer]];
       const isSwap = now !== undefined && last !== undefined && now !== last;
-      return (now ? oddsOf(layer) : 1) * (isSwap && isYoung(layer) ? SWAPPED_AGAIN : 1);
+      const odds = now ? oddsOf(layer) * waitOf(layer, now) : 1;
+      return odds * (isSwap && isYoung(layer) ? SWAPPED_AGAIN : 1);
     });
     const changes = CHANCE_OF_CHANGES[changesBetween(before, stack)] ?? 1;
     return chances.reduce((product, chance) => product * chance, changes);
@@ -222,17 +276,20 @@ const hasBeatUnder = (stack: Stack, options: Options): boolean =>
 
 // ===== Which kind =====
 
-const COMMON = { groove: 2, sing: 3, thin: 0.9, break: 2.2 } as const;
+const COMMON = { groove: 2, sing: 3, thin: 0.9, break: 3.2 } as const;
 const AGAIN = 0.35;
 /** From one peak to the next break: so many phrases at least, and at most. */
 const PEAK_RESTS = 2;
-const PEAK_DUE = 9;
+const PEAK_DUE = 8;
 
 /** Phrases since the last peak, or all of tonight. */
 export function sincePeak({ phrases }: Scene): number {
   const music = phrases.filter(({ kind }) => kind !== 'hinge');
   return music.length - 1 - music.findLastIndex(({ kind }) => kind === 'peak');
 }
+
+/** So late a phrase leads up to the next break already. */
+const isPeakNear = (scene: Scene): boolean => sincePeak(scene) >= PEAK_DUE - 2;
 
 /** Whether kick and bass can leave, and a riff or a voice carries on over the band. Not against the will of the listener. */
 export function canBreak(scene: Scene): boolean {
@@ -260,6 +317,8 @@ const riffsOver = ({ pack, choice }: Scene, bed: string) =>
 const voiceRest = ({ lines, at }: Scene): number =>
   Math.max(0, at - sinceWhen(lines, ({ stack }) => !stack.voice));
 
+const isVoiceDue = (scene: Scene): boolean => voiceRest(scene) >= VOICE_DUE_BEATS;
+
 /** Whether a voice may sound for a whole phrase from here on. */
 export function canSing(scene: Scene): boolean {
   const { lines, holds, at } = scene;
@@ -278,22 +337,31 @@ const canSingOver = (scene: Scene, bed: string): boolean =>
 function drawKind(scene: Scene, { left, noBreak }: Order, random: Random): Common {
   const last = scene.phrases.at(-1)?.kind;
   if (last === 'break') return 'peak';
-  const mayBreak = left > 1 && !noBreak && canBreak(scene);
-  if (mayBreak && sincePeak(scene) >= PEAK_DUE) return 'break';
+  const isDue = sincePeak(scene) >= PEAK_DUE;
+
+  const mayBreak = left > 1 && (isDue || !noBreak) && canBreak(scene);
+  if (mayBreak && isDue) return 'break';
+  const sings = canSingOver(scene, bedNow(scene)) && isInReach(scene, 'sing');
+  if (sings && isVoiceDue(scene)) return 'sing';
   // The next variation is on its way, so this one ends with its feet on the ground.
   const canGroove = isInReach(scene, 'groove');
   if (left === 1 && last !== 'groove' && canGroove) return 'groove';
-  const sings = canSingOver(scene, bedNow(scene)) && isInReach(scene, 'sing');
-  if (sings && voiceRest(scene) >= VOICE_DUE_BEATS) return 'sing';
   const isPossible = {
     groove: canGroove,
     sing: sings,
-    thin: last !== 'thin' && last !== 'turn' && last !== 'open',
+    // It takes away what a break or a voice that is due would come in over.
+    thin: !['thin', 'turn', 'open'].includes(last!) && !isVoiceDue(scene) && !isPeakNear(scene),
     break: mayBreak && sincePeak(scene) >= PEAK_RESTS,
   };
   const kinds = ['groove', 'sing', 'thin', 'break'] as const;
+  // A voice that the listener chose needs a phrase to sing in, and a riff needs one without a voice.
+  const chosen = chosenIn(scene);
+  const wishFor = (kind: (typeof kinds)[number]) =>
+    chosen.includes(kind === 'sing' ? 'voice' : 'riff') ? NEEDED : 1;
   const chanceOf = (kind: (typeof kinds)[number]) =>
-    isPossible[kind] ? COMMON[kind] * scene.temper[kind] * (kind === last ? AGAIN : 1) : 0;
+    isPossible[kind]
+      ? COMMON[kind] * scene.temper[kind] * (kind === last ? AGAIN : 1) * wishFor(kind)
+      : 0;
   return draw(kinds, chanceOf, random) ?? 'thin';
 }
 
@@ -323,8 +391,15 @@ function drawOtherBed(scene: Scene, kind: Common, random: Random): string | unde
   const now = bedNow(scene);
   const age = (at - sinceWhen(lines, ({ bed }) => bed === now)) / LOOP_BEATS;
   const isOld = now === lines.at(-1)?.bed && choice.beds.includes(now) && age >= BED_LASTS;
-  const chance = kind === 'peak' ? OTHER_BED_AT_PEAK : kind === 'break' ? 0 : OTHER_BED;
-  return isOld && random() < chance ? choice.beds.find((bed) => bed !== now) : undefined;
+  const other = choice.beds.find((bed) => bed !== now);
+  if (!isOld || !other || kind === 'break') return undefined;
+  // Some voices and riffs fit only one of the two. While nobody has heard them, the bed goes where they can come in.
+  const unheard = (['riff', 'voice'] as const).filter((layer) => isUnheard(scene, layer));
+  const comingOver = (bed: string) =>
+    unheard.filter((layer) => choice[layer].some((id) => fitsOver(scene.pack, id, bed))).length;
+  const gain = comingOver(other) - comingOver(now);
+  if (gain) return gain > 0 ? other : undefined;
+  return random() < (kind === 'peak' ? OTHER_BED_AT_PEAK : OTHER_BED) ? other : undefined;
 }
 
 // ===== One phrase =====
@@ -337,7 +412,7 @@ export interface Order {
   readonly ending?: Ending;
   /** What the phrase after this one will end with. */
   readonly notEnding?: Ending;
-  /** The phrase after this one may have to lead up to a drop or a cut, and it cannot right after a break. */
+  /** The last phrase may have to lead up to a drop, and it cannot right after a break. Only a peak that is overdue comes first. */
   readonly noBreak?: boolean;
   /** The voice that came as a guest goes on. */
   readonly voiceStays?: boolean;
@@ -416,7 +491,8 @@ function drawSecondHalf(scene: Scene, kind: Common, bed: string, random: Random)
   const stillSince = sinceWhen(scene.lines, (line) => isSameStack(line.stack, before));
   const gap = evenGap(scene);
   const chance = gap === null ? 0.5 : gap === HALF_BEATS ? 0.2 : 0.85;
-  const mustDraw = kind === 'break' || place.end - stillSince > LONGEST_STILL_BEATS;
+  const mustDraw =
+    kind === 'break' || place.end - stillSince > LONGEST_STILL_BEATS || chosenIn(scene).length > 0;
   return (
     ((mustDraw || random() < chance) && stack()) || settle(scene, before, bed, scene.at, before)
   );

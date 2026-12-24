@@ -88,6 +88,8 @@ export interface FakeBoothOptions {
   readonly missing: ReadonlySet<string>;
   /** Parts for which there is only one song. */
   readonly single: ReadonlySet<string>;
+  /** Some song fits as a guest. */
+  readonly hasGuests: boolean;
   readonly hasLongTitles: boolean;
   /** Hears of every tap. */
   readonly tapped: (name: string, ...what: unknown[]) => void;
@@ -113,6 +115,8 @@ export class FakeBooth implements Runner, Board {
   private drops: number[] = [];
   /** What was tapped and has not arrived. */
   private awaited: { readonly name: string; readonly go: () => void } | null = null;
+  /** The real one works the rows of the grid out for each of these. */
+  handReads = 0;
 
   constructor(session: Session, mixer: Mixer, options: FakeBoothOptions) {
     this.session = session;
@@ -241,7 +245,7 @@ export class FakeBooth implements Runner, Board {
     const { style, songs } = this.chapterAt(this.beat);
     const song = songs[partOf(layer)] ?? { style, number: 0 };
     if (sounds) this.cue(layer, null, Math.floor(this.beat) + 1);
-    else this.whenThere(layer, () => this.cue(layer, song, this.nextBar()));
+    else this.whenThere(layer, () => this.cue(layer, song, this.entryOf(layer)));
     this.notify();
   }
 
@@ -255,9 +259,11 @@ export class FakeBooth implements Runner, Board {
 
   guest() {
     this.options.tapped('guest');
+    if (!this.options.hasGuests) return;
     const at = this.nextBar();
+    const { style, songs } = this.chapterAt(this.beat);
     this.set('riff', null, at);
-    this.set('voice', guestOf(this.chapterAt(this.beat).style, 0), at, true);
+    this.set('voice', guestOf(style, songs.bed!.number), at, true);
     this.set('voice', null, at + PHRASE);
     this.notify();
   }
@@ -324,6 +330,11 @@ export class FakeBooth implements Runner, Board {
 
   private jamView(live: Chapter | null): JamView {
     const drop = this.nextDrop();
+    const guest = this.guestView(live);
+    const readHand = () => {
+      this.handReads++;
+      return live ? PAD_LAYERS.map((layer) => this.rowOf(layer)) : [];
+    };
     return {
       layers: PAD_LAYERS.map((layer) => this.layerView(layer)),
       places: STYLES.map((style) => {
@@ -333,9 +344,13 @@ export class FakeBooth implements Runner, Board {
         return { style, state: isMissing ? 'none' : state, isLocked: this.locked.includes(style) };
       }),
       next: this.nextView(),
-      guest: this.guestView(live),
+      guest,
+      canCallGuest: live !== null && (guest !== null || this.options.hasGuests),
+      isAwake: live !== null,
       dropInBars: drop === null ? null : Math.ceil((drop - this.beat) / BAR_BEATS),
-      hand: live ? PAD_LAYERS.map((layer) => this.rowOf(layer)) : [],
+      get hand() {
+        return readHand();
+      },
       report: { late: 0, longestWaitS: 1.04, bytes: 84_200_000 },
     };
   }
@@ -357,21 +372,36 @@ export class FakeBooth implements Runner, Board {
   }
 
   private guestView(live: Chapter | null): JamView['guest'] {
-    const { style, state, inBeats } = this.layerView('voice');
-    if (!style || !live || style === this.chapterAt(this.beat).style) return null;
-    if (state === 'coming') return { style, state, inBeats: inBeats! };
+    const voice = live && this.shownIn('voice');
+    if (!voice) return null;
+    const { style: here, songs } = this.chapterAt(this.beat);
+    if (voice.style === here && voice.number === songs.bed!.number) return null;
+    const { state, inBeats } = this.layerView('voice');
+    const guest = { style: voice.style, song: this.titleOf(voice) };
+    if (state === 'coming') return { ...guest, state, inBeats: inBeats! };
     const leaves = this.cues.voice.find(({ at }) => at > this.beat)?.at ?? this.beat + PHRASE;
-    return { style, state: 'in', barsLeft: Math.ceil((leaves - this.beat) / BAR_BEATS) };
+    return { ...guest, state: 'in', barsLeft: Math.ceil((leaves - this.beat) / BAR_BEATS) };
   }
 
   private nextDrop(): number | null {
     return this.drops.find((at) => at > this.beat && at - this.beat <= NEAR + BAR_BEATS) ?? null;
   }
 
-  private layerView(layer: PadLayer): LayerView {
+  /** What a layer plays, and what is about to change that. */
+  private cuesNear(layer: PadLayer) {
     const now = this.cues[layer].findLast(({ at }) => at <= this.beat);
     const then = this.cues[layer].find(({ at }) => at > this.beat);
-    const near = then && then.at - this.beat <= NEAR ? then : undefined;
+    return { now, near: then && then.at - this.beat <= NEAR ? then : undefined };
+  }
+
+  /** What sounds there, or else what comes. */
+  private shownIn(layer: PadLayer): Song | null {
+    const { now, near } = this.cuesNear(layer);
+    return songOf(now) ?? songOf(near);
+  }
+
+  private layerView(layer: PadLayer): LayerView {
+    const { now, near } = this.cuesNear(layer);
     const [plays, comes] = [songOf(now), songOf(near)];
     const waits = this.awaited?.name === layer;
     let state: PadState = 'out';
@@ -379,7 +409,7 @@ export class FakeBooth implements Runner, Board {
     else if (plays) state = near && !comes ? 'leaving' : 'in';
     else if (comes) state = 'coming';
     else if (now?.song === 'none') state = 'none';
-    const shown = plays ?? comes;
+    const shown = this.shownIn(layer);
     return {
       ...{ layer, state, style: shown?.style ?? null, song: this.titleOf(shown) },
       inBeats: near ? Math.ceil(near.at - this.beat) : null,
@@ -389,15 +419,13 @@ export class FakeBooth implements Runner, Board {
 
   private rowOf(layer: PadLayer): HandRow {
     const { state } = this.layerView(layer);
-    const now = songOf(this.cues[layer].findLast(({ at }) => at <= this.beat));
-    const then = songOf(
-      this.cues[layer].find(({ at }) => at > this.beat && at - this.beat <= NEAR),
-    );
+    const { now, near } = this.cuesNear(layer);
+    const [plays, comes] = [songOf(now), songOf(near)];
     return {
       layer,
       loops: this.songsFor(layer).map((song) => ({
         ...{ sound: idOf(layer, song), style: song.style, song: this.titleOf(song) },
-        state: isSameSong(song, now) ? state : isSameSong(song, then) ? 'coming' : 'out',
+        state: isSameSong(song, plays) ? state : isSameSong(song, comes) ? 'coming' : 'out',
       })),
     };
   }
@@ -562,7 +590,12 @@ export class FakeBooth implements Runner, Board {
     else go();
   }
 
-  private readonly nextBar = () => (Math.floor(this.beat / BAR_BEATS) + 1) * BAR_BEATS;
+  private readonly nextBar = () => this.nextLine(1);
+  private readonly nextLine = (bars: number) =>
+    (Math.floor(this.beat / (bars * BAR_BEATS)) + 1) * bars * BAR_BEATS;
+  /** A voice waits up to 3 bars more, for a place where its words begin. */
+  private readonly entryOf = (layer: PadLayer) =>
+    layer === 'voice' ? this.nextLine(4) : this.nextBar();
   /** The first line between two phrases that is at least so far away. */
   private readonly lineAfter = (beats: number) => {
     const { from } = this.chapters.at(-1)!;
@@ -596,9 +629,10 @@ function deal(style: StyleId, number: number): Variation {
   return { style, songs };
 }
 
+/** Of a near genre in the same tempo, or else another song of the same one. */
 const guestOf = (style: StyleId, number: number): Song => {
   const near = STYLE[style].near.find((other) => sharesRoom(other, style));
-  return { style: near ?? STYLE[style].near[0]!, number };
+  return near ? { style: near, number } : { style, number: (number + 3) % SONGS_OF_A_STYLE };
 };
 
 const noCues = () =>
