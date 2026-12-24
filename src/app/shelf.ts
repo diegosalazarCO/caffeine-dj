@@ -56,7 +56,9 @@ export class Shelf {
   private decodeAtS = -Infinity;
   /** Counts how often everything was dropped. What was being decoded then is no longer wanted. */
   private clearings = 0;
-  private known: { readonly ready: Set<SoundId>; readonly atHand: Set<SoundId> } | null = null;
+  /** Null when something has changed. */
+  private readySounds: ReadonlySet<SoundId> | null = null;
+  private atHandSounds: ReadonlySet<SoundId> | null = null;
 
   constructor(player: LoopPlayer, source: LoopSource) {
     this.player = player;
@@ -67,17 +69,20 @@ export class Shelf {
   open({ loops, effects }: Pack) {
     this.sounds = new Map<SoundId, Sound>([...loops, ...effects]);
     this.broken.clear();
-    this.known = null;
+    this.atHandSounds = null;
   }
 
   /** Decoded, so they can sound now. The same set until something changes, like `atHand`. */
   get ready(): ReadonlySet<SoundId> {
-    return this.know().ready;
+    return (this.readySounds ??= new Set(
+      [...this.decoded.keys()].filter((id) => !this.decoding.has(id)),
+    ));
   }
 
   /** Decoded, held as a file, or to be had from the Mac. */
   get atHand(): ReadonlySet<SoundId> {
-    return this.know().atHand;
+    const isThere = (id: SoundId) => !this.broken.has(id) && (!this.isAway || this.holds(id));
+    return (this.atHandSounds ??= new Set([...this.sounds.keys()].filter(isThere)));
   }
 
   /** No loop takes any memory but for its file. */
@@ -118,8 +123,7 @@ export class Shelf {
 
   /** The Mac has answered. */
   find() {
-    if (this.isAway) this.known = null;
-    this.isAway = false;
+    this.setAway(false);
     this.decodeAtS = -Infinity;
     this.work();
   }
@@ -128,7 +132,7 @@ export class Shelf {
   forgive() {
     this.hasNoSound = false;
     this.broken.clear();
-    this.known = null;
+    this.atHandSounds = null;
     this.work();
   }
 
@@ -142,8 +146,7 @@ export class Shelf {
 
   /** It is asked again after a while. */
   private miss() {
-    this.isAway = true;
-    this.known = null;
+    this.setAway(true);
     this.fetching = new Set();
     this.retryAtS = this.nowS() + RETRY_S;
   }
@@ -152,13 +155,20 @@ export class Shelf {
     return this.player.nowFrame() / SAMPLE_RATE;
   }
 
-  private know() {
-    if (this.known) return this.known;
-    const ready = new Set([...this.decoded.keys()].filter((id) => !this.decoding.has(id)));
-    const isAtHand = (id: SoundId) =>
-      !this.broken.has(id) && (!this.isAway || this.files.has(id) || ready.has(id));
-    const atHand = new Set([...this.sounds.keys()].filter(isAtHand));
-    return (this.known = { ready, atHand });
+  private setAway(isAway: boolean) {
+    if (isAway !== this.isAway) this.atHandSounds = null;
+    this.isAway = isAway;
+  }
+
+  private markBroken(id: SoundId) {
+    this.broken.add(id);
+    this.atHandSounds = null;
+  }
+
+  /** What the phone holds has changed. While the Mac answers, that is not all there is. */
+  private forget() {
+    this.readySounds = null;
+    if (this.isAway) this.atHandSounds = null;
   }
 
   private fetchMore() {
@@ -177,13 +187,13 @@ export class Shelf {
     fetching.add(id);
     try {
       this.store(id, await this.source.read(id));
-      this.isAway = false;
+      this.setAway(false);
     } catch (error) {
-      if (!(error instanceof SourceUnreachable)) this.broken.add(id);
+      if (!(error instanceof SourceUnreachable)) this.markBroken(id);
       else if (fetching === this.fetching) this.miss();
     }
     fetching.delete(id);
-    this.known = null;
+    this.forget();
     this.work();
   }
 
@@ -239,10 +249,10 @@ export class Shelf {
       else if (error instanceof SourceUnreachable) {
         this.miss();
         this.decodeAtS = this.nowS() + RETRY_S;
-      } else this.broken.add(id);
+      } else this.markBroken(id);
     }
     this.decoding.delete(id);
-    this.known = null;
+    this.forget();
     this.work();
   }
 
@@ -270,7 +280,7 @@ export class Shelf {
     this.player.drop(id);
     this.decoded.delete(id);
     this.playedAtS.delete(id);
-    this.known = null;
+    this.forget();
   }
 
   /** The first of these sounds that fit into so many bytes together. */

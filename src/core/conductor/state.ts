@@ -11,7 +11,7 @@ export const MIN_LEAD_S = 0.2;
 /** Least warning an effect needs. */
 export const EFFECT_LEAD_S = 0.05;
 /** Music that begins by itself after a longer silence would only startle somebody. */
-const LONGEST_SILENCE_S = 30 * 60;
+export const LONGEST_SILENCE_S = 30 * 60;
 /** A mix is sent this long before it starts, and Mix Next waits for a line of this many bars. */
 export const COMMIT_BARS = 4;
 

@@ -228,6 +228,8 @@ describe('what is at hand', () => {
     expect(shelf.ready).toBe(ready);
     await tend(stereo.slice(0, 1), stereo.slice(0, 1));
     expect(shelf.ready).not.toBe(ready);
+    // It could be had before as well.
+    expect(shelf.atHand).toBe(atHand);
   });
 
   it('has no file that is gone or broken, and nobody asks for that again', async () => {

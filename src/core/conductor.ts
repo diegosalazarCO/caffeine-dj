@@ -23,9 +23,9 @@ export { initialState };
 export type { Command, ConductorState, Happening, SetOptions };
 
 /** Three broken files in a row at the start: something else is wrong, so stop and say so. */
-const MAX_FAILED_LOADS = 3;
+export const MAX_FAILED_LOADS = 3;
 /** The pad's effects need this long to fade without a click. */
-const PAD_HOME_S = 0.1;
+export const PAD_HOME_S = 0.1;
 
 /**
  * The autonomous DJ: one event in, the next state and what to do about it out. Send it a `tick`

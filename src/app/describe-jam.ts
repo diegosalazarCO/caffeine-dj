@@ -75,6 +75,16 @@ export function describeJamMoment(
   };
 }
 
+/** The chapter that plays, and the one that is being mixed in, by the ids of their tracks. */
+export function stylesHeard(state: JamState, nowFrame: number) {
+  const beat = beatOf(state.tempo, nowFrame);
+  const { live, coming } = onStage(state, beat);
+  return {
+    live: idOf(live.number),
+    next: coming && beat >= coming.turn[0] ? idOf(live.number + 1) : null,
+  };
+}
+
 /** What the pads show from the start on. */
 export function describeJam(
   state: JamState,
@@ -150,8 +160,10 @@ function dropAt(state: JamState, beat: Beat): Beat | null {
   return isBreak ? phrase.from + phrase.beats : null;
 }
 
+const idOf = (number: number) => `jam-${number}`;
+
 const trackOf = (number: number, style: StyleId, songs: readonly string[]): Track => ({
-  id: `jam-${number}`,
+  id: idOf(number),
   title: STYLE[style].name,
   artist: songs.join(', '),
 });
