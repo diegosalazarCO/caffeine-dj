@@ -83,19 +83,25 @@ const stackBefore = ({ lines }: Scene): Stack => lines.at(-1)?.stack ?? NOTHING;
 export const isOut = (holds: readonly Hold[], layer: PadLayer, at: Beat): boolean =>
   holds.some((hold) => hold.layer === layer && hold.sound === null && hold.until > at);
 
+/** Whether what the listener put in is in this stack. Bass and band stay when the bed changes: they change with it. */
+export function isKept({ layer, sound }: Hold, stack: Stack): boolean {
+  if (sound === null) return false;
+  return layer === 'bass' || layer === 'band' ? stack[layer] !== undefined : stack[layer] === sound;
+}
+
 /**
  * The loop that the listener put into a layer, while it sounds. Once it had to go, because the DJ went on to where it does
  * not fit, it does not come back by itself.
  */
-export function heldIn(
+export const heldIn = (
   holds: readonly Hold[],
   layer: PadLayer,
   at: Beat,
   before: Stack,
-): SoundId | undefined {
-  const hold = holds.find((each) => each.layer === layer && each.sound && each.until > at);
-  return hold?.sound && before[layer] === hold.sound ? hold.sound : undefined;
-}
+): SoundId | undefined =>
+  holds.some((hold) => hold.layer === layer && hold.until > at && isKept(hold, before))
+    ? before[layer]
+    : undefined;
 
 /**
  * What becomes of a wish once the listener and the rules have had their say. Something always sounds, except after the
@@ -105,7 +111,9 @@ export function settle(scene: Scene, wish: Stack, bed: string, at: Beat, before:
   const { pack, holds, room, ready } = scene;
   const stack: Partial<Record<PadLayer, SoundId>> = { ...wish };
   const held = (layer: PadLayer) => {
-    const sound = heldIn(holds, layer, at, before);
+    const own = heldIn(holds, layer, at, before);
+    const isPart = layer === 'bass' || layer === 'band';
+    const sound = own && isPart ? bedOf(pack, bed)[layer] : own;
     return sound && roomOf(pack, sound) === room && isOver(pack, layer, sound, bed)
       ? sound
       : undefined;
