@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import type { JamView, LayerView, PadState, PlaceView } from '../../app/jam-view.ts';
+import { PAD_LAYERS, STYLES, type PadLayer, type StyleId } from '../../core/jam/loops.ts';
+import { asleep, dropLook, guestLook, layerLook, loopLook, placeLook } from './board.ts';
+import { STYLE_TILES } from './styles.ts';
+
+const layer = (state: PadState, more: Partial<LayerView> = {}): LayerView => ({
+  ...{ layer: 'drums', state, style: 'rock', song: 'Paper Lantern', inBeats: null, mine: false },
+  ...more,
+});
+const silent = (one: PadLayer) => layer('out', { layer: one, style: null, song: null });
+const jam = (more: Partial<JamView> = {}): JamView => ({
+  layers: PAD_LAYERS.map(silent),
+  places: STYLES.map((style) => ({
+    ...{ style, state: style === 'rock' ? 'here' : 'away' },
+    mine: false,
+  })),
+  ...{ guest: null, dropInBars: null, hand: [] },
+  report: { late: 0, longestWaitS: 0, bytes: 0 },
+  ...more,
+});
+
+describe('the pad of a layer', () => {
+  it('has the colour and the name of the style that it comes from', () => {
+    expect(layerLook(layer('in'))).toMatchObject({
+      ...{ name: 'Drums', word: 'Rock', tile: STYLE_TILES.rock, lit: 1, count: null },
+      ...{ spoken: 'Drums, Rock, Paper Lantern', pressed: true },
+    });
+  });
+
+  it('counts the last four beats, and is full when the last one is over', () => {
+    const looks = [16, 5, 4, 3, 2, 1].map((inBeats) => layerLook(layer('coming', { inBeats })));
+    expect(looks.map(({ count }) => count)).toEqual([null, null, 4, 3, 2, 1]);
+    // Each is where the colour is at the end of that beat.
+    expect(looks.map(({ lit }) => lit)).toEqual([0, 0, 0.25, 0.5, 0.75, 1]);
+  });
+
+  it('runs empty in the same way, and says so', () => {
+    const looks = [null, 16, 4, 3, 2, 1].map((inBeats) => layerLook(layer('leaving', { inBeats })));
+    expect(looks.map(({ lit }) => lit)).toEqual([1, 1, 0.75, 0.5, 0.25, 0]);
+    expect(looks.every(({ word, pressed }) => word === 'out' && !pressed)).toBe(true);
+  });
+
+  it('can be pressed in every state but one, and never says anything by colour alone', () => {
+    const states = ['in', 'coming', 'leaving', 'loading', 'out', 'none'] as const;
+    const looks = states.map((state) => layerLook(layer(state)));
+    expect(looks.map(({ canPress }) => canPress)).toEqual([true, true, true, true, true, false]);
+    expect(looks.map(({ word }) => word)).toEqual([
+      ...['Rock', 'Rock', 'out', 'loading', 'add', 'none fits'],
+    ]);
+    expect(new Set(looks.map(({ spoken }) => spoken)).size).toBe(states.length);
+  });
+
+  it('has a plug when the listener did it', () => {
+    expect(layerLook(layer('out', { mine: true })).plugged).toBe(true);
+    expect(layerLook(layer('in')).plugged).toBe(false);
+  });
+});
+
+it('tells the styles apart: here, next, on its way, and all the others', () => {
+  const states: readonly PlaceView['state'][] = [
+    'here',
+    'coming',
+    'next',
+    'away',
+    'loading',
+    'none',
+  ];
+  const looks = states.map((state) => placeLook({ style: 'metal', state, mine: false }));
+  expect(looks.map(({ word }) => word)).toEqual([
+    ...['playing', 'coming', 'next', '', 'loading', 'none'],
+  ]);
+  expect(looks.map(({ lit }) => lit)).toEqual([1, 1, 0, 0, 0, 0]);
+  expect(looks.map(({ outlined }) => outlined)).toEqual([false, true, true, false, false, false]);
+  expect(looks.map(({ canPress }) => canPress)).toEqual([true, true, true, true, true, false]);
+});
+
+it('puts a plug only into the style that the listener asked for', () => {
+  const looks = [true, false].map((mine) => placeLook({ style: 'metal', state: 'coming', mine }));
+  expect(looks.map(({ plugged }) => plugged)).toEqual([true, false]);
+  expect(looks.map(({ outlined }) => outlined)).toEqual([false, true]);
+});
+
+describe('the guest', () => {
+  const lookOf = (guest: JamView['guest']) => guestLook(jam({ guest }));
+  const [style, tile] = ['metal', STYLE_TILES.metal] as const;
+
+  it('has the colour of its own style, from the tap on', () => {
+    expect(lookOf({ style, state: 'loading' })).toMatchObject({
+      word: 'loading',
+      tile,
+      waits: true,
+    });
+    expect(lookOf({ style, state: 'coming', inBeats: 2 })).toMatchObject({
+      ...{ word: 'Metal', tile, count: 2, lit: 0.75 },
+      spoken: 'Guest, a voice of another style, Metal, coming in',
+    });
+    expect(lookOf({ style, state: 'in', barsLeft: 6 })).toMatchObject({ word: 'Metal', lit: 1 });
+  });
+
+  it('can be called while there is none, whatever comes into the layers', () => {
+    const layers = [layer('coming', { layer: 'voice', style: 'metal', inBeats: 2 })];
+    expect(guestLook(jam({ layers }))).toMatchObject({ word: 'add', lit: 0 });
+  });
+});
+
+it('says nothing and takes no press before the first part sounds', () => {
+  expect(asleep(guestLook(jam()))).toMatchObject({
+    ...{ name: 'Guest', word: '', ground: 'blank', canPress: false },
+  });
+});
+
+it('counts a drop in bars', () => {
+  const words = [null, 8, 4, 1].map((dropInBars) => dropLook(jam({ dropInBars })));
+  expect(words.map(({ word }) => word)).toEqual(['hit it', 'in 8 bars', 'in 4 bars', 'in 1 bar']);
+  expect(words.map(({ lit }) => lit)).toEqual([0, 0, 0.25, 1]);
+});
+
+it('shows a loop with its song, and names the style only of a guest', () => {
+  const row = { layer: 'voice', loops: [] } as const;
+  const loop = { sound: 'a', style: 'metal', song: 'Velvet Compass', state: 'out' } as const;
+  expect(loopLook(row, loop, 'rock')).toMatchObject({
+    ...{ name: 'Velvet Compass', word: 'Metal', lit: 0 },
+    spoken: 'Voice, Velvet Compass, Metal, silent',
+  });
+  expect(loopLook(row, loop, 'metal').word).toBe('');
+  expect(loopLook(row, { ...loop, state: 'none' }, 'metal')).toMatchObject({
+    ...{ word: 'not now', canPress: false },
+  });
+});
+
+it('says in a word which loop plays, also of a guest, and never by colour alone', () => {
+  const row = { layer: 'voice', loops: [] } as const;
+  const states = ['in', 'coming', 'leaving', 'loading', 'out', 'none'] as const;
+  const wordsIn = (here: StyleId) =>
+    states.map((state) => {
+      const loop = { sound: 'a', style: 'metal', song: 'Velvet Compass', state } as const;
+      return loopLook(row, loop, here).word;
+    });
+  expect(wordsIn('metal')).toEqual(['playing', 'coming', 'out', 'loading', '', 'not now']);
+  expect(wordsIn('rock')).toEqual(['playing', 'coming', 'out', 'loading', 'Metal', 'not now']);
+});

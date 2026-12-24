@@ -9,6 +9,7 @@ import { MasterRack } from '../../../src/audio/master-rack.ts';
 import { StretchDeck, type Loop } from '../../../src/audio/stretch-deck.ts';
 import type { Segment } from '../../../src/core/deck.ts';
 import type { TrackAnalysis } from '../../../src/core/track.ts';
+import { renderJam, type JamOptions, type JamReport } from './jam.ts';
 import { liveSet, type LiveOptions } from './live.ts';
 import { RATE, renderSet, type SetOptions, type SetReport } from './set.ts';
 import { perform, type Music } from './tracks.ts';
@@ -42,7 +43,8 @@ export interface RackOptions {
     readonly releaseAtS: number;
     readonly neutralAtS: number;
   };
-  readonly beatS?: number;
+  /** What the echo is told, in this order: how long a beat is, and from when on. */
+  readonly beats?: readonly (readonly [beatS: number, atS: number])[];
 }
 
 /** The tracks of `public/demo-manifest.json`, with addresses relative to the manifest. */
@@ -159,7 +161,7 @@ const harness = {
   },
 
   /** The master rack alone, with the pad used once. */
-  async rack({ source, gain = 1, durationS, pad, beatS }: RackOptions): Promise<Samples[]> {
+  async rack({ source, gain = 1, durationS, pad, beats = [] }: RackOptions): Promise<Samples[]> {
     const ctx = offline(durationS);
     await loadWorklets(ctx);
     const rack = new MasterRack(ctx);
@@ -167,7 +169,7 @@ const harness = {
     const level = new GainNode(ctx, { gain });
     level.connect(rack.input);
     play(ctx, source, level);
-    if (beatS) rack.pad.setBeat(beatS, 0);
+    for (const beat of beats) rack.pad.setBeat(...beat);
     if (pad) {
       during(ctx, pad.atS, () => rack.pad.move(pad.x, pad.y, ctx.currentTime));
       during(ctx, pad.releaseAtS, () => rack.pad.release(ctx.currentTime, pad.neutralAtS));
@@ -255,6 +257,13 @@ const harness = {
       url: new URL(file, base).href,
     }));
     return harness.set(name, { ...options, tracks, durationS: minutes * 60 });
+  },
+
+  /** An evening of the live Remixer, offline. The sound arrives as the download `name`. */
+  async jam(name: string, options: JamOptions): Promise<JamReport> {
+    const { channels, report } = await renderJam(options);
+    download(name, channels);
+    return report;
   },
 
   /** A set in real time, started by the next click on Start. */

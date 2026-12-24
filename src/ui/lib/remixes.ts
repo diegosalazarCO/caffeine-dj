@@ -1,12 +1,17 @@
 import type { Crate } from '../../core/ports.ts';
 import { REMIX_PREFIX, remixesIn } from '../../core/wish.ts';
 
-/** Who plays. The words tell somebody who has never seen a DJ what each of them does. */
 export const DJS = [
-  { value: 'selector', label: 'Selector', does: 'Plays your songs, one into the next.' },
-  { value: 'remixer', label: 'Remixer', does: 'Plays mixes made of parts of your songs.' },
+  { value: 'selector', label: 'Selector' },
+  { value: 'remixer', label: 'Remixer' },
 ] as const;
 export type Dj = (typeof DJS)[number]['value'];
+
+/** Tells somebody who has never seen a DJ what this one does. With loops from the Mac, the Remixer plays live. */
+export function whatDoes(dj: Dj, live: boolean): string {
+  if (dj === 'selector') return 'Plays your songs, one into the next.';
+  return live ? 'Plays live with parts of your songs.' : 'Plays mixes made of parts of your songs.';
+}
 
 export interface Remix {
   readonly id: string;

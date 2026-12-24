@@ -199,6 +199,8 @@ export const LIBRARIES: Record<string, Crate[]> = {
     remix('Navidad con reggaetón 2', 4),
     remix('Rock into metalcore', 3),
   ],
+  /** With the live Remixer as well. */
+  live: library(...SMALL),
   many: MANY,
   empty: [],
   /** The Mac has heard 5 of its songs, too few for every mood. */

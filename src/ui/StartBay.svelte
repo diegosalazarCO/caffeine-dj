@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { SessionView } from '../app/view.ts';
   import type { Wish } from '../core/wish.ts';
+  import type { StyleId } from '../core/jam/loops.ts';
   import type { Mood } from '../core/mood.ts';
   import DjPads from './DjPads.svelte';
-  import { parts, songs } from './lib/words.ts';
+  import { STYLE_TILES } from './lib/styles.ts';
+  import { parts, songs, styles } from './lib/words.ts';
   import Plug from './Plug.svelte';
 
   interface Props {
@@ -18,6 +20,8 @@
     /** Something stands below. */
     footed?: boolean;
     onwish: (change: Partial<Wish>) => void;
+    /** A style was picked for the live Remixer. */
+    onstyle?: (style: StyleId) => void;
     onstart: () => void;
   }
   const {
@@ -28,19 +32,29 @@
     listening = false,
     footed = false,
     onwish,
+    onstyle = () => {},
     onstart,
   }: Props = $props();
 
   const remixer = $derived(view.wish.remixer);
+  /** What there is to play from. */
+  const stock = $derived.by(() => {
+    if (opening) return looking;
+    if (!view.jam) return remixer?.on ? parts(view.songs) : songs(view.songs);
+    const { places } = view.jam;
+    const first = places.find(({ state }) => state === 'coming' || state === 'loading');
+    if (first) return `${STYLE_TILES[first.style].label} first`;
+    return styles(places.filter(({ state }) => state !== 'none').length);
+  });
 </script>
 
 <div class={['bay', { footed, pair: remixer }]}>
   <div class="pads">
-    <DjPads {view} {moods} {opening} {listening} {onwish} />
+    <DjPads {view} {moods} {opening} {listening} {onwish} {onstyle} />
   </div>
   <Plug goesIn disabled={!view.canStart} onclick={onstart}>
     <span class="start">Start Set</span>
-    <small>{opening ? looking : remixer?.on ? parts(view.songs) : songs(view.songs)}</small>
+    <small>{stock}</small>
   </Plug>
 </div>
 
@@ -127,6 +141,12 @@
     }
     .pair .pads {
       margin-top: -15px;
+    }
+  }
+  /* The same in Safari, whose bars take some of the height. The pads get what is empty around the words. */
+  @media (orientation: landscape) and (max-height: 374px) {
+    .bay {
+      --rest: 190px;
     }
   }
   @media (min-width: 700px) and (min-height: 600px) {

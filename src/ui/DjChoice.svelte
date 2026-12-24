@@ -1,23 +1,34 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { Wish } from '../core/wish.ts';
   import Choices from './Choices.svelte';
-  import { DJS, type Dj } from './lib/remixes.ts';
+  import { focusOn, OPENER } from './lib/focus.ts';
+  import { DJS, whatDoes, type Dj } from './lib/remixes.ts';
 
   interface Props {
     wish: Wish;
+    /** The Remixer plays loops, and no recorded mixes. */
+    live?: boolean;
+    /** Without the words about each. */
+    brief?: boolean;
     onwish: (change: Partial<Wish>) => void;
   }
-  const { wish, onwish }: Props = $props();
+  const { wish, live = false, brief = false, onwish }: Props = $props();
 
   const dj = $derived<Dj>(wish.remixer?.on ? 'remixer' : 'selector');
-  function choose(chosen: Dj) {
+  let box: HTMLElement;
+  /** During a set each DJ has this choice at another place, or in the sheet only. The focus goes along. */
+  async function choose(chosen: Dj) {
+    const hadFocus = box.contains(document.activeElement);
     onwish({ remixer: { chosen: [], ...wish.remixer, on: chosen === 'remixer' } });
+    await tick();
+    if (hadFocus) focusOn('[aria-label=DJ] :checked', OPENER);
   }
 </script>
 
-<div class="dj">
+<div class="dj" bind:this={box}>
   <Choices label="DJ" options={DJS} chosen={dj} onchoose={choose} />
-  <p>{DJS.find(({ value }) => value === dj)!.does}</p>
+  {#if !brief}<p>{whatDoes(dj, live)}</p>{/if}
 </div>
 
 <style>

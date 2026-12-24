@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Board } from '../app/player.ts';
   import type { StudioView } from '../app/studio.ts';
   import type { SessionView } from '../app/view.ts';
   import type { Wish } from '../core/wish.ts';
@@ -7,8 +8,10 @@
   import Choices from './Choices.svelte';
   import type { ChosenFigure } from './leg/figures.ts';
   import type { Downloads } from './lib/downloads.svelte.ts';
+  import DjChoice from './DjChoice.svelte';
   import DjPads from './DjPads.svelte';
   import { parts, songs } from './lib/words.ts';
+  import PadGrid from './PadGrid.svelte';
   import Playlists from './Playlists.svelte';
   import Settings from './Settings.svelte';
   import Sheet from './Sheet.svelte';
@@ -17,6 +20,8 @@
   interface Props {
     view: SessionView;
     mac: StudioView;
+    /** The pads of the live Remixer. */
+    board: Board | null;
     downloads: Downloads;
     queued: readonly string[];
     /** They are not on the main screen. */
@@ -34,6 +39,7 @@
   const {
     view,
     mac,
+    board,
     downloads,
     queued,
     hasPads,
@@ -48,7 +54,7 @@
 
   type Page = 'songs' | 'playlists' | 'settings';
   const pages = $derived<{ value: Page; label: string }[]>([
-    { value: 'songs', label: hasPads ? 'Moods' : 'Songs' },
+    { value: 'songs', label: view.jam ? 'Parts' : hasPads ? 'Moods' : 'Songs' },
     { value: 'playlists', label: 'Playlists' },
     { value: 'settings', label: 'Settings' },
   ]);
@@ -95,10 +101,19 @@
   {#snippet header()}
     <Choices label="Show" options={pages} chosen={page} onchoose={(chosen) => (page = chosen)} />
   {/snippet}
-  {#if page === 'songs'}
+  {#if page === 'songs' && view.jam && board}
+    <!-- It plays parts and no songs, so there is nothing to look for. -->
+    <DjChoice live wish={view.wish} {onwish} />
+    <div class="parts"><PadGrid jam={view.jam} {board} /></div>
+  {:else if page === 'songs'}
     {#if hasPads && !finding}
       <div class="pads">
-        <DjPads {view} listening={mac.status.measuring !== null} {onwish} />
+        <DjPads
+          {view}
+          listening={mac.status.measuring !== null}
+          {onwish}
+          onstyle={(style) => board?.goTo(style)}
+        />
       </div>
     {/if}
     <form
@@ -142,13 +157,20 @@
     <Playlists
       crates={view.crates}
       leftOut={view.wish.leftOut}
-      onlySection={view.section?.on}
+      onlySection={view.jam ? view.wish.section?.on : view.section?.on}
+      forSelector={view.jam !== null}
       {mac}
       {downloads}
       onleaveout={(leftOut) => onwish({ leftOut })}
     />
   {:else}
-    <Settings leaving={view.leaving} {onleaving} {figure} {onfigure} />
+    <Settings
+      leaving={view.leaving}
+      {onleaving}
+      {figure}
+      {onfigure}
+      report={view.jam?.report ?? null}
+    />
   {/if}
 </Sheet>
 
@@ -157,6 +179,9 @@
     --across: 100vw - var(--left) - var(--right);
     --down: 242px;
     margin: 4px 0 16px;
+  }
+  .parts {
+    margin: 12px 0 4px;
   }
   .find {
     display: flex;

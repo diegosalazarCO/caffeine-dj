@@ -2,6 +2,7 @@ import { lastSegment, nextLine } from '../deck.ts';
 import { wholeBars } from '../grid.ts';
 import { HPF_OFF_HZ } from '../plan.ts';
 import { ROLL_BEATS } from '../plans.ts';
+import type { Feel } from '../track.ts';
 import { lockMix } from './lock.ts';
 import { EFFECT_LEAD_S, MIN_LEAD_S, type BuildPlan, type OnAir, type Step } from './state.ts';
 import { nextBeatLine } from './timeline.ts';
@@ -10,6 +11,22 @@ import { nextBeatLine } from './timeline.ts';
 const STEP_BEATS = 4;
 const BUILD_BEATS = 16;
 const BUILD_HPF_HZ = 800;
+
+/** The roll that tightens over 16 beats. `beatTimesS` holds 17 of them. */
+export function buildPlan(beatTimesS: readonly number[], endS: number, feel: Feel): BuildPlan {
+  return {
+    startS: beatTimesS[0]!,
+    endS,
+    beatTimesS,
+    lanes: {
+      roll: ROLL_BEATS[feel].map((length, i) => [i * STEP_BEATS, length, 'step']),
+      hpf: [
+        [0, HPF_OFF_HZ, 'step'],
+        [BUILD_BEATS, BUILD_HPF_HZ, 'exponential'],
+      ],
+    },
+  };
+}
 
 /**
  * Starts the roll on the next beat. It ends by itself on the first downbeat after 16 beats, or where
@@ -21,18 +38,8 @@ export function startBuild(state: OnAir, nowS: number): Step {
   const startS = line.timeS;
   const mixEndS = 'mix' in state && startS < state.mix.endS - 1e-6 ? state.mix.endS : Infinity;
   const endS = Math.min(nextBeatLine(state, line.after(BUILD_BEATS), 'bar').timeS, mixEndS);
-  const build: BuildPlan = {
-    startS,
-    endS,
-    beatTimesS: Array.from({ length: BUILD_BEATS + 1 }, (_, beat) => line.after(beat)),
-    lanes: {
-      roll: ROLL_BEATS[line.feel].map((length, i) => [i * STEP_BEATS, length, 'step']),
-      hpf: [
-        [0, HPF_OFF_HZ, 'step'],
-        [BUILD_BEATS, BUILD_HPF_HZ, 'exponential'],
-      ],
-    },
-  };
+  const beatTimesS = Array.from({ length: BUILD_BEATS + 1 }, (_, beat) => line.after(beat));
+  const build = buildPlan(beatTimesS, endS, line.feel);
   return [{ ...state, build: { startS, endS, released: false } }, [{ type: 'startBuild', build }]];
 }
 

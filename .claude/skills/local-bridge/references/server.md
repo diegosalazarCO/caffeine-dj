@@ -15,6 +15,8 @@ Ran on Node 22.24 with curl and Chromium 159. Twenty-five downloads aborted midw
 | `GET api/tracks/:id/cover`    | The `.jpg`, or 404                                                                                                                                                        |
 | `GET api/tracks/:id/analysis` | The complete `TrackAnalysis`, measured on the spot if need be, which takes seconds. 422 with a sentence for a file that cannot be read                                    |
 | `POST api/sync`               | `{ url, crate? }`. 202 started, 409 already running, 400 with a sentence to show                                                                                          |
+| `GET api/pads`                | `pack.json` of the live Remixer, or `null` with 200 when there is none that can be used, also for a moment while a new one takes its place                                |
+| `GET api/pads/:id`            | A sound of the pack as `audio/webm`, `immutable`: its id is a hash of the file, so a phone never asks again. 404 for an id that the pack does not list                    |
 | anything else, `GET`          | The built site from `dist/`                                                                                                                                               |
 
 `POST api/sync` answers before the playlist is opened. `sync.crate` in the status is null until its title is known, and
@@ -52,8 +54,9 @@ export async function sendFile(
   res: ServerResponse,
   path: string,
   type: string,
+  cache = 'private, no-cache',
 ): Promise<void> {
-  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW); // a link is a 404, like a missing file
+  const file = await openFile(path); // a link is a 404, like a missing file
   let ours = true;
   try {
     const stat = await file.stat();
@@ -63,7 +66,7 @@ export async function sendFile(
       'Content-Type': type,
       'Accept-Ranges': 'bytes',
       ETag: etag,
-      'Cache-Control': 'private, no-cache',
+      'Cache-Control': cache,
     };
     if (req.headers['if-none-match'] === etag) return void res.writeHead(304, headers).end();
     const ifRange = req.headers['if-range'];

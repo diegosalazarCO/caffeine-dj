@@ -69,6 +69,18 @@ export function follow(param: AudioParam, knots: readonly Knot[]): void {
   for (const [atS, value] of rest) param.linearRampToValueAtTime(value, atS);
 }
 
+/** Takes back what `follow` scheduled, before it begins. `endedAtS` is where the lines before it end. */
+export function unfollow(
+  param: AudioParam,
+  [first]: readonly Knot[],
+  endedAtS: number | undefined,
+): void {
+  if (!first) return;
+  param.cancelScheduledValues(first[0]);
+  // The last of those lines went with it.
+  if (endedAtS === first[0]) param.linearRampToValueAtTime(first[1], first[0]);
+}
+
 /** Starts to move now, quickly and without a corner, from wherever the parameter is. */
 export function glide(
   param: AudioParam,

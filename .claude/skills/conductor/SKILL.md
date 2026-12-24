@@ -1,6 +1,6 @@
 ---
 name: conductor
-description: When and how caffeine-dj mixes - the autonomous DJ's states, phrase and bar maths, tempo and key matching, the transitions, Mix Next, Build and Drop, the queue and what happens when a track is late or has no beat. Use for any work in src/core or src/app that decides what plays next, when a mix starts, or which curve a parameter follows, and for "it mixed at the wrong moment", drifting beats, dead air or a stuck set.
+description: When and how caffeine-dj mixes - the autonomous DJ's states, the live Remixer that plays loops in layers, phrase and bar maths, tempo and key matching, the transitions, Mix Next, Build and Drop, the queue and what happens when a track is late or has no beat. Use for any work in src/core or src/app that decides what plays next, when a mix starts, which loop sounds, or which curve a parameter follows, and for "it mixed at the wrong moment", drifting beats, dead air or a stuck set.
 ---
 
 # Conductor
@@ -19,6 +19,7 @@ failures and button mashing, and fails on silence, a third loaded track, a late 
 | [references/states.md](references/states.md)         | State table, events, timing formulas, buttons, queue, failures |
 | [references/plans.md](references/plans.md)           | Each transition bar by bar, with measured levels               |
 | [references/acceptance.md](references/acceptance.md) | What replaces the PRD's untestable criteria                    |
+| [references/jam.md](references/jam.md)               | The other DJ: loops in layers, `src/core/jam/`                 |
 
 ## Vocabulary
 

@@ -39,6 +39,8 @@ describe('checkGuardrails', () => {
     ['the BPM cache', 'local-bridge/bpm-cache.jsonl', 'private file'],
     ['the address of a playlist', 'House/.playlist.json', 'private file'],
     ['a crate folder', 'DJ-Crates/house/notes.txt', 'private file'],
+    ['the list of loops, which names the songs', 'public/pack.json', 'private file'],
+    ['a folder of loops', '.pads-new/notes.txt', 'private file'],
     ['an env file', '.env.local', 'private file'],
   ])('rejects %s', (_name, path, message) => {
     write(path);

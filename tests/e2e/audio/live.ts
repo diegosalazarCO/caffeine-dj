@@ -99,7 +99,7 @@ async function breakPlayer(): Promise<void> {
 }
 
 /** Keeps every block that reaches it, with its place on the audio clock. */
-async function createRecorder(ctx: AudioContext) {
+export async function createRecorder(ctx: AudioContext) {
   const code = `registerProcessor('recorder', class extends AudioWorkletProcessor {
     process([input]) {
       if (input.length) this.port.postMessage({ frame: currentFrame, channels: input });

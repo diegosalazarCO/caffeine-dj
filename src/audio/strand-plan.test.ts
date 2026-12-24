@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { ROOMS, SAMPLE_RATE, type Layer, type Sound } from '../core/jam/loops.ts';
+import { frameOf, type Beat, type Clip, type Score, type Stretch } from '../core/jam/score.ts';
+import { EDGE_FRAMES, strandsOf } from './strand-plan.ts';
+
+const BEAT = ROOMS.fast.beatFrames;
+const TEMPO: readonly Stretch[] = [{ beat: 0, frame: 1000, room: 'fast' }];
+const SOUNDS: Readonly<Record<string, Sound>> = {
+  loop: { id: 'loop', room: 'fast', beats: 32, lead: 4800, tail: 4800, channels: 2, once: false },
+  // A pickup of a beat, and an ending of two.
+  sung: {
+    ...{ id: 'sung', room: 'fast', beats: 32, channels: 1, once: true },
+    ...{ lead: 4800 + BEAT, tail: 4800 + 2 * BEAT },
+  },
+};
+const clip = (layer: Layer, sound: string, from: Beat, to: Beat | null, anchor = from): Clip => ({
+  ...{ layer, sound, from, to, anchor },
+});
+const plan = (clips: readonly Clip[], more: Partial<Score> = {}) =>
+  strandsOf({ from: 0, tempo: TEMPO, gestures: [], clips, ...more }, (id) => SOUNDS[id]);
+const at = (beat: Beat) => frameOf(TEMPO, beat);
+
+describe('strandsOf', () => {
+  it('starts a loop one edge early, at the place of the file where the line will be', () => {
+    const [joins] = plan([clip('bass', 'loop', 40, 56, 4)]);
+    expect(joins).toMatchObject({
+      ...{ lineFrame: at(40), readFrame: 4800 + 4 * BEAT, earlyFrames: EDGE_FRAMES.bass },
+      ...{ loop: [4800, 4800 + 32 * BEAT], endFrame: at(56) },
+    });
+    expect(plan([clip('drums', 'loop', 0, null)])[0]!.endFrame).toBe(Infinity);
+  });
+
+  it('loses nothing on the way to seconds and back, in either room', () => {
+    for (const frames of [
+      4800,
+      4800 + 32 * ROOMS.fast.beatFrames,
+      4800 + 32 * ROOMS.slow.beatFrames,
+    ])
+      expect((frames / SAMPLE_RATE) * SAMPLE_RATE).toBe(frames);
+  });
+
+  it('starts each pass of a voice for itself, with its pickup, and lets only the last one end', () => {
+    const [first, second, ...rest] = plan([clip('voice', 'sung', 0, 64)]);
+    expect(rest).toEqual([]);
+    expect(first).toMatchObject({ lineFrame: at(0), readFrame: 4800 + BEAT, loop: null });
+    expect(first!.earlyFrames).toBe(4800 + BEAT);
+    // The next pickup is heard a beat before its line, and there the last word makes room for it.
+    expect(second!.heardFrame).toBe(at(31));
+    expect(first!.endFrame).toBe(at(31) + EDGE_FRAMES.voice);
+    expect(second!.endFrame).toBe(at(64) + 4800 + 2 * BEAT);
+  });
+
+  it('cuts the ending of a voice that has to leave earlier', () => {
+    expect(plan([clip('voice', 'sung', 0, 20)])).toMatchObject([{ endFrame: at(20) }]);
+  });
+
+  it('comes in at the line of the score, in the middle of a pass, without its pickup', () => {
+    const [joins] = plan([clip('voice', 'sung', 0, 32)], { from: 10 });
+    expect(joins).toMatchObject({ lineFrame: at(10), readFrame: 4800 + BEAT + 10 * BEAT });
+    expect(joins!.earlyFrames).toBe(EDGE_FRAMES.voice);
+  });
+
+  it('gives a pass the same name from score to score, wherever the score begins', () => {
+    const clips = [clip('voice', 'sung', 0, null), clip('riff', 'loop', 4, null)];
+    const names = (from: Beat) => plan(clips, { from }).map(({ name }) => name);
+    expect(names(10)).toEqual(
+      expect.arrayContaining(names(0).filter((name) => !name.endsWith(' 64'))),
+    );
+    expect(new Set(names(0)).size).toBe(names(0).length);
+  });
+
+  it('leaves out what is over, and what is not there', () => {
+    const clips = [clip('band', 'loop', 0, 8), clip('riff', 'lost', 8, null)];
+    expect(plan(clips, { from: 8 })).toEqual([]);
+  });
+});

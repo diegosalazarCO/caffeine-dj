@@ -8,7 +8,7 @@ import { encodeWav } from '../../shared/wav.ts';
 import { ANALYSIS_RATE } from '../../src/core/analysis.ts';
 import { renderSong, steadyBeats, STYLES } from '../../src/core/analysis/fake-songs.ts';
 import { SECTION } from '../../src/core/wish.ts';
-import { drawAnyway } from './stage.ts';
+import { drawAnyway, TAP_SOUND } from './stage.ts';
 
 /** Title, artist, style and tempo. All of them can be mixed with each other. */
 const SONGS = [
@@ -53,28 +53,6 @@ test.afterAll(async () => {
   await bridge.finished;
   mac.destroy();
 });
-
-/** Listens to what leaves the page. */
-const TAP_SOUND = `
-  const connect = AudioNode.prototype.connect;
-  const meters = [];
-  AudioNode.prototype.connect = function (...args) {
-    if (args[0] instanceof AudioDestinationNode && this.context instanceof AudioContext) {
-      const meter = new AnalyserNode(this.context, { fftSize: 32768 });
-      connect.call(this, meter);
-      meters.push(meter);
-    }
-    return connect.apply(this, args);
-  };
-  const samples = new Float32Array(32768);
-  window.peak = () => {
-    let most = 0;
-    for (const meter of meters) {
-      meter.getFloatTimeDomainData(samples);
-      for (const sample of samples) most = Math.max(most, Math.abs(sample));
-    }
-    return most;
-  };`;
 
 test("plays the owner's songs, and mixes them without a gap", async ({ page }) => {
   test.setTimeout(120_000);

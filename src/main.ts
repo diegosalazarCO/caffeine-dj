@@ -2,6 +2,7 @@
 // and hands them to the UI; nothing imports it.
 import { mount } from 'svelte';
 import { get, writable } from 'svelte/store';
+import { Booth, HeldSource } from './app/booth.ts';
 import { DEMO_OPTIONS } from './app/demo.ts';
 import { Session } from './app/session.ts';
 import { STUDIO_OPTIONS, StudioWatch } from './app/studio.ts';
@@ -10,11 +11,13 @@ import { canMakeSound } from './audio/engine.ts';
 import { WebMixer } from './audio/web-mixer.ts';
 import type { StudioStatus } from './core/bridge-api.ts';
 import { createLockScreen } from './platform/lock-screen.ts';
+import { createNights } from './platform/nights.ts';
 import { createPlaybackGuard } from './platform/playback-guard.ts';
 import { createSettings } from './platform/settings.ts';
 import { DemoSource } from './sources/demo-source.ts';
 import { LibrarySource } from './sources/library-source.ts';
 import { findStudio } from './sources/mode.ts';
+import { PadSource } from './sources/pad-source.ts';
 import App from './ui/App.svelte';
 
 const TICK_MS = 100;
@@ -44,7 +47,7 @@ const publicUrl = document.querySelector<HTMLLinkElement>('link[rel=canonical]')
 const status = await findStudio(document.baseURI, publicUrl);
 clearTimeout(looking);
 target.className = target.textContent = '';
-const { session, studio, figure } = status ? openStudio(status) : openDemo();
+const { session, board, studio, figure } = status ? openStudio(status) : openDemo();
 
 const lockScreen = createLockScreen({
   play: () => void session.setPaused(false),
@@ -53,7 +56,7 @@ const lockScreen = createLockScreen({
 });
 session.subscribe(({ live, paused }) => lockScreen.show(live?.track ?? null, !paused));
 
-mount(App, { target, props: { session, studio, interrupted, figure } });
+mount(App, { target, props: { session, board, studio, interrupted, figure } });
 setInterval(() => {
   session.tick();
   studio?.tick();
@@ -62,7 +65,7 @@ setInterval(() => {
 function openDemo() {
   const source = new DemoSource(new URL('demo-manifest.json', document.baseURI).href);
   const session = new Session({ mixer, source }, DEMO_OPTIONS);
-  return { session, studio: null, figure: writable<string>() };
+  return { session, board: null, studio: null, figure: writable<string>() };
 }
 
 function openStudio(status: StudioStatus) {
@@ -72,16 +75,26 @@ function openStudio(status: StudioStatus) {
   const { figure: chosen, ...choices } = settings.load();
   const figure = writable(chosen);
   const options = { ...STUDIO_OPTIONS, ...choices, random: Math.random, seed };
-  const session = new Session({ mixer, source }, options);
-  const save = () => settings.save({ ...session.choices, figure: get(figure) });
-  session.subscribe(save);
+  const held = new HeldSource(source);
+  const booth = new Booth({
+    mixer,
+    session: new Session({ mixer, source: held }, options),
+    held,
+    player: mixer.loops,
+    loops: new PadSource(document.baseURI),
+    nights: createNights(),
+    random: Math.random,
+    remixes: choices.wish?.remixer?.on ?? false,
+  });
+  const save = () => settings.save({ ...booth.choices, figure: get(figure) });
+  booth.subscribe(save);
   figure.subscribe(save);
   const studio = new StudioWatch(
     source,
     status,
-    () => session.refresh().catch(console.error),
+    () => booth.refresh().catch(console.error),
     () => performance.now() / 1000,
   );
-  studio.subscribe(({ offline }) => offline && session.lose());
-  return { session, studio, figure };
+  studio.subscribe(({ offline }) => offline && booth.lose());
+  return { session: booth, board: booth, studio, figure };
 }

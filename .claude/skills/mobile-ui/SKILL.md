@@ -163,7 +163,7 @@ The listener picks moods, and the app mixes from everything there is. Playlists 
   in two rows it stands at the end of both, and in one row it is as wide as the others. The button "Moods" wears its colour too.
   The browser remembers that it was there, so on the next visit it has its place before the songs arrive.
 - **Two DJs** (`DjChoice.svelte`, `DjPads.svelte`, `RemixPads.svelte`): the Selector plays songs, the Remixer the crates whose names begin with
-  `REMIX_PREFIX`. The choice is there only when `view.wish.remixer` is, that is when the library has remixes. The moods stay in the page,
+  `REMIX_PREFIX`. The choice is there only when `view.wish.remixer` is, that is when the library has remixes or the Mac has loops. The moods stay in the page,
   hidden and inert, while the Remixer plays, so that nothing moves when the DJ changes. As with moods, any number of remixes can be
   chosen, and none means all. In the row on the main screen a name has two lines, because the end can be all that tells two remixes apart.
 - **Start page**: the pads and Start Set, which always works: no mood means every song. A mood without songs is grey and says
@@ -179,6 +179,29 @@ The listener picks moods, and the app mixes from everything there is. Playlists 
   comes or goes. The sheet (`Crates.svelte`) lists all songs with their credits, those that fit the mood first.
 - Lists never have more than 50 songs. The view is new ten times a second, so rows read `$state` that is set only
   when it changes, not `$derived`: with 500 rows that took 0.4 to 1.5 ms per update in place of 6.
+
+## The board of the live Remixer
+
+While the live Remixer is chosen, `view.jam` is there and `Board.svelte` takes the place of the moods: 16 pads in two groups, 4 by 4 on a phone held upright,
+8 by 2 held sideways, on a Mac on the left with the effect pad on the right. "What plays" has the six layers, Guest and Drop, "Styles" the seven styles and More.
+`App` gets a `board` prop for the taps. It is null in the demo.
+
+- `src/ui/lib/board.ts` says what each pad shows, in words, colours and numbers. The components only draw it, so look there first.
+- **A layer pad wears the colour and the name of the style its loop comes from.** Grey means silent. The small word says the state: `add`, `out`,
+  `loading`, `none fits`, `playing`, `next`, `coming`, `in 3 bars`. Never colour alone.
+- **It counts the beats:** 4 3 2 1, while the colour runs in from the left, one step for each beat, and is full when the sound is there.
+- **A jack plug marks what the listener did.** The narrower the pad, the less of it shows, so that it never lies on the longest word,
+  "Reggaeton". On the style pads, what the DJ plans has an outline instead. A layer that the DJ brings in has only the pale colour and the count.
+- **Pads act on `pointerdown`,** because a browser makes a click only of the first of several fingers. Keys and screen readers still make a click, and the click
+  after a `pointerdown` counts for nothing. In the grid of More, which scrolls, pads act on click.
+- **A pad answers from the tap on,** also when the sound comes 7 bars later: Guest and Drop have their own fields in `JamView` for that. A Guest pad that showed nothing
+  was tapped again, and that sent the guest away.
+- The board takes no gesture of the browser (`touch-action: none`), or two thumbs that slip apart make the page larger. A key that is held presses once.
+- What had the focus can go with a change of DJ. `lib/focus.ts` finds the next best place.
+- An empty `jam.hand` means that the first parts are still loading: then only styles can be tapped.
+- The styles on the start page have the place and the size of the moods, so nothing moves when the DJ changes.
+- Keys 1 to 7 go to the styles. "When a song ends" is gone from the settings, because no song ends.
+- The line at the end of the settings is for the owner to read out after an evening.
 
 `src/ui/testing/stage.html?studio=mac` or `=phone` shows all this without a Mac. `library=huge` has 5,012 songs, and
 `library=latina` has the section, and `library=remixes` both DJs.

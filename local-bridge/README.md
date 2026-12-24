@@ -140,6 +140,18 @@ in Finder.
 moods. It plays only their songs. Give a playlist such a name when `npm run sync` asks for one. You can also change the name of its
 folder later, but then your Mac has to listen to its songs again: start the studio anew and reload the page.
 
+**Loops.** Once loops have been cut from your songs, the Remixer plays live with them. They are in the folder `.pads` inside
+`DJ-Crates`, take about 80 MB and count for the 40 GB. Finder hides the folder until you press Command, Shift and the full stop.
+It is no playlist, and no download changes or deletes it. To see whether the studio finds the loops, paste this in a second
+Terminal window while it runs:
+
+```bash
+curl -s http://localhost:8765/api/pads | head -c 100
+```
+
+`null` means that there are none. Then the Remixer plays its recorded remixes, as before. If there is a pack that cannot be used,
+the window of the studio says so.
+
 Changed your mind about a song? If it is still in the Trash, put it back from there. Otherwise run
 `npm run sync` with the link of that one song, and keep the crate it suggests: the one the song was in. On
 YouTube the link is under **Share**. A link with `list=` in it is a whole playlist, and leaves the song out.

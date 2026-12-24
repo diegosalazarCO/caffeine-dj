@@ -4,7 +4,7 @@ import { KILL_DB, NEUTRAL, type Lane, type Lanes } from '../core/plan.ts';
 import { createBrake, createFlanger, createRepeats, createRoll } from './effects.ts';
 import { createHighPass, highPassHz } from './filters.ts';
 import { createIsolator } from './isolator.ts';
-import { follow, laneKnots, settle, type Knot } from './params.ts';
+import { follow, laneKnots, settle, unfollow, type Knot } from './params.ts';
 
 type SmoothLane = Exclude<Lane, 'roll'>;
 
@@ -84,9 +84,13 @@ export class DeckStrip {
 
   /**
    * Schedules this deck's side of a transition, or a touch. Call it before that starts. The echo repeats every
-   * `echoS` seconds.
+   * `echoS` seconds. Returns how to take it back. That works until 5 ms before it starts, and only for the last one that
+   * is still scheduled.
    */
-  follow(lanes: Lanes, beatTimesS: readonly number[], echoS?: number): void {
+  follow(lanes: Lanes, beatTimesS: readonly number[], echoS?: number): () => void {
+    const { settled, settledAtS, echoS: echoBeforeS } = this;
+    const undo: (() => void)[] = [];
+    [this.settled, this.settledAtS] = [{ ...settled }, { ...settledAtS }];
     if (echoS && lanes.echoFb) {
       const startS = beatTimesS[0]!;
       follow(this.echoEveryS, [
@@ -94,6 +98,7 @@ export class DeckStrip {
         [startS + ECHO_RETIME_S, echoS],
       ]);
       this.echoS = echoS;
+      undo.push(() => this.echoEveryS.cancelScheduledValues(startS));
     }
     for (const [lane, [param, toParam]] of this.lanes) {
       const points = lanes[lane];
@@ -105,11 +110,27 @@ export class DeckStrip {
         toParam(value),
       ]);
       follow(param, knots);
+      undo.push(() => unfollow(param, knots, settledAtS[lane]));
       this.settled[lane] = points.at(-1)![1];
       this.settledAtS[lane] = knots.at(-1)![0];
     }
-    for (const { atS, backS } of rollJumps(lanes.roll ?? [], beatTimesS, beatTimesS.at(-1)!))
-      this.rollBackS.setValueAtTime(backS, atS - ROLL_FADE_S);
+    const jumps = rollJumps(lanes.roll ?? [], beatTimesS, beatTimesS.at(-1)!);
+    for (const { atS, backS } of jumps) {
+      const jumpS = atS - ROLL_FADE_S;
+      const endedAtS = this.settledAtS.roll;
+      this.rollBackS.setValueAtTime(backS, jumpS);
+      this.settledAtS.roll = jumpS;
+      undo.push(() => {
+        this.rollBackS.cancelScheduledValues(jumpS);
+        // The roll before it ended here, and its last jump went with it.
+        if (endedAtS === jumpS) this.rollBackS.setValueAtTime(0, jumpS);
+      });
+    }
+
+    return () => {
+      for (const each of undo.toReversed()) each();
+      [this.settled, this.settledAtS, this.echoS] = [settled, settledAtS, echoBeforeS];
+    };
   }
 
   /** Gets the strip ready for the deck's next track. Only for a deck that is silent. */

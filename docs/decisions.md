@@ -154,9 +154,10 @@ Asked for on 2026-12-23, for four playlists with 321 different songs in a librar
 Asked for on 2026-12-24.
 
 - **The Selector** is the DJ that was there before: whole songs, moods, playlists, Latina.
-- **The Remixer** plays long mixes in which the voice of one song is heard over the drums, bass and band of another. They are made
-  beforehand on the Mac: separating a song into layers takes a neural network and several seconds, and the layers of a song
-  need four times its memory. A phone may hold two decoded tracks, so it could not do this live.
+- **The Remixer** plays with parts of the owner's songs. With loops on the Mac it plays live, see "The live Remixer" below. Until
+  then it plays recorded remixes: long mixes in which the voice of one song is heard over the drums, bass and band of another.
+  Both are made beforehand on the Mac: separating a song into layers takes a neural network and several seconds, and the
+  layers of a song need four times its memory.
 - **A remix is a crate** whose name begins with `Remix - ` (`REMIX_PREFIX` in `src/core/wish.ts`), and its files are its parts, in the
   order of their names. So the bridge, the decks and the locked phone work as for songs. A part
   lasts under seven minutes, because a phone holds two of them and nothing over ten minutes is played.
@@ -165,12 +166,51 @@ Asked for on 2026-12-24.
 - **Several remixes can be chosen,** as with moods, and none at all means all of them. They play in the order in which they are listed. When
   the choice changes, the remix that plays goes on first.
 - **Neither plays what belongs to the other.** The Playlists page does not show remixes, and the search finds both.
-- **Changing the DJ is a wish like any other:** the live track plays to its end. The moods and playlists that were picked for the
-  Selector stay as they are until it is back.
-- **Without remixes the Selector plays**, and nothing on the page tells of another one.
-- **Where remixes come from:** for now from scripts outside this repository, in `~/DJ-Packs/remixer` on the owner's Mac. They are in
+- **Changing the DJ is a wish like any other:** with recorded remixes the live track plays to its end. With loops the change comes after a second:
+  the song fades out while the loops come in, or the loops ring out once the first song is there. The moods and playlists that were
+  picked for the Selector stay as they are until it is back.
+- **Without remixes and without loops the Selector plays**, and nothing on the page tells of another one.
+- **Where remixes and loops come from:** for now from scripts outside this repository, in `~/DJ-Packs/remixer` on the owner's Mac. They are in
   Python because the splitter is. They move in once the owner has heard enough of their mixes.
-- **Private:** remixes hold the owner's own library, so they never go into git, the demo or a video.
+- **Private:** remixes and loops hold the owner's own library, so they never go into git, the demo or a video.
+
+## The live Remixer
+
+Asked for on 2026-12-24, after hearing the recorded remixes: they were fun, but always the same, and nobody could change
+them while they played, as in Launchpad or Remixlive. The DJ should also change styles by itself, so that no two sessions are the same.
+
+- **Loops in layers instead of recordings.** Drums, shakers, bass, band, riff and voice, one loop in each at most, plus our own rises and hits. The DJ and
+  the listener have the same pads, and a tap always wins.
+- **Two tempos, and no stretching.** Cumbia and reggaeton play at 104.2 BPM, rock, metal, metalcore, electronic and tropical at 138.9. The Mac
+  moves every loop to one of them, and to one key for each. A single tempo would have pulled songs further than they
+  can go and still sound like themselves. A beat is a whole number of samples, 27,648 or 20,736, so loops never drift apart, and
+  three bars of the slow tempo are exactly four of the fast one.
+- **Every loop has 8 bars.** The owner heard parts of 4, 6 and 8 bars that did not meet. A loop that joins in bar 5 plays its own bar 5.
+- **The tempo changes in two bars of its own**, the "hinge" in the code. Drums, riff and voice leave, the band rings on under a filter that opens
+  upwards, a rise leads into the new tempo, and a hit lands on its first beat. The new band enters later, when the echo of the old
+  key has gone. In the first version the bass left at once and there was no rise and no hit: the level fell by up to 11.9 LU.
+  Now it is 6.4 at most in the same evenings, less than in some breaks.
+- **Bass and band always come from the same bars of the same song,** and a voice or riff sounds only over the bands that the Mac
+  found to fit it. Everything else can be combined freely.
+- **No timetable.** The order of the styles, the loops, how long a style stays and how it changes are all drawn anew, and the
+  browser remembers the last ten evenings to avoid them. In 400 simulated sessions no two had the same order of styles.
+- **It never plays what is not there.** Whatever the DJ writes down uses only loops that are already decoded. When the Mac is away it goes
+  on with those.
+- **All loops together count as one decoded track** and may take 115,000,000 bytes, as much as a song of five minutes. While the DJs
+  change over, a song is the other one.
+- **Silence is allowed when the listener makes it.** Whoever takes out the last layer hears up to four bars of nothing, and then the drums
+  come back. Anything else would bring in something nobody asked for.
+- **An evening opens without drums** for four bars, so that two kicks never meet when one DJ takes over from the other.
+- **A tapped layer waits between two tempos** until the new one has begun, and what has a key two bars more.
+- **A change of DJ waits one second,** so that a change of mind is not heard. Once a song fades for the loops, they always come in first,
+  even if the listener changes back: the other way there could be a long silence while the Mac was away.
+- **When loops appear on the Mac while a remix plays,** the remix goes on until the set stops or the DJ is changed. With loops there, the
+  recorded remixes are no longer offered.
+- **Pads act when the finger comes down,** as a drum does. A browser makes a click only of the first of several fingers.
+- **The last 10 ms of a loop are blended into its beginning** (`closeSeam`). Opus writes the two ends a little differently, and going
+  round clicked at 4.9e-4, above our limit of 3e-4. Chromium also decodes every loop 24 samples short and as much too early, and Safari
+  does not, so every file has a margin on both sides.
+- **Which loops there are** is up to the Mac: 503 loops from 120 songs at the moment. A loop the owner does not like can be banned by name.
 
 ## Corrections: how it sounds
 
@@ -255,7 +295,7 @@ Chosen for character, for their moods, and for a licence that lets us change a s
 | The site detects the Mac over the network, using CORS     | The Mac serves the same site itself                                         | Safari blocks the brief's version, and Chrome would ask every portfolio visitor for access to devices on their network                                                                |
 | The demo whenever no Mac is detected                      | The demo at its public address. Anywhere else the Mac is asked again        | That page came from the Mac. After one slow answer, the demo in its place would look as if the owner's songs were gone                                                                |
 | Conductor and analyser inside `src/audio`                 | Inside `src/core`, with `src/app` and `src/platform` added                  | They are pure decisions. In the core they are tested in milliseconds, and the Mac and the scripts run the same beat analysis                                                          |
-| Node or Bun, with Hono or Express                         | Node with its own HTTP server                                               | One runtime, six routes, nothing to keep updated                                                                                                                                      |
+| Node or Bun, with Hono or Express                         | Node with its own HTTP server                                               | One runtime, eight routes, nothing to keep updated                                                                                                                                    |
 | Phases, one after the other                               | The contract first, then core, sound, interface and bridge at the same time | Each part is tested against a stand-in for the others, so nobody has to wait                                                                                                          |
 | The three-band EQ as a worklet                            | The browser's own filters                                                   | They measured flat within 0.001 dB and need no code of ours on the audio thread                                                                                                       |
 | A gain stored for each track                              | The measured loudness, and the gain worked out from it                      | The target can change without measuring everything again                                                                                                                              |
@@ -282,6 +322,8 @@ Chosen for character, for their moods, and for a licence that lets us change a s
   both where they come in and where they leave. The key would clash in about 3 songs of 100 that it is sure of.
 - **Hacker and Underground are a guess, and Indie is right about half the time.** The numbers for each mood are in
   the `track-analysis` skill.
+- **The live Remixer has not been on an iPhone yet.** Several fingers at once, a locked screen, a call, heat and memory over an evening
+  are open. What was measured is in the skills `audio-engine` and `conductor`.
 - **Not tested so far:** on the iPhone, playing over mobile data and from the Home Screen. Music from the Mac over
   Tailscale has played there, also with the phone locked, on 2026-12-23. That was before the DJ learned to hear a mix
   ahead.

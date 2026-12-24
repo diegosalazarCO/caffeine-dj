@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { StudioView } from '../app/studio.ts';
   import type { SessionView } from '../app/view.ts';
+  import type { StyleId } from '../core/jam/loops.ts';
   import { cratesFor, cratesOfDj, type Wish } from '../core/wish.ts';
   import type { Downloads } from './lib/downloads.svelte.ts';
   import { isNearlyFull } from '../core/bridge-api.ts';
@@ -20,10 +21,13 @@
     /** The songs cannot be had right now. */
     lost: boolean;
     onwish: (change: Partial<Wish>) => void;
+    /** A style was picked for the live Remixer. */
+    onstyle: (style: StyleId) => void;
     onstart: () => void;
     onretry: () => void;
   }
-  const { view, mac, downloads, opening, lost, onwish, onstart, onretry }: Props = $props();
+  const { view, mac, downloads, opening, lost, onwish, onstyle, onstart, onretry }: Props =
+    $props();
 
   const status = $derived(mac.status);
   const onMac = $derived(status.maySync);
@@ -37,6 +41,7 @@
   });
   const promise = $derived.by(() => {
     if (lost) return onMac ? 'The studio has stopped.' : 'Your Mac does not answer.';
+    if (hasPads && view.jam) return 'Pick a style, or just start.';
     if (hasPads && view.wish.remixer?.on) return 'Pick a mix, or just start.';
     if (hasPads) return 'Pick a mood, or just start.';
     if (running) return 'Your first playlist is on its way.';
@@ -56,7 +61,7 @@
       </p>
       {#if hasPads && allLeftOut}
         <button class="link" onclick={() => onwish({ leftOut: [] })}>Use all playlists</button>
-      {:else if hasPads && measuring && (!view.message || !view.songs)}
+      {:else if hasPads && !view.jam && measuring && (!view.message || !view.songs)}
         <p>
           Still listening to your songs: {grouped(measuring.done)} of {grouped(measuring.total)}.
           {#if view.canStart}You can start already.{/if}
@@ -82,6 +87,7 @@
       listening={measuring !== null}
       footed={onMac}
       {onwish}
+      {onstyle}
       {onstart}
     />
     {#if onMac}

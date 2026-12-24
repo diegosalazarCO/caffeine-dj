@@ -657,3 +657,119 @@ it('takes Build from the first press to the release', async () => {
   session.holdBuild(false);
   expect(mixer.commands.map(({ type }) => type)).toEqual(['play', 'startBuild', 'endBuild']);
 });
+
+describe('when the other DJ takes over', () => {
+  /** The real mixer takes 2 s of audio time to fade a deck out. */
+  const slowFades = (mixer: FakeMixer) => {
+    const fades: { deck: string; done: () => void }[] = [];
+    vi.spyOn(mixer, 'fadeOut').mockImplementation(
+      (deck) => new Promise((done) => fades.push({ deck, done })),
+    );
+    return fades;
+  };
+
+  it('fades out what sounds and empties both decks, the silent one at once', async () => {
+    const { session, mixer, wait, start } = await studio([song('a', at120), song('b', at120)]);
+    await start();
+    await wait(10);
+    expect(session.songsHeld).toBe(2);
+    const fades = slowFades(mixer);
+    const gone = vi.fn();
+    void session.leave().then(gone);
+    await settle();
+    expect(fades.map(({ deck }) => deck)).toEqual(['A']);
+    expect([...mixer.loaded]).toEqual(['A']);
+    expect(session.songsHeld).toBe(1);
+    expect(session.view()).toMatchObject({ phase: 'IDLE', live: null, next: null, message: null });
+    expect(gone).not.toHaveBeenCalled();
+    fades[0]!.done();
+    await settle();
+    expect(gone).toHaveBeenCalledTimes(1);
+    expect(mixer.loaded.size).toBe(0);
+    expect(session.songsHeld).toBe(0);
+  });
+
+  it('fades both songs of a mix out together', async () => {
+    const { session, mixer, wait, start } = await studio([song('a', at120), song('b', at120)]);
+    await start();
+    session.setPreset('blend');
+    session.mixNext();
+    for (let s = 0; session.view().phase !== 'TRANSITIONING' && s < 60; s++) await wait(1);
+    const fades = slowFades(mixer);
+    void session.leave();
+    await settle();
+    expect(fades.map(({ deck }) => deck)).toEqual(['A', 'B']);
+    for (const { done } of fades) done();
+    await settle();
+    expect(mixer.loaded.size).toBe(0);
+  });
+
+  it('can start again afterwards, with everything that was chosen, and goes on in the crate', async () => {
+    const tracks = [song('a', at120), song('b', at120), song('c', at120)];
+    const { session, mixer, read, start } = await studio(tracks);
+    session.setPreset('glitch');
+    session.setLeaving('cooldown');
+    await start();
+    await session.leave();
+    expect(session.view()).toMatchObject({ canStart: true, preset: 'glitch', leaving: 'cooldown' });
+    await start();
+    // The song that waited keeps its turn.
+    expect(readIds(read)).toEqual(['a', 'b', 'b', 'c']);
+    expect(session.view()).toMatchObject({ phase: 'CRUISING', live: { track: { id: 'b' } } });
+    expect(mixer.peakLoaded).toBe(2);
+  });
+
+  it('starts anew behind the fade when somebody changes their mind', async () => {
+    const { session, mixer, start } = await studio([song('a', at120), song('b', at120)]);
+    await start();
+    const fades = slowFades(mixer);
+    void session.leave();
+    await start();
+    expect(session.view().phase).toBe('ANALYZING');
+    fades[0]!.done();
+    await settle();
+    expect(session.view()).toMatchObject({ phase: 'CRUISING', live: { track: { id: 'b' } } });
+    expect(mixer.peakLoaded).toBe(2);
+  });
+
+  it('forgets a song that is still on its way', async () => {
+    const { session, mixer, read, wait, start } = await studio([
+      song('a', at120),
+      song('b', at120),
+    ]);
+    const deliver = holdBack(read, ['b']);
+    await start();
+    await session.leave();
+    deliver('b');
+    await wait(10);
+    expect(session.view().phase).toBe('IDLE');
+    expect(mixer.loaded.size).toBe(0);
+  });
+
+  it('cannot go while a song is being unpacked, nor while our own band plays', async () => {
+    const [rock, house] = [
+      steadyTrack(120, { bars: 40, sound: SOUNDS.rock }),
+      steadyTrack(150, { bars: 40, sound: SOUNDS.house }),
+    ];
+    const { session, mixer, wait, start } = await studio([song('a', rock), song('b', house)]);
+    expect(session.canLeave).toBe(true);
+    let unpacked = () => {};
+    const load = mixer.load.bind(mixer);
+    vi.spyOn(mixer, 'load').mockImplementation(async (deck, file) => {
+      await load(deck, file);
+      if (deck === 'B') await new Promise<void>((done) => (unpacked = done));
+    });
+    await start();
+    expect(session.canLeave).toBe(false);
+    unpacked();
+    await settle();
+    expect(session.canLeave).toBe(true);
+    const seen = new Map<string | null, boolean>();
+    while (session.view().live!.track.id === 'a') {
+      await wait(0.25);
+      seen.set(session.view().message, session.canLeave);
+    }
+    expect(seen.get(null)).toBe(true);
+    expect(seen.get('Jamming')).toBe(false);
+  });
+});

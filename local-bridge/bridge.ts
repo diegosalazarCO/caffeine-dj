@@ -6,6 +6,7 @@ import { AUDIO_TYPES } from './audio-files.ts';
 import { LIMIT_BYTES } from './config.ts';
 import { Library, type TrackFiles } from './library.ts';
 import type { Measurer } from './measure.ts';
+import { Pads } from './pads.ts';
 import { Problem } from './problem.ts';
 import { UsageMeter } from './quota.ts';
 import { denyReason, isFromThisMac, localHosts } from './request-guard.ts';
@@ -14,6 +15,8 @@ import { refuse, reply, sendJson } from './send-json.ts';
 import type { StudioSync } from './studio-sync.ts';
 
 const MAX_BODY_BYTES = 4096;
+/** For what has another address as soon as it is another file, so nobody ever has to ask for it twice. */
+const FOR_GOOD = 'private, max-age=31536000, immutable';
 const SITE_TYPES: Partial<Record<string, string>> = {
   ...AUDIO_TYPES,
   '.html': 'text/html; charset=utf-8',
@@ -43,6 +46,7 @@ export interface BridgeOptions {
 export function createBridge(options: BridgeOptions): Server {
   const { library, site, port, tailscaleHost, sync, measurer } = options;
   const tracks = new Library(library, measurer.cache);
+  const pads = new Pads(library);
   const usage = new UsageMeter(library);
   const hosts = new Set([
     ...localHosts(port),
@@ -80,6 +84,10 @@ export function createBridge(options: BridgeOptions): Server {
       });
     }
     if (pathname === '/api/crates') return sendJson<Crate[]>(req, res, await tracks.crates());
+    if (pathname === '/api/pads') return sendJson(req, res, await pads.pack());
+    const [, sound] = /^\/api\/pads\/([\w-]{16})$/.exec(pathname) ?? [];
+    const loop = sound ? await pads.find(sound) : null;
+    if (loop) return sendFile(req, res, loop, 'audio/webm', FOR_GOOD);
     const [, id, part] = /^\/api\/tracks\/([\w-]{16})(?:\/(cover|analysis))?$/.exec(pathname) ?? [];
     const track = id ? await tracks.find(id) : null;
     if (!track) return refuse(res, 404, 'Not found');

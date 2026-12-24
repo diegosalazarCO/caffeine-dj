@@ -16,6 +16,7 @@ import type { Crate, Track } from '../core/ports.ts';
 import type { Preset } from '../core/style.ts';
 import { hasClearBeat, type BeatsPerBar } from '../core/track.ts';
 import { cratesFor, cratesOfDj, moodsOf, type Wish } from '../core/wish.ts';
+import type { JamView } from './jam-view.ts';
 
 /** Everything the interface shows. */
 export interface SessionView {
@@ -50,6 +51,8 @@ export interface SessionView {
   readonly tracks: readonly Track[];
   /** Why a track was skipped, by track id. */
   readonly problems: ReadonlyMap<string, string>;
+  /** The pads. Null unless the live Remixer is chosen and the Mac has loops. */
+  readonly jam: JamView | null;
 }
 
 export interface MixView {
@@ -75,6 +78,8 @@ export const WRONG_SONGS =
   'These songs will not play. A file may be broken, or this browser too old.';
 
 export const LOST = 'Lost the connection';
+export const LOADING = 'Loading…';
+export const NO_SOUND = 'The sound did not start. Try again, or reload this page.';
 
 /** What the DJ does while two songs meet, for somebody who has never seen a mixer. */
 export const DOING: Readonly<Record<PlanStyle, string>> = {
@@ -165,6 +170,7 @@ export function describeSession(
     message: describeMoment(state, { ...shown, canPlay, nothingPlays }, nowS),
     canStart: state.phase === 'IDLE' && canPlay,
     canMixNext: state.phase === 'CRUISING' || state.phase === 'HOLD_LOOP',
+    jam: null,
   };
 }
 
@@ -242,10 +248,10 @@ function describeMoment(state: ConductorState, facts: MomentFacts, nowS: number)
         new: null,
         starved: 'The next track never arrived',
         error: facts.nothingPlays,
-        noSound: 'The sound did not start. Try again, or reload this page.',
+        noSound: NO_SOUND,
       }[state.reason];
     case 'ANALYZING':
-      return 'Loading…';
+      return LOADING;
     case 'CRUISING':
       return state.mixRequested && state.next.status === 'loading' ? 'Loading next…' : missing;
     case 'HOLD_LOOP':
