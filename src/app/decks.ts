@@ -18,6 +18,11 @@ export class Decks {
     return this.held.get(deck)?.track;
   }
 
+  /** How many songs take memory, also those that are being unpacked or fade away. */
+  get count(): number {
+    return this.held.size;
+  }
+
   /** Decodes a file onto the free deck, unless nobody wants it any more when its turn comes. */
   fill(track: Track, file: ArrayBuffer, load: number, isWanted: () => boolean): Promise<DeckId> {
     return this.inTurn(async () => {
@@ -42,6 +47,15 @@ export class Decks {
   freeLoad(load: number): Promise<void> {
     return this.inTurn(async () => {
       for (const [deck, held] of this.held) if (held.load === load) await this.empty(deck);
+    });
+  }
+
+  /** Fades out whatever sounds, all at once, and frees both decks. */
+  clear(): Promise<void> {
+    return this.inTurn(async () => {
+      const decks = [...this.held.keys()];
+      await Promise.all(decks.map((deck) => this.mixer.fadeOut(deck)));
+      for (const deck of decks) await this.empty(deck);
     });
   }
 
