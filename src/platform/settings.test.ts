@@ -37,6 +37,26 @@ it('knows whether the section was on, and what it put aside', () => {
   expect(createSettings().load()).toEqual({ wish });
 });
 
+it('knows which DJ played, and which remixes', () => {
+  for (const chosen of [[], ['Remix - Carols', 'Remix - Metal']]) {
+    const wish = { moods: [MOOD], leftOut: [], remixer: { on: true, chosen } };
+    createSettings().save({ wish });
+    expect(createSettings().load()).toEqual({ wish });
+  }
+});
+
+it.each([7, null, {}, { on: 'yes' }])('takes %j for no choice of DJ', (remixer) => {
+  getItem.mockReturnValue(JSON.stringify({ wish: { remixer } }));
+  expect(createSettings().load().wish).not.toHaveProperty('remixer');
+});
+
+it('keeps the DJ when the remixes cannot be read', () => {
+  for (const chosen of [undefined, 'Remix - Carols', [7, null]]) {
+    getItem.mockReturnValue(JSON.stringify({ wish: { remixer: { on: true, chosen } } }));
+    expect(createSettings().load().wish!.remixer).toEqual({ on: true, chosen: [] });
+  }
+});
+
 it.each([7, 'on', null, true, {}, { on: 1 }])('takes %j for no section', (section) => {
   getItem.mockReturnValue(JSON.stringify({ wish: { section } }));
   expect(createSettings().load().wish).not.toHaveProperty('section');

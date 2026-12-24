@@ -144,6 +144,23 @@ describe('reading', () => {
     expect(await name()).toMatchObject({ title: 'The Song', artist: 'Someone' });
   });
 
+  it('takes no song for a musician because a remix names it as one of its own', async () => {
+    const [crate, remix] = ['Rock', 'Remix - Metal'].map((name) => path.join(mac.library, name));
+    mkdirSync(crate!);
+    mkdirSync(remix!);
+    writeFileSync(path.join(crate!, 'The Band - The Song [2].webm'), '');
+    renderTone(path.join(remix!, '01 Metal, part 1.webm'), 3, {
+      title: 'Metal, part 1',
+      artist: 'The Song, Another Song',
+    });
+    await measurer.measureUnknown();
+    const named = (await crates()).map(({ name, tracks }) => [name, tracks[0]]);
+    expect(Object.fromEntries(named)).toMatchObject({
+      Rock: { title: 'The Song', artist: 'The Band' },
+      'Remix - Metal': { title: 'Metal, part 1', artist: 'The Song, Another Song' },
+    });
+  });
+
   it('measures a song on the spot when somebody wants to hear it, and only once', async () => {
     const { id } = await firstTrack();
     const url = `/api/tracks/${id}/analysis`;

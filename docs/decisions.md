@@ -38,6 +38,7 @@ owner's Mac, and hosting costs nothing.
 | **One song, one time**                        | Two videos of a song count as one, and a band rests for up to 8 songs. In the owner's library a few bands hold 40 % of the songs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **Moods stay on the main screen**             | Where there is room, and one tap away on a phone, because they are the main way to steer. Leaving a playlist out is a switch further back.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **Latina, a section for the end of the year** | The owner's wish: only their Latin party music, with one tap. It is one large tile beside the moods and plays only the playlists whose names begin with `Latina - `. Without such playlists there is no tile, so the demo has none. The name is a working title, and it stands only in `SECTION` in `src/core/wish.ts`. See below.                                                                                                                                                                                                                                                                                                                          |
+| **Two DJs to choose from**                    | The owner's idea after hearing the first remixes: the first DJ only leads from song to song, and the new one makes something new out of parts of them, so the listener chooses who plays. The Selector plays whole songs, the Remixer plays remixes. Without remixes there is nothing to choose, so the demo has only the Selector. See below.                                                                                                                                                                                                                                                                                                              |
 | **Pad with four effects**                     | Left underwater, right thin, up echo, down flanger, silent in the middle. The brief's flanger had no neutral side on a two-way axis.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | **Songs with character, any genre**           | The owner's call. First _House of the Rising Sun_ or that level, but covers of old tunes turned out boring. Now heavy, electronic and melancholic songs by real artists who share them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Follow human drummers**                     | Those genres are played by people, and a fixed tempo grid is 85 to 219 ms off on them. We track every beat and bend the next song to it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -147,6 +148,29 @@ Asked for on 2026-12-23, for four playlists with 321 different songs in a librar
   downloaded twice.
 - **Another name:** the word on the tile is `label` and changes nothing else. With another `prefix` the folders need new names too, and then the
   Mac listens to their songs again.
+
+## Two DJs
+
+Asked for on 2026-12-24.
+
+- **The Selector** is the DJ that was there before: whole songs, moods, playlists, Latina.
+- **The Remixer** plays long mixes in which the voice of one song is heard over the drums, bass and band of another. They are made
+  beforehand on the Mac: separating a song into layers takes a neural network and several seconds, and the layers of a song
+  need four times its memory. A phone may hold two decoded tracks, so it could not do this live.
+- **A remix is a crate** whose name begins with `Remix - ` (`REMIX_PREFIX` in `src/core/wish.ts`), and its files are its parts, in the
+  order of their names. So the bridge, the decks and the locked phone work as for songs. A part
+  lasts under seven minutes, because a phone holds two of them and nothing over ten minutes is played.
+- **Parts flow into each other** (`asPart` in `src/core/track.ts`). Each begins and ends with 16 bars for that, so it is heard from its
+  first bar to its last, and the mix is a blend or a relay. Treated like songs, one part came in at 37 seconds, and others with a trick.
+- **Several remixes can be chosen,** as with moods, and none at all means all of them. They play in the order in which they are listed. When
+  the choice changes, the remix that plays goes on first.
+- **Neither plays what belongs to the other.** The Playlists page does not show remixes, and the search finds both.
+- **Changing the DJ is a wish like any other:** the live track plays to its end. The moods and playlists that were picked for the
+  Selector stay as they are until it is back.
+- **Without remixes the Selector plays**, and nothing on the page tells of another one.
+- **Where remixes come from:** for now from scripts outside this repository, in `~/DJ-Packs/remixer` on the owner's Mac. They are in
+  Python because the splitter is. They move in once the owner has heard enough of their mixes.
+- **Private:** remixes hold the owner's own library, so they never go into git, the demo or a video.
 
 ## Corrections: how it sounds
 

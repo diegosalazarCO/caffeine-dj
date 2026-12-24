@@ -1,5 +1,5 @@
 // Made-up songs and playlists. The names are chosen to be awkward: long, short, in many scripts.
-import { SECTION } from '../../core/wish.ts';
+import { REMIX_PREFIX, SECTION } from '../../core/wish.ts';
 import { steadyTrack } from '../../core/fake-tracks.ts';
 import type { Crate, Track } from '../../core/ports.ts';
 import { profileOf, type TrackProfile } from '../../core/profile.ts';
@@ -140,6 +140,15 @@ function library(...wanted: [name: string, count: number][]): Crate[] {
   });
 }
 
+/** As the Mac makes it: its parts have one tempo, and an order. */
+function remix(name: string, parts: number): Crate {
+  const id = `remix-${name.toLowerCase().replaceAll(/[ ,]+/g, '-')}`;
+  const tracks = Array.from({ length: parts }, (_, i) =>
+    soundsLike(song(`${id}-${i}`, `${name}, part ${i + 1}`, 'caffeine-dj', 104), i),
+  );
+  return { id, name: REMIX_PREFIX + name, keepOrder: true, tracks };
+}
+
 const SMALL: [string, number][] = [
   ['Friday Night', 48],
   ['Sunday Kitchen', 23],
@@ -183,6 +192,13 @@ export const LIBRARIES: Record<string, Crate[]> = {
     [`${SECTION.prefix}Fin de año en casa`, 103],
     [`${SECTION.prefix}Para cocinar bailando`, 119],
   ).map((crate) => (crate.name.startsWith(SECTION.prefix) ? latin(crate) : crate)),
+  /** With what the Remixer plays. */
+  remixes: [
+    ...library(...SMALL, [`${SECTION.prefix}Fin de año en casa`, 103]),
+    remix('Navidad con reggaetón', 4),
+    remix('Navidad con reggaetón 2', 4),
+    remix('Rock into metalcore', 3),
+  ],
   many: MANY,
   empty: [],
   /** The Mac has heard 5 of its songs, too few for every mood. */

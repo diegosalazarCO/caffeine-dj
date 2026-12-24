@@ -8,6 +8,10 @@ export function songs(count: number): string {
   return `${grouped(count)} ${count === 1 ? 'song' : 'songs'}`;
 }
 
+/** Of a remix. */
+export const parts = (count: number): string =>
+  `${grouped(count)} ${count === 1 ? 'part' : 'parts'}`;
+
 /** As the Mac counts them: `6.4`, and `20` for a round number. */
 export function gigabytes(bytes: number): string {
   return (bytes / 1e9).toFixed(1).replace('.0', '');

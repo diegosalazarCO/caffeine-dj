@@ -38,6 +38,8 @@ interface Pair {
   readonly calm: boolean;
   /** They are of two genres, as far as anybody knows. */
   readonly changes: boolean;
+  /** Both are parts of remixes. */
+  readonly parts: boolean;
 }
 
 /** How well each style suits two songs. 1 is well. */
@@ -52,6 +54,8 @@ const FIT: Readonly<Record<MixStyle, (pair: Pair) => number>> = {
   // Inside one genre there is nowhere to lead to. Then our band only helps where the songs cannot overlap.
   bridge: ({ changes }) => (changes ? BAND_FIT : 0),
 };
+/** Parts of remixes flow into each other. A trick between them would sound as if something new began. */
+const FLOWING: readonly MixStyle[] = ['blend', 'relay'];
 const CUTS: readonly CutStyle[] = ['brakeCut', 'echoCut'];
 const FADES: readonly FadeStyle[] = ['safeFade', 'echoFade', 'sinkFade'];
 
@@ -72,7 +76,7 @@ export function isCalm({ sound }: Pick<TrackAnalysis, 'sound'>): boolean {
 
 /**
  * Which style comes next. On `auto` it is drawn by how well it suits the two songs, and never the same twice in a row
- * while another one fits. The same habits and songs always give the same answer.
+ * while another one fits, except between parts of remixes. The same habits and songs always give the same answer.
  */
 export function tasteFor(
   { preset, seed, played }: Habits,
@@ -86,12 +90,16 @@ export function tasteFor(
     drops: landingBar(next) !== undefined,
     calm: isCalm(live) || isCalm(next),
     changes: isOtherGenre(live, next),
+    parts: Boolean(live.isPart && next.isPart),
   };
   // It is what everybody notices most, so our band rests for two mixes, even where songs cannot overlap.
   const styles = (Object.keys(FIT) as MixStyle[]).filter(
     (style) => style !== 'bridge' || !played.includes('bridge'),
   );
-  const chanceOf = (style: MixStyle) => FIT[style](pair) * freshness(style, played);
+  const chanceOf = (style: MixStyle) => {
+    if (pair.parts) return FLOWING.includes(style) ? FIT[style](pair) : 0;
+    return FIT[style](pair) * freshness(style, played);
+  };
   const random = seededRandom(seed);
   const drawn = drawnInTurn(styles, chanceOf, random);
   const draw = <Style extends PlanStyle>(styles: readonly Style[]) =>

@@ -27,10 +27,17 @@ export function createSettings() {
     load(): Choices {
       const { wish, leaving, style, preset, figure } = read();
       const { on, aside } = fieldsOf(fieldsOf(wish).section);
+      const remixer = fieldsOf(fieldsOf(wish).remixer);
       return {
         wish: {
           ...picksIn(wish),
           ...(typeof on === 'boolean' && { section: { on, aside: picksIn(aside) } }),
+          ...(typeof remixer.on === 'boolean' && {
+            remixer: {
+              on: remixer.on,
+              chosen: stringsIn(remixer.chosen),
+            },
+          }),
         },
         ...only('leaving', LEAVINGS, leaving),
         ...only('preset', PRESETS, style ?? chosenBefore(preset)),
@@ -68,12 +75,13 @@ function read(): Fields {
 type Fields = Record<string, unknown>;
 const fieldsOf = (value: unknown): Fields => Object(value);
 const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+const stringsIn = (value: unknown) => listOf(value).filter((id) => typeof id === 'string');
 
 function picksIn(value: unknown) {
   const { moods, leftOut } = fieldsOf(value);
   return {
     moods: MOODS.filter((mood) => listOf(moods).includes(mood)),
-    leftOut: listOf(leftOut).filter((id) => typeof id === 'string'),
+    leftOut: stringsIn(leftOut),
   };
 }
 

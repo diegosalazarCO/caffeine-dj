@@ -59,6 +59,14 @@ describe('the crates', () => {
     // The browser keeps its copy, but asks whether it is still good.
     expect(cache).toBe('no-cache');
   });
+
+  it('keep their order when they are the parts of a remix', async () => {
+    const names = ['Remix - Carols', 'Remixes I like'];
+    server.set(`${STUDIO}api/crates`, () =>
+      Response.json(names.map((name) => ({ name, tracks: [] }))),
+    );
+    expect((await library.crates()).map(({ keepOrder }) => keepOrder)).toEqual([true, false]);
+  });
 });
 
 describe('a song', () => {

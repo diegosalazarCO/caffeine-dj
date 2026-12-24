@@ -162,9 +162,13 @@ The listener picks moods, and the app mixes from everything there is. Playlists 
   It is as large as two, because it decides what all the moods are made of. On a phone it lies on the two blank pads, so that no mood moves when it comes;
   in two rows it stands at the end of both, and in one row it is as wide as the others. The button "Moods" wears its colour too.
   The browser remembers that it was there, so on the next visit it has its place before the songs arrive.
+- **Two DJs** (`DjChoice.svelte`, `DjPads.svelte`, `RemixPads.svelte`): the Selector plays songs, the Remixer the crates whose names begin with
+  `REMIX_PREFIX`. The choice is there only when `view.wish.remixer` is, that is when the library has remixes. The moods stay in the page,
+  hidden and inert, while the Remixer plays, so that nothing moves when the DJ changes. As with moods, any number of remixes can be
+  chosen, and none means all. In the row on the main screen a name has two lines, because the end can be all that tells two remixes apart.
 - **Start page**: the pads and Start Set, which always works: no mood means every song. A mood without songs is grey and says
   "None", but nothing while the Mac still listens, and the line above says how far that is. Room for that line is kept free.
-- **During a set**: on a Mac the pads stay on the main screen (from 1100x760). Elsewhere the button "Moods", which wears
+- **During a set**: on a Mac the pads stay on the main screen (from 1100x760, or 1100x808 with the choice of the DJ above them). Elsewhere the button "Moods", which wears
   their colours, opens the sheet with the pads on top. The names of the songs stay in sight, so that a tap visibly changes
   the next one.
 - **Finding a song**: while somebody types on a phone, the sheet takes the whole screen and the pads go, because the
@@ -177,7 +181,7 @@ The listener picks moods, and the app mixes from everything there is. Playlists 
   when it changes, not `$derived`: with 500 rows that took 0.4 to 1.5 ms per update in place of 6.
 
 `src/ui/testing/stage.html?studio=mac` or `=phone` shows all this without a Mac. `library=huge` has 5,012 songs, and
-`library=latina` has the section.
+`library=latina` has the section, and `library=remixes` both DJs.
 
 ## Before writing the start button, the pad or anything about sleep, calls or files
 

@@ -25,8 +25,11 @@ export const TILES: Record<Mood, Tile> = {
 
 export const SECTION_TILE: Tile = { label: SECTION.label, colour: '#b5213c', dark: true };
 
+export const REMIXER_TILE: Tile = { label: 'Remixer', colour: '#0f5c5c', dark: true };
+
 /** What is chosen, for where the tiles themselves have no room. */
 export function chosenTiles({ section, wish }: Pick<SessionView, 'section' | 'wish'>): Tile[] {
+  if (wish.remixer?.on) return [REMIXER_TILE];
   return [...(section?.on ? [SECTION_TILE] : []), ...wish.moods.map((mood) => TILES[mood])];
 }
 

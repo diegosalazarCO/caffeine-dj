@@ -1,8 +1,9 @@
 import { CHOSEN_SET, MOODS, sortByMood, type Mood } from '../core/mood.ts';
 import type { Crate, Track } from '../core/ports.ts';
 import type { TrackProfile } from '../core/profile.ts';
-import { cratesFor, toggledSection, wishFor, type Wish } from '../core/wish.ts';
+import { cratesFor, isRemix, moodsOf, toggledSection, wishFor, type Wish } from '../core/wish.ts';
 import { nameOf } from '../core/lib/names.ts';
+import { isSame } from '../core/lib/same.ts';
 import type { SectionView } from './view.ts';
 
 /** Which song it is. In a track from the library, all versions of a song have the same `songId`. */
@@ -28,6 +29,8 @@ export class Library {
   /** One file of every video in any crate. A song can have several. */
   versions: readonly Track[] = [];
   private files: readonly File[] = [];
+  /** Ids of the tracks that are parts of remixes. */
+  private parts: ReadonlySet<string> = new Set();
   private sectionSongs = 0;
   private readonly songIds = new Map<string, string>();
   /** For tracks that came without a profile, by track id. */
@@ -41,14 +44,20 @@ export class Library {
     this.wish = wish;
   }
 
-  /** Somebody chose the order of the songs, as for the demo. */
+  /** Somebody chose the songs and their order, as for the demo. */
   get isInOrder(): boolean {
-    return this.crates.length > 0 && this.crates.every(({ keepOrder }) => keepOrder);
+    const { crates } = this;
+    return crates.length > 0 && crates.every((crate) => crate.keepOrder && !isRemix(crate));
   }
 
   /** The order was made for all of the songs. Between those of one mood it would leave gaps. */
   get keepsOrder(): boolean {
-    return this.isInOrder && !this.wish.moods.length;
+    const crates = cratesFor(this.crates, this.wish);
+    return crates.length > 0 && crates.every(({ keepOrder }) => keepOrder) && !this.moodsNow.length;
+  }
+
+  private get moodsNow(): readonly Mood[] {
+    return moodsOf(this.wish);
   }
 
   /** Before the first listing it is as it was the last time. */
@@ -66,8 +75,15 @@ export class Library {
     return [...this.present.values()];
   }
 
+  isPart({ id }: Track): boolean {
+    return this.parts.has(id);
+  }
+
   list(crates: readonly Crate[]) {
     this.crates = crates;
+    this.parts = new Set(
+      crates.filter(isRemix).flatMap(({ tracks }) => tracks.map(({ id }) => id)),
+    );
     this.wish = wishFor(crates, this.wish);
     this.files = crates.flatMap(({ id: crateId, tracks }) =>
       tracks.map((track) => ({ crateId, video: songKey(track), track: this.identified(track) })),
@@ -87,8 +103,9 @@ export class Library {
   }
 
   setWish(wish: Wish) {
-    const { leftOut, section } = this.wish;
-    const hasSameCrates = wish.leftOut === leftOut && wish.section?.on === section?.on;
+    const { leftOut, section, remixer } = this.wish;
+    const hasSameCrates =
+      wish.leftOut === leftOut && wish.section?.on === section?.on && isSame(wish.remixer, remixer);
     this.wish = wish;
     if (hasSameCrates) this.select();
     else this.gather();
@@ -107,7 +124,10 @@ export class Library {
     const { wish } = this;
     const idsOf = (crates: readonly Crate[]) => new Set(crates.map(({ id }) => id));
     const wanted = idsOf(cratesFor(this.crates, wish));
-    const special = idsOf(cratesFor(this.crates, wish.section?.on ? wish : toggledSection(wish)));
+    const { remixer: _, ...songWish } = wish;
+    const special = idsOf(
+      cratesFor(this.crates, songWish.section?.on ? songWish : toggledSection(songWish)),
+    );
     const inSection = new Set<string>();
     const byId = new Map<string, Track>();
     const versions = new Map<string, Track>();
@@ -137,7 +157,7 @@ export class Library {
   }
 
   private select() {
-    const { moods } = this.wish;
+    const moods = this.moodsNow;
     const songs = this.takingPart;
     const chosen = new Set(moods.flatMap((mood) => this.moods.get(mood) ?? []));
     this.fitting = moods.length ? songs.filter((song) => chosen.has(song)) : songs;

@@ -9,6 +9,8 @@ export interface TrackAnalysis {
   readonly integratedLufs: number;
   readonly samplePeakDb: number;
   readonly cues?: Cues;
+  /** Not a song but a part of a remix, which goes over into the next one. See `asPart`. */
+  readonly isPart?: true;
   readonly sound?: Sound;
   readonly levels?: BarLevels;
 }
@@ -87,6 +89,16 @@ export interface Cues {
   readonly outroBar?: number;
   /** From here to the end nobody can be sure of the beat. Left out when it is clear to the end. */
   readonly clearUntilBar?: number;
+}
+
+/**
+ * A part of a remix begins and ends with bars for the mix with its neighbours, and all between them was put in its place on
+ * purpose. So it is heard from its first bar to its last, and has no moment that a DJ should lead to or play around.
+ */
+export function asPart({ cues, ...analysis }: TrackAnalysis): TrackAnalysis {
+  const { clearUntilBar } = cues ?? {};
+  const kept = { mixInBar: 0, ...(clearUntilBar !== undefined && { clearUntilBar }) };
+  return { ...analysis, isPart: true, cues: kept };
 }
 
 export const MIN_CONFIDENCE = 0.5;

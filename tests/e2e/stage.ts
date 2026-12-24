@@ -109,7 +109,7 @@ export async function middleOf(locator: Locator) {
 /** Texts or buttons that lie on each other or leave the screen, targets too small for a thumb, scrolling. */
 export const LAYOUT_PROBLEMS = `(() => {
   const seen = [...document.querySelectorAll('main :is(h1, h2, p, span, button, label)')].filter(
-    (node) => node.checkVisibility() && !node.closest('[aria-hidden]') && node.textContent.trim());
+    (node) => node.checkVisibility({ visibilityProperty: true }) && !node.closest('[aria-hidden]') && node.textContent.trim());
   const name = (node) => node.textContent.trim().slice(0, 30);
   const problems = [];
   const boxOf = (node) => {

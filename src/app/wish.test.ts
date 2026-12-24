@@ -6,7 +6,7 @@ import { MOODS, type Mood } from '../core/mood.ts';
 import { SourceUnreachable, type Crate, type Track } from '../core/ports.ts';
 import { profileOf } from '../core/profile.ts';
 import type { TrackAnalysis } from '../core/track.ts';
-import { SECTION, toggledSection } from '../core/wish.ts';
+import { REMIX_PREFIX, SECTION, toggledSection } from '../core/wish.ts';
 import { Session, type SessionOptions } from './session.ts';
 
 // How songs sound in a mood is not the question here, so their titles say it.
@@ -527,6 +527,183 @@ describe('the section', () => {
     expect(session.view().section).toEqual({ on: true, songs: 0 });
     await session.refresh();
     expect(session.view()).toMatchObject({ songs: 3, section: { on: true, songs: 3 } });
+  });
+});
+
+describe('the two DJs', () => {
+  const remix = (name: string, ...bpms: number[]): Crate => ({
+    ...crate(REMIX_PREFIX + name, ...bpms.map((bpm) => at(bpm))),
+    keepOrder: true,
+  });
+  const [carols, metal] = [remix('Carols', 130, 129, 128), remix('Metal', 140, 141)];
+  const usual = crate('Rock', at(100, inMood(ONE)), at(102, inMood(TWO)));
+  const special = crate(`${SECTION.prefix}Dances`, at(104));
+  const all = [usual, special, carols, metal];
+  const choose = (
+    { session }: Awaited<ReturnType<typeof studio>>,
+    on: boolean,
+    ...chosen: readonly Crate[]
+  ) => session.setWish({ remixer: { on, chosen: chosen.map(({ id }) => id) } });
+
+  it('are there only when the library has remixes', async () => {
+    const { session, refresh } = await studio([usual, remix('Nothing yet')]);
+    expect(session.view().wish.remixer).toBeUndefined();
+    await refresh(...all);
+    expect(session.view().wish.remixer).toEqual({ on: false, chosen: [] });
+    await refresh(usual);
+    expect(session.view().wish.remixer).toBeUndefined();
+  });
+
+  it('do not play what belongs to the other', async () => {
+    const set = await studio(all);
+    expect(set.listed().toSorted()).toEqual(['100', '102', '104']);
+    choose(set, true);
+    expect(set.listed()).toEqual(['130', '129', '128', '140', '141']);
+    expect(set.session.view()).toMatchObject({ songs: 5, section: { on: false, songs: 1 } });
+    choose(set, false);
+    expect(set.session.view()).toMatchObject({ songs: 3, section: { on: false, songs: 1 } });
+  });
+
+  it('play the parts of the chosen remix in their order', async () => {
+    const set = await studio(all);
+    choose(set, true, carols);
+    expect(set.session.view().songs).toBe(3);
+    await set.start();
+    await set.wait(300);
+    expect(set.reads().slice(0, 3)).toEqual(['130', '129', '128']);
+  });
+
+  it('play several chosen remixes, one after the other', async () => {
+    const dance = remix('Dance', 120, 121);
+    const set = await studio([...all, dance]);
+    choose(set, true, metal, carols);
+    expect(set.listed()).toEqual(['130', '129', '128', '140', '141']);
+    await set.refresh(usual, carols, metal);
+    expect(set.session.view().wish.remixer!.chosen).toEqual([metal.id, carols.id]);
+    await set.refresh(usual, metal, dance);
+    expect(set.listed()).toEqual(['140', '141']);
+  });
+
+  it('go on with the remix that plays when all of them may play again', async () => {
+    const set = await studio(all);
+    choose(set, true, metal);
+    await set.start();
+    choose(set, true);
+    await settle();
+    const { live, next } = set.session.view();
+    expect([live!.track.id, next!.track.id]).toEqual(['140', '141']);
+    const coming = set.listed().filter((id) => id !== '140');
+    expect(coming.slice(0, 4)).toEqual(['141', '130', '129', '128']);
+  });
+
+  it('lead from part to part without a trick, from the first bar to the last', async () => {
+    const set = await studio(all, { preset: 'auto' });
+    // As the Mac hears them: with moments in the middle to jump to and to leave at.
+    for (const id of ['130', '129', '128']) {
+      const cues = { mixInBar: 8, dropBar: 24, liftBars: [16, 24], mixOutBar: 24, outroBar: 32 };
+      analyses.set(id, { ...analyses.get(id)!, cues });
+    }
+    choose(set, true, carols);
+    await set.start();
+    await set.wait(160);
+    const mixes = set.mixer.commands.flatMap((command) =>
+      command.type === 'mix' ? command.mix : [],
+    );
+    expect(mixes.length).toBeGreaterThanOrEqual(2);
+    for (const { plan, incoming } of mixes) {
+      expect(['blend', 'relay']).toContain(plan.style);
+      expect(incoming.segments[0]!.sourceS).toBeCloseTo(steadyTrack(130).grid.firstDownbeatS, 1);
+    }
+    expect(set.mixer.commands.map(({ type }) => type)).not.toContain('touch');
+  });
+
+  it('change to another remix after the part that plays', async () => {
+    const set = await studio(all);
+    choose(set, true, carols);
+    await set.start();
+    choose(set, true, metal);
+    await settle();
+    const { live, next } = set.session.view();
+    expect([live!.track.id, next!.track.id]).toEqual(['130', '140']);
+  });
+
+  it('leave the live song alone when they take turns', async () => {
+    const set = await studio(all, { wish: { moods: [ONE], leftOut: [] } });
+    await set.start();
+    choose(set, true);
+    await settle();
+    const { live, next } = set.session.view();
+    expect([live!.track.id, next!.track.id]).toEqual(['100', '130']);
+  });
+
+  it('do not mind the moods and playlists that were picked for the other', async () => {
+    const wish = { moods: [ONE], leftOut: [special.id, carols.id] };
+    const set = await studio(all, { wish });
+    choose(set, true);
+    expect(set.session.view()).toMatchObject({ canStart: true, songs: 5, wish });
+    choose(set, false);
+    expect(set.listed()).toEqual(['100']);
+  });
+
+  it('keep the choice when the section goes, and play all remixes when the chosen one goes', async () => {
+    const set = await studio(all);
+    set.session.setWish(toggledSection(set.session.view().wish));
+    choose(set, true, metal);
+    await set.refresh(usual, carols, metal);
+    expect(set.session.view()).toMatchObject({ songs: 2, section: null });
+    await set.refresh(usual, carols);
+    expect(set.session.view().wish.remixer).toEqual({ on: true, chosen: [] });
+    expect(set.listed()).toEqual(['130', '129', '128']);
+  });
+
+  it('hand over to the one with songs when the last remix goes', async () => {
+    const set = await studio(all);
+    choose(set, true);
+    await set.start();
+    await set.refresh(usual);
+    expect(set.session.view().songs).toBe(2);
+    await set.wait(300);
+    expect(['100', '102']).toContain(set.session.view().live?.track.id);
+  });
+
+  it('hand over to one who chooses the songs, and does not play them as they are listed', async () => {
+    const mixed = crate('Mixed', ...[90, 150, 91, 149, 92].map((bpm) => at(bpm)));
+    const set = await studio([mixed, carols]);
+    choose(set, true);
+    await set.start();
+    await set.refresh(mixed);
+    await set.wait(60);
+    const coming = set.listed().filter((id) => id !== '130');
+    const [slow, fast] = [coming.map(Number).filter((bpm) => bpm < 100), ['149', '150']];
+    expect(slow).toHaveLength(3);
+    expect(Math.abs(coming.indexOf(fast[0]!) - coming.indexOf(fast[1]!))).toBe(1);
+  });
+
+  it('change during a mix, and the song that comes in stays', async () => {
+    const set = await studio(all, { wish: { moods: [ONE, TWO], leftOut: [] } });
+    await set.start();
+    for (let i = 0; i < 400 && set.session.view().phase !== 'TRANSITIONING'; i++)
+      await set.wait(0.5);
+    expect(set.session.view().phase).toBe('TRANSITIONING');
+    choose(set, true, carols);
+    await set.wait(200);
+    expect(set.reads().slice(0, 4)).toEqual([...set.reads().slice(0, 2), '130', '129']);
+    expect(['100', '102']).toContain(set.reads()[1]);
+  });
+
+  it('are not both needed: with remixes alone, the Remixer plays, and the Selector says what is missing', async () => {
+    const set = await studio([carols, crate('Empty')]);
+    expect(set.session.view()).toMatchObject({ canStart: true, songs: 3 });
+    choose(set, false);
+    const { canStart, message } = set.session.view();
+    expect([canStart, message]).toEqual([false, 'There are no songs here yet']);
+  });
+
+  it('are remembered', async () => {
+    const before = await studio(all);
+    choose(before, true, metal);
+    const later = await studio(all, before.session.choices);
+    expect(later.listed()).toEqual(['140', '141']);
   });
 });
 

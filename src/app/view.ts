@@ -15,7 +15,7 @@ import type { Mix, PlanStyle } from '../core/plan.ts';
 import type { Crate, Track } from '../core/ports.ts';
 import type { Preset } from '../core/style.ts';
 import { hasClearBeat, type BeatsPerBar } from '../core/track.ts';
-import { cratesFor, type Wish } from '../core/wish.ts';
+import { cratesFor, cratesOfDj, moodsOf, type Wish } from '../core/wish.ts';
 
 /** Everything the interface shows. */
 export interface SessionView {
@@ -259,10 +259,10 @@ function describeMoment(state: ConductorState, facts: MomentFacts, nowS: number)
 /** Why no song of the wish can play. */
 function whatIsMissing({ crates, wish, songs }: MomentFacts): string {
   if (songs) return 'These songs will not play';
-  const filled = crates.filter(({ tracks }) => tracks.length);
-  if (!filled.length) return 'There are no songs here yet';
-  if (!cratesFor(filled, wish).length) return 'Every playlist is left out';
-  return wish.moods.length > 1 ? 'No songs for these moods yet' : 'No songs for this mood yet';
+  const own = cratesOfDj(crates, wish);
+  if (!own.length) return 'There are no songs here yet';
+  if (!cratesFor(own, wish).length) return 'Every playlist is left out';
+  return moodsOf(wish).length > 1 ? 'No songs for these moods yet' : 'No songs for this mood yet';
 }
 
 function countdown(live: Deck, { startS }: Mix, nowS: number): string {

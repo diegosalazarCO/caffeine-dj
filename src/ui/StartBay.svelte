@@ -2,8 +2,8 @@
   import type { SessionView } from '../app/view.ts';
   import type { Wish } from '../core/wish.ts';
   import type { Mood } from '../core/mood.ts';
-  import { songs } from './lib/words.ts';
-  import MoodPads from './MoodPads.svelte';
+  import DjPads from './DjPads.svelte';
+  import { parts, songs } from './lib/words.ts';
   import Plug from './Plug.svelte';
 
   interface Props {
@@ -30,15 +30,17 @@
     onwish,
     onstart,
   }: Props = $props();
+
+  const remixer = $derived(view.wish.remixer);
 </script>
 
-<div class={['bay', { footed }]}>
+<div class={['bay', { footed, pair: remixer }]}>
   <div class="pads">
-    <MoodPads {view} {moods} {opening} {listening} {onwish} />
+    <DjPads {view} {moods} {opening} {listening} {onwish} />
   </div>
   <Plug goesIn disabled={!view.canStart} onclick={onstart}>
     <span class="start">Start Set</span>
-    <small>{opening ? looking : songs(view.songs)}</small>
+    <small>{opening ? looking : remixer?.on ? parts(view.songs) : songs(view.songs)}</small>
   </Plug>
 </div>
 
@@ -52,7 +54,8 @@
     --across: 100vw - var(--left) - var(--rail) - var(--space);
     /* All that is above and below the pads. */
     --rest: 312px;
-    --down: 100dvh - var(--rest) - var(--foot) - (var(--safe));
+    --dj: 0px;
+    --down: 100dvh - var(--rest) - var(--foot) - var(--dj) - (var(--safe));
     --lead: 5px;
     --plug: 88px;
     --plug-gap: 16px;
@@ -76,6 +79,9 @@
     overflow: clip;
     margin-right: var(--rail);
     padding: 4px 0 0 var(--left);
+  }
+  .pair {
+    --dj: 76px;
   }
   .start {
     white-space: nowrap;
@@ -109,6 +115,18 @@
       --space: 40px;
       --rest: 236px;
       --lead: 3px;
+    }
+    .pair {
+      --dj: 48px;
+    }
+  }
+  /* A small phone held sideways. The choice moves up, to where the words leave room. */
+  @media (orientation: landscape) and (max-height: 385px) {
+    .pair {
+      --dj: 33px;
+    }
+    .pair .pads {
+      margin-top: -15px;
     }
   }
   @media (min-width: 700px) and (min-height: 600px) {

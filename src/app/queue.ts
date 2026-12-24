@@ -19,6 +19,7 @@ interface Heard {
   readonly round: number;
   /** Counts the songs taken. */
   readonly turn: number;
+  readonly tapped: boolean;
 }
 
 /**
@@ -104,7 +105,8 @@ export class Queue {
     else this.plan = this.plan.slice(1);
     const before = this.heard.get(songKey(track));
     if (this.roundOf(track) === this.round) this.round++;
-    this.heard.set(songKey(track), { round: this.round, turn: ++this.turn });
+    const turn = ++this.turn;
+    this.heard.set(songKey(track), { round: this.round, turn, tapped: tapped !== undefined });
     this.taken = [...this.taken, track].slice(-LONGEST_REST);
     this.repairPlan();
     return { track, tapped: tapped !== undefined, before };
@@ -175,7 +177,7 @@ export class Queue {
     this.plan = this.plan.filter((track) => this.roundOf(track) <= first);
     let free = this.unplanned();
     while (free.length && this.plan.length < PLANNED) {
-      const left = this.leastHeard(free);
+      const left = this.inOrder ? this.inTurn(this.leastHeard(free)) : this.leastHeard(free);
       const round = this.firstRoundOf(free);
       free = free.filter((song) => this.roundOf(song) !== round);
       this.artists.begin(left);
@@ -218,6 +220,20 @@ export class Queue {
 
   private firstRoundOf(songs: readonly Track[]): number {
     return songs.reduce((first, song) => Math.min(first, this.roundOf(song)), Infinity);
+  }
+
+  /**
+   * What is left of a round in the chosen order. It goes on after the latest song that nobody tapped, because by now
+   * there may be others before that one. A new round begins with the first song.
+   */
+  private inTurn(left: Track[]): Track[] {
+    const own = [...this.heard].filter(([, { tapped }]) => !tapped);
+    if (!own.length || !left.length) return left;
+    const [key, { round }] = own.reduce((a, b) => (b[1].turn >= a[1].turn ? b : a));
+    if (this.roundOf(left[0]!) === round) return left;
+    const place = this.pool.findIndex((song) => songKey(song) === key);
+    const start = left.findIndex((song) => this.pool.indexOf(song) > place);
+    return start > 0 ? [...left.slice(start), ...left.slice(0, start)] : left;
   }
 
   private choose(songs: readonly Track[]): Track {

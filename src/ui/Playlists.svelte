@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { StudioView } from '../app/studio.ts';
-  import { isInSection, SECTION } from '../core/wish.ts';
+  import { isInSection, isRemix, SECTION } from '../core/wish.ts';
   import { isNearlyFull } from '../core/bridge-api.ts';
   import type { Crate } from '../core/ports.ts';
   import { describeDownload, type Downloads } from './lib/downloads.svelte.ts';
@@ -51,7 +51,8 @@
       Switch off what you do not want to hear.
     </p>
     <ul>
-      {#each crates as crate (crate.id)}
+      <!-- A remix is chosen where the DJ is. -->
+      {#each crates.filter((crate) => !isRemix(crate)) as crate (crate.id)}
         {const isOut = $derived(leftOut.includes(crate.id))}
         {const isElsewhere = $derived(onlySection && !isInSection(crate))}
         <Row

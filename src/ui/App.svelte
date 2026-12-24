@@ -10,6 +10,7 @@
   import type { Track } from '../core/ports.ts';
   import Controls from './Controls.svelte';
   import Crates from './Crates.svelte';
+  import DjPads from './DjPads.svelte';
   import { Downloads } from './lib/downloads.svelte.ts';
   import { chosenFigure, designOf, FIGURES, type FigureName } from './leg/figures.ts';
   import Leg from './Leg.svelte';
@@ -17,7 +18,6 @@
   import { HANDOVER, motion } from './lib/motion.ts';
   import { adviceFor } from './lib/mac.ts';
   import { chosenTiles } from './lib/moods.ts';
-  import MoodPads from './MoodPads.svelte';
   import Pad from './Pad.svelte';
   import './page.css';
   import Songs from './Songs.svelte';
@@ -39,8 +39,9 @@
   // svelte-ignore state_referenced_locally
   const downloads = studio && new Downloads(studio);
 
-  /** Room for the moods on the main screen. */
-  const roomy = new MediaQuery('(min-width: 1100px) and (min-height: 760px)');
+  /** Room for the moods on the main screen. The choice of the DJ is above them. */
+  const roomyForMoods = new MediaQuery('(min-width: 1100px) and (min-height: 760px)');
+  const roomyForBoth = new MediaQuery('(min-width: 1100px) and (min-height: 808px)');
 
   /** How soon a listing that failed is tried again. */
   const RETRY_MS = 5000;
@@ -54,6 +55,7 @@
   let queued = $state<string[]>([]);
 
   const view = $derived($session);
+  const roomy = $derived((view.wish.remixer ? roomyForBoth : roomyForMoods).current);
   const idle = $derived(view.phase === 'IDLE');
   const playing = $derived(!idle && !view.paused && !$interrupted);
   const canMixNext = $derived(playing && view.canMixNext);
@@ -198,9 +200,9 @@
     </div>
     <div class="songs">
       <Songs {view} {playing} message={view.message ?? (offline ? LOST : null)} />
-      {#if roomy.current}
+      {#if roomy}
         <div class="moods" inert={$interrupted}>
-          <MoodPads
+          <DjPads
             inOneRow
             {view}
             moods={mac ? undefined : DEMO_MOODS}
@@ -227,7 +229,7 @@
         canBuild={audible}
         {canMixNext}
         preset={view.preset}
-        chosen={roomy.current ? null : chosenTiles(view)}
+        chosen={roomy ? null : chosenTiles(view)}
         onplay={togglePlay}
         onbuild={build}
         onmixnext={mixNext}
@@ -249,7 +251,7 @@
             {downloads}
             {queued}
             onqueue={queue}
-            hasPads={!roomy.current}
+            hasPads={!roomy}
             onwish={wish}
             onsearch={(text) => session.search(text)}
             onleaving={(leaving) => session.setLeaving(leaving)}
@@ -262,7 +264,7 @@
             {view}
             {queued}
             onqueue={queue}
-            hasPads={!roomy.current}
+            hasPads={!roomy}
             onwish={wish}
             figure={drawn ? chosen : null}
             onfigure={(name) => ($figure = name)}

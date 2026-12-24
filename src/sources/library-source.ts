@@ -6,6 +6,7 @@ import type {
 } from '../core/bridge-api.ts';
 import type { Crate, Studio, Track, TrackFile, TrackSource } from '../core/ports.ts';
 import type { TrackAnalysis } from '../core/track.ts';
+import { isRemix } from '../core/wish.ts';
 import { download, downloadJson } from './download.ts';
 
 /** The interface has to say soon that the Mac is asleep. */
@@ -29,7 +30,8 @@ export class LibrarySource implements TrackSource, Studio {
     return crates.map(({ name, playlistUrl, isMix, tracks }) => ({
       id: name,
       name,
-      keepOrder: false,
+      // The parts of a remix tell one story, and the Mac lists them by the names of their files.
+      keepOrder: isRemix({ name }),
       ...(playlistUrl && { playlistUrl }),
       ...(isMix && { isMix }),
       tracks: tracks.map((track) => this.toTrack(track)),

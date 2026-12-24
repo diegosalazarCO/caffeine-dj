@@ -150,7 +150,10 @@ deck `lowEcho`, `midEcho`, `highEcho` (how much of a band goes in, whatever its 
 
 ## The order of a set
 
-A crate with `keepOrder` (the demo, always alone) plays in its order and starts again, until a mood is chosen. Then the next song is
+The Remixer's crates have `keepOrder` too. Their tracks are parts of one long mix, so `asPart` takes away every cue but the first bar, and two
+parts are only joined by a blend or a relay. When the choice of remixes changes, the order goes on after the part that plays.
+
+A crate with `keepOrder` (the demo, or remixes) plays in its order and starts again, until a mood is chosen. Then the next song is
 chosen as in a library, because the order was made for all of its songs. Everything else is one
 library: the listener wishes for moods, and playlists only bring songs in. `src/app/` splits the work:
 

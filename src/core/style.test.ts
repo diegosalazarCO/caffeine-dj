@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SOUNDS, steadyTrack } from './fake-tracks.ts';
 import type { PlanStyle } from './plan.ts';
 import { tasteFor, type Habits } from './style.ts';
-import type { Sound } from './track.ts';
+import { asPart, type Sound } from './track.ts';
 
 const cues = { dropBar: 16 };
 const inKey = (camelot: string) => steadyTrack(120, { cues, key: { camelot, confidence: 1 } });
@@ -50,6 +50,20 @@ describe('on auto', () => {
       const { mixes, reserve } = tasteFor({ preset: 'auto', seed: 1, played }, rock!, house!);
       expect([...mixes, ...reserve]).not.toContain('bridge');
     }
+  });
+
+  it('joins two parts of remixes only with styles that flow, however often', () => {
+    const part = asPart(plain);
+    for (const played of [[], ['blend'], ['relay', 'blend']] as const) {
+      const { blend, relay } = shares(part, part, played);
+      expect(blend).toBeCloseTo(1 / 2, 1);
+      expect(blend + relay).toBeCloseTo(1, 6);
+    }
+    // For two parts that cannot overlap, all others are left.
+    const { mixes, reserve } = tasteFor({ preset: 'auto', seed: 1, played: [] }, part, part);
+    expect([mixes.length, reserve.length]).toEqual([2, 4]);
+    // The way out of a song is no part of a remix.
+    expect(shares(plain, part).echo).toBeGreaterThan(0.1);
   });
 
   it('avoids long blends of keys that clash', () => {

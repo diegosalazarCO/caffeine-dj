@@ -7,8 +7,8 @@
   import Choices from './Choices.svelte';
   import type { ChosenFigure } from './leg/figures.ts';
   import type { Downloads } from './lib/downloads.svelte.ts';
-  import { songs } from './lib/words.ts';
-  import MoodPads from './MoodPads.svelte';
+  import DjPads from './DjPads.svelte';
+  import { parts, songs } from './lib/words.ts';
   import Playlists from './Playlists.svelte';
   import Settings from './Settings.svelte';
   import Sheet from './Sheet.svelte';
@@ -98,7 +98,7 @@
   {#if page === 'songs'}
     {#if hasPads && !finding}
       <div class="pads">
-        <MoodPads {view} listening={mac.status.measuring !== null} {onwish} />
+        <DjPads {view} listening={mac.status.measuring !== null} {onwish} />
       </div>
     {/if}
     <form
@@ -132,7 +132,9 @@
     <!-- Not in the status, or a screen reader would read it out for every new song. -->
     {#if !found}
       <p>
-        <b>Coming up</b>{view.songs ? ` from ${songs(view.songs)}` : ''}. Tap one to hear it next.
+        <b>Coming up</b>{view.songs
+          ? ` from ${view.wish.remixer?.on ? parts(view.songs) : songs(view.songs)}`
+          : ''}. Tap one to hear it next.
       </p>
     {/if}
     <SongList {view} {found} {queued} {onqueue} />

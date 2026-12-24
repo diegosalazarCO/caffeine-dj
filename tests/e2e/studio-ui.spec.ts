@@ -249,6 +249,95 @@ test('there is no Latina without its playlists, and it takes no room from the mo
   expect(await places()).toEqual(before);
 });
 
+const mixes = (page: Page) => page.getByRole('group', { name: 'Mixes' });
+const chooseDj = (page: Page, name: 'Selector' | 'Remixer') =>
+  page.getByRole('group', { name: 'DJ' }).getByText(name, { exact: true }).click();
+
+test('the Remixer plays the parts of one remix in order, and the Selector the songs', async ({
+  page,
+}) => {
+  await open(page, 'phone&library=remixes');
+  await expect(startSet(page)).toContainText('286 songs');
+  await pad(page, 'Party').tap();
+  const party = await countOn(startSet(page));
+  const plug = await startSet(page).boundingBox();
+  await chooseDj(page, 'Remixer');
+  await expect(page.getByText('Pick a mix, or just start.')).toBeVisible();
+  await expect(pads(page)).toBeHidden();
+  await expect(startSet(page)).toContainText('11 parts');
+  expect(await startSet(page).boundingBox()).toEqual(plug);
+  const metal = mixes(page).getByRole('button', { name: 'Rock into metalcore, 3 parts' });
+  await metal.tap();
+  await expect(metal).toHaveAttribute('aria-pressed', 'true');
+  await expect(startSet(page)).toContainText('3 parts');
+
+  await play(page);
+  await expect(songs(page).getByRole('heading').first()).toHaveText('Rock into metalcore, part 1');
+  await expect(nextTitle(page)).toHaveText('Rock into metalcore, part 2');
+  await button(page, 'Moods, Remixer').tap();
+  await expect(sheet(page)).toContainText('Coming up from 3 parts');
+  // One more, and both play. Without any, all of them do.
+  const carols = mixes(page).getByRole('button', { name: 'Navidad con reggaetón, 4 parts' });
+  await carols.tap();
+  await expect(sheet(page)).toContainText('Coming up from 7 parts');
+  await expect(nextTitle(page)).toHaveText('Rock into metalcore, part 2');
+  await carols.tap();
+  await metal.tap();
+  await expect(sheet(page)).toContainText('Coming up from 11 parts');
+  await chooseDj(page, 'Selector');
+  await expect(sheet(page)).toContainText(`Coming up from ${party} songs`);
+  await expect(nextTitle(page)).not.toContainText(/metalcore|Navidad/);
+  await sheet(page).getByText('Playlists', { exact: true }).click();
+  await expect(sheet(page).getByRole('switch', { name: 'Run' })).toBeVisible();
+  await expect(sheet(page).getByRole('switch', { name: 'Remix' })).toHaveCount(0);
+});
+
+test('without remixes there is nothing to choose', async ({ page }) => {
+  await open(page, 'phone&library=latina');
+  await expect(startSet(page)).toContainText('449 songs');
+  await expect(page.getByText('Remixer')).toHaveCount(0);
+});
+
+/** The remixes whose names do not fit on their pads. */
+const CUT_MIXES = `[...document.querySelectorAll('[aria-label="Mixes"] button')]
+  .filter((pad) => pad.scrollWidth > pad.clientWidth || pad.scrollHeight > pad.clientHeight)
+  .map((pad) => pad.textContent)`;
+
+for (const [width, height, who] of [
+  [390, 844, 'phone'],
+  [390, 664, 'phone'],
+  [320, 568, 'phone'],
+  [844, 390, 'phone'],
+  [667, 375, 'phone'],
+  [820, 1180, 'phone'],
+  [1100, 760, 'mac'],
+  [1100, 808, 'mac'],
+  [1440, 900, 'mac'],
+] as const)
+  test(`both DJs have their place at ${width}x${height}`, async ({ page }) => {
+    const layout = () => expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
+    await page.setViewportSize({ width, height });
+    await open(page, `${who}&library=remixes`);
+    for (const dj of ['Selector', 'Remixer'] as const) {
+      await chooseDj(page, dj);
+      await layout();
+      await expect(startSet(page)).toBeInViewport({ ratio: 1 });
+    }
+    const [last, room] = await Promise.all([
+      mixes(page).getByRole('button').last().boundingBox(),
+      mixes(page).boundingBox(),
+    ]);
+    expect(last!.y + last!.height).toBeLessThanOrEqual(room!.y + room!.height + 1);
+    await play(page);
+    await layout();
+    // On a Mac the choice stands on the main screen, and the pad still needs its room.
+    if (who !== 'mac') return;
+    expect((await page.getByRole('slider').boundingBox())!.height).toBeGreaterThan(130);
+    await expect(mixes(page)).toBeVisible({ visible: height > 800 });
+    // Two remixes can differ in the last letter of their names.
+    expect(await page.evaluate(CUT_MIXES)).toEqual([]);
+  });
+
 test('a song is found among 5,012, and comes next', async ({ page }) => {
   await start(page, '?studio=phone&library=huge');
   await button(page, 'Moods').tap();
@@ -576,6 +665,7 @@ test('at its public address it is the demo, and nobody asks for a Mac', async ({
   await page.goto(`${PUBLIC}/caffeine-dj/`);
   await expect(page.getByText(/^First up: /)).toBeVisible();
   expect(asked.filter((url) => url.includes('/api/'))).toEqual([]);
+  await expect(page.getByText('Remixer')).toHaveCount(0);
   // The first song is still on its way, and would fail this test or the next one.
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
@@ -613,7 +703,7 @@ test('the figure that was chosen the last time is there, and another or none can
 });
 
 /** The contrast between the letters and what is behind them, as WCAG defines it, for every pad. */
-const CONTRASTS = `[...document.querySelectorAll('[aria-label="Moods"] button')].map((pad) => {
+const CONTRASTS = `[...document.querySelectorAll('[aria-label="Moods"] button, [aria-label="Mixes"] button')].map((pad) => {
   const context = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
   const luminance = (colour) => {
     context.fillStyle = colour;
@@ -641,6 +731,12 @@ test('every pad can be read, chosen or not', async ({ page }) => {
     await pad(page, name).tap();
     expect(await worst()).toBeGreaterThan(4.5);
   }
+  await open(page, 'phone&library=remixes');
+  await chooseDj(page, 'Remixer');
+  expect(await worst()).toBeGreaterThan(4.5);
+  await mixes(page).getByRole('button').first().tap();
+  expect(await worst()).toBeGreaterThan(4.5);
+  await open(page, 'phone&library=latina');
   // A mood is chosen, and Latina is not.
   await pad(page, 'Party').tap();
   await expect(pad(page, LATINA)).toHaveAttribute('aria-pressed', 'false');

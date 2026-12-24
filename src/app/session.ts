@@ -18,6 +18,7 @@ import {
   type Track,
   type TrackSource,
 } from '../core/ports.ts';
+import { asPart } from '../core/track.ts';
 import { profileOf } from '../core/profile.ts';
 import type { LoadedTrack } from '../core/transition.ts';
 import type { Preset } from '../core/style.ts';
@@ -342,10 +343,13 @@ export class Session {
     }
     if (!this.offline && isSame(crates, this.library.crates)) return;
     this.offline = false;
-    const wasOn = this.library.section?.on;
+    const { section, remixer } = this.library.wish;
     this.library.list(crates);
-    // Without its playlists, the section has been turned off. After another name for one, its songs are in other files.
-    const isTurnedOff = wasOn && !this.library.section?.on;
+    const { wish } = this.library;
+    // Without its playlists, the section has been turned off, and so has the Remixer without remixes. After another name
+    // for one, its songs are in other files.
+    const isTurnedOff =
+      (section?.on && !wish.section?.on) || (remixer?.on && !wish.remixer?.on) || false;
     if (isTurnedOff) this.queue.update(this.library.fitting, (track) => this.library.find(track));
     const { upcoming, isHeldBack } = this;
     this.isHeldBack = false;
@@ -481,7 +485,7 @@ export class Session {
       }
       if (wholeBars(analysis) < PHRASE_BARS) throw new Error('Too short to mix');
       this.problems.delete(track.id);
-      return { deck, analysis };
+      return { deck, analysis: this.library.isPart(track) ? asPart(analysis) : analysis };
     } catch (error) {
       return error instanceof Error ? error : new Error(String(error));
     }

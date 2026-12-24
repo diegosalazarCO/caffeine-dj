@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Crate } from '../src/core/bridge-api.ts';
 import { profileOf } from '../src/core/profile.ts';
+import { isRemix } from '../src/core/wish.ts';
 import { coverOf, listCrateFiles, listCrates, readName } from './audio-files.ts';
 import { cacheKey, type CachedTrack, type MeasurementCache } from './cache.ts';
 import { isMix } from './playlist-url.ts';
@@ -41,7 +42,9 @@ export class Library {
     const found = await Promise.all(
       names.map(async (crate) => ({ crate, ...(await listCrateFiles(this.root, crate)) })),
     );
-    this.#meet(found.flatMap(({ crate, tracks }) => tracks.map((file) => cacheKey(crate, file))));
+    // The artists of a remix are the names of the songs in it.
+    const songs = found.filter(({ crate }) => !isRemix({ name: crate }));
+    this.#meet(songs.flatMap(({ crate, tracks }) => tracks.map((file) => cacheKey(crate, file))));
     const crates = found.map(({ crate, tracks, covers, playlistUrl }) => ({
       name: crate,
       ...(playlistUrl && { playlistUrl }),
