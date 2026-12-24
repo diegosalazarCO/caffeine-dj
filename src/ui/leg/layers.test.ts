@@ -1,5 +1,6 @@
 // What lies in front of what: the crossed legs hide each other, and no cable may show where one layer ends.
 import { describe, expect, it } from 'vitest';
+import type { Spec } from './cables.ts';
 import { CROSSED_LEGS } from './crossed-legs.ts';
 import { Figure } from './figure.ts';
 import { FIGURES } from './figures.ts';
@@ -57,9 +58,10 @@ const isUnder = (skin: ReturnType<typeof skinIn>, { x, y }: Spot) =>
     return inside;
   });
 
-describe('the skin of the crossed legs', () => {
-  const [LOWER, UPPER] = [1, 2];
+/** The skin of the leg below, and of the knee and the shin on top, among the layers of the crossed legs. */
+const [LOWER, UPPER] = [1, 2];
 
+describe('the skin of the crossed legs', () => {
   it.each([PHONE, MAC])('goes with the cables that draw its edges, on $on', (room) => {
     const figure = new Figure(room, CROSSED_LEGS);
     const { scene } = figure;
@@ -90,12 +92,12 @@ describe('the skin of the crossed legs', () => {
     const { scene } = figure;
     /** How many points of this cable the layer hides, at the least. */
     const hidden = [
-      { leg: 0, way: /^3\/0 36\/0$/, layer: LOWER },
-      { leg: 1, way: /^3\/100 36\/100$/, layer: UPPER },
-      { leg: 1, way: /^33\/45\.2 /, layer: UPPER },
-    ].map(({ leg, way, layer }) => ({
+      { leg: 0, isIt: ({ way }: Spec) => way === '3/0 36/0', layer: LOWER },
+      { leg: 1, isIt: ({ way }: Spec) => way === '3/100 36/100', layer: UPPER },
+      { leg: 1, isIt: ({ kind, toe }: Spec) => kind === 'rope' && toe === 2, layer: UPPER },
+    ].map(({ leg, isIt, layer }) => ({
       ...{ layer, least: Infinity },
-      cable: laidIn(figure)[leg]!.find(({ spec }) => way.test(spec.way)),
+      cable: laidIn(figure)[leg]!.find(({ spec }) => isIt(spec)),
     }));
     play(figure, new Strikes(0.5), 3, (nowS) => {
       if (Math.round(nowS * 60) % 6) return;
@@ -126,6 +128,26 @@ describe('the skin of the crossed legs', () => {
         expect(isHidden, `${cable.spec.way} after ${nowS} s`).toBe(true);
       }
     });
+  });
+});
+
+describe('the loose cables of the leg below', () => {
+  it('hang beside the leg on top and not behind it, as their plugs would come and go', () => {
+    for (const room of [PHONE, MAC])
+      for (const ears of [new Strikes(0.5), null]) {
+        const figure = new Figure(room, CROSSED_LEGS);
+        const { scene } = figure;
+        const loose = laidIn(figure)[1]!.filter(({ spec }) => spec.hangs);
+        expect(loose.length).toBeGreaterThan(1);
+        play(figure, ears, 5, (nowS) => {
+          if (Math.round(nowS * 60) % 3) return;
+          const skin = skinIn(scene, UPPER);
+          for (const cable of loose) {
+            const end = placeIn(scene, cable, cable.count - 1);
+            expect(isUnder(skin, end), `${cable.spec.way} after ${nowS} s`).toBe(false);
+          }
+        });
+      }
   });
 });
 

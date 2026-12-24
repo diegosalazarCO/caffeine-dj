@@ -54,8 +54,12 @@ in `src/ui/leg/`:
 | `painter.ts`, `shaders.ts`, `wire-shapes.ts`, `plug-shapes.ts`           | WebGL2: the scene as pixels, in one call. The page never waits for the shaders, and a lost context is made again           |
 
 - To change the drawing, start in `cables.ts` or `crossed-legs.ts`: one line for each cable, in percent down and across the leg.
-- The crossed legs keep their pose. Only their feet move: `flex`, `swing` and the toes, which are keys as on the one leg
-  (`stepsOf`). `sit.ts` leaves room for the furthest that `stepsOf` says.
+- The crossed legs keep their pose. The lower legs swing at the knee (`sway`), and the feet move: `flex`, `swing` and the
+  toes, which are keys as on the one leg (`stepsOf`). `sit.ts` leaves room for the furthest that `stepsOf` says.
+- How far waves push a cable and how much a string swings at each place belongs to the shape (`reach` and `lively`). The hips
+  that sit have little of both, as the owner wants the movement in legs and feet.
+- A way is a share between the two edges that the eye sees. So after a change of the slices, look at every line there: where the
+  edges jump from one row to the next, the lines get kinks.
 - They are painted in three layers: the hip on the left, the leg below, the knee on top. A layer with `hasSkin` hides what is
   behind it. Its edge is that of the two cables in `outline`, so these must run along 0 and 100 across.
 - Where the hip meets the thigh, and in the hollow of the knee, the skin of a leg that sits folds. There a key that is off by

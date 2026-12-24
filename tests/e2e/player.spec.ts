@@ -475,8 +475,8 @@ test.describe('the leg behind the page', () => {
     await button(page, 'Close').tap();
     expect(await moves(page)).toBe(true);
     const crossed = await ink(page);
-    // It is as wide as the phone, and so not as high as the one leg.
-    expect(crossed.width).toBeGreaterThan(0.85 * page.viewportSize()!.width);
+    // It is as wide as the phone when its foot swings out, and so not as high as the one leg.
+    expect(crossed.width).toBeGreaterThan(0.75 * page.viewportSize()!.width);
     expect(crossed.y).toBeGreaterThan(oneLeg.y + 40);
     const buttons = (await page.locator('.controls').first().boundingBox())!;
     expect(crossed.x).toBeGreaterThan(0);

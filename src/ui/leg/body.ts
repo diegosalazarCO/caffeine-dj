@@ -8,9 +8,9 @@ import {
   BALL,
   CUT,
   PLACES,
+  KNEE,
   poseInto,
   RAD,
-  REACH,
   ROWS,
   SHIN_LONG,
   STANDING,
@@ -53,6 +53,8 @@ export interface Bend {
   /** How far the foot is bent up at the ankle, and how far it swings around it on the picture, with the clock. In degrees. */
   flex?: number;
   swing?: number;
+  /** How far the lower leg and its foot swing around the knee on the picture, with the clock, in degrees. */
+  sway?: number;
 }
 
 /** The ball of the foot when the leg stands still. The leg turns around the line from here to its hip. */
@@ -64,7 +66,9 @@ const CAMERA = { turn: 26, tilt: 33 };
 const [TAP, TOES_TAP] = [19, 0.4];
 /** What part of a bent ankle the toes take on, and where the foot begins to swing with it and does so in full. */
 const TOES_FLEX = 0.35;
-const [SWINGS_FROM, SWINGS_TO] = [ANKLE - 0.05, ANKLE + 0.03];
+const FOOT_SWINGS = [ANKLE - 0.05, ANKLE + 0.03] as const;
+/** The same for a lower leg that swings at its knee. */
+const SHIN_SWAYS = [KNEE, KNEE + 0.1] as const;
 /** Where a toe is, in pixels. */
 export interface Toe {
   /** The back end of its grip. */
@@ -97,7 +101,7 @@ export class Body {
     ...{ x: 0, y: 0, alongX: 0, alongY: 0, acrossX: 0, acrossY: 0 },
   }));
   readonly stand: Stand;
-  private readonly shape: Shape;
+  readonly shape: Shape;
   private readonly pivot: Point;
   private readonly cuts: Float64Array;
   /** What a centimetre forward, up and to the inner side is on the picture: x of each, then y of each. */
@@ -110,7 +114,7 @@ export class Body {
     this.cuts = new Float64Array(shape.slices.length * CUT);
   }
 
-  bend({ turn, lift, give, keys, flex = 0, swing = 0 }: Bend): void {
+  bend({ turn, lift, give, keys, flex = 0, swing = 0, sway = 0 }: Bend): void {
     const { pose } = this.stand;
     const ankle = pose.ankle - TAP * lift - flex;
     this.look(turn);
@@ -118,7 +122,8 @@ export class Body {
     this.layRows();
     const toes = pose.toes + TOES_TAP * TAP * lift + TOES_FLEX * flex;
     this.toes.forEach((toe, i) => this.placeToe(toe, i, ankle, toes + keys[i]!));
-    if (swing !== 0) this.swingFoot(swing);
+    if (swing !== 0) this.swing(this.ankle, FOOT_SWINGS, swing);
+    if (sway !== 0) this.swing(this.stand, SHIN_SWAYS, sway);
     this.findEdge(this.frontEdge, 1);
     this.findEdge(this.backEdge, -1);
   }
@@ -183,18 +188,24 @@ export class Body {
       this.sideX[row] = cx! * half;
       this.sideY[row] = cy! * half;
       this.centimetre[row] = 2 / (Math.hypot(deepX, deepY) + half);
-      this.reach[row] = REACH[row]! * this.centimetre[row]!;
+      this.reach[row] = this.shape.reach[row]! * this.centimetre[row]!;
     }
   }
 
-  /** Turns the foot on the picture around its ankle, softly from there on. */
-  private swingFoot(degrees: number): void {
-    const { stand, camera } = this;
+  /** Where the ankle is on the picture, before the lower leg swings. */
+  private get ankle(): Point {
+    const { stand, camera, pivot } = this;
+    const [ahead, up] = [-pivot.x, -SHIN_LONG - pivot.y];
+    return {
+      x: stand.x + camera[0]! * ahead + camera[1]! * up,
+      y: stand.y + camera[3]! * ahead + camera[4]! * up,
+    };
+  }
+
+  /** Turns the leg on the picture around a joint, softly from the first to the second of these places, and all below it. */
+  private swing(joint: Point, [from, to]: readonly [number, number], degrees: number): void {
     const { middleX, middleY, frontX, frontY, sideX, sideY } = this;
-    const [aroundX, aroundY] = [
-      stand.x - camera[1]! * (SHIN_LONG + this.pivot.y) - camera[0]! * this.pivot.x,
-      stand.y - camera[4]! * (SHIN_LONG + this.pivot.y) - camera[3]! * this.pivot.x,
-    ];
+    const { x: aroundX, y: aroundY } = joint;
     let [cos, sin] = [1, 0];
     const turned = (xs: Float64Array, ys: Float64Array, row: number, x = 0, y = 0) => {
       const [toX, toY] = [xs[row]! - x, ys[row]! - y];
@@ -202,7 +213,7 @@ export class Body {
       ys[row] = y + toX * sin + toY * cos;
     };
     for (let row = 0; row < ROWS; row++) {
-      const share = smoothStep(SWINGS_FROM, SWINGS_TO, PLACES[row]!);
+      const share = smoothStep(from, to, PLACES[row]!);
       if (share === 0) continue;
       [cos, sin] = [Math.cos(share * degrees * RAD), Math.sin(share * degrees * RAD)];
       turned(middleX, middleY, row, aroundX, aroundY);

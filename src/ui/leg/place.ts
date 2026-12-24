@@ -133,6 +133,7 @@ export class Placer {
     const { spec, id, rows, along, halves, tapers, angles, outs, across, holds, nearest } = cable;
     const { live, next } = sounds;
     const { scale } = body.stand;
+    const { lively } = body.shape;
     const { kind } = spec;
     const isHair = kind === 'hair';
     // It takes a loud passage to swing them.
@@ -169,7 +170,7 @@ export class Placer {
       const lifted = isHair ? 1 - smoothStep(LIFTED_TO, TREMBLE_FROM, PLACES[row]!) : 0;
       let swings = soft * partWay(live.swings[row]!, next.swings[row]!, crossed);
       if (isHeavy) swings *= partWay(live.loud[row]!, next.loud[row]!, crossed);
-      swings = limit * (1 - Math.exp(-swings / limit)) * centimetre;
+      swings = limit * (1 - Math.exp(-swings / limit)) * centimetre * lively[row]!;
       const swung = own * SWINGS[kind] * swinging * cable.string[i]! * swings;
       angle += isHair ? partWay(TREMBLE, 1, lifted) * swung : swung;
       if (nearest[i]! > 0) angle = between(angle, front, back, nearest[i]!);

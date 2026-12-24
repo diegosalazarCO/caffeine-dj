@@ -77,7 +77,8 @@ describe.each(EVERYWHERE)('$label on $on', ({ room, design }) => {
   it('is as high as the page or as wide, and stands in the middle of it', () => {
     const marks = marksOf(posed(room, {}, design).scene);
     const [across, up] = [extentOf(marks.map(({ x }) => x)), extentOf(marks.map(({ y }) => y))];
-    const isWide = !design.sparesWords && across.to - across.from > 0.85 * room.width;
+    // At rest it is not as wide, as the lower leg on top swings out to the right and needs room there.
+    const isWide = !design.sparesWords && across.to - across.from > 0.8 * room.width;
     if (!isWide) expect(up.to - up.from).toBeGreaterThan(0.87 * room.height);
     expect(Math.abs((across.from + across.to) / 2 - room.width / 2)).toBeLessThan(
       0.08 * room.width,

@@ -7,7 +7,7 @@ import { CROSSING, RAD, SITTING } from './shape.ts';
 import { MARGIN, outlineOf } from './stand.ts';
 
 /** How far a strong wave throws the free ends up, and the hip on the left out, in centimetres. On the right are toes. */
-const WAVES = { up: 1.5, left: 1 };
+const WAVES = { up: 0.8, left: 1 };
 /** The first place on the legs that counts. */
 const TOP = 0.03;
 

@@ -1,5 +1,5 @@
 // The shape of a leg in centimetres, from the side, and the rows down its skin at which it is worked out. One leg
-// stands, and one sits: there the thigh is wider, the hip belongs to it, and the skin folds behind the knee.
+// stands, and one sits: there the thigh is shorter, the hip belongs to it, and the skin folds behind the knee.
 import { asShare, partWay, smoothStep } from '../../core/lib/share.ts';
 
 export const RAD = Math.PI / 180;
@@ -46,14 +46,14 @@ const SHARED = STANDS.slice(-10);
  * `fuller` is what the other leg presses the calf to the sides.
  */
 const sits = (leans: number, fuller: number): readonly Slice[] => [
-  [HIP, -2.4, 26, -10.6, 25, 8.4, 0.4 + 23 * leans],
-  [HIP, -2.8, 19, -11.6, 18, 7.6, 0.6 + 18.5 * leans],
-  [HIP, -2.4, 13, -12, 10, 8.1, 0.4 + 11 * leans],
-  [HIP, 0.5, 7, -11, 1, 8.5, 3 * leans],
-  [THIGH, 8.4, 35, -8.8, 40, 8.6, 0],
-  [THIGH, 8.5, 26, -8.6, 31, 8.4, 0],
-  [THIGH, 7.8, 17, -8, 22, 7.9, 0],
-  [THIGH, 6.6, 8, -7.4, 14, 6.8, 0],
+  [HIP, -2.4, 23, -8.2, 22, 6.6, 0.4 + 21 * leans],
+  [HIP, -2.6, 17, -9, 16, 6.3, 0.6 + 16.5 * leans],
+  [HIP, -2, 11.5, -9.4, 9, 6.8, 0.4 + 10 * leans],
+  [HIP, 0.5, 6, -9, 1, 7.3, 2.6 * leans],
+  [THIGH, 7.4, 25, -7.8, 29, 7.4, 0],
+  [THIGH, 7.5, 19, -7.8, 23, 7.3, 0],
+  [THIGH, 7.1, 13, -7.6, 18, 7, 0],
+  [THIGH, 6.4, 7, -7.3, 12.5, 6.4, 0],
   [KNEECAP, 5.8, 1.2, -11, 0.6, 5.7, 0],
   [SHIN, 4.4, -6, -7.4, -10.5, 5.2 + 0.7 * fuller, 0],
   [SHIN, 3.6, -14, -8, -15.5, 5.5 + fuller, 0],
@@ -62,6 +62,8 @@ const sits = (leans: number, fuller: number): readonly Slice[] => [
 ];
 /** From the knee to the ankle, and from the knee to the hip. */
 export const [SHIN_LONG, THIGH_LONG] = [46, 44];
+/** The thigh of a leg that sits comes towards us. As long as the other one, its hip would stand out far beside the knees. */
+const SEATED_THIGH_LONG = 32;
 /** Where the toes begin, on the foot. */
 export const BALL = { x: 15.7, y: -4.1 };
 /** When the hip gives way, the knee goes forward by this part of it. */
@@ -99,8 +101,8 @@ export function poseInto(
       bone === FOOT ? -SHIN_LONG : -given,
     ];
     if (bone === HIP) {
-      ahead -= THIGH_LONG * Math.sin(knee * RAD);
-      up += THIGH_LONG * Math.cos(knee * RAD);
+      ahead -= SEATED_THIGH_LONG * Math.sin(knee * RAD);
+      up += SEATED_THIGH_LONG * Math.cos(knee * RAD);
     }
     cuts[i * CUT] = frontX * cos - frontY * sin + ahead;
     cuts[i * CUT + 1] = frontX * sin + frontY * cos + up;
@@ -203,25 +205,43 @@ function weigh(down: readonly number[], softAt: (place: number) => number): Floa
 export interface Shape {
   readonly slices: readonly Slice[];
   readonly weights: Float64Array;
+  /** For each row how far a wave may push a cable, in centimetres. */
+  readonly reach: readonly number[];
+  /** For each row how much of its swing a string has there, from 0 to 1. */
+  readonly lively: readonly number[];
 }
-export const STANDING: Shape = { slices: STANDS, weights: weigh(DOWN, hollow) };
+/** The free ends swing the most, and the toes hold still. */
+const REACH = PLACES.map((s) => {
+  const thigh = partWay(3.4, 2, smoothStep(0, 0.3, s));
+  return partWay(thigh, 1.1, smoothStep(KNEE + 0.1, ANKLE, s)) * (1 - smoothStep(ANKLE, 0.95, s));
+});
+export const STANDING: Shape = {
+  ...{ slices: STANDS, weights: weigh(DOWN, hollow) },
+  ...{ reach: REACH, lively: PLACES.map(() => 1) },
+};
 /**
  * How far down each of its slices is. Its hip and its knee turn sharply, so they have more rows than they are long. The
  * ankle is as far down as in the other leg.
  */
 const SITS_DOWN = [0, 0.05, 0.11, 0.18, 0.27, 0.33, 0.38, 0.43, 0.48, 0.54, 0.59, 0.645];
+/**
+ * Whoever sits dances with the lower legs and the feet, and the hips hardly move. So the waves are low there and grow over
+ * the knee, and the strings swing in full from there on.
+ */
+const SEATED_REACH = PLACES.map((s) => {
+  const calf = partWay(0.8, 2.2, smoothStep(0.36, KNEE + 0.14, s));
+  return partWay(calf, 1.5, smoothStep(0.68, ANKLE, s)) * (1 - smoothStep(ANKLE + 0.02, 0.96, s));
+});
+const SEATED_LIVELY = PLACES.map((s) => partWay(0.3, 1, smoothStep(0.36, KNEE + 0.12, s)));
 function sitting(leans: number, fuller: number): Shape {
   const down = [...SITS_DOWN, ...DOWN.slice(-SHARED.length)];
-  return { slices: sits(leans, fuller), weights: weigh(down, (at) => hollow(at) + bends(at)) };
+  return {
+    ...{ slices: sits(leans, fuller), weights: weigh(down, (at) => hollow(at) + bends(at)) },
+    ...{ reach: SEATED_REACH, lively: SEATED_LIVELY },
+  };
 }
 export const SITTING = sitting(0, 0);
 export const CROSSING = sitting(0.45, 1);
-
-/** How far a wave may push a cable, in centimetres. The free ends swing the most, and the toes hold still. */
-export const REACH = PLACES.map((s) => {
-  const thigh = partWay(3.4, 2, smoothStep(0, 0.3, s));
-  return partWay(thigh, 1.1, smoothStep(KNEE + 0.1, ANKLE, s)) * (1 - smoothStep(ANKLE, 0.95, s));
-});
 
 /**
  * The big toe first: how far it starts ahead of the ball on the floor, to the inner side and above it, how

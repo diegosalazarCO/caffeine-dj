@@ -1,4 +1,5 @@
-// Two legs that sit, one crossed over the other. They keep their pose, and only the feet move, softly and in time.
+// Two legs that sit, one crossed over the other. They keep their pose: the lower legs swing a little at the knee and the
+// feet nod, softly and in time, while the hips hardly move.
 //
 // The leg on top comes from the hip on the left, and its foot hangs in the air on the right. Its way across begins at the
 // lower edge of the thigh and the left edge of the shin (0) and ends at the other one (100). The leg below comes from
@@ -25,40 +26,39 @@ const shade = (
 /** The top edge of the thigh, the knee and the inner side of the shin, down to the big toe. */
 const OVER = strong(6, 0, 81, '29/100 93/100', { toe: 0, into: 0.5, turn: 0, tapers: true });
 /** The outer side of the shin. It begins on the thigh as a fine point, and bends round the hollow of the knee. */
-const SHIN = strong(5.6, 0, 80, '45.7/57.6 47.5/36 48.5/31 49.5/0 93/0', {
+const SHIN = strong(5.6, 0, 80, '45.7/57.5 46.6/47 47.5/46 48.5/17 49.5/0 93/0', {
   toe: 4,
   into: -0.3,
   turn: 9,
   tapers: true,
 });
 /** Round the hip and along the lower edge of the thigh, to where the other knee hides it. */
-const HIP = strong(6, 0, 79, '3/0 36/0', { tapers: true, turn: 5 });
+const HIP = strong(6, 0, 79, '3/0 36/0', { tapers: true, turn: 5, opens: 1.2 });
 const thrown = (voice: number, way: string): Spec[] =>
   [1, 2, 3, 4].map((nth) => cable('thrown')(0.95 - 0.08 * nth, voice, 10, way, { thrown: nth }));
 const OFF_THE_KNEE = thrown(9, '29/100 79/100');
-const OFF_THE_HIP = thrown(0, '3/0 30/0');
 /**
- * Two that follow the hip, each finer than the line outside it. The cables of the thigh come out from under them. Where the
- * hip meets the thigh the skin folds, and a line that swings there gets a kink. Wires of group 36 swing least at that place.
+ * Two that follow the hip, each finer than the line outside it. The cables of the thigh come out from under them. They
+ * are one group, so that they swing together and keep their distance.
  */
 const HIP_BUNDLE = [
   strong(
-    4.2,
+    3.7,
     1,
     60,
-    '4.2/18.4 9.9/19.2 22.6/17 24/26 25.4/18.8 26.8/35.2 28.1/35.8 29.4/36.2 31.9/25.8 33/18.4 36.2/13.4 41.5/17',
-    { tapers: true, turn: 13, opens: 1, group: 36 },
+    '4.2/17.6 15.5/18.4 21.2/16.8 22.6/27.6 24/17.2 25.4/18.8 26.8/34.8 28.1/35.2 29.4/36 30.7/35.2 31.9/27.6 35.2/14 41.5/16.4',
+    { tapers: true, turn: 13, opens: 0.7, group: 36 },
   ),
   strong(
-    3.2,
+    2.9,
     2,
     61,
-    '5.7/25.2 8.5/26.2 19.8/20.4 21.2/20.3 22.6/20.7 24/32.6 25.4/23.9 26.8/44.9 28.1/46 29.4/47 30.7/41.4 34.1/21.4 35.2/19 37.1/18.6 40.6/21.2 42.3/24 43.1/26.4',
-    { tapers: true, turn: 21, opens: 0.8, group: 36 },
+    '5.7/23.6 15.5/23.2 21.2/20.4 22.6/34.4 24/21.6 25.4/24 26.8/55 28.1/44 29.4/45 30.7/43 31.9/36 33/29.2 35.2/20 40.6/20.4 43.1/26.4',
+    { tapers: true, turn: 21, opens: 0.6, group: 36 },
   ),
 ] as const;
 /** Fills the hollow of the knee and ends in a ring on the calf, where its wires come out. */
-const SLEEVE = braid(8.4, 4, 56, '50.6/31.8 52.9/42.2 54.2/42.8 58.1/40.4 65.1/30', {
+const SLEEVE = braid(8.4, 4, 56, '50.6/31.6 52.9/41.6 60/37.7 65.1/30', {
   top: 'ring',
   end: 'ring',
   turn: 18,
@@ -68,7 +68,7 @@ const GREAT_ROPE = rope(
   7.4,
   5,
   58,
-  '29.4/77.4 34.1/73.8 38/74.8 41.5/77 44/79.4 46.6/73.4 47.5/68.2 48.5/68.8 49.5/63.8 50.6/68.6 52.9/73.2 59.5/68 69.4/58 74.6/55.2 81/56.2 86.2/63.6 89.5/64 91.4/61.6',
+  '29.4/76.8 36.2/74 44/79.6 45.7/76.4 46.6/72 47.5/72.8 48.5/61.2 50.6/67.6 52.9/72.8 60/67.6 69.4/58 74.6/55.2 81/56.2 86.2/63.6 89.5/64 91.4/61.6',
   { toe: 1, into: 0.4, top: 'ring', turn: 4, opens: 0.35, group: 21 },
 );
 /** Three that sweep side by side from under the hip over the knee. Two go on to the toes, one ends in the sleeve. */
@@ -77,33 +77,32 @@ const SWEEP = [
     3.6,
     2,
     46,
-    '24/40 25.4/31.6 26.8/63 28.1/66 30.7/67.2 31.9/66.4 34.1/64.2 36.2/63.8 38/64.8 40.6/67.8 41.5/69.4 44/72.6 45.7/69.6 46.6/65.6 47.5/59.4 48.5/59.2 49.5/50.4 50.6/56.4 51.7/61.6 52.9/63.6 58.1/60.6 66.6/52.2 72.1/43.8 80.4/40.6 82.9/43.4 86.2/49.6 87.8/50 90.9/45.6',
+    '26.8/68.8 28.1/61.7 29.4/65.3 30.7/67.1 36.2/66 40.6/67.6 44/72.8 45.7/69.6 46.6/64.4 47.5/65.6 48.5/49.6 49.5/48.8 50.6/55.2 52.9/63.2 60/58.8 66.6/52.2 72.1/43.8 80.4/40.6 82.9/43.4 86.2/49.6 87.8/50 90.9/45.6',
     { toe: 2, turn: 16, opens: 0.7, group: 21, startsUnder: HIP_BUNDLE[1] },
   ),
   strong(
     3.5,
     3,
     45,
-    '26.8/55.6 28.1/61.2 30.7/64.2 35.2/60.4 38/61 39.8/62.8 42.3/66.8 43.1/68.4 44/69 45.7/66.8 46.6/62.4 47.5/55.8 48.5/55.6 49.5/45.4 50.6/51.2 51.7/56.4 52.9/58.6 60.9/53.2 66.6/45.2 69.4/38.8 72.1/30.6 79.8/24.6 81/26.8 83.8/32 85.4/36.6 86.6/38.8 87.8/38.6 89.5/34.6 90/34.8 90.9/31.2',
+    '26.8/62.9 28.1/58 29.4/62.5 30.7/64.6 37.1/62.7 40.6/63.6 44/69.2 45.7/66.4 46.6/61.4 47.5/63 48.5/46 49.5/44 50.6/50 52.9/58.4 60/54 60.9/53.2 66.6/45.2 69.4/38.8 72.1/30.6 79.8/24.6 81/26.8 83.8/32 85.4/36.6 86.6/38.8 87.8/38.6 89.5/34.6 90/34.8 90.9/31.2',
     { toe: 3, turn: 7, opens: 0.7, group: 21, startsUnder: HIP_BUNDLE[1] },
   ),
   strong(
     3.4,
     2,
     44,
-    '26.8/48.4 28.1/55.8 29.4/60 30.7/61.6 34.1/58.4 36.2/57.2 39.8/58.8 40.6/60.2 44/65.6 45.7/63.4 46.6/59.2 47.5/52.4 48.5/52 49.5/39.8 50.6/45.8 51.7/51.8 52.9/53.6 55.4/51.8 58.1/50.2 60.9/46.2 63.7/38.2 65.1/32',
+    '26.8/52.8 28.1/51.9 29.4/58.1 30.7/60.9 37.1/59.1 40.6/60 44/65.6 45.7/63.2 46.6/58 47.5/60 48.5/41 49.5/38.4 51.7/50.8 52.9/53.2 60/47.6 60.9/46.2 63.7/38.2 65.1/32',
     { turn: 20, opens: 0.7, group: 21, startsUnder: HIP_BUNDLE[1], endsUnder: SLEEVE },
   ),
 ] as const;
 const TOP_LEG: readonly Spec[] = [
   ...OFF_THE_KNEE,
-  ...OFF_THE_HIP,
   // It repeats the top edge of the thigh and the knee, down to the big toe.
   strong(
     4.6,
     1,
     52,
-    '34.1/79.4 38/81 41.5/81.2 43.1/82.8 44.8/81.8 47.5/75 48.5/77 49.5/74.4 50.6/76.2 58.1/80.4 63.7/79.4 78.4/69 86.2/74.2 92.6/71.4',
+    '34.1/79.6 39.8/80.8 44/82.8 45.7/79.6 46.6/76 47.5/77.6 48.5/70.4 51.7/76.8 60/80.4 63.7/79.4 78.4/69 86.2/74.2 92.6/71.4',
     { toe: 0, into: -0.5, turn: 12, tapers: true, opens: 0.7, group: 21 },
   ),
   ...SWEEP,
@@ -127,9 +126,9 @@ const TOP_LEG: readonly Spec[] = [
   }),
   // Three wires leave the sweep and go into the upper ring of the sleeve.
   ...[
-    '46.6/58.5 47.5/51 48.5/48.5 49.5/33 50.6/31',
-    '47.5/53 48.5/51 49.5/37 50.6/33',
-    '48.5/53.5 49.5/40.5 50.6/35.5',
+    '47.5/60 48.5/39.5 49.5/30.4 50.6/30.8',
+    '47.5/64 48.5/42.5 49.5/34 50.6/32.8',
+    '48.5/44 49.5/38 50.6/35.2',
   ].map((way) => middle(1.2, 9, 41, way, { startsUnder: SWEEP[2], endsUnder: SLEEVE })),
   // The wires of the sleeve fan out of its lower ring, and go under the edge of the shin.
   ...shade(
@@ -147,12 +146,12 @@ const TOP_LEG: readonly Spec[] = [
     3,
     10,
     [
-      '28.1/52.6 29.4/53.8 30.7/51.4 31.9/46.8 33/41 36.2/20.4',
-      '30.7/58.6 31.9/54 35.2/35.8 37.1/22.8',
-      '33/56.6 34.1/49.8 38/30 38.9/26.6',
-      '35.2/53.4 36.2/47.4 39.8/28.6',
-      '37.1/52.8 38/46.8 39.8/37.6 40.6/35 41.5/33.6',
-      '38.9/52.8 39.8/47.4 40.6/43.4 42.3/37',
+      '28.1/50.8 29.4/52.8 30.7/51.6 33/41.2 36.2/20.8',
+      '30.7/58.3 33/48.4 37.1/23.3',
+      '33/56 38/29.2 38.9/25.6',
+      '35.2/52.7 39.8/28',
+      '37.1/52 39.8/38 41.5/33.6',
+      '38.9/52 40.6/43.6 42.3/37.2',
     ],
     { kind: 'middle', tapers: true },
   ),
@@ -160,24 +159,24 @@ const TOP_LEG: readonly Spec[] = [
   ...shade(
     4,
     11,
-    ['52.9/9.8 55.4/12.6 63.7/24.6 65.1/28.8', '52.9/5.6 54.2/15.8 63.7/29.4 65.1/29.2'],
+    ['55.4/12.6 60/19.1 63.7/24.6 65.1/28.8', '52.9/6.4 55.4/18 60/24.9 63.7/29.4 65.1/29.2'],
     { endsUnder: SLEEVE },
   ),
-  middle(1.7, 6, 40, '54.2/25.6 55.4/26.2 59.5/30.2 63.7/31.2 65.1/30.6', {
+  middle(1.7, 6, 40, '56.8/24 60/29 63.7/31.2 65.1/30.6', {
     top: 'jack',
     endsUnder: SLEEVE,
   }),
   // Two loose ends reach from the hip to the waist.
-  middle(1.7, 7, 48, '2.8/38.4 5.7/39.6 9.9/34.6 11.3/27.8 12.7/25 14.1/24.8', {
+  middle(1.7, 7, 48, '2.8/37.2 8.5/35.2 11.3/27.6 14.1/24.8', {
     top: 'jack',
     endsUnder: HIP_BUNDLE[1],
   }),
-  middle(1.7, 8, 48, '7.1/58.8 9.9/53.2 12.7/41.4 14.1/33.2 17/22.6', {
+  middle(1.7, 8, 48, '7.1/56.4 11.3/46.8 14.1/33.6 17/22.7', {
     top: 'pins',
     endsUnder: HIP_BUNDLE[1],
   }),
   // One hangs from under the thigh.
-  middle(1.7, 5, 32, '26.6/0 27.6/0', { startsUnder: HIP, end: 'jack', hangs: 17, curve: -0.1 }),
+  middle(1.7, 5, 32, '26.6/0 27.6/0', { startsUnder: HIP, end: 'jack', hangs: 12, curve: -0.1 }),
   HIP,
   SHIN,
   OVER,
@@ -185,7 +184,7 @@ const TOP_LEG: readonly Spec[] = [
 /** The upper edge of the thigh below, its knee and the inner side of its shin, down to the big toe. */
 const INNER = strong(5.6, 0, 80, '42.2/0 93/0', { toe: 0, into: 0.4, tapers: true, turn: 3 });
 /** Round the other hip, behind the leg on top. */
-const OTHER_HIP = strong(6, 0, 81, '3/100 36/100', { tapers: true, turn: 15.5 });
+const OTHER_HIP = strong(6, 0, 81, '3/100 36/100', { tapers: true, turn: 15.5, opens: 1.2 });
 /** The calf below, from so far behind the shin on top that its end never shows, down to the little toe. */
 const OUTER = strong(6, 0, 81, '49/100 93/100', { toe: 4, into: -0.2, turn: 15 });
 const OFF_THE_SHIN = thrown(0, '42.2/0 79/0');
@@ -194,7 +193,7 @@ const LONG_ROPE = rope(
   7.4,
   6,
   58,
-  '33/45.2 37.1/41.8 40.6/44.6 44.8/55.2 45.7/55.4 49.5/40.6 51.7/36.8 56.8/35.6 62.3/37 73.4/51 82.5/52.2 85.8/48.6 87.4/43.2',
+  '28.1/46 31.9/45.6 35.2/43.2 39.8/44.8 42.3/50 44.8/56.8 46.6/52.8 49.5/40 60/35.7 62.3/37 73.4/51 82.5/52.2 85.8/48.6 87.4/43.2',
   { toe: 2, into: 0.8, turn: 1, opens: 0.35, group: 22 },
 );
 /** Follows the long rope to the middle of the shin, where wires come out of its ring. */
@@ -202,11 +201,11 @@ const SHIN_SLEEVE = braid(
   7.6,
   4,
   56,
-  '33/55.8 35.2/53.4 37.1/52.6 40.6/55.8 44/65.2 44.8/66.8 45.7/66.8 46.6/64.6 48.5/55.2 49.5/51.6 51.7/48.2 56.8/47.4 59.5/49.6 62.3/56.4',
+  '33/56.4 35.2/53.6 39.8/55.6 42.3/61.6 44.8/68.4 46.6/64 47.5/57.5 49.5/51.2 58.1/48 60/50.7 62.3/56.4',
   { end: 'ring', turn: 8 },
 );
 /** Rounds the calf: it runs beside the outer side until it slips under that. */
-const CALF = middle(2.4, 6, 42, '55.4/81.6 58.1/79.4 60.9/79.8 66.6/77 70.7/86.2 72.1/100', {
+const CALF = middle(2.4, 6, 42, '55.4/81.6 60/79.6 60.9/79.8 66.6/77 70.7/86.2 72.1/100', {
   tapers: true,
   endsUnder: OUTER,
 });
@@ -217,14 +216,14 @@ const LOW_LEG: readonly Spec[] = [
     4.6,
     1,
     52,
-    '38/20.8 41.5/21.4 44.8/30 47.5/27.8 48.5/24 52.9/20.8 63.7/21.2 69.4/24.6 84.6/29.2 89.5/20.8 93.9/23.8 94.7/20.8',
+    '31.9/28 33/26.5 35.2/25 38/22.5 41.5/23.2 45.7/32.4 49.5/22.8 60/20.5 63.7/21.2 69.4/24.6 84.6/29.2 89.5/20.8 93.9/23.8 94.7/20.8',
     { toe: 0, into: -0.4, turn: 17, opens: 0.8, group: 22 },
   ),
   strong(
     3.6,
     3,
     46,
-    '37.1/29.2 40.6/30.8 45.7/41.8 49.5/30.4 56.8/28.6 62.3/28.6 73.4/37 82.5/41 85.8/39.4 87.4/34.6 90.9/31 93.2/35 95.6/33.6',
+    '30.7/30 33/31 35.2/31.5 37.1/31 41.5/34 44.8/43.2 46.6/40.8 49.5/30.4 60/28 62.3/28.6 73.4/37 82.5/41 85.8/39.4 87.4/34.6 90.9/31 93.2/35 95.6/33.6',
     { toe: 1, turn: 11, opens: 0.7, group: 22 },
   ),
   LONG_ROPE,
@@ -266,33 +265,33 @@ const LOW_LEG: readonly Spec[] = [
     12,
     2,
     10,
-    '38.9/32.8 41.5/36.2 44.7/45.2 46.2/45.4 47.5/40.2 49.5/33.2 51.7/31',
+    '38.9/33.6 41.5/37.6 44.8/47.2 46.6/44.4 48.5/36 51.7/31.2',
     '38/36 40.6/38.6 44/48.2 45.7/50 47/46 49.2/37 51.7/32',
     { stagger: 2 },
   ),
   // The shadow that the leg on top throws on the calf.
   ...shade(13, 11, [
-    '38/58.8 41.5/68.2 42.3/71.2 44/76.8 44.8/78.6 45.7/79 46.6/77 48.5/67.2 49.5/63.6 50.6/61.6 52.9/60 58.1/59 59.5/59.8 60.9/62.8',
-    '38.9/67.4 40.6/71.8 42.3/77.2 44/83 44.8/84.8 45.7/85.2 46.6/83.2 48.5/73.4 49.5/69.4 50.6/67 54.2/64.4 58.1/62.8 59.5/63.6 60.9/66.4',
-    '40.6/78 41.5/80.8 44/90 45.7/93.2 46.6/91.2 49.5/77.4 51.7/73 56.8/68.8 58.1/67.4 59.5/67.6 60.9/70',
-    '47.5/96 49.5/87.4 51.7/81.6 54.2/76.8 58.1/72 59.5/71.6 60.9/72.2',
+    '41.5/68.8 44.8/80 46.6/76 47.5/70.4 49.5/62.8 58.1/59.2 60/60.9 60.9/62.8',
+    '49.5/68.4 58.1/62.8 60/64.5 60.9/66.4',
+    '49.5/76 58.1/67.6 60/68.4 60.9/70',
+    '47.5/93.7 51.7/81.6 60/71.7 60.9/72.2',
   ]),
   // Two that follow the other hip, a rope that begins in the open middle, and between them shade that fades upwards.
   strong(
-    4.6,
+    4,
     1,
     60,
-    '8.5/80.4 14.1/79.6 15.5/78.6 19.8/82.2 24/82.4 25.4/81 26.8/83.4 28.1/78.6 29.4/77.6 30.7/81.6 31.9/84.4',
-    { tapers: true, turn: 2, opens: 1, group: 23 },
+    '8.5/79.6 12.7/80.4 17/78.4 19.8/81.6 26.8/82.8 28.1/77.6 29.4/76.8 30.7/81.6 31.9/84.8',
+    { tapers: true, turn: 2, opens: 0.7, group: 23 },
   ),
   strong(
-    3.8,
+    3.3,
     2,
     61,
-    '11.3/72.2 14.1/71.8 15.5/70.2 19.8/75.4 21.2/75.6 22.6/76.8 25.4/74.4 26.8/77.2 28.1/70 29.4/70.4 30.7/74.6',
-    { tapers: true, turn: 10, opens: 0.8, group: 23 },
+    '11.3/71.6 14.1/71.6 15.5/70.4 19.8/74.8 26.8/76.8 28.1/69.6 29.4/69.6 30.7/74.4',
+    { tapers: true, turn: 10, opens: 0.6, group: 23 },
   ),
-  rope(6.4, 5, 57, '17/60 18.4/58.8 19.8/60 22.6/59.4 25.4/45 26.8/58.4', {
+  rope(6.4, 5, 57, '17/60.4 18.4/58.8 22.6/59.2 25.4/52.4 26.8/58.6', {
     top: 'ring',
     turn: 19,
   }),
@@ -300,24 +299,24 @@ const LOW_LEG: readonly Spec[] = [
     14,
     8,
     [
-      '19.8/70.6 21.2/70.4 22.6/72 25.4/68.4 26.8/71.8 28.1/65.2 29.4/66.8',
-      '21.2/68.2 22.6/69.8 25.4/65.4 26.8/68.6 28.1/63 29.4/65.4',
-      '22.6/68.6 25.4/62.8 26.8/65.6 28.1/60.2',
-      '22.6/63.4 24/62 25.4/57.6 26.8/63.4 28.1/58.6',
+      '19.8/70.4 26.8/71.6 28.1/65.6 29.4/64.8',
+      '21.2/68 25.4/69.6 26.8/68.4 28.1/63.6 29.4/63.2',
+      '22.6/68.4 26.8/65.6 28.1/60.8',
+      '22.6/63.2 26.8/63.6 28.1/59.2',
     ],
     { kind: 'middle', tapers: true },
   ),
   // Loose ends at the waist, each finer than the one before it. One without a plug crosses the widest.
-  middle(2.8, 3, 41, '11.3/57.8 14.1/55.2 17/50.2 19.8/47 22.6/41.2 24/31 25.4/26.6', {
+  middle(2.8, 3, 41, '11.3/57.2 14.1/55.2 17/50 21.2/44.4 24/36 25.4/35.6', {
     top: 'usb',
   }),
-  middle(2.4, 4, 40, '8.5/75.8 11.3/68.4 12.7/65.4 14.1/61 18.4/44.4 22.6/32.4 24/21 25.4/17.6', {
+  middle(2.4, 4, 40, '8.5/74.4 14.1/60.8 18.4/44.4 22.6/31.6 24/24.8 25.4/24.4', {
     tapers: true,
   }),
-  middle(2, 3, 41, '12.7/43.6 19.8/37.2 22.6/26.4 24/14.4 25.4/12.8', { top: 'jack' }),
-  middle(1.5, 7, 40, '17/27.2 19.8/30.4 21.2/25 24/5.4 25.4/6.4', { top: 'pins' }),
+  middle(2, 3, 41, '12.7/43.2 19.8/36.4 22.6/25.2 24/17.2 25.4/18', { top: 'jack' }),
+  middle(1.5, 7, 40, '17/27.3 19.8/28.4 21.2/22.8 22.6/9.6 24/3.2 25.4/9.3', { top: 'pins' }),
   // One hangs from the hip, one from the shin, and a coiled one between the legs.
-  middle(1.8, 3, 31, '26.5/100 28/100', {
+  middle(1.8, 3, 31, '22/100 23.5/100', {
     startsUnder: OTHER_HIP,
     end: 'usb',
     bead: 45,
@@ -328,7 +327,7 @@ const LOW_LEG: readonly Spec[] = [
   middle(1.3, 1, 30, '57.5/100 59/100', {
     startsUnder: OUTER,
     end: 'jack',
-    hangs: 15,
+    hangs: 13,
     curve: 0.08,
     coiled: true,
   }),
@@ -342,37 +341,38 @@ const LOW_LEG: readonly Spec[] = [
  */
 interface Foot {
   readonly up: number;
+  /** The whole lower leg swings out at the knee with that, by so many degrees, with the clock. */
+  readonly sway: number;
   readonly aside: number;
   readonly kick: number;
   readonly bass: number;
 }
 /** More than a kick and the bass together push a foot down, as a part of its blow and of its hold. */
 const DOWN = { kick: 0.05, bass: 1.1 };
-const stepsOf = (nod: 'nod' | 'slowNod', { up, aside, kick, bass }: Foot): Steps => ({
+const stepsOf = (nod: 'nod' | 'slowNod', { up, sway, aside, kick, bass }: Foot): Steps => ({
   kick: { speed: kick, bass, hz: 1.9, damping: 0.75 },
   keys: { bend: 7, hz: 3.4, damping: 0.75 },
   bend(bend, movement, pushed) {
     bend.flex = up * movement[nod] - pushed;
     bend.swing = aside * movement.roll;
+    bend.sway = sway * movement[nod];
   },
   furthest: [-aside, aside].flatMap((swing) =>
-    [up, -DOWN.kick * kick - DOWN.bass * bass].map((flex) => ({
-      ...{ turn: 0, lift: 0, give: 0, flex, swing },
-    })),
+    [
+      { flex: up, sway },
+      { flex: -DOWN.kick * kick - DOWN.bass * bass, sway: 0 },
+    ].map((bent) => ({ ...{ turn: 0, lift: 0, give: 0, swing }, ...bent })),
   ),
 });
 
 /** The foot in the air comes down on every beat, and the one below it on every other. */
-const TOP_STEPS = stepsOf('nod', { up: 15, aside: 4, kick: 120, bass: 4 });
-const LOW_STEPS = stepsOf('slowNod', { up: 9, aside: -2.5, kick: 70, bass: 2.5 });
+const TOP_STEPS = stepsOf('nod', { up: 17, sway: -3.6, aside: 4, kick: 130, bass: 4.5 });
+const LOW_STEPS = stepsOf('slowNod', { up: 11, sway: 1.5, aside: -2.5, kick: 90, bass: 3 });
 export const CROSSED_LEGS: Design = {
   legs: [
     {
       ...{ shape: CROSSING, cables: TOP_LEG, outline: [SHIN, OVER] },
-      throws: [
-        { side: 1, edge: OVER, lines: OFF_THE_KNEE },
-        { side: -1, edge: HIP, lines: OFF_THE_HIP },
-      ],
+      throws: [{ side: 1, edge: OVER, lines: OFF_THE_KNEE }],
       steps: TOP_STEPS,
     },
     {

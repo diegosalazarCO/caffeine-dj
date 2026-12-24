@@ -103,6 +103,11 @@ the leg that stands on the ball of its foot, with thinner lines, and suggested t
   long, or they would tremble. That picture is a reference too: the legs are a body of their own, with five toes on each foot,
   and it is not in this repository. On a phone they are as wide as the page, so they do not reach the top of it as the one
   leg does, and the words of the pad stand at its lower edge, as a foot is in the corner where they are otherwise.
+- **Its hips are narrow and hardly move, and the dance is in the lower legs and the feet.** The owner saw the first version on
+  2026-12-24 and found the hips too wide and too lively, with the movement better in legs and feet. They were 2.4 times as
+  wide as the crossed knees and are 1.7 times now. Before, the waves were highest at the hip and every kick threw lines off it.
+  Now the waves grow from the knee on, the kick throws its lines off the shin, and both lower legs swing a little at the knee
+  with their foot. In a loud song the hips move 0.6 cm instead of 1.9, and the feet 2.8 cm instead of 1.1.
 - **Both figures are the same machine.** A figure is a `Design`: its legs, the cables on them, how they stand and how they
   dance. What a leg hears, how its cables open and how a mix goes over is the same code. New is only that one leg can lie in
   front of another: its skin is painted in the colour of the page and hides what is behind it.
