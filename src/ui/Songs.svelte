@@ -10,8 +10,10 @@
     view: SessionView;
     playing: boolean;
     message: string | null;
+    /** One line for each name on a phone too, because the pads below need the room. */
+    compact?: boolean;
   }
-  const { view, playing, message }: Props = $props();
+  const { view, playing, message, compact = false }: Props = $props();
 
   /** The plug starts to move this long before the mix. */
   const APPROACH_S = 8;
@@ -25,10 +27,15 @@
   });
 </script>
 
-<section aria-label="Now and next">
+<section aria-label="Now and next" class={{ compact }}>
   <div class="names clear">
-    <SongName track={live?.track} label={mixing ? 'Going out' : playing ? 'Playing' : 'Paused'} />
     <SongName
+      {compact}
+      track={live?.track}
+      label={mixing ? 'Going out' : playing ? 'Playing' : 'Paused'}
+    />
+    <SongName
+      {compact}
       incoming
       track={next?.track}
       label={mixing ? 'Coming in' : next?.ready ? 'Next' : 'Next, loading'}
@@ -106,6 +113,15 @@
       height: 66px;
     }
     .wires {
+      height: 28px;
+    }
+  }
+
+  @media (max-width: 699px) {
+    .compact .names {
+      height: 66px;
+    }
+    .compact .wires {
       height: 28px;
     }
   }

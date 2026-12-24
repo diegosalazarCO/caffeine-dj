@@ -8,7 +8,8 @@ export const PRESETS: readonly { readonly value: Preset; readonly label: string 
   { value: 'glitch', label: 'Glitch' },
 ];
 
-export type KeyCommand = 'play' | 'mixNext' | 'build' | Preset;
+/** A number is a key from 1 to 9: how the Selector mixes, or where the live Remixer goes. */
+export type KeyCommand = 'play' | 'mixNext' | 'build' | number;
 
 /**
  * What a key means anywhere on the page. Shift is left alone: together with Tab it is how people who
@@ -24,6 +25,6 @@ export function keyCommand(event: KeyboardEvent): KeyCommand | null {
     case 'b':
       return 'build';
     default:
-      return PRESETS[Number(event.key) - 1]?.value ?? null;
+      return /^[1-9]$/.test(event.key) ? Number(event.key) : null;
   }
 }

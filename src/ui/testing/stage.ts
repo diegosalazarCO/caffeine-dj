@@ -3,15 +3,20 @@
 //
 // It shows the demo, or with `?studio=mac` and `?studio=phone` the owner's playlists. `library` names one
 // of those in libraries.ts, `leftout` the ids of playlists, and `mood` and `figure` what was chosen the last time.
+// `library=live` has the live Remixer, played by fake-booth.ts, and `dj=selector` begins with the other DJ. There, `held`
+// names styles and layers whose files are still on their way, and `missing` styles without enough loops. With `run` the
+// clock goes by itself, for somebody who looks.
 import { mount } from 'svelte';
 import { writable } from 'svelte/store';
 import { DEMO_OPTIONS } from '../../app/demo.ts';
 import { Session } from '../../app/session.ts';
 import { WRONG_SONGS } from '../../app/view.ts';
 import { FakeMixer } from '../../core/fake-mixer.ts';
+import { fakePack } from '../../core/jam/fake-pack.ts';
 import { CHOSEN_SET, MOODS, sortByMood } from '../../core/mood.ts';
 import { SourceUnreachable, type Crate, type Mixer } from '../../core/ports.ts';
 import App from '../App.svelte';
+import { FakeBooth } from './fake-booth.ts';
 import { FakeStudio } from './fake-studio.ts';
 import { analysisOf, DEMO, LIBRARIES, playlist } from './libraries.ts';
 
@@ -76,6 +81,19 @@ mixer.releasePad = (neutralAtS: number) => {
   releasePad.call(mixer, neutralAtS);
 };
 
+const booth =
+  wants.get('library') === 'live'
+    ? new FakeBooth(session, mixer, {
+        pack: fakePack(),
+        on: wants.get('dj') !== 'selector',
+        held,
+        missing: new Set(wants.get('missing')?.split(',')),
+        tapped: (...call) => void calls.push(call),
+      })
+    : null;
+/** Whoever plays. */
+const player = booth ?? session;
+
 const TICK_S = 0.2;
 const channel = new MessageChannel();
 /** Lets everything that waits run once, without the pause that browsers add to timers. */
@@ -88,17 +106,17 @@ const turn = () =>
 const stage = {
   calls,
   commands: () => mixer.commands.map(({ type }) => type),
-  view: () => session.view(),
+  view: () => player.view(),
   async advance(seconds: number) {
     for (let left = seconds; left > 1e-9; left -= TICK_S) {
       mixer.timeS += Math.min(TICK_S, left);
-      session.tick();
+      player.tick();
       await turn();
     }
   },
   /** Moves the clock until the session is in `phase`, and `seconds` further. */
   async until(phase: string, seconds = 0) {
-    for (let i = 0; session.view().phase !== phase; i++) {
+    for (let i = 0; player.view().phase !== phase; i++) {
       if (i > 5000) throw new Error(`never reached ${phase}`);
       await stage.advance(TICK_S);
     }
@@ -110,6 +128,7 @@ const stage = {
   deliver: (id: string) => {
     held.delete(id);
     waiting.get(id)?.();
+    booth?.deliver(id);
   },
   /** The watch on the Mac asks for the songs again as soon as it answers. */
   async goOnline() {
@@ -138,7 +157,12 @@ const stage = {
 export type Stage = typeof stage;
 Object.assign(window, { stage });
 
+if (wants.has('run')) {
+  const stepS = 0.1;
+  setInterval(() => void stage.advance(stepS), 1000 * stepS);
+}
+
 mount(App, {
   target: document.getElementById('app')!,
-  props: { session, interrupted, studio, figure },
+  props: { session: player, board: booth, interrupted, studio, figure },
 });

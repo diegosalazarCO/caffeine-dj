@@ -9,8 +9,10 @@
     label: string;
     /** The next song, on the right. */
     incoming?: boolean;
+    /** One line on a phone. */
+    compact?: boolean;
   }
-  const { track, label, incoming = false }: Props = $props();
+  const { track, label, incoming = false, compact = false }: Props = $props();
 
   /** More letters than fit at full size. */
   const LONG_TITLE = 34;
@@ -24,7 +26,7 @@
     });
 </script>
 
-<div class={['name', { incoming }]}>
+<div class={['name', { incoming, compact }]}>
   {#key track?.id}
     {#if track}
       <div in:comeOver out:fade={motion({ duration: 150 })}>
@@ -115,6 +117,18 @@
       margin-bottom: 0;
     }
     .artist {
+      margin-top: 0;
+    }
+  }
+  @media (max-width: 699px) {
+    .compact :is(h2, h2.long) {
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+    }
+    .compact .label {
+      margin-bottom: 0;
+    }
+    .compact .artist {
       margin-top: 0;
     }
   }

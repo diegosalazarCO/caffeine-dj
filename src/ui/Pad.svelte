@@ -22,12 +22,25 @@
     keep: boolean;
     /** What to do now. It stands where the pad explains itself. */
     advice: string | null;
+    /** Something else to try first. It stands in the place of the words about this pad. */
+    first?: string | null;
+    /** Not there at all where it would be too low for a thumb. Its words still are. */
+    optional?: boolean;
     /** Its words stand at the lower edge, and not right below the handle, where a foot of the figure is. */
     hintsBelow: boolean;
     onmove: (x: number, y: number) => void;
     onrelease: () => void;
   }
-  const { enabled, keep, advice, hintsBelow, onmove, onrelease }: Props = $props();
+  const {
+    enabled,
+    keep,
+    advice,
+    first = null,
+    optional = false,
+    hintsBelow,
+    onmove,
+    onrelease,
+  }: Props = $props();
 
   let width = $state(0);
   let height = $state(0);
@@ -117,7 +130,7 @@
 <svelte:document onvisibilitychange={letGo} />
 
 <div
-  class={['pad', { touched, enabled }]}
+  class={['pad', { touched, enabled, optional }]}
   role="slider"
   tabindex="0"
   aria-label="Change the sound: drag, or hold the arrow keys"
@@ -164,9 +177,11 @@
   <div role="status">
     {#if advice}<p>{advice}</p>{/if}
   </div>
-  {#if !known && !advice}
-    <p>Press and drag to change the sound.</p>
-    <p>Let go, and it is back to normal.</p>
+  {#if first && !advice}
+    <p>{first}</p>
+  {:else if !known && !advice}
+    <p class="own">Press and drag to change the sound.</p>
+    <p class="own">Let go, and it is back to normal.</p>
   {/if}
 </div>
 
@@ -280,6 +295,30 @@
       font-size: 15px;
     }
   }
+  @container (max-height: 99px) {
+    .optional {
+      display: none;
+      ~ .corner {
+        align-self: center;
+        max-width: 17em;
+        min-height: 0;
+        margin: 0 0 0 -4px;
+        .own {
+          display: none;
+        }
+      }
+    }
+  }
+  /* Room for three lines, and the first sentence is the one that counts. */
+  @container (max-height: 130px) {
+    .optional ~ .corner .own + .own {
+      display: none;
+    }
+    /* What to do about a lost Mac takes five on the smallest phone. */
+    .optional:has(~ .corner [role='status'] p) .right {
+      visibility: hidden;
+    }
+  }
   /* Here they take many lines, so they may stand closer to the edge of the screen. */
   @container (max-height: 260px) and (max-width: 540px) {
     .corner {
@@ -301,10 +340,17 @@
       max-width: none;
       margin-left: 0;
     }
+    .optional ~ .corner {
+      max-width: none;
+      margin-left: -4px;
+    }
   }
   @container (max-height: 40px) {
     .corner > p {
       display: none;
+    }
+    .optional ~ .corner > p:not(.own) {
+      display: block;
     }
   }
 </style>
