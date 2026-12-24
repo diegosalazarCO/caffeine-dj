@@ -209,13 +209,13 @@ test('on the Mac Latina stays beside the moods, and the playlists say that it is
   await expect(run).toContainText(`Not in ${LATINA} 112 songs`);
   await expect(run).toBeDisabled();
   await expect(run).not.toBeChecked();
-  // Without the carols.
-  await sheet(page).getByRole('switch', { name: 'Navidad' }).click();
+  // Without one of them.
+  await sheet(page).getByRole('switch', { name: 'Fin de año' }).click();
   await expect(pad(page, LATINA)).toHaveAccessibleName(`${LATINA}, 163 songs`);
   await pad(page, LATINA).click();
   await expect(sheet(page)).toContainText('Your moods are mixed from these.');
   await expect(run).toBeChecked();
-  await expect(sheet(page).getByRole('switch', { name: 'Navidad' })).toBeChecked();
+  await expect(sheet(page).getByRole('switch', { name: 'Fin de año' })).toBeChecked();
 });
 
 test('there is no Latina without its playlists, and it takes no room from the moods', async ({
