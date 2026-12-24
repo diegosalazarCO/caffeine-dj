@@ -8,13 +8,12 @@ it('knows the keys of the player, with caps lock too', () => {
   expect([' ', 'n', 'N', 'b', 'B'].map((key) => press(key))).toEqual([
     ...['play', 'mixNext', 'mixNext', 'build', 'build'],
   ]);
-  expect(['1', '2', '3', '4'].map((key) => press(key))).toEqual([
-    ...['auto', 'blend', 'sweep', 'glitch'],
-  ]);
+  expect(['1', '4', '9'].map((key) => press(key))).toEqual([1, 4, 9]);
 });
 
 it('leaves everything else to the browser', () => {
-  for (const key of ['0', '5', 'Tab', 'Shift', 'Enter', 'ArrowLeft']) expect(press(key)).toBeNull();
+  for (const key of ['0', '10', 'Tab', 'Shift', 'Enter', 'ArrowLeft'])
+    expect(press(key)).toBeNull();
   expect(press('n', { metaKey: true })).toBeNull();
   expect(press('b', { ctrlKey: true })).toBeNull();
   expect(press(' ', { repeat: true })).toBeNull();

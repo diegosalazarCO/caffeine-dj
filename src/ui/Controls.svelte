@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import type { Preset } from '../core/style.ts';
   import Choices from './Choices.svelte';
   import { hold } from './lib/hold.ts';
@@ -14,6 +14,8 @@
     canMixNext: boolean;
     preset: Preset;
     keepsEffect: boolean;
+    /** In the place of the choices, where the live Remixer plays. The pads have everything else. */
+    instead?: Snippet;
     /** What the listener is in the mood for. Null where that can be seen already. */
     chosen: readonly Tile[] | null;
     onplay: () => void;
@@ -29,6 +31,7 @@
     canMixNext,
     preset,
     keepsEffect = $bindable(),
+    instead,
     chosen,
     onplay,
     onbuild,
@@ -50,7 +53,9 @@
         <path d={playing ? 'M4 3h5v18H4zM15 3h5v18h-5z' : 'M5 2 22 12 5 22z'} />
       </svg>
     </button>
-    {#if chosen}
+    {#if instead}
+      <!-- The pad called More opens the same. -->
+    {:else if chosen}
       <button
         class="crates"
         aria-label={['Moods', ...chosen.map(({ label }) => label)].join(', ')}
@@ -86,17 +91,21 @@
   </div>
 
   <div>
-    <div class="presets">
-      <Choices label="How to mix" options={PRESETS} chosen={preset} onchoose={onpreset} />
-    </div>
-    <button
-      class="choice keep"
-      aria-label="Keep effect"
-      aria-pressed={keepsEffect}
-      onclick={() => (keepsEffect = !keepsEffect)}
-    >
-      <span>Keep <span class="what">effect</span></span>
-    </button>
+    {#if instead}
+      {@render instead()}
+    {:else}
+      <div class="presets">
+        <Choices label="How to mix" options={PRESETS} chosen={preset} onchoose={onpreset} />
+      </div>
+      <button
+        class="choice keep"
+        aria-label="Keep effect"
+        aria-pressed={keepsEffect}
+        onclick={() => (keepsEffect = !keepsEffect)}
+      >
+        <span>Keep <span class="what">effect</span></span>
+      </button>
+    {/if}
   </div>
 </div>
 

@@ -21,6 +21,9 @@
   --ink: #0e2530;
   /* 5.2:1 on the page. */
   --quiet: #4c636e;
+  /* A pad with nothing behind it, or one that is silent. The words on it have a contrast of 4.6, on the blue sheet too. */
+  --blank: #dcdad0;
+  --quiet-on-blank: #4c636e;
   /* Thin and thick lines, and solid buttons. The blue sheet turns them into ink. */
   --line: var(--blue);
   --on-line: var(--ink);

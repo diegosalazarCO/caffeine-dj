@@ -106,8 +106,8 @@ export async function middleOf(locator: Locator) {
   return { ...box, x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** Texts or buttons that lie on each other or leave the screen, targets too small for a thumb, scrolling. */
-export const LAYOUT_PROBLEMS = `(() => {
+/** Texts or buttons that lie on each other or leave the screen, targets lower than a thumb needs, scrolling. */
+export const layoutProblems = (lowest: number) => `(() => {
   const seen = [...document.querySelectorAll('main :is(h1, h2, p, span, button, label)')].filter(
     (node) => node.checkVisibility({ visibilityProperty: true }) && !node.closest('[aria-hidden]') && node.textContent.trim());
   const name = (node) => node.textContent.trim().slice(0, 30);
@@ -129,7 +129,7 @@ export const LAYOUT_PROBLEMS = `(() => {
   for (const [i, a] of seen.entries()) {
     const box = boxOf(a);
     const target = (a.querySelector('input') ?? a).getBoundingClientRect();
-    if (a.matches('button, label') && (target.width < 44 || target.height < 48))
+    if (a.matches('button, label') && (target.width < 44 || target.height < ${lowest}))
       problems.push(name(a) + ' is too small');
     if (box.left < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1)
       problems.push(name(a) + ' leaves the screen');
@@ -145,3 +145,4 @@ export const LAYOUT_PROBLEMS = `(() => {
   if (scrollHeight > innerHeight || scrollWidth > innerWidth) problems.push('the page scrolls');
   return problems;
 })()`;
+export const LAYOUT_PROBLEMS = layoutProblems(48);

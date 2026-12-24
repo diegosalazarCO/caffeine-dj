@@ -3,18 +3,21 @@
   import type { Readable, Writable } from 'svelte/store';
   import { fade, fly } from 'svelte/transition';
   import { DEMO_MOODS } from '../app/demo.ts';
-  import type { Session } from '../app/session.ts';
+  import type { Board, Player } from '../app/player.ts';
   import type { StudioWatch } from '../app/studio.ts';
   import { LOST } from '../app/view.ts';
   import type { Wish } from '../core/wish.ts';
+  import type { StyleId } from '../core/jam/loops.ts';
   import type { Track } from '../core/ports.ts';
+  import BoardPads from './Board.svelte';
   import Controls from './Controls.svelte';
   import Crates from './Crates.svelte';
+  import DjChoice from './DjChoice.svelte';
   import DjPads from './DjPads.svelte';
   import { Downloads } from './lib/downloads.svelte.ts';
   import { chosenFigure, designOf, FIGURES, type FigureName } from './leg/figures.ts';
   import Leg from './Leg.svelte';
-  import { keyCommand } from './lib/keys.ts';
+  import { keyCommand, PRESETS } from './lib/keys.ts';
   import { HANDOVER, motion } from './lib/motion.ts';
   import { adviceFor } from './lib/mac.ts';
   import { chosenTiles } from './lib/moods.ts';
@@ -26,7 +29,9 @@
   import StudioStart from './StudioStart.svelte';
 
   interface Props {
-    session: Session;
+    session: Player;
+    /** The pads of the live Remixer. Null in the demo. */
+    board?: Board | null;
     /** The phone took the sound away, for a call or a pause on the lock screen. */
     interrupted: Readable<boolean>;
     /** The Mac that holds the owner's music. Null in the demo. */
@@ -34,7 +39,7 @@
     /** The name of the figure that was chosen, or `auto`. */
     figure: Writable<string | undefined>;
   }
-  const { session, interrupted, studio, figure }: Props = $props();
+  const { session, board = null, interrupted, studio, figure }: Props = $props();
   // It lasts as long as the page.
   // svelte-ignore state_referenced_locally
   const downloads = studio && new Downloads(studio);
@@ -46,17 +51,22 @@
   /** How soon a listing that failed is tried again. */
   const RETRY_MS = 5000;
 
+  const HOW_TO_PLAY = 'Tap a part to take it out or bring it in. Tap a style to go there.';
+
   let opening = $state(true);
   let building = $state(false);
   let keepsEffect = $state(false);
   let padHeight = $state(0);
   let showsCrates = $state(false);
+  /** A pad of the board was pressed, so nobody has to explain them any more. */
+  let hasPlayed = $state(false);
   /** Tapped, and still behind another track. */
   let queued = $state<string[]>([]);
 
   const view = $derived($session);
   const roomy = $derived((view.wish.remixer ? roomyForBoth : roomyForMoods).current);
   const idle = $derived(view.phase === 'IDLE');
+  const jam = $derived(view.jam);
   const playing = $derived(!idle && !view.paused && !$interrupted);
   const canMixNext = $derived(playing && view.canMixNext);
   const audible = $derived(playing && view.live !== null);
@@ -87,6 +97,7 @@
   let drawn = $state(false);
 
   const wish = (change: Partial<Wish>) => session.setWish(change);
+  const goTo = (style: StyleId) => board?.goTo(style);
 
   function togglePlay() {
     if (idle) session.start();
@@ -143,7 +154,13 @@
     if (command === 'play') togglePlay();
     else if (command === 'mixNext') mixNext();
     else if (command === 'build') build(true);
-    else session.setPreset(command);
+    else if (jam) {
+      const place = jam.places[command - 1];
+      if (place) goTo(place.style);
+    } else {
+      const preset = PRESETS[command - 1];
+      if (preset) session.setPreset(preset.value);
+    }
   }
 
   function onkeyup(event: KeyboardEvent) {
@@ -154,7 +171,11 @@
 <svelte:window {onmousedown} {onkeydown} {onkeyup} onblur={() => build(false)} />
 <svelte:document onvisibilitychange={() => build(false)} />
 
-<main class={{ idle }}>
+{#snippet choiceOfDj()}
+  <div class="dj"><DjChoice live brief wish={view.wish} onwish={wish} /></div>
+{/snippet}
+
+<main class={{ idle, live: jam && !idle }}>
   <header class="clear">
     <h1>caffeine-dj</h1>
     {#if view.live}
@@ -173,6 +194,7 @@
       {opening}
       {lost}
       onwish={wish}
+      onstyle={goTo}
       onstart={() => session.start()}
       onretry={openLibrary}
     />
@@ -199,8 +221,13 @@
       />
     </div>
     <div class="songs">
-      <Songs {view} {playing} message={view.message ?? (offline ? LOST : null)} />
-      {#if roomy}
+      <Songs
+        {view}
+        {playing}
+        message={view.message ?? (offline ? LOST : null)}
+        compact={jam !== null}
+      />
+      {#if roomy && !jam}
         <div class="moods" inert={$interrupted}>
           <DjPads
             inOneRow
@@ -208,6 +235,7 @@
             moods={mac ? undefined : DEMO_MOODS}
             listening={mac !== null && mac.status.measuring !== null}
             onwish={wish}
+            onstyle={goTo}
           />
         </div>
       {/if}
@@ -216,12 +244,25 @@
       <Pad
         enabled={audible}
         advice={mac && lost ? adviceFor(mac.status.maySync) : null}
-        keep={keepsEffect}
+        keep={keepsEffect && !jam}
+        optional={jam !== null}
+        first={jam && !hasPlayed ? HOW_TO_PLAY : null}
         hintsBelow={drawn && !designOf(shown).sparesWords}
         onmove={(x, y) => session.movePad(x, y)}
         onrelease={() => session.releasePad()}
       />
     </div>
+    {#if jam && board}
+      <div class="board" inert={showsCrates || $interrupted}>
+        <BoardPads
+          {jam}
+          {board}
+          bpm={view.bpm}
+          onplayed={() => (hasPlayed = true)}
+          onmore={() => (showsCrates = true)}
+        />
+      </div>
+    {/if}
     <div class="controls" inert={showsCrates || $interrupted}>
       <Controls
         {playing}
@@ -229,6 +270,7 @@
         canBuild={audible}
         {canMixNext}
         preset={view.preset}
+        instead={jam ? choiceOfDj : undefined}
         chosen={roomy ? null : chosenTiles(view)}
         onplay={togglePlay}
         onbuild={build}
@@ -248,6 +290,7 @@
           <StudioSheet
             {view}
             {mac}
+            {board}
             {downloads}
             {queued}
             onqueue={queue}
@@ -352,6 +395,73 @@
   .controls {
     grid-area: 4 / 1;
     padding: 8px var(--right) max(12px, env(safe-area-inset-bottom)) var(--left);
+  }
+
+  /*
+   * The live Remixer. Its pads lie between the figure, which stands on them, and the buttons. On a wide page they lie on the
+   * left, and the figure with its effect pad on the right.
+   */
+  .live {
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  }
+  .board {
+    --pads: 4;
+    --gap: 5px;
+    --high: max(48px, 5.5dvh + 15.5px);
+    grid-area: 4 / 1;
+    padding: 4px var(--right) 0 var(--left);
+  }
+  .live .controls {
+    grid-row: 5;
+  }
+  .live .sheet {
+    grid-row-end: 6;
+  }
+  /* Only a Mac has room for it, in the place of the choices of the Selector. */
+  .dj {
+    display: none;
+  }
+  @media (max-height: 559px) {
+    .board {
+      --high: 44px;
+    }
+  }
+  /* A phone held sideways, and a low window. */
+  @media (min-width: 600px) and (max-height: 699px) {
+    .board {
+      --pads: 8;
+      --high: 48px;
+    }
+  }
+  @media (min-width: 700px) and (min-height: 600px) {
+    .board {
+      --gap: 8px;
+    }
+  }
+  @media (min-width: 900px) and (min-height: 700px) and (min-aspect-ratio: 1) {
+    .live {
+      grid-template: auto auto minmax(0, 1fr) auto / repeat(2, minmax(0, 1fr));
+    }
+    .live > :is(header, .songs, .controls) {
+      grid-column: 1 / 3;
+    }
+    .live .controls {
+      grid-row: 4;
+    }
+    .live > :is(.figure, .centre) {
+      grid-column: 2;
+    }
+    .board {
+      --high: minmax(0, 1fr);
+      grid-area: 3 / 1;
+      padding: 16px 0 12px var(--left);
+    }
+    .live .sheet {
+      grid-area: 3 / 1 / 5 / 3;
+    }
+    .dj {
+      display: block;
+    }
   }
 
   /* Leaves the songs in sight, so that a tap in the list answers there. */

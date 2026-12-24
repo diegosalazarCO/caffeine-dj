@@ -1,8 +1,15 @@
-<script lang="ts"></script>
+<script lang="ts">
+  interface Props {
+    /** The live Remixer plays. */
+    live?: boolean;
+  }
+  const { live = false }: Props = $props();
+</script>
 
 <p>No sound? Turn it up, then close this page and open it again.</p>
 <p class="keys">
-  Keys: space plays and pauses, N mixes next, B builds while you hold it, 1 to 4 choose how to mix.
+  Keys: space plays and pauses, N mixes next, B builds while you hold it,
+  {live ? '1 to 7 go to a style' : '1 to 4 choose how to mix'}.
 </p>
 
 <style>

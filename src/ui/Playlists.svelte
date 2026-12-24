@@ -16,11 +16,21 @@
     leftOut: readonly string[];
     /** Only the playlists of the section are playing, and `leftOut` is about them. */
     onlySection?: boolean;
+    /** The live Remixer plays, which has nothing to do with them. */
+    forSelector?: boolean;
     mac: StudioView;
     downloads: Downloads;
     onleaveout: (leftOut: string[]) => void;
   }
-  const { crates, leftOut, onlySection = false, mac, downloads, onleaveout }: Props = $props();
+  const {
+    crates,
+    leftOut,
+    onlySection = false,
+    forSelector = false,
+    mac,
+    downloads,
+    onleaveout,
+  }: Props = $props();
 
   const status = $derived(mac.status);
   const download = $derived(describeDownload(mac, downloads.asking));
@@ -45,6 +55,8 @@
     <p>
       {#if onlySection}
         {SECTION.label} is on, and has switches of its own. The usual ones come back when it is off.
+      {:else if forSelector}
+        The Selector mixes from these.
       {:else}
         Your moods are mixed from these.
       {/if}
