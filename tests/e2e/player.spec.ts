@@ -344,6 +344,7 @@ test.describe('the leg behind the page', () => {
         return name === 'WEBGL_debug_renderer_info' ? null : ask.call(this, name);
       };`);
   test.beforeEach(async ({ page }) => {
+    test.slow();
     await drawAnyway(page);
     await page.addInitScript(`window.drawn = 0;
       const next = window.requestAnimationFrame;

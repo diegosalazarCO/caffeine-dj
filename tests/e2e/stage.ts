@@ -57,7 +57,8 @@ export async function start(page: Page, query = '') {
   await button(page, 'Start Set').click();
   await advance(page, 1);
   await expect(button(page, 'Pause')).toBeVisible();
-  await expect(button(page, 'Start Set')).toBeHidden();
+  // It fades out, which takes long where the processor draws the leg and other tests want it too.
+  await expect(button(page, 'Start Set')).toBeHidden({ timeout: 20_000 });
 }
 
 /** Real fingers. Playwright itself can only tap. */
