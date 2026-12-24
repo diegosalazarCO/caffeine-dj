@@ -16,6 +16,7 @@ import type { Crate, Track } from '../core/ports.ts';
 import type { Preset } from '../core/style.ts';
 import { hasClearBeat, type BeatsPerBar } from '../core/track.ts';
 import { cratesFor, cratesOfDj, moodsOf, type Wish } from '../core/wish.ts';
+import type { JamView } from './jam-view.ts';
 
 /** Everything the interface shows. */
 export interface SessionView {
@@ -50,6 +51,8 @@ export interface SessionView {
   readonly tracks: readonly Track[];
   /** Why a track was skipped, by track id. */
   readonly problems: ReadonlyMap<string, string>;
+  /** The pads. Null unless the live Remixer is chosen and the Mac has loops. */
+  readonly jam: JamView | null;
 }
 
 export interface MixView {
@@ -165,6 +168,7 @@ export function describeSession(
     message: describeMoment(state, { ...shown, canPlay, nothingPlays }, nowS),
     canStart: state.phase === 'IDLE' && canPlay,
     canMixNext: state.phase === 'CRUISING' || state.phase === 'HOLD_LOOP',
+    jam: null,
   };
 }
 

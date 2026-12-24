@@ -15,7 +15,10 @@ export interface Touch {
   readonly lanes: Lanes;
 }
 
-const TOUCHES: Readonly<Record<TouchStyle, (grid: BeatGrid) => Omit<Touch, 'style'>>> = {
+/** What a touch has to know of the music. */
+type Metre = Pick<BeatGrid, 'beatsPerBar' | 'feel'>;
+
+const TOUCHES: Readonly<Record<TouchStyle, (metre: Metre) => Omit<Touch, 'style'>>> = {
   /** The last beat of the voices and the treble comes back a few times, over the new part. */
   throw: () => ({
     beats: 1,
@@ -78,6 +81,11 @@ const TOUCHES: Readonly<Record<TouchStyle, (grid: BeatGrid) => Omit<Touch, 'styl
   }),
 };
 
+/** One of them by its name, for a band that has no song. */
+export function touchOf(style: TouchStyle, grid: Metre): Touch {
+  return { style, ...TOUCHES[style](grid) };
+}
+
 /** Not the same as the last one. */
 export function chooseTouch(
   track: TrackAnalysis,
@@ -85,7 +93,7 @@ export function chooseTouch(
   random: () => number,
 ): Touch {
   const touches = (Object.keys(TOUCHES) as TouchStyle[])
-    .map((style): Touch => ({ style, ...TOUCHES[style](track.grid) }))
+    .map((style) => touchOf(style, track.grid))
     .filter(({ style }) => !(style === 'stutter' && isCalm(track)));
   const chance = ({ style }: Touch) => {
     if (style === last) return 0;
