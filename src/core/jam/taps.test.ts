@@ -1,8 +1,8 @@
 // Taps at any moment: in a break, between two tempos, in the middle of a change and right after other taps. Each one is
 // judged by the scores alone, so by what a listener would hear.
-import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../lib/random.ts';
+import { isSame } from '../lib/same.ts';
 import { chapterAt, lineAt, phraseAt } from './course.ts';
 import { anyTap, FakeEvening } from './fake-evening.ts';
 import { fakePack } from './fake-pack.ts';
@@ -196,7 +196,8 @@ describe('300 taps on styles at any moment', () => {
   const far = tries.filter(({ isHinged, isSameRoom }) => !isHinged && !isSameRoom);
   const hasBed = (heard: Heard, at: Beat, bed: string) => {
     const { bass, band } = soundsAt(heard, at);
-    return isDeepStrictEqual({ bass, band }, bedOf(pack, bed));
+    const parts = bedOf(pack, bed);
+    return isSame([bass, band], [parts.bass, parts.band]);
   };
 
   it('are taps of all kinds', () => {
