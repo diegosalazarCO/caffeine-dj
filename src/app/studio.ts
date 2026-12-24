@@ -44,13 +44,13 @@ export class StudioWatch {
   private misses = 0;
   private hasNews = false;
   private telling = false;
-  /** The Mac is back or has finished its work, and nothing else may come for a while. */
+  /** The Mac is gone, is back or has finished its work, and nothing else may come for a while. */
   private isUrgent = false;
   private nextNewsAtS = -Infinity;
 
   /**
    * `status` is the answer that told this page that it belongs to a Mac.
-   * `onNews` is called when songs were added or analysed. It resolves when they have been taken over, and
+   * `onNews` is called when songs were added or analysed, and when the Mac goes or comes back. It resolves when they have been taken over, and
    * also when that did not work.
    * `nowS` is any clock that never stops.
    */
@@ -129,6 +129,8 @@ export class StudioWatch {
   }
 
   private miss(): number {
+    // Whoever plays the songs should know as well that no other one can be fetched now.
+    if (!this.misses) this.hasNews = this.isUrgent = true;
     this.misses++;
     this.show({ offline: true });
     return Math.min(QUIET_S, BUSY_S * 2 ** (this.misses - 1));

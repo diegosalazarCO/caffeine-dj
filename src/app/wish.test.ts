@@ -648,6 +648,23 @@ describe('a song that does not come', () => {
   });
 });
 
+it('keeps a song that is ready while no other one can be fetched, and plays the tapped one after it', async () => {
+  const songs = [at(120), at(121), at(122), at(123)];
+  const { session, list, read, start } = await studio([crate('x', ...songs)]);
+  await start();
+  const { next } = session.view();
+  expect(next).toMatchObject({ ready: true });
+  for (const answer of [list, read]) answer.mockRejectedValue(new SourceUnreachable('asleep'));
+  await session.refresh();
+  const tapped = songs.find(
+    ({ id }) => id !== next!.track.id && id !== session.view().live!.track.id,
+  )!;
+  session.queueNext(tapped);
+  await settle();
+  expect(session.view().next).toEqual(next);
+  expect(session.view().tracks[2]!.id).toBe(tapped.id);
+});
+
 describe('a set that turns at once', () => {
   const crates = [
     crate('x', at(120), at(121), at(122, inMood(ONE)), at(123, inMood(ONE)), at(124)),

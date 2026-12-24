@@ -359,10 +359,13 @@ export class Session {
 
   /** Changes what comes next, and replaces a track that was loaded from the crate for its place. */
   private changeQueue(change: () => void) {
-    const { upcoming } = this;
-    const { phase } = this.state;
-    // A tapped track stays first in line, and the first track of a set is already on its way.
-    const replaces = !upcoming?.tapped && (phase === 'CRUISING' || phase === 'HOLD_LOOP');
+    const { upcoming, state } = this;
+    // The first track of a set is already on its way.
+    const canReplace = state.phase === 'CRUISING' || state.phase === 'HOLD_LOOP';
+    // A song that is there is worth more than another one that nobody can fetch.
+    const isPrecious = this.offline && canReplace && state.next.status === 'ready';
+    // A tapped track stays first in line.
+    const replaces = canReplace && !upcoming?.tapped && !isPrecious;
     if (replaces && upcoming) this.queue.putBack(upcoming);
     if (replaces) this.upcoming = null;
     change();

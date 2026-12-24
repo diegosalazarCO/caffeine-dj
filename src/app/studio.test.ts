@@ -206,15 +206,15 @@ describe('news', () => {
     expect(list).toHaveBeenCalledTimes(2);
   });
 
-  it('is that the Mac is back', async () => {
+  it('is that the Mac is gone, once, and that it is back', async () => {
     await run(1);
-    status.mockImplementationOnce(asleep);
-    await run(15);
+    status.mockImplementationOnce(asleep).mockImplementationOnce(asleep);
+    await run(17);
     expect(views.at(-1)).toMatchObject({ offline: true, status: quiet });
-    expect(newsAtS).toEqual([]);
-    await run(3);
-    expect(views.at(-1)).toMatchObject({ offline: false });
     expect(newsAtS).toHaveLength(1);
+    await run(5);
+    expect(views.at(-1)).toMatchObject({ offline: false });
+    expect(newsAtS).toHaveLength(2);
   });
 });
 
