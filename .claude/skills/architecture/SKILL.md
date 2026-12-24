@@ -7,7 +7,7 @@ description: Where code goes in caffeine-dj and which layer may import which. Us
 
 One idea drives the layout: **the DJ's judgement is pure code, and everything that touches a speaker,
 a screen, a network or a disk is a replaceable adapter.** Pure code can be tested in milliseconds with
-exact numbers, and the same beat analyser can run in a browser worker and on the Mac.
+exact numbers, and the Mac and the scripts run the same beat analyser.
 
 ## Layers
 
@@ -32,7 +32,7 @@ effect out to an adapter and pass its result in. Do not loosen the rule.
 ## Deciding where something goes
 
 - It is arithmetic or a decision about music: `src/core`. "When does the next track start?" is core.
-- It is a sequence of steps across several adapters: `src/app`. "Load, decode, analyse, tell the conductor"
+- It is a sequence of steps across several adapters: `src/app`. "Load, decode, tell the conductor"
   is app. Left without a home, this ends up in `main.ts` or a component, where nobody can test it.
 - It turns a decision into sound: `src/audio`. "Schedule this gain ramp" is audio.
 - It needs the current time: core functions take `now` as an argument and never read a clock.
@@ -42,8 +42,8 @@ effect out to an adapter and pass its result in. Do not loosen the rule.
   the processor in `src/audio/worklets/` a thin shell around it. Worklets import only core and each other.
 
 Create a folder with its first file, not before. The PRD's file names map like this:
-`AutoDJConductor.ts` is `src/core/conductor.ts` with its folder, `transition.ts`, `plans.ts` and `grid.ts`; `BeatAnalyzer.worker.ts` is a shell
-in `src/audio` around `src/core/analysis/`; `SourceAdapter.ts` is a port in `src/core/ports.ts`.
+`AutoDJConductor.ts` is `src/core/conductor.ts` with its folder, `transition.ts`, `plans.ts` and `grid.ts`; `BeatAnalyzer.worker.ts` was dropped,
+because every song comes with its analysis; `SourceAdapter.ts` is a port in `src/core/ports.ts`.
 
 ## Reuse before you write
 

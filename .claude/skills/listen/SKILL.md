@@ -44,6 +44,22 @@ hear, so the bass is the bright band just under the middle. Look for:
 - **The bass band** thickening while both decks play: basslines fighting.
 - **A flat, cut-off top edge**: a filter left closed after an effect was released.
 
+## Score many mixes at once
+
+```bash
+npm run score-mixes -- ~/DJ-Crates/bpm-cache.jsonl /tmp/before --jobs 3
+npm run score-mixes -- ~/DJ-Crates/bpm-cache.jsonl /tmp/after --jobs 3 --pairs /tmp/before/pairs.json
+```
+
+The second run renders the same pairs with the changed code. The same code gives the same numbers, so every difference comes
+from the change. `--songs <folder>` is for a cache that does not lie beside its songs.
+
+- `dip` compares with the level around the mix, so a quiet place in a song counts too. `hole` compares with the louder of
+  the two songs at that moment. Judge an overlap by both, and a bridge only by `dip`: while our band plays alone there is no
+  song to compare with.
+- `maybe half a beat off` counts pairs whose drums agree better half a beat away. Some are only off-beat hi-hats, so a few
+  are normal (6 of 76). If the number rises, look for grids on the wrong half of the beat.
+
 ## Compare, do not judge alone
 
 A number means little by itself. Measure the same excerpt before and after your change and report both.

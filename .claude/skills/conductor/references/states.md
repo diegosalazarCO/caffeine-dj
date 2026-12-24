@@ -10,24 +10,26 @@ Contents: [states](#states) · [events](#events) · [timing formulas](#timing-fo
 Four things live beside the state, not in it: paused (the conductor never hears about it), `build` (the running
 roll or null), `next` (`loading` or `ready`) and `mixRequested`.
 
-| State           | On entry                                  | Leaves when                                                   | Goes to         |
-| --------------- | ----------------------------------------- | ------------------------------------------------------------- | --------------- |
-| `IDLE`          | `new`, `starved`, `error` or `noSound`    | Start                                                         | `ANALYZING`     |
-| `ANALYZING`     | Load the first track                      | Loaded: play it, load the next                                | `CRUISING`      |
-|                 |                                           | Third failed load in a row                                    | `IDLE`          |
-|                 |                                           | The mixer itself did not start                                | `IDLE`          |
-| `CRUISING`      | Hold the tempo 4 bars, then glide home    | Mix Next, Build not held, next ready: lock at next 4-bar line | `PHASE_LOCKING` |
-|                 |                                           | 4 bars before the automatic T0, next ready                    | `PHASE_LOCKING` |
-|                 |                                           | The pair cannot overlap: 4 bars before the live track's end   | `PHASE_LOCKING` |
-|                 |                                           | Next became ready too late for that T0: next 4-bar line       | `PHASE_LOCKING` |
-|                 |                                           | Build released with Mix Next pending: next downbeat           | `PHASE_LOCKING` |
-|                 |                                           | 2 s before the last possible T0 and next not ready            | `HOLD_LOOP`     |
-| `PHASE_LOCKING` | The whole plan is already sent            | T0                                                            | `TRANSITIONING` |
-|                 |                                           | T0 with a plan of zero bars, or a late tick                   | `DECK_SWAP`     |
-| `TRANSITIONING` | Nothing to do, the audio runs by itself   | T1                                                            | `DECK_SWAP`     |
-| `DECK_SWAP`     | Next becomes live, release the old deck   | The deck reports it is free: load the next track              | `CRUISING`      |
-| `HOLD_LOOP`     | Loop the last 8 bars before the mix point | Next ready: next 4-bar line inside the loop, 8 bars           | `PHASE_LOCKING` |
-|                 |                                           | 64 bars repeated: fade out                                    | `IDLE`          |
+| State           | On entry                                                                | Leaves when                                                   | Goes to         |
+| --------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------- | --------------- |
+| `IDLE`          | `new`, `starved`, `error` or `noSound`                                  | Start                                                         | `ANALYZING`     |
+| `ANALYZING`     | Wait for a song: the first one, or the next one after the music ran out | Loaded: play it, load the next                                | `CRUISING`      |
+|                 |                                                                         | Third failed load in a row                                    | `IDLE`          |
+|                 |                                                                         | The mixer itself did not start                                | `IDLE`          |
+|                 |                                                                         | No song is left to load                                       | `IDLE`          |
+|                 |                                                                         | 30 minutes of the audio clock without a song                  | `IDLE`          |
+| `CRUISING`      | Hold the tempo 4 bars, then glide home                                  | Mix Next, Build not held, next ready: lock at next 4-bar line | `PHASE_LOCKING` |
+|                 |                                                                         | 4 bars before the automatic T0, next ready                    | `PHASE_LOCKING` |
+|                 |                                                                         | The pair cannot overlap: 4 bars before the live track's end   | `PHASE_LOCKING` |
+|                 |                                                                         | Next became ready too late for that T0: next 4-bar line       | `PHASE_LOCKING` |
+|                 |                                                                         | Build released with Mix Next pending: next downbeat           | `PHASE_LOCKING` |
+|                 |                                                                         | 2 s before the last possible T0 and next not ready            | `HOLD_LOOP`     |
+| `PHASE_LOCKING` | The whole plan is already sent                                          | T0                                                            | `TRANSITIONING` |
+|                 |                                                                         | T0 with a plan of zero bars, or a late tick                   | `DECK_SWAP`     |
+| `TRANSITIONING` | Nothing to do, the audio runs by itself                                 | T1                                                            | `DECK_SWAP`     |
+| `DECK_SWAP`     | Next becomes live, release the old deck                                 | The deck reports it is free: load the next track              | `CRUISING`      |
+| `HOLD_LOOP`     | Loop the 8 bars before the last automatic T0 of an 8-bar mix            | Next ready: next 4-bar line inside the loop, 8 bars           | `PHASE_LOCKING` |
+|                 |                                                                         | 64 bars repeated: fade out, and keep what is on its way       | `ANALYZING`     |
 
 `DECK_SWAP` waits for the release because the third track may only load once a buffer is free.
 
@@ -55,19 +57,26 @@ At 124 BPM a beat is 0.484 s, a bar 1.935 s, 4 bars 7.74 s, 8 bars 15.48 s and 1
   `masterBpm * k / bpm`, where `k` is 1/2, 1 or 2 next-track beats per master beat.
 - `masterBpm` is the live track's BPM times its current rate, never a separate variable.
 - `T1 = T0 + N * 240 / masterBpm`. The next track covers `N * k` of its own bars in that time.
-- Automatic T0 bar: `min(mixOutBar, floor((wholeBars - N) / 8) * 8)`, capped by `maxSoloBars` after entry. Ignore
-  a `mixOutBar` less than 8 bars after entry: a track that came in at its drop may already be past it.
+- Automatic T0 bar: `min(cue, floor((clearBars - N) / 4) * 4)`, capped by `maxSoloBars` after entry. `clearBars` is
+  `wholeBars`, or `clearUntilBar` if that comes first. The cue is `mixOutBar` for 16 bars and `outroBar - 8` for 8. A song
+  without an `outroBar`, as all of the demo, has `mixOutBar` for both. Ignore a cue less than 8 bars after entry: a track that
+  came in at its drop may already be past it.
 - **A pair that cannot overlap** needs no room for a mix, so the live track plays on (`finalBar` in `deck.ts`). It
-  leaves on its last bar, or 4 s before its end for a plain fade. With `leaving: 'cooldown'` it leaves at its
+  leaves on its last bar, or 4 to 6 s before its end for a fade. With `leaving: 'cooldown'` it leaves at its
   `mixOutBar`, where the song has cooled down. `maxSoloBars` and Mix Next still make it leave earlier.
 - **A bridge** needs only the bars that our band plays over the live song: 4, or 2 below 110 BPM (`barsWith`). It starts
-  so many before the end, or before the `mixOutBar` with `leaving: 'cooldown'`. The next track comes in so many bars of
-  its own before T1 that its drop lands there, if the drop is among its first 32 bars, else at `mixInBar`.
-- `entryBar`: Blend and Relay use `mixInBar`, else 0. The others use `max(0, dropBar - N * k)`, so the drop
-  lands on T1. Hard cuts start at `dropBar`, else `mixInBar`, else 0. Ignore a cue that leaves fewer than 16
-  bars.
-- Fit: use the largest N of 16 and 8 where `N <= bars left in live` and `N * k + 8 + N <= bars left in next`: the
-  mix, a phrase alone and the mix out. The mix out takes 8 bars when 16 would leave less than a phrase alone.
+  so many before the song goes silent: at `outroBar`, but at most 8 bars before the end of the last whole bar, at
+  `clearUntilBar` at the latest, and always on a 4-bar line. With `leaving: 'cooldown'` it is silent at
+  `mixOutBar`. The next track comes in so many bars of its own before T1 that its `landingBar` lands there, else at `mixInBar`.
+- `landingBar` is the moment that a mix leads to: the drop up to bar 32, else the last lift up to bar 32, else a later
+  drop at which `mixInBar` also lies.
+- `entryBar`: Echo, Sweep and Glitch use `landingBar - N * k`, so it lands on T1. Blend and Relay use
+  `min(mixInBar, landingBar - N * k / 2)`, so it lands in the middle at the earliest. A negative entry bar means that the
+  next deck starts so many of its bars after T0. Cuts start at `landingBar`. Without a landing all of them start
+  at `mixInBar`, else 0, as fades always do. Ignore a cue that leaves fewer than 16 bars.
+- Fit: use the largest N of 16 and 8 where `N <= bars left in live`, counted to `clearBars`, and
+  `N * k + 8 + N <= bars left in next`: the mix, a phrase alone and the mix out. The mix out takes 8 bars when 16
+  would leave less than a phrase alone.
 - Glide: at each downbeat move the rate towards 1 by at most 0.5 %. From 1.10 that takes 20 bars.
 - A next track that is ready too late for T0 comes in on the next 4-bar line if 8 bars are left after it, else
   on the next downbeat.
@@ -127,10 +136,12 @@ of its beats, and `src/audio` places every lane point with it.
 - A mixer that does not start is no song's fault: the song goes back into the queue. A worklet that did not arrive
   counts as a lost connection, anything else ends in `IDLE` with `noSound`.
 - If the bridge disappears, what is loaded keeps playing. Retry every 5 seconds of the audio clock, which
-  stands still before Start and while paused. After a miss the session also asks for the list of songs. If that came
-  after two misses in a row, the third is the song's fault, and it is skipped like a broken file. While the Mac is away
-  no list comes, so the song keeps its place. The demo never blames a song, because its list can come out of the
-  browser's cache. A listing that failed is retried the same way. In the studio
+  stands still before Start and while paused. When the loop has run out as well, the session goes on trying in silence, and
+  the song that comes starts once the old one has faded away. If nothing is on its way then, it asks the queue once more and
+  says `nothingLeft` when that is empty, so that the set ends in `IDLE` where Start works. After a miss the
+  session also asks for the list of songs. If that came after two misses in a row, the third is the song's fault, and it is
+  skipped like a broken file. While the Mac is away no list comes, so the song keeps its place. The demo never blames a
+  song, because its list can come out of the browser's cache. A listing that failed is retried the same way. In the studio
   `StudioWatch` has a clock of its own and calls `refresh` when the Mac is back. It also does so while the Mac adds or
   analyses songs, but after a listing that took t seconds it waits 50 t, and 5 s at least, because thousands of songs
   keep a phone busy. Only the end of the work does not wait. The mode is found out once, when the
@@ -138,29 +149,14 @@ of its beats, and `src/audio` places every lane point with it.
 
 ## Track data
 
-```ts
-interface TrackAnalysis {
-  version: number; // a new analyser invalidates old caches
-  musicEndS: number;
-  grid: {
-    bpm: number; // unrounded
-    firstDownbeatS: number;
-    confidence: number;
-    beatsS?: number[]; // smoothed, one time per beat from the first downbeat on, when the tempo wanders
-    beatsPerBar: 3 | 4;
-    feel: 'straight' | 'triplet';
-  };
-  key?: { camelot: string; confidence: number };
-  integratedLufs: number;
-  samplePeakDb: number;
-  cues?: { mixInBar?: number; dropBar?: number; liftBars?: number[]; mixOutBar?: number };
-  sound?: Sound; // what the moods are made of, only from the Mac
-}
-```
+The type is `TrackAnalysis` in [`src/core/track.ts`](../../../../src/core/track.ts).
 
 - Store the measured loudness, not the gain, so the target can change without analysing 4,000 tracks again.
-  `trimDb = clamp(-14 - integratedLufs, -12, +6)`, lowered further until `trimDb + samplePeakDb <= -1`.
+  `trimDb = clamp(-14 - integratedLufs, -12, +6)`, lowered further until `trimDb + samplePeakDb <= 1`. The
+  limiter holds -1, so it takes at most 2 dB off a few strokes. With -1 here, one stroke decided how loud a whole song was,
+  and 9.9 % of the library played more than 1 LU too quiet. Now it is 3.5 %.
 - Round BPM only on screen. At 124 BPM an error of 0.05 is 121 ms after five minutes.
 - A track without a beat gets a 120 BPM grid at offset 0 and confidence 0, so effects still land on
   something regular. The screen shows `-- BPM`.
-- Set the demo tracks' cues by hand from their spectrograms. Dropped files get them from the energy curve.
+- Set the demo tracks' cues by hand from their spectrograms. The songs of the library get them from
+  the energy curve.

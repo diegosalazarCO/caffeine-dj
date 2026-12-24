@@ -1,6 +1,6 @@
 ---
 name: ui-engineer
-description: Builds caffeine-dj's interface, track sources and browser services in src/ui, src/sources and src/platform - XY pad, telemetry bar, performance dock, crate drawer, file drop, PWA behaviour and studio mode detection. Use for layout, touch, keyboard, accessibility, iPhone behaviour and anything the user sees or presses.
+description: Builds caffeine-dj's interface, track sources and browser services in src/ui, src/sources and src/platform - XY pad, telemetry bar, performance dock, crate drawer, PWA behaviour and studio mode detection. Use for layout, touch, keyboard, accessibility, iPhone behaviour and anything the user sees or presses.
 skills:
   - architecture
   - mobile-ui

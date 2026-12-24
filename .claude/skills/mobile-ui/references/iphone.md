@@ -195,20 +195,6 @@ ffmpeg -i in.ogg -c copy out.webm                      # lossless container chan
 Avoid raw `.aac` and fragmented `.m4a` (21 ms of extra silence at the start) and Opus in MP4 (6.5 ms, and it
 fails before Safari 27). yt-dlp repairs fragmented files by itself, so leave its `--fixup` setting alone. Always compute the beat grid from the final file, not from the source.
 
-Mono analysis data for the worker, without blocking the page:
-
-```ts
-const sr = 22050;
-const oc = new OfflineAudioContext(1, Math.ceil(buf.duration * sr), sr);
-const s = oc.createBufferSource();
-s.buffer = buf;
-s.connect(oc.destination);
-s.start();
-const r = await oc.startRendering();
-const c = r.getChannelData(0).slice();
-worker.postMessage({ pcm: c }, [c.buffer]);
-```
-
 ## 6. Manifest
 
 `start_url` and `scope` are `./`, and there is no `id`: that field resolves against the domain root, where

@@ -1,42 +1,39 @@
 ---
 name: track-analysis
-description: How caffeine-dj finds a track's tempo, beat grid, bars, key, energy shape and loudness, in the browser worker and on the Mac. Use when building or fixing the beat analyser, demo-manifest.json, bpm-cache.jsonl or key matching, when a track mixes out of time, or when choosing an analysis library.
+description: How caffeine-dj finds a track's tempo, beat grid, bars, key, energy shape and loudness, on the Mac and in the scripts. Use when building or fixing the beat analyser, demo-manifest.json, bpm-cache.jsonl or key matching, when a track mixes out of time, or when choosing an analysis library.
 ---
 
 # Track analysis
 
 `analyseMusic(mono)` in `src/core/analysis.ts` takes mono samples at 22,050 Hz and returns facts. It is plain
-TypeScript without Node or browser parts, so a browser worker, the Mac bridge (`bpm-cache.jsonl`) and the scripts
-find the same beat in the same file. Raise `ANALYSER_VERSION` when its results change, or the Mac keeps
-its old ones.
+TypeScript without Node or browser parts, so the Mac bridge (`bpm-cache.jsonl`) and the scripts find the same beat in the
+same file. The browser never analyses: each song comes with its analysis. Raise `ANALYSER_VERSION` when its results change,
+or the Mac keeps its old ones.
 
 ## Decoding is the caller's job
 
-`decodeAudioData` and `OfflineAudioContext` do not exist inside a Web Worker. So:
-
-- Browser: decode on the main thread, mix down to mono at 22,050 Hz, transfer the array to the worker.
-- Mac and scripts: `decodeMono(file, ANALYSIS_RATE)` from `shared/ffmpeg.ts`.
-
-The caller also measures loudness. In the browser it comes from the mono copy, so hold it within 1 LU of ffmpeg's
-`ebur128` on the same files. On the Mac, use ffmpeg's own number.
+`decodeMono(file, ANALYSIS_RATE)` from `shared/ffmpeg.ts` gives the samples. The caller also measures loudness, with
+ffmpeg's `ebur128`.
 
 Do not add `essentia.js`: it is AGPL, which would bind the whole site. `web-audio-beat-detector` needs
-`OfflineAudioContext`, so it cannot run in a worker or in Node, and it does not look for the first beat of a bar.
+`OfflineAudioContext`, so it cannot run in Node, and it does not look for the first beat of a bar.
 
 ## What it returns
 
 The type is `TrackAnalysis` in `src/core/track.ts`, which says what each field means.
 
-| Fact                  | Meaning worth knowing                                                                                                                            |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `grid.bpm`            | Exact. A whole number if that fits as well. Can be half or double of what people call it                                                         |
-| `grid.beatsS`         | Only when the tempo wanders. Smoothed, because a mix may stretch each beat by 10 % at most                                                       |
-| `grid.firstDownbeatS` | The first bar line in the file, carried back through a quiet intro                                                                               |
-| `grid.confidence`     | Below 0.5 the conductor fades plainly instead of matching beats                                                                                  |
-| `key`                 | At a confidence of 0.5 it is as likely to clash as not. Left out when hardly a note is heard                                                     |
-| `cues`                | Bars on the song's own groups of four, which need not start at bar 0                                                                             |
-| `cues.liftBars`       | Where the song gets clearly fuller, as at a chorus, 8 bars apart at least. 87 % of the owner's songs with a sure beat have one, 61 % two or more |
-| `musicEndS`           | From here on it stays 40 dB below the loud parts                                                                                                 |
+| Fact                  | Meaning worth knowing                                                                                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grid.bpm`            | Exact. A whole number if that fits as well. Can be half or double of what people call it                                                                                           |
+| `grid.beatsS`         | Only when the tempo wanders. Smoothed, because a mix may stretch each beat by 10 % at most                                                                                         |
+| `grid.firstDownbeatS` | The first bar line that begins one of the song's own groups of four, carried back through a quiet intro. Up to three bars can lie before it                                        |
+| `grid.confidence`     | Below 0.5 the conductor fades plainly instead of matching beats. For a beat map it speaks for the 16 bars where the DJ comes in and the 16 where it leaves, not for the whole song |
+| `key`                 | At a confidence of 0.5 it is as likely to clash as not. Left out when hardly a note is heard                                                                                       |
+| `cues`                | Bars on the song's own groups of four. Bar 0 begins one, so every fourth bar does. For a beat map all but `outroBar` lie where the beat is clear                                   |
+| `cues.liftBars`       | Where the song gets clearly fuller, as at a chorus, 8 bars apart at least. 79 % of the owner's songs with a sure beat have one, 54 % two or more                                   |
+| `cues.outroBar`       | The last line before the song only thins out, never before its middle. Nearly every song of 32 bars or more has one                                                                |
+| `cues.clearUntilBar`  | Only for a beat map that is a guess at the end: the last line with four clear bars before it. 166 of the owner's 1,039 sure songs have one                                         |
+| `musicEndS`           | From here on it stays 40 dB below the loud parts                                                                                                                                   |
 
 A wrong grid that claims to be right ruins a mix. An honest "not sure" becomes a short fade.
 
@@ -57,17 +54,18 @@ Each step is one file in `src/core/analysis/`:
 7. `bars.ts`: adds up clues for each place where the bar could start: kicks, chord and bass changes, new sounds,
    snares on 2 and 4, and the start of the song. Three or four beats to a bar: which of them repeats better.
 8. `rhythm.ts`: plays through 2/3, 3/4, 4/3 and 3/2 of the tempo as well, and takes one of them if the bars then
-   repeat clearly better and the beats are stronger than the thirds between them. Also the confidence and the
-   triplet feel.
-9. `key-finder.ts` and `cues.ts`.
+   repeat clearly better and the beats are stronger than the thirds between them. Also the confidence, the
+   triplet feel, and for a map how clear each beat is: on how many of the 17 beats around it something starts.
+9. `key-finder.ts` and `cues.ts`. The first line of the song is found first, and `analysis.ts` counts all bars from it.
 
 Traps that cost time, so do not walk into them again:
 
 - A tempo that is 1 % off lets beats drift by half a beat in a break without drums. So the beats are found
   twice, the second time at the usual tempo around each moment, which a few slipped beats cannot change.
 - Half-beat slips also spoil a search for the fixed tempo, so that one ignores by which half a beat is off.
-- A map can still slip by half a beat in a break. Drums that stop leave no clue, so the confidence of a map falls
-  where it slides faster than people change their tempo.
+- A map can still slip by half a beat in a break or an ending, because drums that stop leave no clue. So do not judge a map
+  as a whole, or by how fast it slides. Judge the bars that are mixed on, by how many of their beats have a sound. With that,
+  sure maps went from 194 to 360 of the owner's 552.
 - The first and last seconds are the largest change of a song and say nothing about its bars.
 - **Published tempos are often wrong**: 7 of the 52 below, and 18 of another 52. When the analyser disagrees with a label, check the file
   before you touch the code.
@@ -107,6 +105,11 @@ On 150 songs that it was not built with, gathered and timed by somebody else, 95
 When it is sure, 89 % of the songs can be mixed on, and 96 % from a confidence of 0.9. Of the rest that it is sure
 of, 10 have a few beats 25 to 50 ms off and 4 are wrong: three with three against two, and a ragtime.
 
+The tables above are from before version 5, which changed the confidence of beat maps and nothing about the beats. On 303
+songs of the owner's library that were made to drift (`npm run score-drift`, seeds 1 to 3), 273 are sure. Of those, 77 % are
+on the beat both where they come in and where they leave, 91 % in the last bars that our band plays over, and 55 % all
+through.
+
 One song has no known beat, hence 56. What is wrong and sure is half a beat off, all but a few times.
 
 - Beat position: within 3 ms on steady synthesised songs and 4 steady songs of the first demo. With a wandering tempo,
@@ -132,6 +135,9 @@ One song has no known beat, hence 56. What is wrong and sure is half a beat off,
   whether the confidence tells right from wrong. Report its counts, and never commit the songs.
 - Keep the songs you tune on apart from the ones you count on. When a counted one fails, make another like it and
   tune on that.
+- For beat maps, `npm run score-drift -- ~/DJ-Crates/bpm-cache.jsonl` plays songs of a machine along the tempo of the
+  library's bands, so every beat is known. It counts the places where the DJ mixes and prints no names. Real drummers are
+  still not in it.
 - Do not trust a published BPM blindly. Of 52 songs whose maker states one, 18 were off by more than 0.5 %, mostly by
   1 BPM.
 

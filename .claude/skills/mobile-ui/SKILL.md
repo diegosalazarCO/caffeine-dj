@@ -1,6 +1,6 @@
 ---
 name: mobile-ui
-description: The caffeine-dj interface and how it behaves on a phone - XY pad, telemetry bar, performance dock, crate drawer, start button, file drop, PWA install, wake lock, silent switch, demo versus studio mode. Use for any work in src/ui, src/sources or src/platform, index.html or the manifest, and for "no sound on iPhone", stuck touches or layout problems.
+description: The caffeine-dj interface and how it behaves on a phone - XY pad, telemetry bar, performance dock, crate drawer, start button, PWA install, wake lock, silent switch, demo versus studio mode. Use for any work in src/ui, src/sources or src/platform, index.html or the manifest, and for "no sound on iPhone", stuck touches or layout problems.
 ---
 
 # Interface and phone behaviour
@@ -150,8 +150,6 @@ The listener picks moods, and the app mixes from everything there is. Playlists 
 
 `src/ui/testing/stage.html?studio=mac` or `=phone` shows all this without a Mac. `library=huge` has 5,012 songs, and
 `library=latina` has the section.
-
-Dropped files stay in memory and are never uploaded; say so in the interface.
 
 ## Before writing the start button, the pad or anything about sleep, calls or files
 

@@ -36,8 +36,8 @@ Ears (change nothing, for what moves with the sound)
   without thinning out the other.
 - **Rolls come before filters.** A roll repeats what it recorded. If the filter came first, its rise would be
   frozen inside the loop and never heard.
-- **`trim`** is the loudness match from the track's LUFS. It leaves headroom, because stretching can raise
-  peaks by about 2 dB.
+- **`trim`** is the loudness match from the track's LUFS. It leaves the limiter 2 dB of the highest peak at most.
+  Stretching can add about 2 dB to that.
 - Both strips and the rack use the same flanger and roll code, once, from `src/core/dsp/`.
 - **The echo of a deck goes round the fader**, so it rings on when the track is gone. Its sends sit before the band's own
   gain, so a band can leave and still be heard in the echo. It costs nothing that can be measured: four minutes of the
@@ -146,6 +146,8 @@ For each change, extend a test there and hold these:
   layer 15 dB below the others is not there.
 - `render-set --folder` plays the demo and not your folder while there is a `dist/`, which `npm run build` and
   `npm run e2e` leave behind: the server looks there first. Remove `dist/`, and check the names in the list of mixes.
+- `score-mixes` and `render-set` take a free port. With a fixed one, two worktrees that rendered at the same time heard the
+  code and the songs of the first.
 - `listen` reports the true peak. Take the sample peak from the samples.
 - Low-pass, flanger and stretch at rest give back the input. The isolator and the parked high-pass keep every
   level but shift the phase, so subtracting the input from the output proves nothing there: compare tones.

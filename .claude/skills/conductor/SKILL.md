@@ -1,6 +1,6 @@
 ---
 name: conductor
-description: When and how caffeine-dj mixes - the autonomous DJ's states, phrase and bar maths, tempo and key matching, the three transitions, Mix Next, Build and Drop, the queue and what happens when a track is late or has no beat. Use for any work in src/core or src/app that decides what plays next, when a mix starts, or which curve a parameter follows, and for "it mixed at the wrong moment", drifting beats, dead air or a stuck set.
+description: When and how caffeine-dj mixes - the autonomous DJ's states, phrase and bar maths, tempo and key matching, the transitions, Mix Next, Build and Drop, the queue and what happens when a track is late or has no beat. Use for any work in src/core or src/app that decides what plays next, when a mix starts, or which curve a parameter follows, and for "it mixed at the wrong moment", drifting beats, dead air or a stuck set.
 ---
 
 # Conductor
@@ -39,18 +39,19 @@ failures and button mashing, and fails on silence, a third loaded track, a late 
    never audible together.
 2. **Follow the drummer.** Rock, metal, jazz and pop drift. When a track has a beat map, warp the next track onto
    the live one beat by beat. See "Tracks played by people" in `references/states.md`.
-3. **One bass at a time.** The bass swap finishes exactly on the middle downbeat of the mix (bar 5 of 8,
-   bar 9 of 16). Its ramp takes the quarter beat before it, so the new kick lands at full weight.
+3. **One bass at a time.** In a Blend or Relay the bass swap finishes exactly on the middle downbeat of the mix (bar 5 of 8,
+   bar 9 of 16), in the others on T1. Its ramp takes the quarter beat before it, so the new kick lands at full weight.
 4. **The tempo only moves when one track is playing.** After T1 hold the mix tempo for 4 bars, then glide
    home by at most 0.5 % per bar. Without the glide, track one's tempo rules the whole set and later
    tracks stop matching.
-5. **Doubt means simplicity.** If either beat grid has confidence below 0.5, use `safeFade`: 4 seconds,
-   no beat-matching. A plain fade is fine; a mix on the wrong beat is not.
+5. **Doubt means simplicity.** If either beat grid has confidence below 0.5, fade: `safeFade` takes 4 seconds and
+   matches no beats. A plain fade is fine; a mix on the wrong beat is not.
 6. **Commit early.** Send the whole plan 4 bars before T0. Mobile timers can fire a second late, and after
    that nothing has to be on time.
 7. **Never run out of music.** If the next track is not ready 2 seconds before the live one has to leave, loop
-   the last phrase until it is, for up to 64 bars, then fade. Passing the demo's `maxSoloBars` is no reason to
-   loop: the track simply plays on.
+   the 8 bars before its last chance for a short mix until it is, for up to 64 bars, then fade out and wait. The next song
+   begins by itself when it comes, for up to 30 minutes. Passing the demo's `maxSoloBars` is no reason to loop: the track
+   simply plays on.
 8. **Plan the next track first.** Load it the moment the live one starts, not 30 seconds before the end,
    or Mix Next does nothing for most of the song.
 
@@ -59,30 +60,37 @@ failures and button mashing, and fails on silence, a third loaded track, a late 
 Evaluated when the mix locks; the first match wins:
 
 1. Build released with Mix Next pending: `dropCut`
-2. Either grid confidence below 0.5: `safeFade`
+2. Either grid confidence below 0.5: the fade of the taste
 3. The chosen style, or on `auto` the first of `tasteFor` for which there is room. The bridge needs no tempo match and only
    a few bars at the end of the live song, the others need both.
 4. No tempo match, different metres, or not enough bars left on either side, and no bridge: `brakeCut`, or the cut of the
    taste.
 
-Automatic mixes last 16 bars for Blend and Relay and 8 for the others. Mix Next always takes 8, at the next 4-bar line at
-least half a second away. A bridge has a length of its own.
+Automatic mixes last 16 bars for Blend and Relay and 8 for the others. They start on 4-bar lines: long ones at `mixOutBar`,
+short ones 8 bars before `outroBar`. No overlap and no band plays past `clearUntilBar`; such a pair gets a cut. Mix Next always
+takes 8, at the next 4-bar line at least half a second away. A bridge has a length of its own.
 
 On `auto`, the default, `tasteFor` in `src/core/style.ts` draws the order of the five overlaps and the bridge, a cut
 (`brakeCut` or `echoCut`) and a fade (`safeFade`, `echoFade` or `sinkFade`) for each pair:
 
 - What suits the pair weighs 1. Blend has 0.3 when keys clash, because it is the only style in which both melodies
-  sound together for long. Styles that build up to a drop have 0.3 to 0.5 when the next song has none. Glitch has 0.1
-  when either song is calm (`sound.energy` under 0.5).
-- The bridge has 2 between songs of two genres. Inside one it has 0 and is the last resort before a cut. It rests for two
-  mixes, also where songs cannot overlap, because nobody overlooks a band. Only `auto` has it.
+  sound together for long. Styles that build up to a drop have 0.3 to 0.5 when the next song has nothing to land on
+  (`landingBar` in `grid.ts`). Glitch has 0.1 when either song is calm (`sound.energy` under 0.5).
+- The bridge has 8 between songs of two genres, because a set changes its genre only about every fourth song and then the
+  band should lead: it does at 73 % of these changes. Inside one genre it has 0 and is the last resort before a cut. It
+  rests for two mixes, also where songs cannot overlap, because nobody overlooks a band. Only `auto` has it.
 - The style of the last mix is a last resort, like all that does not suit the pair, and the one before has 0.4 of its
   chances.
 - The seed is part of the state and goes up by one with each mix, so the same set can be played again. The studio
   starts with a random one, the demo always with the same.
 
-In 18 simulated hours on the owner's 1,244 songs, blends went from 91 % to 18 %, bridges are 14 %, and the longest run of
-one style went from 57 to 1.
+In 24 simulated hours on the owner's 1,268 songs, blends are 20 % (91 % before there was a taste), relays 21 %, bridges 19 %,
+and no style comes twice in a row. The demo's seed has to be chosen again whenever styles, plans or moments of mixes change:
+`demo-set.test.ts` says what it has to keep.
+
+After any change to what plays next, or to when and how it is mixed, run `npm run score-set -- ~/DJ-Crates/bpm-cache.jsonl`
+before and after. `opensOnTheDrop` says how often a mix opens up on the `landingBar()` of the next song: a Blend or Relay
+in its middle, the others at T1. `dropsBuried` says how often that bar passes before.
 
 ## Touches
 
@@ -95,8 +103,8 @@ and without a waiting Mix Next. The rules that keep it safe:
 - It is sent up to a bar ahead. If a late timer misses that, the song simply goes on.
 - While one runs the tempo does not glide, and no mix begins before `touched.endS`: both move the same lanes. Only a
   `dropCut` may, because it comes when the listener lets go. It closes `echoOut` too, or the old bass would echo on.
-- Mix Next never waits for one. The bar in which it is sent and the touch itself fit between two 4-bar lines
-  (`roomBefore`), so a lift one bar after such a line gets none. In the owner's library 78 % of the lifts are on one.
+- Mix Next never waits for one: lifts lie on 4-bar lines, and the bar in which a touch is sent and the touch itself are
+  together shorter than a line.
 - A mix often begins exactly where one ends. So every plan but `dropCut` starts each lane of the live deck at rest, and a
   test holds that.
 
@@ -118,8 +126,9 @@ that has been listened to.
 - The tempo moves in the first part alone, so the next genre begins at its own tempo. If half or double is nearer it goes
   there, and only the counting changes.
 - The bass plays only roots, fifths and octaves, and never under a song whose key is a guess.
-- Each style has its own moment: a bridge begins over the last bars of the live song, an overlap up to 16 bars before.
-  `cruise.ts` takes the styles in the order of the taste, and waits for the moment of the first for which there is room.
+- Each style has its own moment: a bridge begins so many bars before the live song goes silent, which is on the line where
+  its outro begins and at most 8 bars before its end (`finalBar`), an overlap up to 16 bars before. `cruise.ts`
+  takes the styles in the order of the taste, and waits for the moment of the first for which there is room.
 - The band changes the tempo as soon as the live song is gone, so a Build that was held before ends there and not at T1.
 - The band sets the beat that the screen shows (`beatHeard` in `view.ts`), because the live song has gone silent.
 
@@ -152,7 +161,10 @@ library: the listener wishes for moods, and playlists only bring songs in. `src/
   the plan, because somebody may be reading it: only a song that vanished leaves it, and a new one goes before songs that
   would be heard again. When the next song is taken
   and the first of the plan does not go with the one before (after a tap, a broken file, or because more is known
-  by now), the plan begins further down, or anew if nothing in it fits.
+  by now), the plan begins further down, or anew if nothing in it fits. A song that was chosen for exactly the one before it
+  stays, even if it does not go with it: then it is the least bad one. A song that is put back or fails does not count as a
+  turn, or songs would come back too early after an outage.
+- `decks.ts` fills and frees the two decks strictly in turn, so there are never three tracks in memory.
 - No song comes twice before all others in the pool have been heard, also across wishes, and then only
   after half of the pool.
 - `artist-spread.ts` keeps the songs of an artist apart, by every name in a field such as "A, B & C". Few bands can
@@ -164,9 +176,15 @@ library: the listener wishes for moods, and playlists only bring songs in. `src/
 
 1. The first song is any that has been analysed.
 2. Then any song that overlaps well and whose artist is rested: at most 6 % stretch, keys that do not clash. The
-   chances of one at 6 % are half of one at 0 %, and a jump of 12 LU, which stands in for energy, costs four fifths.
-3. If there is none, the least bad one that can be beat-matched at all. Twice the same artist in a row is worse
-   than a clashing key, and any overlap is better than a cut.
+   chances of one at 6 % are half of one at 0 %. Two more rules choose among them:
+   - Genre: three songs stay in one, then a coin decides about each further one. If none of the wanted genre fits, any may
+     come. Songs without `sound` count as a genre of their own. `genre` is part of the profile (`src/core/profile.ts`),
+     because it takes the beat map, which a phone does not get.
+   - Energy (`sound.energy`): it rises for eight songs and falls for eight. The chances of a song halve with every step of
+     0.1 that way, or 0.025 against it.
+3. If there is none, the least bad one that can be beat-matched at all. Only stretch beyond 6 % counts against it. Twice
+   the same artist in a row is worse than a clashing key, a clashing key is worse than an artist who has rested for more
+   than half of their time, and any overlap is better than a cut.
 4. If there is none, the beat has to stop anyway: the one of 12 that most others can follow.
 
 Do not go back to the closest neighbour. With 5,000 songs it stayed within about 10 BPM for 50 songs,
