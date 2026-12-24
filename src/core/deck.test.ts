@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { automaticBar, beatAt, nextLine, timeOfBeat, type Deck } from './deck.ts';
+import { automaticBar, beatAt, finalBar, nextLine, timeOfBeat, type Deck } from './deck.ts';
 import { steadyTrack } from './fake-tracks.ts';
 import type { Cues } from './track.ts';
 
@@ -34,17 +34,17 @@ it('counts the bars of a waltz in threes', () => {
   expect(nextLine(waltz, 10.1, 1)).toEqual({ bar: 1, timeS: 11.5 });
 });
 
-describe('automaticBar', () => {
-  const at = (bars: number, cues: Cues = {}, entryBar = 0): Deck => ({
-    ...deck,
-    analysis: steadyTrack(120, { bars, cues }),
-    entryBar,
-  });
+const at = (bars: number, cues: Cues = {}, entryBar = 0): Deck => ({
+  ...deck,
+  analysis: steadyTrack(120, { bars, cues }),
+  entryBar,
+});
 
-  it('is the last phrase line with room for the mix', () => {
+describe('automaticBar', () => {
+  it('is the last line with room for the mix', () => {
     expect(automaticBar(at(128), 16, Infinity)).toBe(112);
-    expect(automaticBar(at(127), 16, Infinity)).toBe(104);
-    expect(automaticBar(at(127), 8, Infinity)).toBe(112);
+    expect(automaticBar(at(127), 16, Infinity)).toBe(108);
+    expect(automaticBar(at(127), 8, Infinity)).toBe(116);
   });
 
   it('respects the mix-out cue and the demo limit', () => {
@@ -52,16 +52,47 @@ describe('automaticBar', () => {
     expect(automaticBar(at(128, {}, 12), 16, 32)).toBe(48);
   });
 
+  it('gives a short mix all of the song until it fades away, or its beat is a guess', () => {
+    const cues = { mixOutBar: 92, outroBar: 108 };
+    expect(automaticBar(at(128, cues), 8, Infinity)).toBe(100);
+    expect(automaticBar(at(128, { ...cues, clearUntilBar: 106 }), 8, Infinity)).toBe(96);
+  });
+
   it('ignores a mix-out cue that the track has passed when it comes in', () => {
     expect(automaticBar(at(128, { mixOutBar: 60 }, 64), 16, Infinity)).toBe(112);
   });
 
   it('settles for a shorter mix rather than cut the time alone below a phrase', () => {
-    expect(automaticBar(at(37, {}, 12), 16, Infinity)).toBe(24);
-    expect(automaticBar(at(40, {}, 12), 16, Infinity)).toBe(24);
+    expect(automaticBar(at(35, {}, 12), 16, Infinity)).toBe(24);
+    expect(automaticBar(at(36, {}, 12), 16, Infinity)).toBe(20);
   });
 
   it('settles for a shorter mix rather than none', () => {
-    expect(automaticBar(at(30, {}, 10), 16, Infinity)).toBe(16);
+    expect(automaticBar(at(30, {}, 10), 16, Infinity)).toBe(20);
+  });
+});
+
+describe('finalBar', () => {
+  const options = { leaving: 'end', maxSoloBars: Infinity, handoverS: 0 } as const;
+  const underTheBand = (deck: Deck, overBars = 4) => finalBar(deck, { ...options, overBars });
+
+  it('lets a song play to its last bar before a cut, whatever happens there', () => {
+    const cues = { outroBar: 88, clearUntilBar: 92 };
+    expect(finalBar(at(101, cues), { ...options, overBars: 0 })).toBe(100);
+  });
+
+  it.each([
+    ['its last line', {}, 100],
+    ['the line where it fades away', { outroBar: 96 }, 96],
+    ['a line in its last 8 bars, when it fades away for longer', { outroBar: 80 }, 96],
+    ['the line before its beat is a guess', { outroBar: 96, clearUntilBar: 82 }, 80],
+  ])('silences a song of 101 bars under our band on %s', (_, cues, silentBar) => {
+    expect(underTheBand(at(101, cues))).toBe(silentBar - 4);
+    expect(underTheBand(at(101, cues), 2)).toBe(silentBar - 2);
+  });
+
+  it('leaves a song alone for a phrase before the band joins in, also when it cools down early', () => {
+    const cooling = at(128, { mixOutBar: 28 }, 20);
+    expect(finalBar(cooling, { ...options, leaving: 'cooldown', overBars: 4 })).toBe(28);
   });
 });

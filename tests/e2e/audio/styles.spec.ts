@@ -116,9 +116,7 @@ const song = (options: object = {}) =>
 /** With this one the DJ begins with the touch in question. */
 const seedFor = (style: TouchStyle) =>
   firstSeed(
-    (seed) =>
-      chooseTouch(steady(124), { last: null, maxBeats: 12 }, seededRandom(seed + LIFT_BAR))
-        ?.style === style,
+    (seed) => chooseTouch(steady(124), null, seededRandom(seed + LIFT_BAR)).style === style,
   );
 
 for (const style of ['throw', 'bassOut', 'riser', 'stutter'] as const)

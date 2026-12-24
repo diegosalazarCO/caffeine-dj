@@ -72,6 +72,9 @@ describe('room for the mix', () => {
     expect(styleOf(steadyTrack(120, { bars: 80 }), steadyTrack(120))).toEqual(['blend', 64]);
     expect(styleOf(steadyTrack(120, { bars: 79 }), steadyTrack(120))).toEqual(['blend', 32]);
     expect(styleOf(steadyTrack(120, { bars: 71 }), steadyTrack(120))).toEqual(['brakeCut', 4]);
+    // From bar 71 on the beat is a guess.
+    const unclear = steadyTrack(120, { cues: { clearUntilBar: 71 } });
+    expect(styleOf(unclear, steadyTrack(120))).toEqual(['brakeCut', 4]);
   });
 
   it('leaves the next track a phrase alone before it has to mix out', () => {
@@ -117,6 +120,20 @@ describe('the next track', () => {
     });
     expect(mix.incoming.segments[0]!.sourceS).toBeCloseTo((entryBar * 240) / bpm, 9);
     expect(arriving.entryBar).toBe(32);
+  });
+
+  it.each([
+    ['sweep', 'at the end', 32, 8, 24],
+    ['sweep', 'at the end, and starts late for it', 4, 8, -4],
+    ['blend', 'in the middle, where the songs change places', 16, 16, 8],
+    ['blend', 'in the middle, and starts late for it', 4, 16, -4],
+  ] as const)('lands its drop in a %s %s', (preset, _, dropBar, bars, entryBar) => {
+    const next = steadyTrack(120, { cues: { mixInBar: dropBar, dropBar } });
+    const { mix, arriving } = mixInto(steadyTrack(120), next, { preset, maxBars: bars });
+    const [first] = arriving.segments;
+    expect(first.atS).toBeCloseTo(mix.startS + 2 * Math.max(0, -entryBar), 9);
+    expect(first.sourceS).toBe(2 * Math.max(0, entryBar));
+    expect(arriving.entryBar).toBe(entryBar + bars);
   });
 
   it('starts at its drop and at its own speed after a brake', () => {

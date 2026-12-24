@@ -105,9 +105,10 @@ function lateLine(live: Deck, earliestS: number): BarLine {
 
 /** Loops only where the music really runs out. Passing the demo's solo limit is no reason to. */
 function holdWhenLate(state: Cruising, nowS: number): Step | null {
-  const { live, next, preset } = state;
+  const { live, next } = state;
   if (next.status === 'ready') return null;
-  const planned = automaticBar(live, automaticMixBars(preset, live.analysis), Infinity);
+  // However late the next track is, it comes in with a short mix.
+  const planned = automaticBar(live, 8, Infinity);
   const ahead = planned > live.entryBar && timeOfBar(live, planned) >= nowS + MIN_LEAD_S;
   const endBar = ahead ? planned : Math.max(1, wholeBars(live.analysis));
   return nowS < timeOfBar(live, endBar) - HOLD_BEFORE_S ? null : startHold(state, endBar, nowS);

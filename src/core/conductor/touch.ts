@@ -4,20 +4,15 @@ import { seededRandom } from '../lib/random.ts';
 import { chooseTouch } from '../touches.ts';
 import { hasClearBeat } from '../track.ts';
 import { echoS } from '../transition.ts';
-import { COMMIT_BARS, EFFECT_LEAD_S, type Cruising, type Step } from './state.ts';
+import { EFFECT_LEAD_S, type Cruising, type Step } from './state.ts';
 
 /** Bars between two touches of one song. More often, it would be about the DJ and not about the song. */
 const REST_BARS = 16;
 
 /**
- * Bars that a touch may take before a lift. It is sent a bar ahead, and from then on no mix can begin before it is over.
- * So neither that bar nor the touch may hold a line on which Mix Next could have come in.
- */
-const roomBefore = (lift: number) => (lift % COMMIT_BARS || COMMIT_BARS) - 1;
-
-/**
  * Leads into the next chorus of the song that plays, or whatever else makes it fuller there. Only on `auto`: whoever
- * chose a style gets that and nothing more.
+ * chose a style gets that and nothing more. Lifts lie on lines, and a touch and the bar in which it is sent are shorter
+ * than a line, so Mix Next never waits for one.
  */
 export function touchUp(state: Cruising, nowS: number): Step | null {
   const { live, preset, maxSoloBars, build, touched, mixRequested } = state;
@@ -28,15 +23,11 @@ export function touchUp(state: Cruising, nowS: number): Step | null {
   const { liftBars, dropBar } = analysis.cues ?? {};
   // The cues of the demo were set by ear, and name only its best moment.
   const lifts = liftBars ?? (dropBar === undefined ? [] : [dropBar]);
-  const bar = lifts.find(
-    (lift) => lift >= from && lift <= to && roomBefore(lift) > 0 && timeOfBar(live, lift) > nowS,
-  );
+  const bar = lifts.find((lift) => lift >= from && lift <= to && timeOfBar(live, lift) > nowS);
   if (bar === undefined) return null;
 
   const { beatsPerBar } = analysis.grid;
-  const wanted = { last: state.lastTouch, maxBeats: roomBefore(bar) * beatsPerBar };
-  const touch = chooseTouch(analysis, wanted, seededRandom(state.seed + bar));
-  if (!touch) return null;
+  const touch = chooseTouch(analysis, state.lastTouch, seededRandom(state.seed + bar));
   const first = bar * beatsPerBar - touch.beats;
   const startS = timeOfBeat(live, first);
   // A bar ahead is early enough for a late timer. If even that was missed, the song goes on as it is.

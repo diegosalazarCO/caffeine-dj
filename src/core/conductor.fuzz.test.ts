@@ -12,7 +12,7 @@ import { bandPlaysAlone, FakeMixer } from './fake-mixer.ts';
 import { playedTrack, seededRandom, SOUNDS, steadyTrack } from './fake-tracks.ts';
 import { indexOfValue } from './lib/series.ts';
 import type { Mix, PlanStyle } from './plan.ts';
-import type { TrackAnalysis } from './track.ts';
+import type { Cues, TrackAnalysis } from './track.ts';
 
 /** About 80 mixes each. Raise it to 1000 for a while after changing the conductor. */
 const SETS = 100;
@@ -242,6 +242,10 @@ class RandomSet {
     const bar = beat / live.grid.beatsPerBar;
     if (Math.abs(bar - Math.round(bar)) > 1e-4)
       throw new Error(`${this.where()}: T0 falls on bar ${bar}`);
+    const beatsOver = plan.drums?.aloneBeats[0] ?? (plan.beatMatched && plan.beats);
+    const { clearUntilBar = Infinity } = live.cues ?? {};
+    if (beatsOver && bar + beatsOver / live.grid.beatsPerBar > clearUntilBar + 1e-4)
+      throw new Error(`${this.where()}: ${plan.style} follows a beat that is a guess`);
     if (incoming.segments.some(({ rate }) => rate < 0.9 - 1e-9 || rate > 1.1 + 1e-9))
       throw new Error(`${this.where()}: stretched too far`);
     if (!plan.beatMatched) {
@@ -259,16 +263,17 @@ class RandomSet {
     this.report.worstPairMs = Math.max(this.report.worstPairMs, this.worstPairMs(mix, next));
   }
 
-  /** Distance from each beat of the live track to the beat of the next one that belongs to it. */
-  private worstPairMs({ plan, beatTimesS, incoming }: Mix, next: TrackAnalysis): number {
-    const nextBeats = beatTimesS.map((beatS) => {
+  /** Distance from each beat of the live track to the beat of the next one that belongs to it, once that plays. */
+  private worstPairMs({ beatTimesS, incoming }: Mix, next: TrackAnalysis): number {
+    const together = beatTimesS.filter((beatS) => beatS >= incoming.segments[0]!.atS - 1e-9);
+    const nextBeats = together.map((beatS) => {
       const segment = incoming.segments.findLast(({ atS }) => atS <= beatS + 1e-9)!;
       return beatIn(next, segment.sourceS + (beatS - segment.atS) * segment.rate);
     });
     const first = Math.round(nextBeats[0]!);
     if (first % next.grid.beatsPerBar)
       throw new Error(`${this.where()}: comes in on beat ${first}`);
-    const ratio = Math.round((2 * (nextBeats.at(-1)! - first)) / plan.beats) / 2;
+    const ratio = Math.round((2 * (nextBeats.at(-1)! - first)) / (together.length - 1)) / 2;
     if (![0.5, 1, 2].includes(ratio)) throw new Error(`${this.where()}: ratio ${ratio}`);
     const beatMs = 60_000 / next.grid.bpm;
     return Math.max(...nextBeats.map((beat, i) => Math.abs(beat - first - i * ratio) * beatMs));
@@ -293,9 +298,7 @@ class RandomSet {
       confidence: this.chance(0.1) ? 0.2 : 0.9,
       feel: this.chance(0.1) ? 'triplet' : 'straight',
       sound: this.chance(0.9) ? Object.values(SOUNDS)[Math.floor(3 * this.random())] : undefined,
-      cues: this.chance(0.5)
-        ? { dropBar: 32, liftBars: [12, 32, 51, 80], mixOutBar: this.chance(0.5) ? 61 : undefined }
-        : {},
+      cues: this.chance(0.5) ? this.cues() : {},
     } as const;
     if (this.chance(0.7)) return steadyTrack(bpm, options as Parameters<typeof steadyTrack>[1]);
     return playedTrack(bpm, this.random, {
@@ -303,6 +306,15 @@ class RandomSet {
       bars: Math.ceil(options.bars),
       looseS: 0.003,
     });
+  }
+
+  /** An early drop makes the song start late in a mix. */
+  private cues(): Cues {
+    return {
+      ...{ dropBar: this.chance(0.5) ? 4 : 32, liftBars: [12, 32, 52, 80] },
+      ...(this.chance(0.5) && { mixOutBar: 60, outroBar: 76 }),
+      ...(this.chance(0.5) && { clearUntilBar: 78 }),
+    };
   }
 
   private chance(share: number) {
