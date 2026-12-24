@@ -54,7 +54,7 @@ search these three homes, and extend what is there:
 | --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/core/lib/` | Pure maths and signal processing, usable everywhere | `stats.ts`: `quantile`, `mean`, `roundTo`. `fft.ts`: `PowerSpectrum`. `signal.ts`: `autocorrelation`, `movingMean`, `peakOffset`. `decibels.ts`: `dbToGain`, `gainToDb`, `dbToPower`, `powerToDb`. `series.ts`: `valueAtIndex`, `indexOfValue`. `path.ts`: `bestPath`, `highest`. `same.ts`: `isSame` compares plain data. `share.ts`: `asShare`, `partWay`, `smoothStep`. `time.ts`: `minutes`. `random.ts`: `seededRandom`, `drawnInTurn`. `names.ts`: `plain`, `nameOf`, `artistsIn`, how names of songs and artists are compared |
 | `shared/`       | Node-only helpers                                   | `ffmpeg.ts`: `ffmpeg`, `probe`, `filterLog`, `decodeMono`, `decodeMonoWithLog`, `audioInput`. `ears.ts`: `soundOf`, what the listening model hears in a song. `loudness.ts`: ffmpeg's loudness and peak. `programs.ts`: a clean environment for other programs. `wav.ts`: `encodeWav`, `decodeWav`                                                                                                                                                                                                                                   |
-| `src/ui/lib/`   | Svelte actions and small shared components          | `downloads.svelte.ts`: `Downloads`, `describeDownload`. `mac.ts`: `isNearlyFull`, `hasWork`, `adviceFor`. `hold.ts`, `keys.ts`, `moods.ts`, `motion.ts`, `pad.ts`, `remixes.ts`, `words.ts`, and the drawing of cables in `wire.ts` and `plug.ts`. The figure has a folder of its own, `src/ui/leg/`, see the `mobile-ui` skill                                                                                                                                                                                                      |
+| `src/ui/lib/`   | Svelte actions and small shared components          | `downloads.svelte.ts`: `Downloads`, `describeDownload`. `focus.ts`: `focusOn`, where the keyboard goes when its button is gone. `mac.ts`: `hasWork`, `adviceFor`. `styles.ts`: `STYLE_TILES`, `LAYER_NAMES`. `hold.ts`, `keys.ts`, `moods.ts`, `motion.ts`, `pad.ts`, `remixes.ts`, `words.ts`, and the drawing of cables in `wire.ts` and `plug.ts`. The figure has a folder of its own, `src/ui/leg/`, see the `mobile-ui` skill                                                                                                   |
 
 - A helper for one layer stays in that layer: `src/sources/download.ts` is how every source fetches. It gives up
   after 20 seconds of silence, never on a slow line, and tells "try again later" from a refusal.
@@ -76,12 +76,30 @@ when a second implementation or a test double needs it. `LibrarySource` implemen
 session and `Studio` for `StudioWatch`. `src/sources` turns the bridge's `Crate` into the port's
 `Crate`: they share a name and not a shape. Test doubles sit beside what they stand in for and are
 called `fake-*.ts`: `fake-mixer.ts` checks every order it gets, `fake-tracks.ts` makes steady and human tracks,
-`fake-server.ts` answers for the web server.
-Only tests import them.
+`fake-server.ts` answers for the web server, `fake-pack.ts` makes up loops for the live Remixer and `fake-player.ts` refuses
+what the real one could not play.
+Only tests import them, and the stage page for screenshots. The same goes for `src/core/jam/measures.ts`.
 
 The transition plan is the most important boundary. The conductor returns **data** (which parameter,
 from what value, to what value, at which beat, along which curve) and `src/audio` plays that data. The
 core never holds an audio node, and the audio layer never decides when to mix.
+
+## Two DJs, one app
+
+`main.ts` gives the studio a `Booth` (`src/app/booth.ts`), which decides who plays. The demo has a plain `Session` and never sees
+a loop. Without loops on the Mac the Booth hands everything on to its `Session`, and the tests of `Session` run
+through a Booth too (`*-in-booth.test.ts`).
+
+| Part of the live Remixer                           | Where                                                                        |
+| -------------------------------------------------- | ---------------------------------------------------------------------------- |
+| What a pack is, and which loops fit each other     | `src/core/jam/loops.ts`                                                      |
+| The DJ, a pure function                            | `src/core/jam/`, see `references/jam.md` in the `conductor` skill            |
+| Its ports: `LoopPlayer`, `LoopSource`, `NightBook` | `src/core/jam/ports.ts`                                                      |
+| One evening: files, decoding, taps, Build          | `src/app/jam.ts`, `shelf.ts`                                                 |
+| What the screen gets                               | `src/app/jam-view.ts` has the types, `describe-jam.ts` fills them            |
+| The sound                                          | `src/audio/loop-rig.ts`, `evening.ts`, `strand.ts`, `strand-plan.ts`         |
+| Loops from the Mac, and the last evenings          | `src/sources/pad-source.ts`, `src/platform/nights.ts`                        |
+| The pads                                           | `src/ui/Board.svelte`, `BoardPad.svelte`, `StylePads.svelte`, `lib/board.ts` |
 
 ## Conventions
 

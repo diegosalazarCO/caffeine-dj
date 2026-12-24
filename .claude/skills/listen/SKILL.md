@@ -68,6 +68,25 @@ from the change. `--songs <folder>` is for a cache that does not lie beside its 
 - `maybe half a beat off` counts pairs whose drums agree better half a beat away. Some are only off-beat hi-hats, so a few
   are normal (16 of 140). If the number rises, look for grids on the wrong half of the beat.
 
+## An evening of the live Remixer
+
+```bash
+npm run render-jam -- <folder of the pack> /tmp/evening.wav --minutes 10 --seed 1 --touches "60 style cumbia, 90 layer drums, 120 guest, 150 drop"
+npm run score-jam -- <folder of the pack>/pack.json
+```
+
+`render-jam` plays the real DJ, the real Booth and the real loops, about 15 times as fast as they sound, and `--json` keeps every clip. The same seed
+and touches give the same evening, so render it before and after a change. Each stretch of one tempo is measured by itself, because
+the grid of beats begins anew after a change of tempo.
+
+- `player.late` has to be 0 and `mostBytes` under 115,000,000.
+- In a break the band plays with a riff or a voice, usually 1 to 4 LU below the median and 7 at the lowest, and a peak is up to 5 above. That is the
+  form of the music. A band alone is a hole, unless the listener made it or it is the two bars between two tempos.
+- The only silences are the first half second, the two beats before a cut into another style, 0.8 to 1.1 s, and up to 4 bars after the listener took out the last
+  layer. Before a drop a rise fills the two beats: a silence there means that the rise is missing.
+- `score-jam` makes no sound: 400 evenings in twenty seconds, for how varied they are and whether a rule breaks.
+- A pack with sounds of the owner's songs lies outside the repository, and so must the WAV and the report.
+
 ## Compare, do not judge alone
 
 A number means little by itself. Measure the same excerpt before and after your change and report both.

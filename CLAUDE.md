@@ -18,18 +18,20 @@ Pages, and their personal website has a project and a post about it.
 
 ## Commands
 
-| Command                                   | Does                                                                                |
-| ----------------------------------------- | ----------------------------------------------------------------------------------- |
-| `npm run dev`                             | Dev server                                                                          |
-| `npm run check`                           | Format, types, layers, unit tests, build, guardrails. Must pass before every commit |
-| `npm run e2e`                             | Browser tests against the build, served like GitHub Pages                           |
-| `npm run format`                          | Fix formatting                                                                      |
-| `npm run render-set -- <file>`            | Play the real demo set into a WAV and list its mixes                                |
-| `npm run score-analyser -- <file>`        | Score the beat analyser on songs whose answers are known                            |
-| `npm run score-drift -- <cache>`          | Score the beat maps on songs of the library that are made to drift like a band      |
-| `npm run score-set -- <cache>`            | Play simulated nights on a real library and score what the DJ decides               |
-| `npm run score-mixes -- <cache> <folder>` | Render real pairs of a library and measure how their mixes are heard                |
-| `node scripts/listen.ts <file>`           | Measure audio and draw its spectrogram                                              |
+| Command                                      | Does                                                                                     |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `npm run dev`                                | Dev server                                                                               |
+| `npm run check`                              | Format, types, layers, unit tests, build, guardrails. Must pass before every commit      |
+| `npm run e2e`                                | Browser tests against the build, served like GitHub Pages                                |
+| `npm run format`                             | Fix formatting                                                                           |
+| `npm run render-set -- <file>`               | Play the real demo set into a WAV and list its mixes                                     |
+| `npm run score-analyser -- <file>`           | Score the beat analyser on songs whose answers are known                                 |
+| `npm run score-drift -- <cache>`             | Score the beat maps on songs of the library that are made to drift like a band           |
+| `npm run score-set -- <cache>`               | Play simulated nights on a real library and score what the DJ decides                    |
+| `npm run score-mixes -- <cache> <folder>`    | Render real pairs of a library and measure how their mixes are heard                     |
+| `npm run score-jam -- <pack.json>`           | Play simulated evenings of the live Remixer and check that they differ and break no rule |
+| `npm run render-jam -- <pack folder> <file>` | Play an evening of the live Remixer into a WAV and measure it                            |
+| `node scripts/listen.ts <file>`              | Measure audio and draw its spectrogram                                                   |
 
 If `node_modules` is missing or older than `package-lock.json`, run `npm ci --ignore-scripts`.
 

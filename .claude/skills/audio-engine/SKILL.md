@@ -19,17 +19,18 @@ Ears (change nothing, for what moves with the sound)
   one AnalyserNode after each strip, the band's too, and one after the volume
 ```
 
-| File in `src/audio`                               | Does                                                                                                                          |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `web-mixer.ts`                                    | The `Mixer` port: turns every `SoundCommand` into calls on the decks and the rack                                             |
-| `engine.ts`                                       | Loads the worklets, builds two decks and the rack, once, after the first `resume`                                             |
-| `sound-deck.ts`, `stretch-deck.ts`                | A deck that survives a broken player, and the player itself                                                                   |
-| `deck-strip.ts`                                   | The lanes of a plan on one deck                                                                                               |
-| `drummer.ts`                                      | Our own band in a bridge, through a third `DeckStrip`. Its sounds, 10 MB, are made in small slices while the first song plays |
-| `master-rack.ts`, `build.ts`, `pad.ts`, `echo.ts` | What the listener plays with                                                                                                  |
-| `ears.ts`                                         | How strong each deck is in 32 bands, as the listener hears it with their effects                                              |
-| `params.ts`                                       | The only code that draws curves on an `AudioParam`                                                                            |
-| `effects.ts`, `worklets/`                         | One constructor and one thin shell per kernel in `src/core/dsp/`                                                              |
+| File in `src/audio`                                        | Does                                                                                                                          |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `web-mixer.ts`                                             | The `Mixer` port: turns every `SoundCommand` into calls on the decks and the rack                                             |
+| `engine.ts`                                                | Loads the worklets, builds two decks and the rack, once, after the first `resume`                                             |
+| `sound-deck.ts`, `stretch-deck.ts`                         | A deck that survives a broken player, and the player itself                                                                   |
+| `deck-strip.ts`                                            | The lanes of a plan on one deck                                                                                               |
+| `drummer.ts`                                               | Our own band in a bridge, through a third `DeckStrip`. Its sounds, 10 MB, are made in small slices while the first song plays |
+| `loop-rig.ts`, `evening.ts`, `strand.ts`, `strand-plan.ts` | The loops of the live Remixer, through a `DeckStrip` of their own into the output of the band, see below                      |
+| `master-rack.ts`, `build.ts`, `pad.ts`, `echo.ts`          | What the listener plays with                                                                                                  |
+| `ears.ts`                                                  | How strong each deck is in 32 bands, as the listener hears it with their effects                                              |
+| `params.ts`                                                | The only code that draws curves on an `AudioParam`                                                                            |
+| `effects.ts`, `worklets/`                                  | One constructor and one thin shell per kernel in `src/core/dsp/`                                                              |
 
 - **Two owners, no shared parameters.** With one rack for both, the listener's thumb and the conductor
   would fight over the same knob in the middle of a mix, and the conductor could not thin out one track
@@ -99,6 +100,28 @@ A high-pass at rest sits at 10 Hz: sending it to 0 clicks loudly a third of a se
 - One plan may begin on the beat where another ends. The last 5 ms before it still belong to the first, so
   `DeckStrip` starts a lane no earlier than it came to rest. Without that the bass jumped at 3.9e-2.
 
+## Loops of the live Remixer
+
+`LoopRig` plays a `Score` from `src/core/jam/score.ts`: which sound of which layer goes from which beat to which. Every sound has its own gain, and all of them
+share one strip into `drummer.output`, so the pad, Build, the limiter and the ears need no change.
+
+- **Send a whole score, and only what is new gets scheduled.** The same score twice schedules nothing. Whatever is missing in the new one
+  fades out just before its first beat.
+- **Native loop points, rate 1.** A beat is a whole number of frames, and a start gets 1/4096 of a frame more, or rounding would begin it one frame early.
+  Over ten minutes with three changes of tempo all 1152 beats were on their frame.
+- **An edge ends on the line:** 5 ms for most layers, 12 for bass, 30 for a voice. The old sound is silent when the new one is at full level.
+- **What is less than 20 ms away is late.** It starts in the middle, in phase with the others, and counts in `report.late`.
+- **Chromium decodes Opus in WebM 24 frames short and 24 frames early,** Safari's engine does not. Each file has 0.1 s on both sides for that. A decoded loop has to hold
+  `lead + beats`, and nothing may rely on the frames after it.
+- **`closeSeam`** blends the last 10 ms of a loop into what lies before its first beat. Without it going round clicked at 4.9e-4, with it at 5.5e-7.
+- **Mono loops need `channelCount: 2` and `channelCountMode: 'explicit'`** on their gain, or they play on the left only.
+- **Safari does not empty the `ArrayBuffer` that it decodes,** so let go of it yourself.
+- **A gesture that has not begun can be taken back.** `DeckStrip.follow` returns how, and it only works for the last one. So `Evening` takes back all that lie ahead and
+  sends them again in the order of time. What begins before the line of the score stays, also if the score does not name it: a throw of one beat is over by then. Leave no stray value behind: one forgotten ramp cut the echo of the end off, 28 dB down.
+- **The echo of the pad learns every change of tempo at once,** however far ahead it is, because no other score may follow. Each `setBeat` takes back what was told for later.
+- `leave()` rings for 3 s. A new evening may load and begin during that time, and gets a strip of its own.
+- Seven loops cost no more than a mix of two songs: 1565 to 1804 ms for 30 s in Chromium, against 1851 to 1866.
+
 ## Memory
 
 Count megabytes, not buffers. Five minutes of stereo at 48 kHz is 115 MB, and decoding briefly needs
@@ -109,6 +132,8 @@ twice that. So:
 - While playing, drop chunks the playhead has passed, but keep the last 48 s: a hold loop goes back up to 8 bars.
 - `SoundDeck` keeps the encoded file, a few MB, to rebuild a player that broke. In a test the music was back
   after 0.4 s, on the beat.
+- All loops together count as one decoded track, 115,000,000 bytes at most (`MOST_DECODED_BYTES`). `Shelf` decodes the most urgent first, and `Booth`
+  lets a second song in only when the loops have gone.
 - Create exactly two decks for the life of the app and reuse them.
 - Refuse files longer than 10 minutes with a friendly message, until there is segmented decoding.
 
@@ -117,14 +142,16 @@ twice that. So:
 `tests/e2e/audio/` plays the real engine in an `OfflineAudioContext`, from a production build served under
 `/caffeine-dj/`. Its own Vite config keeps the harness out of `dist/`, and the renders stay in `test-results/`.
 
-| File            | Does                                                                                                 |
-| --------------- | ---------------------------------------------------------------------------------------------------- |
-| `set.ts`        | Plays a whole set through the real `Session` and `WebMixer`, with gestures, 4x real time             |
-| `live.ts`       | The same in real time after a click, with a pause or a broken deck                                   |
-| `tracks.ts`     | Makes the music: every kick is known. `droneHz` makes one endless note, for finding clicks           |
-| `measure.ts`    | Kick errors, attacks, clicks                                                                         |
-| `*.spec.ts`     | `deck`, `rack`, `set`, `styles` and `live`. Each test leaves its numbers in the report as `measured` |
-| `render-set.ts` | `npm run render-set -- /tmp/demo.wav --minutes 6`: the real demo as WAV, and its mixes               |
+| File                      | Does                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `set.ts`                  | Plays a whole set through the real `Session` and `WebMixer`, with gestures, 4x real time                      |
+| `live.ts`                 | The same in real time after a click, with a pause or a broken deck                                            |
+| `tracks.ts`               | Makes the music: every kick is known. `droneHz` makes one endless note, for finding clicks                    |
+| `measure.ts`              | Kick errors, attacks, clicks                                                                                  |
+| `*.spec.ts`               | `deck`, `rack`, `set`, `styles`, `live` and `loops`. Each test leaves its numbers in the report as `measured` |
+| `loops.ts`                | The same for the loops of the live Remixer, with made-up ones                                                 |
+| `jam.ts`, `render-jam.ts` | `npm run render-jam`: a whole evening of the live Remixer with a real pack, see the `listen` skill            |
+| `render-set.ts`           | `npm run render-set -- /tmp/demo.wav --minutes 6`: the real demo as WAV, and its mixes                        |
 
 For each change, extend a test there and hold these:
 
