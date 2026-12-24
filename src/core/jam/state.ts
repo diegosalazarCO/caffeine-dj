@@ -109,11 +109,15 @@ export interface NextChapter {
   /** Known only once the end of the chapter before leads up to it. */
   readonly way: Way | null;
   readonly tapped: boolean;
+  /** It was open already when a tap took it back. So `places` are dealt for it, and the phone may hold their files. */
+  readonly isDealt?: boolean;
 }
 
 export interface Wait {
   readonly tap: Tap;
   readonly sounds: readonly SoundId[];
+  /** Only for a style: the hand that these loops are of. */
+  readonly hand?: Hand;
 }
 
 export interface Asked {

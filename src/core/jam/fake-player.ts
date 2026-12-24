@@ -121,7 +121,9 @@ export class FakePlayer implements LoopPlayer {
         ...score.clips,
       ],
       gestures: [
-        ...gestures,
+        ...gestures.filter(
+          (sent) => sent.at < score.from || score.gestures.some((gesture) => isSame(sent, gesture)),
+        ),
         ...score.gestures.filter((gesture) => !gestures.some((sent) => isSame(sent, gesture))),
       ],
     };
@@ -206,15 +208,17 @@ function expectOneInEachLayer(clips: readonly Clip[]) {
   }
 }
 
-/** One that was sent stays in every score until it is over, as it was. */
+/** One that has begun stays in every score until it is over, as it was. */
 function expectSameGestures({ from, gestures }: Score, sent: readonly Gesture[]) {
-  for (const old of sent)
-    if (old.at + old.beats > from && !gestures.some((gesture) => isSame(gesture, old)))
-      throw new Error(`the gesture at beat ${old.at} changed after it was sent`);
+  for (const old of sent) {
+    const isOn = old.at < from && old.at + old.beats > from;
+    if (isOn && !gestures.some((gesture) => isSame(gesture, old)))
+      throw new Error(`the gesture at beat ${old.at} changed after it began`);
+  }
   for (const gesture of gestures) {
     if (sent.some((old) => isSame(gesture, old))) continue;
     if (gesture.at < from) throw new Error(`a gesture at beat ${gesture.at} starts in the past`);
     if (gesture.at >= from + GESTURES_AHEAD_BEATS)
-      throw new Error(`a gesture at beat ${gesture.at} was sent too early to be taken back`);
+      throw new Error(`a gesture at beat ${gesture.at} was sent too early`);
   }
 }

@@ -93,11 +93,8 @@ export class WebMixer implements Mixer {
         decks[command.deck].play(command.segment);
         return this.followTempo(command.deck, command.segment);
       case 'touch':
-        return decks[command.deck].strip.follow(
-          command.touch.lanes,
-          command.beatTimesS,
-          command.echoS,
-        );
+        decks[command.deck].strip.follow(command.touch.lanes, command.beatTimesS, command.echoS);
+        return;
       case 'loop': {
         const { deck, segment, fromSourceS: fromS, toSourceS: toS } = command;
         return decks[deck].play(segment, { fromS, toS });

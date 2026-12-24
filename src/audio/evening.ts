@@ -8,13 +8,7 @@ import {
   type Sound,
   type SoundId,
 } from '../core/jam/loops.ts';
-import {
-  frameOf,
-  GESTURES_AHEAD_BEATS,
-  type Clip,
-  type Gesture,
-  type Score,
-} from '../core/jam/score.ts';
+import { frameOf, type Clip, type Score } from '../core/jam/score.ts';
 import { isSame } from '../core/lib/same.ts';
 import type { Lanes } from '../core/plan.ts';
 import { touchOf } from '../core/touches.ts';
@@ -29,6 +23,13 @@ export interface Held {
   readonly sound: Sound;
   buffer: AudioBuffer | null;
   loaded: Promise<void>;
+}
+
+/** A gesture that has not begun, so that it can still be taken back. */
+interface Pending {
+  readonly lanes: Lanes;
+  readonly beatTimesS: readonly number[];
+  readonly takeBack: () => void;
 }
 
 /** The fader of the strip opens before anything can sound. */
@@ -66,8 +67,8 @@ export class Evening {
   private strands: Strand[] = [];
   /** Clips of the last score whose sound was not there. */
   private missing: ReadonlySet<string> = new Set();
-  /** Those that have been sent and are not over. */
-  private gestures: readonly Gesture[] = [];
+  /** In the order of time, as a strip only takes back the last one. */
+  private pending: readonly Pending[] = [];
   /** From which frame on the pad echoes in time with which room. */
   private readonly paces = new Map<number, RoomId>();
 
@@ -132,6 +133,8 @@ export class Evening {
     }
     const lineS = lineFrame / SAMPLE_RATE;
     const beatTimesS = Array.from({ length: 7 }, (_, i) => lineS + i * ECHO_S);
+    // A throw that was still to come would hold the sends back until it is over, and the band would leave without echo.
+    this.takeBack(({ beatTimesS: [startS] }) => startS! >= lineS);
     this.strip.follow(LEAVING, beatTimesS, ECHO_S);
     await clockReaches(this.ctx, lineS + LEAVE_S);
   }
@@ -167,32 +170,41 @@ export class Evening {
     return [...this.missing].filter((name) => !before.has(name)).length;
   }
 
-  /** Each one once, because a strip takes nothing back. One that comes too late would jump, so it is left out. */
-  private gesture({ from, tempo, gestures }: Score, nowFrame: number): void {
-    const fresh = gestures.filter(
-      (gesture) =>
-        !this.gestures.some((sent) => isSame(sent, gesture)) &&
-        frameOf(tempo, gesture.at) >= nowFrame + LEAD_FRAMES,
-    );
-    for (const { at, beats, lanes } of fresh) {
-      const beatTimesS = Array.from(
-        { length: beats + 1 },
-        (_, i) => frameOf(tempo, at + i) / SAMPLE_RATE,
-      );
-      this.strip.follow(lanes, beatTimesS, ECHO_S);
-    }
-    this.gestures = [...this.gestures, ...fresh].filter(({ at, beats }) => at + beats > from);
+  /** What has begun stays as it is. One that comes too late would jump, so it is left out. */
+  private gesture({ tempo, gestures }: Score, nowFrame: number): void {
+    const isAhead = ({ beatTimesS: [startS] }: Pick<Pending, 'beatTimesS'>) =>
+      startS! * SAMPLE_RATE >= nowFrame + LEAD_FRAMES;
+    const wanted = gestures
+      .map(({ at, beats, lanes }) => {
+        const frames = Array.from({ length: beats + 1 }, (_, i) => frameOf(tempo, at + i));
+        return { lanes, beatTimesS: frames.map((frame) => frame / SAMPLE_RATE) };
+      })
+      .filter(isAhead)
+      .toSorted((a, b) => a.beatTimesS[0]! - b.beatTimesS[0]!);
+    this.pending = this.pending.filter(isAhead);
+    const sent = this.pending.map(({ lanes, beatTimesS }) => ({ lanes, beatTimesS }));
+    if (isSame(sent, wanted)) return;
+    this.takeBack(() => true);
+    this.pending = wanted.map(({ lanes, beatTimesS }) => ({
+      ...{ lanes, beatTimesS },
+      takeBack: this.strip.follow(lanes, beatTimesS, ECHO_S),
+    }));
+  }
+
+  /** All that begin from some time on. */
+  private takeBack(isOff: (gesture: Pending) => boolean): void {
+    for (const gesture of this.pending.filter(isOff).toReversed()) gesture.takeBack();
+    this.pending = this.pending.filter((gesture) => !isOff(gesture));
   }
 
   /** The echo of the pad follows the room. Each change takes back all later ones, so they are told again, in order. */
-  private keepPace({ from, tempo }: Score, nowFrame: number): void {
-    const soonFrame = frameOf(tempo, from + GESTURES_AHEAD_BEATS);
+  private keepPace({ tempo }: Score, nowFrame: number): void {
     // Where it was told of a change that will not come, it has to be told again.
     const lines = new Set([...tempo.map(({ frame }) => frame), ...this.paces.keys()]);
     for (const frame of [...lines].sort((a, b) => a - b)) {
       const { room } = tempo.findLast((stretch) => stretch.frame <= frame) ?? tempo[0]!;
       const isPast = frame < nowFrame && this.paces.size > 0;
-      if (isPast || frame > soonFrame || this.paces.get(frame) === room) continue;
+      if (isPast || this.paces.get(frame) === room) continue;
       for (const told of this.paces.keys()) if (told > frame) this.paces.delete(told);
       this.paces.set(frame, room);
       this.pad.setBeat(ROOMS[room].beatFrames / SAMPLE_RATE, frame / SAMPLE_RATE);

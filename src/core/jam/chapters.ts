@@ -241,9 +241,9 @@ export function openChapter(state: JamState, { atHand }: Loops, way: Way): JamSt
   const route = chapters.map((each) => each.style);
   const follow = (styles: readonly StyleId[], so: readonly StyleId[]) =>
     nextStyle({ styles, nights, route: so }, diceFor(state, 'style', so.length)) ?? null;
-  const places = dealAll({ ...state, chapters }, atHand, (other) =>
-    follow(pack.styles, [...route, other]),
-  );
+  const places = next.isDealt
+    ? state.places
+    : dealAll({ ...state, chapters }, atHand, (other) => follow(pack.styles, [...route, other]));
   const following = follow([...places.keys()], route) ?? style;
 
   // After a tap the first phrase begins on a line of 4 bars, and the drums lead up to it.

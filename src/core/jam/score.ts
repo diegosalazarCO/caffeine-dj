@@ -12,7 +12,7 @@ export interface Stretch {
   readonly room: RoomId;
 }
 
-/** Gestures cannot be taken back, so the DJ sends only those that begin within so many beats. */
+/** The DJ sends only those gestures that begin within so many beats. */
 export const GESTURES_AHEAD_BEATS = 8;
 
 /** One sound in one layer. Layer, sound, `from` and `anchor` together say which one it is, from score to score. */
@@ -50,8 +50,8 @@ export interface Score {
    */
   readonly clips: readonly Clip[];
   /**
-   * Those that begin before `from` + `GESTURES_AHEAD_BEATS` and are not over at `from`. They cannot be taken back, so later
-   * ones are not sent yet, and one that was sent stays as it was.
+   * Those that begin before `from` + `GESTURES_AHEAD_BEATS` and are not over at `from`. One that has begun stays as it was.
+   * One that begins at `from` or later is taken back when it is missing here.
    */
   readonly gestures: readonly Gesture[];
 }

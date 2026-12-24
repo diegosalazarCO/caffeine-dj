@@ -95,6 +95,20 @@ describe('what has to be there', () => {
     );
   });
 
+  it('has the rises and hits before anything that is only in the hand', () => {
+    const wants = wantsOf(state, nowFrame);
+    const written = new Set(state.clips.map(({ sound }) => sound));
+    const { hand, style } = state.chapters.at(-1)!;
+    const hands = [...hand.drums, ...hand.shakers, ...hand.riffs, ...hand.voices];
+    const spare = hands.filter((id) => !written.has(id)).map((id) => wants.indexOf(id));
+    const { room } = STYLE[style];
+    const effects = [...pack.effects.values()].filter((e) => e.kind === 'hit' || e.room === room);
+    expect(spare.length).toBeGreaterThan(3);
+    expect(Math.max(...effects.map(({ id }) => wants.indexOf(id)))).toBeLessThan(
+      Math.min(...spare),
+    );
+  });
+
   it('keeps the drums of the style that plays, while the next one is written already', () => {
     const early = new FakeEvening({ pack, seed: 4, nights: [] });
     early.start();

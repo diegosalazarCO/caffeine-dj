@@ -3,14 +3,15 @@
 import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../lib/random.ts';
 import { isSame } from '../lib/same.ts';
-import { chapterAt, lineAt, phraseAt } from './course.ts';
+import { isKept } from './arrange.ts';
+import { chapterAt, lineAt, phraseAt, phrasesOf } from './course.ts';
 import { anyTap, FakeEvening } from './fake-evening.ts';
 import { fakePack } from './fake-pack.ts';
 import { bedOf, fitsOver, openingOf } from './hand.ts';
 import { wantsOf, type JamState, type Tap } from './jam.ts';
 import type { Random } from './journey.ts';
-import { PAD_LAYERS, SAMPLE_RATE, STYLE, STYLES } from './loops.ts';
-import { heardAt, heardIn, type Heard } from './measures.ts';
+import { PAD_LAYERS, SAMPLE_RATE, STYLE, STYLES, type PadLayer } from './loops.ts';
+import { heardAt, heardIn, newKeysOverEcho, nightFrom, type Heard } from './measures.ts';
 import { beatOf, type Beat } from './score.ts';
 import { isComing, isIn } from './taps.ts';
 
@@ -153,10 +154,15 @@ describe('1,000 taps on layers at any moment', () => {
   it('wait for the new tempo between two of them, and there for the end of the echo', () => {
     const between = ins.filter(({ isBetween, from, bar }) => isBetween && from <= bar + 24);
     expect(between.length).toBeGreaterThan(20);
-    for (const { layer, from, bar } of between)
-      expect(from - bar).toBeLessThanOrEqual(
-        { drums: 8, shakers: 8, voice: 28 }[layer as string] ?? 16,
-      );
+    const starts: number[] = [];
+    for (const { layer, from, bar, after } of between) {
+      const isBeat = layer === 'drums' || layer === 'shakers';
+      expect(from - bar).toBeLessThanOrEqual(isBeat ? 8 : layer === 'voice' ? 28 : 16);
+      const tempo = after.tempo.findLast((each) => each.beat <= from)!;
+      if (!isBeat && tempo.beat > 0) starts.push(from - tempo.beat);
+    }
+    expect(starts.length).toBeGreaterThan(10);
+    expect(Math.min(...starts)).toBe(8);
   });
 
   it('keep a layer in for 16 bars, unless the music moves on to where it does not fit', () => {
@@ -180,6 +186,32 @@ describe('1,000 taps on layers at any moment', () => {
       expect(chapter !== last || isOldBed || isHinge(after, to)).toBe(true);
     }
     expect(kept).toBeGreaterThan(0.85 * ins.length);
+  });
+});
+
+describe('a layer that was tapped in, and another tap before it is heard', () => {
+  it('comes when it was due, for 1,000 pairs of taps', () => {
+    const random = seededRandom(4);
+    const late: string[] = [];
+    let pairs = 0;
+    for (const { evening, beat } of moments(1000, 70000, random)) {
+      const [first, second] = [0, 1].map(() => PAD_LAYERS[Math.floor(6 * random())]!);
+      const leads = ['riff', 'voice'];
+      if (first === second || (leads.includes(first!) && leads.includes(second!))) continue;
+      if (isIn(evening.state, first!, beat)) continue;
+      evening.happens({ type: 'tap', tap: { type: 'layer', layer: first! } });
+      const due = evening.state.asked.find(({ layer }) => layer === first)?.from;
+      evening.goOn(0.3, 0.3);
+      if (due === undefined || due <= momentOf(evening).beat) continue;
+      evening.happens({ type: 'tap', tap: { type: 'layer', layer: second! } });
+      pairs++;
+      const hold = evening.state.holds.find(({ layer }) => layer === first)!;
+      const from = firstBeat(due, (at) => isKept(hold, lineAt(evening.state, at).stack));
+      // A voice only enters at some bars. One that had to be chosen anew can take up to 3 bars longer.
+      if (from > due + (first === 'voice' ? 12 : 0)) late.push(`${first}: ${from - due} beats`);
+    }
+    expect(pairs).toBeGreaterThan(150);
+    expect(late).toEqual([]);
   });
 });
 
@@ -369,7 +401,7 @@ describe('a tap whose loops are not decoded', () => {
   it('waits while the old style plays on, and names what it needs', () => {
     const { evening, tap, now, sounds } = slowly();
     evening.happens({ type: 'tap', tap });
-    expect(evening.state.waiting).toEqual([{ tap, sounds }]);
+    expect(evening.state.waiting).toMatchObject([{ tap, sounds }]);
     expect(wantsOf(evening.state, evening.nowFrame)).toEqual(expect.arrayContaining([...sounds]));
     evening.goOn(3);
     expect(chapterAt(evening.state, momentOf(evening).beat).style).toBe(now);
@@ -384,6 +416,21 @@ describe('a tap whose loops are not decoded', () => {
     evening.happens({ type: 'tick' });
     expect(evening.state.waiting).toEqual([]);
     expect(evening.state.chapters.at(-1)).toMatchObject({ style, from: bar, tapped: true });
+  });
+
+  it('keeps the loops that it waits for, whatever else is tapped', () => {
+    let count = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const { evening, tap, sounds } = slowly(seed);
+      evening.happens({ type: 'tap', tap });
+      // Up to where the DJ goes to this style anyway. Before that, new hands are dealt to every style.
+      for (let i = 0; i < 40 && evening.state.waiting.length; i++, count++) {
+        expect(evening.state.waiting).toMatchObject([{ tap, sounds }]);
+        evening.goOn(5);
+        evening.happens({ type: 'tap', tap: { type: 'layer', layer: 'shakers' } });
+      }
+    }
+    expect(count).toBeGreaterThan(300);
   });
 
   it('gives way to a tap on another style', () => {
@@ -556,6 +603,92 @@ describe('a tap on a loop in the grid', () => {
       else expect(bedOf(pack, bed)[layer]).toBe(sound);
     }
     expect(answered).toBeGreaterThan(0.9 * tries.length);
+  });
+});
+
+describe('the riser of a change of tempo', () => {
+  /** Those that have not begun yet. A break has one too. */
+  const risersOf = ({ gestures }: JamState, now: Beat) =>
+    gestures.filter(({ lanes, at }) => 'hpf' in lanes && at >= now);
+  const farFrom = (style: string) =>
+    STYLES.filter((each) => STYLE[each].room !== STYLE[style as keyof typeof STYLE].room);
+
+  it('goes with it when the listener thinks better of it within the bar', () => {
+    const random = seededRandom(8);
+    let count = 0;
+    for (const { evening, bar } of moments(300, 80000, random)) {
+      const here = chapterAt(evening.state, bar).style;
+      if (isHinge(evening.state, bar) || isHinge(evening.state, bar - 1)) continue;
+      const near = STYLES.filter((each) => STYLE[each].room === STYLE[here].room);
+      const [far, back] = [farFrom(here)[0]!, near[Math.floor(near.length * random())]!];
+      evening.happens({ type: 'tap', tap: { type: 'style', style: far } });
+      evening.goOn(0.2, 0.2);
+      if (momentOf(evening).bar !== bar) continue;
+      expect(risersOf(evening.state, bar)).toMatchObject([{ at: bar }]);
+      evening.happens({ type: 'tap', tap: { type: 'style', style: back } });
+      if (isHinge(evening.state, bar)) continue;
+      expect(risersOf(evening.state, bar)).toEqual([]);
+      count++;
+    }
+    expect(count).toBeGreaterThan(50);
+  });
+
+  it('moves with it when Mix Next brings it forward', () => {
+    let count = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const evening = new FakeEvening({ pack, seed, nights: [] });
+      evening.start();
+      const next = () => {
+        const { now } = momentOf(evening);
+        return phrasesOf(evening.state).find(({ kind, from }) => kind === 'hinge' && from > now);
+      };
+      const isNear = () => (next()?.from ?? Infinity) - momentOf(evening).bar <= 4;
+      while (!isNear() && evening.nowS < 900) evening.goOn(1, 1);
+      if (!isNear() || momentOf(evening).bar >= next()!.from) continue;
+      evening.happens({ type: 'tap', tap: { type: 'next' } });
+      const { now } = momentOf(evening);
+      expect(risersOf(evening.state, now)).toMatchObject([{ at: next()!.from }]);
+      count++;
+    }
+    expect(count).toBeGreaterThan(5);
+  });
+});
+
+describe('a bed that was tapped in', () => {
+  const nights = Array.from({ length: 12 }, (_, i) => {
+    const evening = new FakeEvening({ pack, seed: 90 + i, nights: [] });
+    evening.start();
+    return evening;
+  });
+  /** Half an hour in which the listener does this again as soon as it is over. */
+  const listenedTo = (evening: FakeEvening, layers: readonly PadLayer[], isWished: boolean) => {
+    while (evening.nowS < 1800) {
+      const { beat } = momentOf(evening);
+      // Taps in the echo itself are another matter: then something has to sound at once.
+      const isNearChange = [0, 8, 16].some((ahead) => isEchoing(evening.state, beat + ahead));
+      for (const layer of layers) {
+        const isHeld = evening.state.holds.some(
+          (hold) => hold.layer === layer && hold.until > beat,
+        );
+        const isRight = isIn(evening.state, layer, beat) === isWished;
+        if (isNearChange || (isHeld && isRight)) continue;
+        evening.happens({ type: 'tap', tap: { type: 'layer', layer } });
+        // Out and in again: only so the DJ knows that it is wanted.
+        if (isRight) evening.happens({ type: 'tap', tap: { type: 'layer', layer } });
+      }
+      evening.goOn(5);
+    }
+    return nightFrom(evening, 29);
+  };
+  const changes = (night: ReturnType<typeof nightFrom>) => night.heard.tempo.length - 1;
+
+  it.each([
+    ['bass and band are held', ['bass', 'band'], true],
+    ['drums and shakers are out', ['drums', 'shakers'], false],
+  ] as const)('never plays over the echo of the old key while %s', (_, layers, isWished) => {
+    const heard = nights.map((night) => listenedTo(night.fork(), layers, isWished));
+    expect(heard.reduce((sum, night) => sum + changes(night), 0)).toBeGreaterThan(20);
+    expect(heard.flatMap(newKeysOverEcho)).toEqual([]);
   });
 });
 

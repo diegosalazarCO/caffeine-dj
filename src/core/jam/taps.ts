@@ -36,7 +36,7 @@ import {
   type StyleId,
 } from './loops.ts';
 import type { Beat } from './score.ts';
-import type { Asked, Hand, Hold, JamState, Line, NextChapter, Stack, Tap } from './state.ts';
+import type { Asked, Hand, Hold, JamState, Line, NextChapter, Stack, Tap, Wait } from './state.ts';
 
 /** When something happens. */
 export interface Moment {
@@ -59,7 +59,8 @@ const ECHO_BEATS = 2 * BAR_BEATS;
 const DROP_BEATS = 4 * BAR_BEATS;
 
 /** Either all is done, or these loops have to be decoded first. A tap that can do nothing leaves the state as it is. */
-type Outcome = { readonly state: JamState } | { readonly missing: readonly SoundId[] };
+type Outcome =
+  { readonly state: JamState } | { readonly missing: readonly SoundId[]; readonly hand?: Hand };
 
 interface Ask {
   readonly state: JamState;
@@ -68,6 +69,8 @@ interface Ask {
   readonly moment: Moment;
   /** Not a new tap: it waited for its loops, or another tap undid it. So it brings in what it was meant to, and no more. */
   readonly isLate: boolean;
+  /** The one whose loops a style waited for. Another one would have to be fetched all over again. */
+  readonly hand?: Hand | undefined;
 }
 
 /** A tap that has to wait for its loops is remembered. A second one on the same pad takes it back. */
@@ -87,20 +90,26 @@ export function withTap(before: JamState, asked: Tap, loops: Loops, moment: Mome
   if ('state' in outcome) return withoutLosses(outcome.state, loops, moment);
   // There is only one place to go to at a time.
   const rest = others.filter((wait) => tap.type !== 'style' || wait.tap.type !== 'style');
-  return { ...state, waiting: [...rest, { tap, sounds: outcome.missing }] };
+  return { ...state, waiting: [...rest, waitFor(tap, outcome)] };
 }
+
+const waitFor = (tap: Tap, { missing, ...rest }: Extract<Outcome, { missing: unknown }>): Wait => ({
+  ...{ tap, sounds: missing },
+  ...rest,
+});
 
 /** Those whose loops have come count now. */
 export function withLate(before: JamState, loops: Loops, moment: Moment): JamState {
   let state = before;
   for (const wait of before.waiting) {
     if (!state.waiting.includes(wait)) continue;
-    const outcome = answer({ state, tap: wait.tap, loops, moment, isLate: true });
+    const { tap, hand } = wait;
+    const outcome = answer({ state, tap, loops, moment, isLate: true, hand });
     if ('state' in outcome) {
       const waiting = outcome.state.waiting.filter((each) => each !== wait);
       state = withoutLosses({ ...outcome.state, waiting }, loops, moment);
     } else if (!isSame(outcome.missing, wait.sounds)) {
-      const later = { ...wait, sounds: outcome.missing };
+      const later = waitFor(tap, outcome);
       state = { ...state, waiting: state.waiting.map((each) => (each === wait ? later : each)) };
     }
   }
@@ -117,8 +126,9 @@ function withoutLosses(before: JamState, loops: Loops, moment: Moment): JamState
     const hold = state.holds.find((each) => each.layer === layer && each.sound);
     // Another tap took it back.
     if (layer && !hold) continue;
+    // The DJ may use the same loop later on, but the listener wants it now.
     const isThere = layer
-      ? state.lines.some((line) => line.from >= from && isKept(hold!, line.stack))
+      ? isKept(hold!, lineAt(state, from).stack)
       : phrasesOf(state).some((phrase) => phrase.kind === 'break' && phrase.from === from);
     if (isThere) continue;
     const holds = state.holds.filter((each) => each !== hold);
@@ -128,7 +138,7 @@ function withoutLosses(before: JamState, loops: Loops, moment: Moment): JamState
     state =
       'state' in outcome
         ? writeAhead(outcome.state, loops, moment.beat)
-        : { ...again, waiting: [...again.waiting, { tap, sounds: outcome.missing }] };
+        : { ...again, waiting: [...again.waiting, waitFor(tap, outcome)] };
   }
   return state;
 }
@@ -487,14 +497,14 @@ export const isComing = ({ chapters }: JamState, style: StyleId, now: Beat): boo
       chapter.style === style && (isTurn(chapter, now) || (chapter.tapped && chapter.from > now)),
   );
 
-function goTo({ state, loops, moment }: Ask, style: StyleId): Outcome {
+function goTo({ state, loops, moment, hand: known }: Ask, style: StyleId): Outcome {
   if (isComing(state, style, moment.now)) return { state };
   const planned = plannedAt(state, moment.now);
-  const dealt = planned.style === style ? planned.hand : state.places.get(style);
+  const dealt = known ?? (planned.style === style ? planned.hand : state.places.get(style));
   const hand =
     dealt && canOpen(state, dealt, loops.atHand) ? dealt : dealAll(state, loops.atHand).get(style);
   if (!hand) return { state };
-  if (!canOpen(state, hand, loops.ready)) return { missing: openingOf(state.pack, hand) };
+  if (!canOpen(state, hand, loops.ready)) return { missing: openingOf(state.pack, hand), hand };
   const free = { ...state, holds: [], waiting: [], asked: [] };
   return { state: turnTo(free, style, hand, loops, moment) };
 }

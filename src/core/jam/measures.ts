@@ -221,6 +221,19 @@ function clashes({ bass, band, riff, voice, ...all }: Loops, room: RoomId): read
 const loopsIn = (pack: Pack, stack: Stack): Loops =>
   Object.fromEntries(layersOf(stack).map((layer) => [layer, pack.loops.get(stack[layer]!)!]));
 
+/** So long the throw of the old tempo is heard in the new one, and it is in another key. */
+const ECHO_BARS = 2;
+
+/** Every bar in which a new key begins while the throw of the old tempo still echoes. */
+export const newKeysOverEcho = ({ bars }: Pick<Night, 'bars'>): readonly string[] =>
+  bars.flatMap(({ stack, beat, room }, i) => {
+    const isEchoing = bars
+      .slice(Math.max(0, i - ECHO_BARS), i)
+      .some((bar) => bar.room !== room && bar.phrase.ending === 'throw');
+    const isTuned = stack.bass ?? stack.band ?? stack.riff ?? stack.voice;
+    return isEchoing && isTuned ? [`a new key over the old echo at beat ${beat}`] : [];
+  });
+
 /** Every beat on which something sounds that must not, with taps or without. */
 export function brokenChords(pack: Pack, { heard, bars }: Night): readonly string[] {
   return bars.flatMap(({ beat, room }) =>
@@ -237,7 +250,7 @@ export function brokenChords(pack: Pack, { heard, bars }: Night): readonly strin
 /** Every place where a rule of the music is broken, in words. The DJ alone never breaks one. */
 export function brokenRules(pack: Pack, night: Night): readonly string[] {
   const { bars, heard, chapters, phrases } = night;
-  const broken: string[] = [];
+  const broken: string[] = [...newKeysOverEcho(night)];
   for (const [i, { stack, phrase, beat }] of bars.entries()) {
     const before = bars[i - 1];
     if (!before) continue;

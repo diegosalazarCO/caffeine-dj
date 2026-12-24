@@ -16,7 +16,7 @@ import type { Beat } from './score.ts';
 import type { Ending, Hold, Line, Phrase, PhraseKind, Stack, Way } from './state.ts';
 
 export const HALF_BEATS = LOOP_BEATS / 2;
-/** The two bars between two tempos, in which only the band rings on. */
+/** The two bars between two tempos, in which band, bass and shakers ring on. */
 export const HINGE_BEATS = 2 * BAR_BEATS;
 /** The new bed waits until the echo of the old key is gone. That takes this long, and usually it waits twice as long. */
 const QUICK_BED_BEATS = 2 * BAR_BEATS;
@@ -534,7 +534,7 @@ function drawEnding(
 
 // ===== Ways into a style =====
 
-/** Bass, riff, drums and voice leave, and the band rings on. If it is silent, the shakers do. */
+/** Drums, riff and voice leave, and the rest rings on. If the band is silent, the shakers do. */
 export function drawHinge(scene: Scene, random: Random): Draft {
   const { bass, band, shakers = beatIn(scene, 'shakers') } = stackBefore(scene);
   const [kind, bed, beats] = ['hinge', scene.lines.at(-1)!.bed, HINGE_BEATS] as const;
@@ -546,7 +546,11 @@ export function drawHinge(scene: Scene, random: Random): Draft {
     : stackOf({ shakers });
   const steps = settled(open, { kind, bed, beats }, [[0, () => wish]], random);
   const isTwice = scene.phrases.at(-1)?.ending === 'throw';
-  return { kind, beats, bed, steps, ending: isTwice ? 'none' : 'throw' };
+  // With neither drums nor shakers the new tempo begins with its band, and that may not sound over an echo in the old key.
+  const isBare = (['drums', 'shakers'] as const).every((layer) =>
+    isOut(scene.holds, layer, scene.at + beats),
+  );
+  return { kind, beats, bed, steps, ending: isTwice || isBare ? 'none' : 'throw' };
 }
 
 /** The voice with which the next style can come as a guest: it fits the band that plays and the one that follows. */
@@ -600,7 +604,12 @@ export function drawTurn(scene: Scene, way: Way, isTapped: boolean, random: Rand
         ];
     }
   };
-  const steps = settled(scene, { kind, bed, beats: LOOP_BEATS }, wishes(), random);
+  // While the old key echoes, a bass or a band that the listener put in waits with the others.
+  const isBed = ({ layer, sound }: Hold) =>
+    sound !== null && (layer === 'bass' || layer === 'band');
+  const open =
+    way === 'hinge' ? { ...scene, holds: scene.holds.filter((hold) => !isBed(hold)) } : scene;
+  const steps = settled(open, { kind, bed, beats: LOOP_BEATS }, wishes(), random);
   const isAfterGap = phrases.at(-1)?.ending === 'gap';
   const ending =
     way === 'guest' && !isAfterGap ? 'gap' : drawEnding(scene, steps.at(-1)![1], undefined, random);

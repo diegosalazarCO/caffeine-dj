@@ -466,44 +466,91 @@ test('a sound that is dropped is never heard, or is gone in 30 ms', async ({ pag
   expect(bytes[2]).toBe(0);
 });
 
-test('the end: the drums stop, the band goes into the echo, and after 3 s nothing is left', async ({
-  page,
-}, info) => {
+const gesture = (style: 'throw' | 'stutter' | 'riser', at: Beat): Gesture => ({
+  at,
+  ...touchOf(style, { beatsPerBar: 4, feel: 'straight' }),
+});
+
+test('what is called off before it begins leaves no trace', async ({ page }, info) => {
   const sounds = [
-    tone('kick', 60, { beats: 8 }),
+    sound('hiss', { kind: 'noise', seed: 1 }, { beats: 8 }),
     tone('strings', 1000, { beats: 8, channels: 2 }),
-    tone('later', 440, { beats: 8 }),
   ];
-  const clips = [clip('drums', 'kick', 0), clip('band', 'strings', 0), clip('riff', 'later', 24)];
-  const line = 12;
-  const { heard, bare, reports, leftAtS } = await render(page, {
-    ...{ durationS: secondsAt(line) + 5, sounds },
+  const clips = [clip('drums', 'hiss', 0), clip('band', 'strings', 0)];
+  // The first throw ends where the riser and the second throw would have begun.
+  const [begun, last] = [gesture('throw', 7), gesture('throw', 23)];
+  const off = [gesture('riser', 8), gesture('throw', 8), gesture('stutter', 14)];
+  const other = [gesture('stutter', 13), gesture('throw', 15)];
+  const play = (atS: number, from: Beat, gestures: readonly Gesture[]) =>
+    ({ type: 'play', atS, score: score(clips, from, { gestures }) }) as const;
+  const options = { durationS: secondsAt(32), sounds };
+  const changed = await render(page, {
+    ...options,
     acts: [
-      { type: 'play', atS: 0, score: score(clips) },
-      { type: 'leave', atS: before(line, 0.2), atFrame: frameOf(FAST, line) },
-      { type: 'drop', atS: secondsAt(line) + 3.1, ids: [] },
+      play(0, 0, [begun, ...off, last]),
+      play(before(7.5, 0), 8, [begun, ...other, last]),
+      play(before(9, 0), 10, [...other, last]),
     ],
   });
-  const lineS = secondsAt(line);
-  const levelAt = (samples: Float32Array, afterS: number, hz: number) =>
-    gainToDb(
-      toneLevel(samples.subarray((lineS + afterS) * RATE, (lineS + afterS + 0.2) * RATE), hz) / 0.5,
-    );
-  const kickDb = levelAt(bare[0]!, 0.01, 60);
-  // While the band fades, and then one value for each repeat.
-  const echoDb = [0, 1, 2, 3, 4, 5].map((n) => levelAt(heard[0]!, 0.1 + n * ECHO_S, 1000));
-  const restDb = gainToDb(peakOf([heard[0]!.subarray((lineS + 2.9) * RATE)]));
-  const clicks = click(heard[0]!.subarray((lineS - 1) * RATE));
-  const leftS = leftAtS.map((atS) => atS - lineS);
-  report(info, { kickDb, echoDb, restDb, clicks, leftS, bytes: reports.map(({ bytes }) => bytes) });
-  expect(kickDb).toBeLessThan(-60);
-  expect(echoDb[1]).toBeGreaterThan(-8);
-  for (let n = 2; n < echoDb.length; n++) expect(echoDb[n]).toBeLessThan(echoDb[n - 1]! - 6);
-  expect(restDb).toBeLessThan(-120);
-  expect(clicks).toBeLessThan(CLICK);
-  expect(leftS).toEqual([expect.closeTo(3, 1)]);
-  expect(reports.at(-1)!.bytes).toBe(0);
+  const plain = await render(page, { ...options, acts: [play(0, 0, [begun, ...other, last])] });
+  const never = await render(page, { ...options, acts: [play(0, 0, [begun, ...off, last])] });
+  const apart = (one: typeof plain) => peakOf([difference(one.heard[0]!, plain.heard[0]!)]);
+  const [error, change] = [apart(changed), apart(never)];
+  report(info, { error, change });
+  expect(change).toBeGreaterThan(0.1);
+  expect(error).toBeLessThan(1e-6);
 });
+
+for (const [name, gestures] of [
+  ['', []],
+  [', also with a throw on its way', [gesture('throw', 15)]],
+] as const)
+  test(`the end: the drums stop, the band goes into the echo, and after 3 s nothing is left${name}`, async ({
+    page,
+  }, info) => {
+    const sounds = [
+      tone('kick', 60, { beats: 8 }),
+      tone('strings', 1000, { beats: 8, channels: 2 }),
+      tone('later', 440, { beats: 8 }),
+    ];
+    const clips = [clip('drums', 'kick', 0), clip('band', 'strings', 0), clip('riff', 'later', 24)];
+    const line = 12;
+    const { heard, bare, reports, leftAtS } = await render(page, {
+      ...{ durationS: secondsAt(line) + 5, sounds },
+      acts: [
+        { type: 'play', atS: 0, score: score(clips, 0, { gestures }) },
+        { type: 'leave', atS: before(line, 0.2), atFrame: frameOf(FAST, line) },
+        { type: 'drop', atS: secondsAt(line) + 3.1, ids: [] },
+      ],
+    });
+    const lineS = secondsAt(line);
+    const levelAt = (samples: Float32Array, afterS: number, hz: number) =>
+      gainToDb(
+        toneLevel(samples.subarray((lineS + afterS) * RATE, (lineS + afterS + 0.2) * RATE), hz) /
+          0.5,
+      );
+    const kickDb = levelAt(bare[0]!, 0.01, 60);
+    // While the band fades, and then one value for each repeat.
+    const echoDb = [0, 1, 2, 3, 4, 5].map((n) => levelAt(heard[0]!, 0.1 + n * ECHO_S, 1000));
+    const restDb = gainToDb(peakOf([heard[0]!.subarray((lineS + 2.9) * RATE)]));
+    const clicks = click(heard[0]!.subarray((lineS - 1) * RATE));
+    const leftS = leftAtS.map((atS) => atS - lineS);
+    report(info, {
+      kickDb,
+      echoDb,
+      restDb,
+      clicks,
+      leftS,
+      bytes: reports.map(({ bytes }) => bytes),
+    });
+    expect(kickDb).toBeLessThan(-60);
+    expect(echoDb[1]).toBeGreaterThan(-8);
+    for (let n = 2; n < echoDb.length; n++) expect(echoDb[n]).toBeLessThan(echoDb[n - 1]! - 6);
+    expect(restDb).toBeLessThan(-120);
+    expect(clicks).toBeLessThan(CLICK);
+    expect(leftS).toEqual([expect.closeTo(3, 1)]);
+    expect(reports.at(-1)!.bytes).toBe(0);
+  });
 
 for (const [name, afterS] of [
   ['before the last one stops', -0.1],

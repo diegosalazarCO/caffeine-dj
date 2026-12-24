@@ -1,5 +1,6 @@
 // What has been written down for tonight: where which line, phrase and chapter lies, how a tap takes back what nobody has
 // heard yet, and how lines become the clips that the player gets.
+import { isSame } from '../lib/same.ts';
 import { heldIn, HINGE_BEATS, isSilent } from './arrange.ts';
 import { LOOP_BEATS, PAD_LAYERS, ROOMS, type PadLayer } from './loops.ts';
 import {
@@ -55,6 +56,7 @@ export function cutAt(state: JamState, beat: Beat): JamState {
       ? {
           ...{ style: gone.style, from: gone.from, hand: gone.hand, tapped: gone.tapped },
           way: isOnItsWay ? gone.way : null,
+          isDealt: gone === state.chapters.at(-1),
         }
       : state.next,
     tempo: state.tempo.filter((each) => each.beat < beat || (each.beat === beat && isBegun)),
@@ -184,10 +186,15 @@ function isInTheWay(a: Gesture, b: Gesture): boolean {
   return isAtOnce && Object.keys(a.lanes).some((lane) => lane in b.lanes);
 }
 
-/** Those that have to be sent now, with those that were sent and are not over: they cannot be taken back. */
+/** Those that have to be sent now, with those that were sent and are not over. One that has begun cannot be taken back. */
 export function gesturesFrom(state: JamState, start: Beat): readonly Gesture[] {
-  const sent = state.gestures.filter((gesture) => gesture.at + gesture.beats > start);
-  const due = plannedGestures(state, start).filter(
+  const planned = plannedGestures(state, start);
+  const isMeant = (gesture: Gesture) =>
+    gesture.at < start || planned.some((each) => isSame(each, gesture));
+  const sent = state.gestures.filter(
+    (gesture) => gesture.at + gesture.beats > start && isMeant(gesture),
+  );
+  const due = planned.filter(
     (gesture) =>
       gesture.at >= start &&
       gesture.at < start + GESTURES_AHEAD_BEATS &&

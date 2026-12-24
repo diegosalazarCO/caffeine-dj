@@ -7,7 +7,7 @@ import { LoopRig } from './loop-rig.ts';
 /** Every sound that was ever started, and every strip that was ever made. */
 const { sources, strips, clock } = vi.hoisted(() => ({
   sources: [] as { loopStart?: number; loopEnd?: number; startS: number; offsetS: number }[],
-  strips: [] as { isConnected: boolean; followed: number }[],
+  strips: [] as { isConnected: boolean; followed: number; moves: [number, number][] }[],
   clock: { arrive: () => {} },
 }));
 
@@ -24,8 +24,16 @@ vi.mock('./deck-strip.ts', () => ({
       strips.push(this);
     }
     reset() {}
-    follow() {
+    /** From when to when, without what was taken back. */
+    moves: [number, number][] = [];
+    follow(_: unknown, beatTimesS: readonly number[]) {
       this.followed++;
+      const move: [number, number] = [beatTimesS[0]!, beatTimesS.at(-1)!];
+      this.moves.push(move);
+      return () => {
+        if (this.moves.at(-1) !== move) throw new Error('a strip only takes back the last one');
+        this.moves.pop();
+      };
     }
   },
 }));
@@ -120,6 +128,38 @@ it('schedules nothing for a score that it has already, whatever its line', async
   expect(strips[0]!.followed).toBe(followed);
   expect(setBeat).toHaveBeenCalledOnce();
   expect(rig.report.late).toBe(0);
+});
+
+it('takes back what has not begun, and puts it in order again', async () => {
+  const { rig, at } = openRig();
+  await rig.load(loop('a'), fileOf(loop('a')));
+  const lanes = { hpf: [[0, 200, 'linear']] } as const;
+  const gesture = (beat: number, beats: number): Gesture => ({ at: beat, beats, lanes });
+  const play = (from: number, ...gestures: Gesture[]) => {
+    rig.play(score([clip('band', 'a')], from, gestures));
+    const beatOf = (atS: number) => Math.round(((atS - 1) * SAMPLE_RATE) / BEAT);
+    // The first one opens the fader.
+    return strips[0]!.moves.slice(1).map((move) => move.map(beatOf));
+  };
+  expect(play(0, gesture(2, 4), gesture(7, 1))).toEqual([
+    [2, 6],
+    [7, 8],
+  ]);
+  expect(play(0, gesture(7, 1))).toEqual([[7, 8]]);
+  // One that comes in between has to be told first.
+  expect(play(0, gesture(7, 1), gesture(2, 4))).toEqual([
+    [2, 6],
+    [7, 8],
+  ]);
+  at(3);
+  // The first one plays, so it stays whatever the score says.
+  expect(play(4)).toEqual([[2, 6]]);
+  expect(play(4, gesture(2, 4), gesture(7, 1))).toEqual([
+    [2, 6],
+    [7, 8],
+  ]);
+  void rig.leave(SAMPLE_RATE + 7 * BEAT);
+  expect(strips[0]!.moves).toHaveLength(3);
 });
 
 it('counts once what is not there or comes too late, and plays it as soon as it can', async () => {
@@ -220,15 +260,16 @@ it('tells the echo each tempo once, and again where a change comes earlier or no
   const [fast, slow] = ['fast', 'slow'];
   expect(play(0, [first])).toEqual([[fast, 0]]);
   at(2);
-  expect(play(3, [first, change(8)])).toEqual([[slow, 8]]);
-  expect(play(3, [first, change(8)])).toEqual([]);
+  // However far ahead it is: no other score may follow.
+  expect(play(3, [first, change(20)])).toEqual([[slow, 20]]);
+  expect(play(3, [first, change(20)])).toEqual([]);
   // Earlier: what was told for later is taken back with it, so that is told again.
   expect(play(3, [first, change(6)])).toEqual([
     [slow, 6],
-    [slow, 8],
+    [slow, 20],
   ]);
   expect(play(3, [first])).toEqual([
     [fast, 6],
-    [fast, 8],
+    [fast, 20],
   ]);
 });

@@ -142,15 +142,25 @@ describe('a gesture', () => {
   const play = (from: number, ...gestures: Gesture[]) =>
     player.play(score([clip('drums', drums!)], from, gestures));
 
-  it('stays in every score until it is over', () => {
-    play(0, throwAt(7));
-    expect(() => play(4)).toThrow('changed after it was sent');
-    expect(() => play(4, throwAt(6))).toThrow('changed after it was sent');
-    expect(() => play(4, { ...throwAt(7), beats: 2 })).toThrow('changed after it was sent');
-    play(4, throwAt(7));
-    play(8);
+  const long = { ...throwAt(6), beats: 4 };
+
+  it('stays in every score until it is over, once it has begun', () => {
+    play(0, long);
+    play(4, long);
+    expect(() => play(8)).toThrow('changed after it began');
+    expect(() => play(8, throwAt(8))).toThrow('changed after it began');
+    expect(() => play(8, { ...long, beats: 3 })).toThrow('changed after it began');
+    play(8, long);
+    play(10);
     // One that is just over may still be in it.
-    play(8, throwAt(7));
+    play(10, long);
+  });
+
+  it('is taken back when a score before it does not have it', () => {
+    play(0, long);
+    play(4);
+    play(8);
+    expect(() => play(8, long)).toThrow('in the past');
   });
 
   it('is not sent before it has to be, or when it should have begun', () => {
