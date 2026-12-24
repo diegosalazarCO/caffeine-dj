@@ -120,14 +120,18 @@ describe('the plan', () => {
     expect(small.coming()).toHaveLength(3);
   });
 
-  it('is what plays', () => {
-    const { coming, take } = queueOf(library(300, seededRandom(1)), {
-      inOrder: false,
-      random: seededRandom(2),
-    });
-    const planned = coming();
-    expect(take(10)).toEqual(planned.slice(0, 10));
-    expect(coming().slice(0, 5)).toEqual(planned.slice(10, 15));
+  it('is what plays, also where nothing goes well with the song before', () => {
+    // So few artists that the best song often has to rest.
+    const songs = library(100, seededRandom(1)).map((track, i) => ({
+      ...track,
+      artist: `${i % 9}`,
+    }));
+    const { coming, take } = queueOf(songs, { inOrder: false, random: seededRandom(2) });
+    for (let i = 0; i < 80; i++) {
+      const [next, ...later] = coming();
+      expect(take(1)).toEqual([next]);
+      expect(coming().slice(0, later.length)).toEqual(later);
+    }
   });
 
   it('stays while songs and profiles arrive, and only loses what has vanished', () => {
@@ -287,6 +291,19 @@ describe('no song comes twice before all have been heard', () => {
       expect(new Set(played.slice(100 * round, 100 * (round + 1))).size).toBe(100);
     for (const [i, id] of played.entries())
       expect(played.slice(Math.max(0, i - 49), i)).not.toContain(id);
+  });
+
+  it('and a song that was put back or did not play does not count', () => {
+    const played = (retries: number) => {
+      const { queue, take } = queueOf(songs, { inOrder: false, random: seededRandom(1) });
+      const ids: (string | undefined)[] = [];
+      for (let i = 0; i < 200; i++) {
+        for (let retry = 0; retry < retries; retry++) queue.putBack(queue.take()!);
+        ids.push(...take(1));
+      }
+      return ids;
+    };
+    expect(played(5)).toEqual(played(0));
   });
 
   it('and none comes back after a single other song because it goes with it', () => {

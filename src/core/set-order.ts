@@ -1,14 +1,18 @@
 import { keysClash } from './key.ts';
+import { asShare } from './lib/share.ts';
+import type { TrackProfile } from './profile.ts';
 import { matchTempo, MAX_STRETCH } from './tempo.ts';
-import { hasClearBeat, type TrackProfile } from './track.ts';
+import { hasClearBeat } from './track.ts';
 
 interface Song {
   readonly profile?: TrackProfile;
 }
 
 export interface Choice<T> {
-  /** The song before. Left out when there is none, or nobody has analysed it. */
-  readonly after?: TrackProfile | undefined;
+  /** The songs before, the latest last. Undefined for one that nobody has analysed. */
+  readonly before: readonly (TrackProfile | undefined)[];
+  /** How many songs come before it in the whole set, which is where it falls in a wave of energy. */
+  readonly turn: number;
   /** How long its artist was not heard: from 0 for the song before to 1 for long enough. */
   readonly restOf: (song: T) => number;
   /** How much more often than others it has to come: 1 for most. */
@@ -19,28 +23,36 @@ export interface Choice<T> {
 
 /** Up to here nobody hears that a song is not at its own tempo. */
 const COMFORTABLE_STRETCH = 0.06;
-/** Two songs this far apart in loudness are a full jump. Loudness stands in for energy. */
-const ENERGY_RANGE_LU = 12;
-/** How much of its chances a good neighbour loses at the most comfortable stretch, and by a full jump. */
-const LOSS = { stretch: 0.5, jump: 0.8 };
-/** What is wrong with a song that can overlap, but not well. */
-const COST = { fullStretch: 3, keyClash: 1, fullJump: 0.5, sameArtist: 2 };
+/** From there to the most that is allowed. */
+const AUDIBLE_STRETCH = MAX_STRETCH - COMFORTABLE_STRETCH;
+/** How much of its chances a good neighbour loses at that stretch. */
+const STRETCH_LOSS = 0.5;
+/** So many songs stay in one genre. Then a coin decides about each one more, which makes four on average. */
+const STAY = { songs: 3, chance: 0.5 };
+/** Energy rises for the first half of so many songs and falls for the second. That is a bit less than an hour. */
+const WAVE_SONGS = 16;
+/** So much more or less energy halves the chances of a song: a step along the wave, and one against it. */
+const STEP = { along: 0.1, against: 0.025 };
+/** What is wrong with a song that can overlap, but not well. Of the stretch only what is heard counts. */
+const COST = { fullStretch: 3, keyClash: 1, sameArtist: 2 };
 /** Among so many there is always a good one, and a phone does not stutter. */
 const MOST_COMPARED = 1000;
 /** So many songs are compared, each with so many others, to find one from which the set can go on. */
 const START = { songs: 12, others: 100 };
 
 /**
- * The song to play next, from at least one. Every song that overlaps well is about as welcome, so that a
- * night travels through tempos and keys and no two are alike: always the closest one would crawl through a
- * big library, and in the same way every time.
+ * The song to play next, from at least one. A set is a journey: a few songs of one genre, then another one, while
+ * the energy rises and falls. Within that every song that overlaps well is about as welcome, so that a night travels
+ * through tempos and keys and no two are alike: always the closest one would crawl through a big library, and in the
+ * same way every time.
  */
 export function chooseNext<T extends Song>(songs: readonly T[], choice: Choice<T>): T {
-  const { after, random } = choice;
+  const { before, random } = choice;
   const some = sample(songs, MOST_COMPARED, random);
-  if (!after) return anySong(some, choice);
+  const live = before.at(-1);
+  if (!live) return anySong(some, choice);
   return (
-    goodNeighbour(some, after, choice) ?? leastBad(some, after, choice) ?? newStart(some, choice)
+    goodNeighbour(some, live, choice) ?? leastBad(some, live, choice) ?? newStart(some, choice)
   );
 }
 
@@ -56,13 +68,33 @@ function anySong<T extends Song>(songs: readonly T[], { restOf, chanceOf, random
   return draw(known.length ? known : rested, chanceOf, random)!;
 }
 
+/** Of the genre whose turn it is, if there is one that fits. */
 function goodNeighbour<T extends Song>(
   songs: readonly T[],
   live: TrackProfile,
-  { restOf, chanceOf, random }: Choice<T>,
+  choice: Choice<T>,
 ): T | null {
-  const chance = (song: T) => welcome(live, song.profile) * chanceOf(song);
-  return draw(mostRested(songs, restOf), chance, random);
+  const { restOf, chanceOf, random, turn } = choice;
+  const rested = mostRested(songs, restOf);
+  const stays = staysInGenre(live, choice);
+  const wanted = rested.filter(({ profile }) => (profile?.genre === live.genre) === stays);
+  const chance = (song: T) =>
+    welcome(live, song.profile) * ease(live, song.profile, turn) * chanceOf(song);
+  return draw(wanted, chance, random) ?? draw(rested, chance, random);
+}
+
+/** Songs that nobody has listened to count as a genre of their own. */
+function staysInGenre<T>({ genre }: TrackProfile, { before, random }: Choice<T>): boolean {
+  const songs = before.length - 1 - before.findLastIndex((song) => song?.genre !== genre);
+  return songs < STAY.songs || random() < STAY.chance;
+}
+
+/** From 0 to 1: how gentle the step in energy is, and whether it goes the way of the wave. */
+function ease(live: TrackProfile, next: TrackProfile | undefined, turn: number): number {
+  if (!live.sound || !next?.sound) return 1;
+  const step = next.sound.energy - live.sound.energy;
+  const rises = turn % WAVE_SONGS < WAVE_SONGS / 2;
+  return 0.5 ** (Math.abs(step) / (step > 0 === rises ? STEP.along : STEP.against));
 }
 
 function mostRested<T>(songs: readonly T[], restOf: (song: T) => number): readonly T[] {
@@ -76,8 +108,7 @@ function welcome(live: TrackProfile | undefined, next: TrackProfile | undefined)
   if (!live || !next) return 0;
   const stretch = stretchBetween(live, next);
   if (stretch > COMFORTABLE_STRETCH || keysClash(live.key, next.key)) return 0;
-  const lost = (LOSS.stretch * stretch) / COMFORTABLE_STRETCH;
-  return (1 - lost) * (1 - LOSS.jump * jumpBetween(live, next));
+  return 1 - (STRETCH_LOSS * stretch) / COMFORTABLE_STRETCH;
 }
 
 /** Of those that can overlap at all: even in a clashing key that is better than a cut. */
@@ -91,8 +122,7 @@ function leastBad<T extends Song>(
   for (const song of songs) {
     const stretch = song.profile ? stretchBetween(live, song.profile) : Infinity;
     if (stretch === Infinity) continue;
-    let cost = (COST.fullStretch * stretch) / MAX_STRETCH;
-    cost += COST.fullJump * jumpBetween(live, song.profile!);
+    let cost = COST.fullStretch * asShare((stretch - COMFORTABLE_STRETCH) / AUDIBLE_STRETCH);
     if (keysClash(live.key, song.profile!.key)) cost += COST.keyClash;
     cost += COST.sameArtist * (1 - restOf(song));
     if (cost < lowest) [best, lowest] = [song, cost];
@@ -144,8 +174,4 @@ function stretchBetween(live: TrackProfile, next: TrackProfile): number {
   if (!hasClearBeat(live) || !hasClearBeat(next)) return Infinity;
   const match = matchTempo(live.grid.bpm, next.grid.bpm);
   return match ? Math.abs(match.rate - 1) : Infinity;
-}
-
-function jumpBetween(live: TrackProfile, next: TrackProfile): number {
-  return Math.min(1, Math.abs(live.integratedLufs - next.integratedLufs) / ENERGY_RANGE_LU);
 }

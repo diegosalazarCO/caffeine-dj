@@ -4,7 +4,8 @@ import { FakeMixer } from '../core/fake-mixer.ts';
 import { steadyTrack } from '../core/fake-tracks.ts';
 import { MOODS, type Mood } from '../core/mood.ts';
 import { SourceUnreachable, type Crate, type Track } from '../core/ports.ts';
-import { profileOf, type TrackAnalysis } from '../core/track.ts';
+import { profileOf } from '../core/profile.ts';
+import type { TrackAnalysis } from '../core/track.ts';
 import { SECTION, toggledSection } from '../core/wish.ts';
 import { Session, type SessionOptions } from './session.ts';
 

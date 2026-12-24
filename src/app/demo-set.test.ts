@@ -158,7 +158,7 @@ it.each(['blend', 'relay', 'echo', 'sweep', 'glitch'] as const)(
 it('shows a visitor six different handovers in six minutes, and our band where the beat would stop', async () => {
   const { mixes } = await play(tracks.length, { preset: 'auto' });
   const styles = mixes.map(({ plan }) => plan.style);
-  expect(styles.slice(0, 6)).toEqual(['sweep', 'relay', 'echo', 'bridge', 'blend', 'brakeCut']);
+  expect(styles.slice(0, 6)).toEqual(['relay', 'echo', 'sweep', 'bridge', 'glitch', 'brakeCut']);
   // Nothing overlaps with the two fast metal songs. The other two bridges lead from one genre to another.
   const apart = mixes.filter(({ plan }) => !plan.beatMatched);
   expect(apart.map(({ from, to, plan }) => `${from} > ${to}: ${plan.style}`)).toEqual([

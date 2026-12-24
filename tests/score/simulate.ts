@@ -9,7 +9,8 @@ import { FakeMixer } from '../../src/core/fake-mixer.ts';
 import { seededRandom } from '../../src/core/lib/random.ts';
 import type { Mix, PlanStyle } from '../../src/core/plan.ts';
 import type { Crate } from '../../src/core/ports.ts';
-import { profileOf, type TrackAnalysis } from '../../src/core/track.ts';
+import { profileOf } from '../../src/core/profile.ts';
+import type { TrackAnalysis } from '../../src/core/track.ts';
 
 const TICK_S = 0.5;
 

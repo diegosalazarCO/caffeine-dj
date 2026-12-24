@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { seededRandom, soundTrack } from './fake-tracks.ts';
 import { CHOSEN_SET, MOODS, sortByMood, type Mood } from './mood.ts';
-import type { Sound, TrackProfile } from './track.ts';
+import type { TrackProfile } from './profile.ts';
+import type { Sound } from './track.ts';
 
 interface Song {
   readonly name: string;

@@ -42,7 +42,7 @@ describe('on auto', () => {
     const [rock, house] = [SOUNDS.rock, SOUNDS.house].map((sound) =>
       steadyTrack(120, { cues, sound }),
     );
-    expect(shares(rock, house).bridge).toBeCloseTo(2 / 7, 1);
+    expect(shares(rock, house).bridge).toBeCloseTo(8 / 13, 1);
     expect(shares(rock, rock).bridge).toBe(0);
     // Nobody knows what the other one is.
     expect(shares(rock, plain).bridge).toBe(0);

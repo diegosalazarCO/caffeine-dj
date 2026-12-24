@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { seededRandom, steadyTrack } from './fake-tracks.ts';
+import type { Genre } from './genre.ts';
+import type { TrackProfile } from './profile.ts';
 import { chooseNext, mixesWell, type Choice } from './set-order.ts';
 import { matchTempo } from './tempo.ts';
-import type { TrackProfile } from './track.ts';
+import type { Sound } from './track.ts';
 
 interface Song {
   readonly title: string;
@@ -15,30 +17,27 @@ const song = (title: string, profile?: TrackProfile): Song => ({
 const key = (camelot: string) => ({ camelot, confidence: 1 });
 const live = steadyTrack(120, { key: key('8A') });
 
-const NO_ARTISTS = { restOf: () => 1, chanceOf: () => 1 };
+const START = { before: [live], turn: 0, restOf: () => 1, chanceOf: () => 1 };
 
 /** How often each song is chosen, from 0 to 1. */
 function shares(songs: readonly Song[], choice: Partial<Choice<Song>> = {}) {
   const random = seededRandom(1);
   const count = Object.fromEntries(songs.map(({ title }) => [title, 0]));
   for (let i = 0; i < 2000; i++)
-    count[chooseNext(songs, { after: live, ...NO_ARTISTS, random, ...choice }).title]! += 1 / 2000;
+    count[chooseNext(songs, { ...START, random, ...choice }).title]! += 1 / 2000;
   return count;
 }
 
 describe('a song that overlaps well', () => {
-  it('is about as welcome as another, with a mild preference for less stretch and a small step', () => {
-    const { same, faster, half, louder } = shares([
+  it('is about as welcome as another, with a mild preference for less stretch', () => {
+    const { same, faster, half } = shares([
       song('same', steadyTrack(120)),
       song('faster', steadyTrack(126)),
       song('half', steadyTrack(60)),
-      song('louder', steadyTrack(120, { integratedLufs: -8 })),
     ]);
     expect(same).toBeCloseTo(half!, 1);
-    for (const share of [faster!, louder!]) {
-      expect(share).toBeLessThan(same!);
-      expect(share).toBeGreaterThan(same! / 2);
-    }
+    expect(faster).toBeLessThan(same!);
+    expect(faster).toBeGreaterThan(same! / 2);
   });
 
   it.each([
@@ -63,6 +62,43 @@ describe('a song that overlaps well', () => {
     const songs = [song('often', steadyTrack(120)), song('other', steadyTrack(120))];
     const chanceOf = ({ title }: Song) => (title === 'often' ? 3 : 1);
     expect(shares(songs, { chanceOf })).toMatchObject({ often: expect.closeTo(0.75, 1) });
+  });
+});
+
+describe('a journey', () => {
+  const of = (genre: Genre) => ({ ...steadyTrack(120), genre });
+  const [rock, house] = [of('rock'), of('house')];
+
+  it('stays in a genre for three songs, and then leaves it after one of two', () => {
+    const songs = [song('rock', rock), song('house', house)];
+    const stays = (...before: TrackProfile[]) => shares(songs, { before }).rock;
+    expect(stays(rock)).toBeCloseTo(1);
+    expect(stays(rock, house, rock, rock)).toBeCloseTo(1);
+    expect(stays(house, rock, rock, rock)).toBeCloseTo(0.5, 1);
+  });
+
+  it('would rather leave early, or stay, than play a song that does not fit', () => {
+    const misfit = { ...rock, grid: steadyTrack(95).grid };
+    const early = shares([song('rock', misfit), song('house', house)], { before: [rock] });
+    expect(early.house).toBeCloseTo(1);
+    const late = [song('rock', rock), song('house', { ...misfit, genre: 'house' as const })];
+    expect(shares(late, { before: [rock, rock, rock] }).rock).toBeCloseTo(1);
+  });
+
+  it('lets the energy rise for eight songs and fall for eight, in small steps', () => {
+    const full = (energy: number) => steadyTrack(120, { sound: { energy } as Sound });
+    const songs = [0.2, 0.4, 0.6, 0.8].map((energy) => song(`${energy}`, full(energy)));
+    const at = (turn: number) => shares(songs, { before: [full(0.5)], turn });
+    for (const [turn, along, against] of [
+      [0, '0.6', '0.4'],
+      [7, '0.6', '0.4'],
+      [8, '0.4', '0.6'],
+      [15, '0.4', '0.6'],
+      [16, '0.6', '0.4'],
+    ] as const) {
+      expect(at(turn)[along], `song ${turn}`).toBeGreaterThan(0.7);
+      expect(at(turn)[against], `song ${turn}`).toBeLessThan(0.1);
+    }
   });
 });
 
@@ -105,13 +141,17 @@ describe('without a good neighbour', () => {
     const cut = song('cut', steadyTrack(95));
     expect(shares([again, sour, cut], { restOf })).toMatchObject({ sour: expect.closeTo(1) });
     expect(shares([again, cut], { restOf })).toMatchObject({ again: expect.closeTo(1) });
+    // An artist who has rested for a while may come back a little early, also with a stretch that nobody hears.
+    const soon = [song('soon', steadyTrack(126)), sour];
+    const { soon: share } = shares(soon, { restOf: ({ title }) => (title === 'soon' ? 0.6 : 1) });
+    expect(share).toBeCloseTo(1);
   });
 
   it('lets an artist rest when nothing overlaps, too', () => {
     const songs = [song('again', steadyTrack(95)), song('other', steadyTrack(80))];
     const restOf = ({ title }: Song) => (title === 'again' ? 0 : 1);
     expect(shares(songs, { restOf })).toMatchObject({ again: 0 });
-    expect(shares(songs, { restOf, after: undefined })).toMatchObject({ again: 0 });
+    expect(shares(songs, { restOf, before: [] })).toMatchObject({ again: 0 });
   });
 });
 
@@ -122,9 +162,9 @@ describe('the first song', () => {
       song('b', steadyTrack(150)),
       song('unknown'),
     ];
-    const first = shares([a, unknown, b], { after: undefined });
+    const first = shares([a, unknown, b], { before: [] });
     expect(first).toMatchObject({ unknown: 0, a: expect.closeTo(0.5, 1) });
-    const early = shares([unknown, song('other')], { after: undefined });
+    const early = shares([unknown, song('other')], { before: [] });
     expect(early).toMatchObject({ unknown: expect.closeTo(0.5, 1) });
   });
 });
@@ -136,7 +176,7 @@ describe('a whole night', () => {
       song(
         `${i}`,
         steadyTrack(bpmOf(), {
-          integratedLufs: -5 - 12 * random(),
+          sound: { energy: random() } as Sound,
           key: key(`${1 + Math.floor(random() * 12)}${random() < 0.5 ? 'A' : 'B'}`),
         }),
       ),
@@ -145,8 +185,8 @@ describe('a whole night', () => {
     const left = [...songs];
     const played: Song[] = [];
     while (played.length < length) {
-      const after = played.at(-1)?.profile;
-      const next = chooseNext(left, { after, ...NO_ARTISTS, random });
+      const before = played.map(({ profile }) => profile);
+      const next = chooseNext(left, { ...START, before, turn: played.length, random });
       left.splice(left.indexOf(next), 1);
       played.push(next);
     }

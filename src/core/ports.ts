@@ -1,7 +1,8 @@
 import type { StudioStatus, SyncRequest } from './bridge-api.ts';
 import type { SoundCommand } from './conductor/state.ts';
 import type { DeckId } from './deck.ts';
-import type { TrackAnalysis, TrackProfile } from './track.ts';
+import type { TrackProfile } from './profile.ts';
+import type { TrackAnalysis } from './track.ts';
 
 /** Two decks and the listener's effects. Implemented by `src/audio`. */
 export interface Mixer {

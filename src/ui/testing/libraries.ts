@@ -2,7 +2,7 @@
 import { SECTION } from '../../core/wish.ts';
 import { steadyTrack } from '../../core/fake-tracks.ts';
 import type { Crate, Track } from '../../core/ports.ts';
-import { profileOf, type TrackProfile } from '../../core/track.ts';
+import { profileOf, type TrackProfile } from '../../core/profile.ts';
 
 export const analysisOf = (bpm: number) => steadyTrack(bpm, { bars: 96 });
 
