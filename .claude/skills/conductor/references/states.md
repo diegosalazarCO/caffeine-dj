@@ -33,8 +33,9 @@ roll or null), `next` (`loading` or `ready`) and `mixRequested`.
 
 `DECK_SWAP` waits for the release because the third track may only load once a buffer is free.
 
-Style and T0 are decided once, 4 bars before the earliest T0 that is possible (`Decision` in `conductor/state.ts`). On `auto`,
-with songs that have `levels`, T0 may be the 4-bar line before or after the usual one.
+Style and T0 are decided 4 bars before the earliest T0 that is possible, and again after each step of the glide home
+(`Decision` in `conductor/state.ts`). On `auto`, with songs that have `levels`, T0 may be the 4-bar line before or after the
+usual one.
 
 ## Events
 

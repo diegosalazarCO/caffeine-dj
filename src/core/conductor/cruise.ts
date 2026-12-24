@@ -92,11 +92,12 @@ function mixOnSchedule(state: Cruising, nowS: number): Step | null {
   return lockMix(state, next, { line: lastLine, maxBars: 8, taste, drop });
 }
 
-/** Not when the listener has changed their mind, or the moment was missed. */
-function holds({ preset, leaving, bar }: Decision, state: Cruising, nowS: number): boolean {
-  const { live } = state;
-  const isMissed = timeOfBar(live, bar) < earliestLineS(state, nowS);
-  return preset === state.preset && leaving === state.leaving && !isMissed;
+/** Not when the listener has changed their mind, the moment was missed, or the live song has glided on since. */
+function holds(decision: Decision, state: Cruising, nowS: number): boolean {
+  const { live, preset, leaving } = state;
+  const isMissed = timeOfBar(live, decision.bar) < earliestLineS(state, nowS);
+  const isSame = decision.preset === preset && decision.leaving === leaving;
+  return isSame && decision.rate === lastSegment(live).rate && !isMissed;
 }
 
 /** Chooses the style and the moment. Null while all moments are far, and when there is no room for any style yet. */
@@ -133,7 +134,8 @@ function decide(state: Cruising, next: LoadedTrack, taste: Taste, nowS: number):
   const choice = choose(taste.mixes) ?? choose(taste.reserve);
   if (!choice) return null;
   const { style, maxBars, line } = choice;
-  return { preset, leaving, bar: line.bar, maxBars, taste: { ...taste, mixes: [style] } };
+  const { rate } = lastSegment(live);
+  return { preset, leaving, rate, bar: line.bar, maxBars, taste: { ...taste, mixes: [style] } };
 }
 
 /** A planned bar once it is close enough to send its mix, or the first good line after a missed one. */

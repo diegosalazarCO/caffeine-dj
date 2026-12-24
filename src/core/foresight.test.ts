@@ -24,10 +24,11 @@ function mixed(
   next: TrackAnalysis,
   mixes: readonly MixStyle[],
   reserve: readonly MixStyle[] = [],
+  bar = START_BAR,
 ) {
   const start = { atS: 0, sourceS: 0, rate: 1 };
   const deck = { id: 'A', analysis: live, segments: [start], entryBar: 0 } as const;
-  const line = { bar: START_BAR, timeS: 2 * START_BAR };
+  const line = { bar, timeS: 2 * bar };
   const taste = { mixes, reserve, cut: 'brakeCut', fade: 'safeFade' } as const;
   const planned = planMix(deck, { deck: 'B', analysis: next }, { line, maxBars: 8, taste });
   return { style: planned.mix.plan.style, dipLu: dipOf(planned.mix, deck, planned.arriving) };
@@ -36,6 +37,14 @@ function mixed(
 const breaksOff = song((bar) => (bar === START_BAR + 6 || bar === START_BAR + 7 ? -30 : 0));
 const startsQuietly = song((bar) => (bar < 8 ? -8 : 0));
 const almostOnlyBass = song(() => 0, { low: 0, mid: -15, high: -20 });
+
+it('knows how far the music sinks in the first bars of a set', () => {
+  // As loud as ever from bar 0 on, but both songs leave a hole in the middle of the mix.
+  const hole = (from: number) => song((bar) => (bar === from || bar === from + 1 ? -20 : 0));
+  const dipAt = (bar: number) => mixed(hole(bar + 4), hole(4), ['blend'], [], bar).dipLu!;
+  expect(dipAt(START_BAR)).toBeLessThan(-5);
+  for (const bar of [4, 8]) expect(dipAt(bar)).toBeCloseTo(dipAt(START_BAR), 1);
+});
 
 describe('the depth of a mix', () => {
   const dips = (live: TrackAnalysis, next: TrackAnalysis) => {

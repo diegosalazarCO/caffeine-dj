@@ -1,5 +1,5 @@
 // Hears a mix before it is played: how loud it will be, worked out from the loudness of both songs bar by bar.
-import { beatAt, type Deck } from './deck.ts';
+import { beatAt, timeOfBar, type Deck } from './deck.ts';
 import { dbToPower, powerToDb } from './lib/decibels.ts';
 import { indexOfValue, valueAtIndex } from './lib/series.ts';
 import { movingMean } from './lib/signal.ts';
@@ -40,8 +40,10 @@ export function dipOf(mix: Mix, live: Deck, next: Deck): number | undefined {
   const heard = powerAt(timesS, mix, [live, songs[0]], [next, songs[1]]);
   const loudness = movingMean(heard, Math.round(REACH_S / STEP_S));
   const between = (fromS: number, toS: number) => loudness.slice(stepAt(fromS), stepAt(toS));
+  // Nobody knows how loud the live song was before its first bar, and that is no silence.
+  const knownS = Math.min(timeOfBar(live, 0) + REACH_S, startS - REACH_S - STEP_S);
   const alone = [
-    between(startS - REACH_S - ALONE_S, startS - REACH_S),
+    between(Math.max(knownS, startS - REACH_S - ALONE_S), startS - REACH_S),
     between(endS + REACH_S, endS + REACH_S + ALONE_S),
   ].map((song) => quantile(song, 0.5));
   const quietest = Math.min(...between(startS - REACH_S / 3, endS + REACH_S / 3));

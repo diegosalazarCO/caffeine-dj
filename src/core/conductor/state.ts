@@ -24,6 +24,8 @@ export type NextTrack =
  * takes too long to ask all the time.
  */
 export interface Decision extends Pick<Memory, 'preset' | 'leaving'> {
+  /** Of the live track. On its way home it may leave the reach of the next one, or come into it. */
+  readonly rate: number;
   /** Where the mix begins. */
   readonly bar: number;
   readonly maxBars: 8 | 16;

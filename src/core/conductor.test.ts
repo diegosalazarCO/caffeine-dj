@@ -113,6 +113,25 @@ describe('an automatic mix', () => {
   });
 });
 
+it('decides again when the live song glides out of reach of the next one', () => {
+  const bars = 48;
+  const all = Array.from({ length: bars }, () => -5);
+  const levels = { low: all, mid: all, high: all };
+  const at = (bpm: number) => steadyTrack(bpm, { bars, levels });
+  for (let seed = 0; seed < 20; seed++) {
+    const { state, all } = play(at(120), {
+      ...{ next: at(128), untilS: 175, preset: 'auto', seed },
+      // Fits while the second song still plays at 120, and not any more when it has to leave.
+      script: [[100, { type: 'loaded', deck: 'A', analysis: at(112) }]],
+    });
+    const second = all('mix')[1]!.command.mix;
+    expect(second.plan.beatMatched).toBe(false);
+    if (!('live' in state)) throw new Error('nothing plays');
+    // It plays to its last bar, and is not cut where the mix would have been.
+    expect(second.startS).toBeGreaterThan(155);
+  }
+});
+
 describe('a song that cannot overlap the next one', () => {
   const at100 = steadyTrack(100);
   const cooling = steadyTrack(120, { cues: { mixOutBar: 61 } });
