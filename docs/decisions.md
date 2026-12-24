@@ -229,8 +229,9 @@ Chosen for character, for their moods, and for a licence that lets us change a s
   songs of 100 that it is sure of.
 - **Hacker and Underground are a guess, and Indie is right about half the time.** The numbers for each mood are in
   the `track-analysis` skill.
-- **Not tested so far:** on the iPhone, playing with the phone locked, over mobile data and from the Home Screen. Music
-  from the Mac over Tailscale has played there, on 2026-12-23.
+- **Not tested so far:** on the iPhone, playing over mobile data and from the Home Screen. Music from the Mac over
+  Tailscale has played there, also with the phone locked, on 2026-12-23. That was before the DJ learned to hear a mix
+  ahead.
 
 ## Waiting for the owner
 

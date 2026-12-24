@@ -1,8 +1,8 @@
 # On the owner's Mac
 
 Steps come from the Homebrew and Tailscale documentation, read in December 2026. All but the last, the Home
-Screen, have been done, and on 2026-12-23 music from the studio played on the owner's iPhone over Tailscale. Nobody has
-reported yet how it goes with the phone locked or over mobile data.
+Screen, have been done. On 2026-12-23 music from the studio played on the owner's iPhone over Tailscale, and the owner
+says that it went on smoothly with the phone locked. Nobody has reported yet how it goes over mobile data.
 
 ## Once
 
