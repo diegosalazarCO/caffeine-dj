@@ -170,7 +170,7 @@ const bends = (place: number) =>
  * How much each slice counts for each row: a smooth way through all slices (Catmull-Rom). `down` is where each is, and
  * `softAt` how far around a place the skin is rounded off.
  */
-function weigh(down: readonly number[], softAt: (place: number) => number): Float64Array {
+export function weigh(down: readonly number[], softAt: (place: number) => number): Float64Array {
   const last = down.length - 1;
   const weights = new Float64Array(ROWS * down.length);
   const add = (row: number, place: number, share: number) => {
@@ -201,21 +201,75 @@ function weigh(down: readonly number[], softAt: (place: number) => number): Floa
   return weights;
 }
 
-/** The slices of a leg, and how much each of them counts for each row, one row after the other. */
-export interface Shape {
-  readonly slices: readonly Slice[];
-  readonly weights: Float64Array;
+/** What sits at the end of a limb: a toe, or a plug at the end of an arm. */
+export interface Tip {
+  /** The height of its plug, in centimetres. */
+  readonly size: number;
+  /** The share of the limb where its cables leave the skin. */
+  readonly leaves: number;
+  /** What it answers to, from 0 (kick) to 11 (cymbals). */
+  readonly voice: number;
+  /** A finger ends in a long nail and not in a plug. */
+  readonly nail?: boolean;
+}
+
+/** What makes the cables of one limb different from those of another, besides where they lie. */
+export interface Form {
+  readonly tips: readonly Tip[];
+  /** How large it is against a leg, which is 1. On a small limb the plug of a mix is smaller, and all that is soft is shorter. */
+  readonly size: number;
   /** For each row how far a wave may push a cable, in centimetres. */
   readonly reach: readonly number[];
   /** For each row how much of its swing a string has there, from 0 to 1. */
   readonly lively: readonly number[];
+  /** On every so many rows a cable in the middle of the limb has a point. */
+  readonly step: number;
+  /** By how much of their width cables are finer at a place, if it is slim there. */
+  readonly slim: (place: number) => number;
+  /** The free ends at its beginning open a little, by up to this part of the radius. */
+  readonly opensTop: number;
+  /** How much a cable cuts the corner at a place and so far across, from 0 to 1, as it is stiff. */
+  readonly cuts: (place: number, across: number) => number;
 }
+
+/** The slices of a leg, and how much each of them counts for each row, one row after the other. */
+export interface Shape extends Form {
+  readonly slices: readonly Slice[];
+  readonly weights: Float64Array;
+}
+/**
+ * The big toe first: how far it starts ahead of the ball on the floor, to the inner side and above it, how
+ * it points outward, the height of its plug, the share of the leg where its cables leave the foot, and
+ * what it answers to: the toes are five keys, from the bass in the big one to the treble.
+ */
+export const TOES = [
+  { ahead: 0.7, inward: 3.9, above: 0, out: 3, size: 2.05, leaves: 0.95, voice: 0 },
+  { ahead: 1.7, inward: 1.25, above: 0.8, out: 0, size: 1.36, leaves: 0.93, voice: 3 },
+  { ahead: 1.3, inward: -0.85, above: 1.5, out: -3, size: 1.24, leaves: 0.885, voice: 5 },
+  { ahead: 0.4, inward: -2.8, above: 2.1, out: -6, size: 1.13, leaves: 0.88, voice: 7 },
+  { ahead: -0.9, inward: -4.6, above: 2.6, out: -10, size: 1.02, leaves: 0.885, voice: 10 },
+] as const;
+/** What all legs have in common. */
+const LEG = {
+  ...{ tips: TOES, size: 1 },
+  step: 1,
+  // The ankle is slim, so cables are finer there.
+  slim: (s: number) =>
+    0.3 * smoothStep(KNEE + 0.08, ANKLE - 0.04, s) - 0.12 * smoothStep(ANKLE, 0.95, s),
+  opensTop: 0.09,
+  // The outline does not cut the corner of the ankle, or the heel would become flat.
+  cuts: (s: number, across: number) =>
+    smoothStep(ANKLE - 0.06, ANKLE - 0.02, s) *
+    (1 - smoothStep(0.92, 0.95, s)) *
+    smoothStep(0.1, 0.3, Math.min(across, 1 - across)),
+};
 /** The free ends swing the most, and the toes hold still. */
 const REACH = PLACES.map((s) => {
   const thigh = partWay(3.4, 2, smoothStep(0, 0.3, s));
   return partWay(thigh, 1.1, smoothStep(KNEE + 0.1, ANKLE, s)) * (1 - smoothStep(ANKLE, 0.95, s));
 });
 export const STANDING: Shape = {
+  ...LEG,
   ...{ slices: STANDS, weights: weigh(DOWN, hollow) },
   ...{ reach: REACH, lively: PLACES.map(() => 1) },
 };
@@ -236,21 +290,10 @@ const SEATED_LIVELY = PLACES.map((s) => partWay(0.3, 1, smoothStep(0.36, KNEE + 
 function sitting(leans: number, fuller: number): Shape {
   const down = [...SITS_DOWN, ...DOWN.slice(-SHARED.length)];
   return {
+    ...LEG,
     ...{ slices: sits(leans, fuller), weights: weigh(down, (at) => hollow(at) + bends(at)) },
     ...{ reach: SEATED_REACH, lively: SEATED_LIVELY },
   };
 }
 export const SITTING = sitting(0, 0);
 export const CROSSING = sitting(0.45, 1);
-
-/**
- * The big toe first: how far it starts ahead of the ball on the floor, to the inner side and above it, how
- * it points outward, the height of its plug, and the share of the leg where its cables leave the foot.
- */
-export const TOES = [
-  { ahead: 0.7, inward: 3.9, above: 0, out: 3, size: 2.05, leaves: 0.95 },
-  { ahead: 1.7, inward: 1.25, above: 0.8, out: 0, size: 1.36, leaves: 0.93 },
-  { ahead: 1.3, inward: -0.85, above: 1.5, out: -3, size: 1.24, leaves: 0.885 },
-  { ahead: 0.4, inward: -2.8, above: 2.1, out: -6, size: 1.13, leaves: 0.88 },
-  { ahead: -0.9, inward: -4.6, above: 2.6, out: -10, size: 1.02, leaves: 0.885 },
-] as const;

@@ -21,6 +21,8 @@ const AROUND = 9;
 const ROUNDS = 2;
 /** Where along a plug its distance is measured, as shares of its length. */
 const PLACES = [0, 0.5, 1];
+/** What belongs right on a line stays there. */
+const STAYS: readonly Part['kind'][] = ['knob', 'cuff'];
 /** The lines that nothing small may lie on. */
 const STRONG: readonly Kind[] = ['strong', 'rope', 'braid'];
 
@@ -67,7 +69,7 @@ export class Aside {
     this.plugs = parts.flatMap((part) => {
       const { cable } = part;
       const isEnd = cable && !cable.spec.hangs && (part.at === 0 || part.at === cable.count - 1);
-      if (!isEnd) return [];
+      if (!isEnd || STAYS.includes(part.kind)) return [];
       // The clip of a rope lies under the lines in front of it anyway.
       const minds = part.kind === 'ring' ? outline : lines;
       const neighbours = minds.flatMap((line) =>

@@ -6,14 +6,17 @@ import {
   nodAt,
   rippleOf,
   rollAt,
+  STILL,
   strengthAt,
   TURN,
   waveOf,
   type Movement,
 } from './dance.ts';
 import { TURN_BEATS } from './dancer.ts';
-import type { Figure } from './figure.ts';
+import type { Design } from './design.ts';
+import { Figure } from './figure.ts';
 import type { Cable } from './lay.ts';
+import { ONE_LEG } from './one-leg.ts';
 import { CABLES, PARTS, PIECE, POINT, REACHES, SKIN, STYLE, type Scene } from './scene.ts';
 import type { Ears } from './sounds.ts';
 
@@ -109,7 +112,7 @@ export function marksOf({ box, points, styles, pieces }: Scene): Mark[] {
     )!;
     const [half, look] = [at(1, 0), at(1, 1)];
     const reach = 2 * half * look * REACHES[name];
-    const around = name === 'bead' || name === 'ring';
+    const around = ['bead', 'ring', 'knob', 'cuff'].includes(name);
     for (const share of around ? [-1, 0, 1] : [0, 0.4, 1]) {
       // The metal at the end of a plug is thinner than its grip.
       const wide = around || share < 1 ? half : 0.5 * half;
@@ -207,6 +210,17 @@ export function covered(
     return Math.hypot(x - from.x - share * downX, y - from.y - share * downY) / from.half;
   });
   return extentOf(shares).from;
+}
+
+/** A figure that has gone at once to one movement, without a sound. */
+export function posed(
+  room: (typeof ROOMS)[number],
+  movement: Partial<Movement>,
+  design: Design = ONE_LEG,
+): Figure {
+  const figure = new Figure(room, design);
+  figure.move({ ...STILL, energy: 1, ...movement }, SILENCE, 0);
+  return figure;
 }
 
 /** Lets a figure dance for so long, and looks at it after each picture. */

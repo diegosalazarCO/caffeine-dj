@@ -101,7 +101,7 @@ describe('Rings', () => {
     'of $label begin beside the start of the edge that throws them',
     ({ design }) => {
       const legs = laidIn(new Figure(MAC, design));
-      design.legs.forEach(({ throws }, leg) => {
+      design.limbs.forEach(({ throws }, leg) => {
         const rowOf = (spec: Spec) => legs[leg]!.find((cable) => cable.spec === spec)!.rows[0];
         for (const { edge, lines } of throws)
           for (const line of lines) expect(rowOf(line), line.way).toBe(rowOf(edge));

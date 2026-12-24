@@ -3,21 +3,32 @@ import { Change } from './change.ts';
 import { STILL } from './dance.ts';
 import { Figure } from './figure.ts';
 import { FIGURES } from './figures.ts';
+import { HAND } from './hand.ts';
 import { PARTS, PIECE, POINT, SKIN, STYLE, type Scene } from './scene.ts';
 import { PLACES } from './shape.ts';
-import { danceAt, laidIn, MAC, PHONE, ROOMS, SILENCE, Strikes } from './testing.ts';
+import {
+  danceAt,
+  extentOf,
+  laidIn,
+  MAC,
+  PHONE,
+  placeIn,
+  ROOMS,
+  SILENCE,
+  Strikes,
+} from './testing.ts';
 
 /** What shows, with how wide it is and how far down: every point of a cable and every plug. Skin has the colour of the page. */
 function visibleIn({ points, styles, pieces }: Scene) {
-  const seen: { y: number; wide: number }[] = [];
+  const seen: { x: number; y: number; wide: number }[] = [];
   for (let i = 0; i < pieces.length; i += PIECE) {
     const at = pieces[i]! * POINT;
     const kind = styles[pieces[i + 1]! * STYLE]!;
-    const y = points[at + 1]!;
+    const [x, y] = [points[at]!, points[at + 1]!];
     if (kind === SKIN) continue;
-    if (kind >= PARTS.jack) seen.push({ y, wide: points[at + POINT]! });
+    if (kind >= PARTS.jack) seen.push({ x, y, wide: points[at + POINT]! });
     // A piece of a cable goes from its second point to its third, and all four bend it.
-    else for (let k = 0; k < 4; k++) seen.push({ y, wide: points[at + k * POINT + 2]! });
+    else for (let k = 0; k < 4; k++) seen.push({ x, y, wide: points[at + k * POINT + 2]! });
   }
   return seen.filter(({ wide }) => wide > 0);
 }
@@ -65,16 +76,20 @@ describe.each(FIGURES.map(({ label, design }) => [label, design] as const))('%s'
       }
   });
 
-  it('comes from the hip to the toes, and goes the same way', () => {
+  it('comes from the hip to the toes, or from the wrist to all ends, and goes the same way', () => {
     const figure = new Figure(MAC, design);
     const { height } = figure.scene.box;
+    const [wrist] = figure['limbs'][0]!.outline;
+    const { x: fromX, y: fromY } = placeIn(figure.scene, wrist, wrist.rows.length >> 2);
+    /** How far a place is from where the figure begins, as a share of its height. */
+    const farOf = ({ x, y }: { x: number; y: number }) =>
+      (design === HAND ? Math.hypot(x - fromX, y - fromY) : y) / height;
     const whole = widths(figure.scene);
     let nowS = 0;
     const lookAt = (way: number) => {
       figure.move(danceAt(2 * (nowS += 1e-3)), SILENCE, 1e-3, way);
-      const seen = visibleIn(figure.scene);
-      const ys = seen.map(({ y }) => y / height);
-      return { from: Math.min(...ys), to: Math.max(...ys), much: widths(figure.scene) / whole };
+      const { from, to } = extentOf(visibleIn(figure.scene).map(farOf));
+      return { from, to, much: widths(figure.scene) / whole };
     };
     expect(lookAt(0.3).to).toBeLessThan(0.6);
     expect(lookAt(1.7).from).toBeGreaterThan(0.2);

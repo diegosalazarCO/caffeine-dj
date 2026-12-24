@@ -31,7 +31,7 @@ describe('a mix', () => {
     const { scene } = figure;
     const strong = strongOf(scene);
     const outlines = laidIn(figure).map((cables, leg) =>
-      design.legs[leg]!.outline.map((spec) => cables.find((cable) => cable.spec === spec)!.id),
+      design.limbs[leg]!.outline.map((spec) => cables.find((cable) => cable.spec === spec)!.id),
     );
     const began = new Map<number, number>();
     play(

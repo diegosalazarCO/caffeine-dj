@@ -1,11 +1,10 @@
-// One leg of the figure: its body, the cables on it, and everything that sits on them, hangs from them or flies off them.
+// One limb of the figure: its body, the cables on it, and everything that sits on them, hangs from them or flies off them.
 import { partWay } from '../../core/lib/share.ts';
 import { Aside } from './aside.ts';
-import { Body, skinAt, type Bend, type Stand } from './body.ts';
 import { bowsOf, gapsOf } from './bows.ts';
 import type { Kind, Spec } from './cables.ts';
 import type { Movement } from './dance.ts';
-import type { LegDesign } from './design.ts';
+import type { LimbDesign } from './design.ts';
 import type { Handover } from './handover.ts';
 import { Hanging, roomFor } from './hang.ts';
 import { chance, layCables, type Cable } from './lay.ts';
@@ -13,15 +12,16 @@ import { Placer } from './place.ts';
 import { partsOf, Plugs, type Part } from './plugs.ts';
 import { Rings } from './rings.ts';
 import type { Room, Walls } from './room.ts';
-import { CABLES, POINT, STYLE, type Scene } from './scene.ts';
-import { ROWS, TOES } from './shape.ts';
+import { CABLES, POINT, STYLE } from './scene.ts';
+import { ROWS } from './shape.ts';
+import { skinAt, type Bend, type Skin } from './skin.ts';
 import { RUN_S, type Ears, type Sounds } from './sounds.ts';
 import { Spring, stepsIn } from './swing.ts';
 import { Ties } from './ties.ts';
 
-/** The toes are five keys, from the bass in the big one to the treble. They answer one after the other. */
+/** The toes are keys, each with a voice of its own. They answer one after the other. */
 const KEYS = {
-  ...{ voices: [0, 3, 5, 7, 10], laterS: 0.03 },
+  laterS: 0.03,
   /** The one with the loudest voice goes down the furthest, or they would look like one foot that taps. */
   apart: 1.3,
   /** A sound as loud as this presses a toe all the way down. */
@@ -47,10 +47,10 @@ const PITCH: Partial<Record<Kind, number>> = { rope: 6.6, braid: 8.1 };
 /** How fast a rope turns, in turns a second: a little always, and more in its voice. A sleeve has many wires. */
 const TWIST = { always: 0.1, more: 1.1, sleeve: 0.25 };
 
-/** A leg that has been laid, before the figure knows how many numbers it needs. */
+/** A limb that has been laid, before the figure knows how many numbers it needs. */
 export interface Laid {
-  readonly design: LegDesign;
-  readonly body: Body;
+  readonly design: LimbDesign;
+  readonly body: Skin;
   readonly cables: readonly Cable[];
   readonly parts: readonly Part[];
   /** How long each loose cable hangs. */
@@ -58,39 +58,42 @@ export interface Laid {
   readonly bend: Bend;
 }
 
-/** Lays the cables of a leg that stands still. `after` is how many cables and points the legs before it have. */
+/**
+ * Lays the cables of a limb that stands still. Its `body` counts from the corner of the picture, and `inRoom` is the same
+ * one, counted from the corner of the room. `after` is how many cables and points the limbs before it have.
+ */
 export function layLimb(
-  design: LegDesign,
-  stand: Stand,
+  design: LimbDesign,
+  body: Skin,
+  inRoom: Skin,
   room: Room,
-  box: Scene['box'],
   after: { readonly cables: number; readonly points: number },
   sparesWords: boolean,
 ): Laid {
-  const { shape, steps } = design;
-  const body = new Body({ ...stand, x: stand.x - box.x, y: stand.y - box.y }, shape);
-  const inRoom = new Body(stand, shape);
-  const specs = design.cables.filter(({ least = 0 }) => stand.scale >= least);
+  const { steps } = design;
+  const { scale } = body.stand;
+  const { tips } = body.shape;
+  const specs = design.cables.filter(({ least = 0 }) => scale >= least);
   const lengths = new Map(
     specs
       .filter(({ hangs }) => hangs)
       .map((spec) => [spec, roomFor(spec, inRoom, steps.furthest, room, sparesWords)]),
   );
-  const bend = { turn: 0, lift: 0, give: 0, keys: new Float64Array(TOES.length) };
+  const bend = { turn: 0, lift: 0, give: 0, keys: new Float64Array(tips.length) };
   body.bend(bend);
   const cables = layCables(
     body,
     specs.filter((spec) => lengths.get(spec) !== 0),
     (spec) => {
       const long = lengths.get(spec);
-      return long ? gapsOf(bowsOf(spec, long, stand.scale), long) : [];
+      return long ? gapsOf(bowsOf(spec, long, scale), long) : [];
     },
     after,
   );
-  return { design, body, cables, parts: partsOf(cables, stand.scale), lengths, bend };
+  return { design, body, cables, parts: partsOf(cables, tips, scale), lengths, bend };
 }
 
-/** What all legs of a figure share. */
+/** What all limbs of a figure share. */
 export interface Shared {
   readonly points: Float32Array;
   readonly styles: Float32Array;
@@ -102,9 +105,9 @@ export interface Shared {
 export class Limb {
   readonly cables: readonly Cable[];
   readonly plugs: Plugs;
-  private readonly body: Body;
+  private readonly body: Skin;
   private readonly bend: Bend;
-  private readonly steps: LegDesign['steps'];
+  private readonly steps: LimbDesign['steps'];
   private readonly shared: Shared;
   private readonly hanging: readonly Hanging[];
   private readonly placer: Placer;
@@ -116,26 +119,35 @@ export class Limb {
   /** How strong the kick was a moment ago. */
   private kick = 0;
   private readonly keys: readonly Spring[];
-  /** For each toe the strong cable that goes into it. With that one the toe goes over to the next song. */
+  /**
+   * For each toe the strong cable that goes into it, or else an edge of the limb. With that one the toe goes over to the
+   * next song.
+   */
   readonly toeCables: readonly Cable[];
+  /** How far it is behind the first limbs while the figure comes or goes, in pixels. */
+  readonly after: number;
   /** How strong the voice of each toe is, and how far that has pressed it down. */
-  private readonly heard = new Float64Array(TOES.length);
-  private readonly played = new Float64Array(TOES.length);
+  private readonly heard: Float64Array;
+  private readonly played: Float64Array;
 
   /** Its parts have their points and styles from `firstPart` and `firstStyle` on. */
   constructor(laid: Laid, shared: Shared, firstPart: number, firstStyle: number) {
     const { design, body, cables, parts, lengths, bend } = laid;
     const { points, styles, handover, sounds, walls } = shared;
     const { scale } = body.stand;
+    const { tips } = body.shape;
     this.cables = cables;
     this.body = body;
     this.bend = bend;
     this.shared = shared;
     this.steps = design.steps;
+    this.after = (design.after ?? 0) * scale;
     const { kick, keys } = design.steps;
     this.kicked = new Spring(kick.hz, kick.damping);
-    this.keys = TOES.map(() => new Spring(keys.hz, keys.damping));
-    this.plugs = new Plugs(parts, scale, points, styles, firstPart, firstStyle);
+    this.heard = new Float64Array(tips.length);
+    this.played = new Float64Array(tips.length);
+    this.keys = tips.map(() => new Spring(keys.hz, keys.damping));
+    this.plugs = new Plugs(parts, tips, scale, points, styles, firstPart, firstStyle);
     for (const { spec, id, half } of cables) {
       const { kind, gap } = spec.coiled ? COILED : LOOKS[spec.kind];
       const pitch = PITCH[spec.kind];
@@ -143,8 +155,10 @@ export class Limb {
     }
     const laidOf = (of: Spec) => cables.find(({ spec }) => spec === of)!;
     this.outline = [laidOf(design.outline[0]), laidOf(design.outline[1])];
-    this.toeCables = TOES.map((_, toe) =>
-      cables.findLast(({ spec }) => spec.kind === 'strong' && spec.toe === toe)!,
+    this.toeCables = tips.map(
+      (_, toe) =>
+        cables.findLast(({ spec }) => spec.kind === 'strong' && spec.toe === toe) ??
+        this.outline[0],
     );
     this.rings = design.throws.map(
       ({ side, edge, lines }) =>
@@ -155,8 +169,8 @@ export class Limb {
       .filter(({ spec }) => spec.hangs)
       .map((cable) => new Hanging(cable, lengths.get(cable.spec)!, body, points));
     this.placeSkin(0);
-    this.aside = new Aside(parts, cables, this.outline, points, scale);
-    this.ties = new Ties(cables, points, scale);
+    this.aside = new Aside(parts, cables, this.outline, points, scale * body.shape.size);
+    this.ties = new Ties(cables, points, scale * body.shape.size);
     this.placeCables(0);
     for (const hanging of this.hanging) hanging.settle();
     this.finish();
@@ -191,10 +205,11 @@ export class Limb {
     this.finish();
   }
 
-  /** The leg answers the kick at once, and each toe its own voice, once that has run down the leg. */
+  /** The limb answers the kick at once, and each toe its own voice, once that has run down the limb. */
   private swing(ears: Ears, mixed: number, dtS: number): void {
     const { sounds, handover } = this.shared;
     const { kick: blow, keys } = this.steps;
+    const { tips } = this.body.shape;
     for (const { spec, id } of this.cables)
       if (spec.toe !== undefined && handover.landed[id]) this.keys[spec.toe]!.push(LANDS);
     const steps = dtS > 0 ? stepsIn(dtS) : 0;
@@ -205,19 +220,19 @@ export class Limb {
       this.kicked.step(blow.bass * sounds.level(ears, BASS, agoS, mixed), dtS / steps);
       this.kick = kick;
       let loudest = 0;
-      for (let toe = 0; toe < TOES.length; toe++) {
+      for (let toe = 0; toe < tips.length; toe++) {
         const cable = this.toeCables[toe]!;
         const crossed = handover.crossedAt(cable.id, cable.long);
         const heardS = RUN_S + KEYS.laterS * toe + agoS;
-        this.heard[toe] = sounds.level(ears, KEYS.voices[toe]!, heardS, crossed);
+        this.heard[toe] = sounds.level(ears, tips[toe]!.voice, heardS, crossed);
         loudest = Math.max(loudest, this.heard[toe]!);
       }
-      for (let toe = 0; toe < TOES.length; toe++) {
+      for (let toe = 0; toe < tips.length; toe++) {
         const pressed = (loudest / KEYS.full) * (this.heard[toe]! / (loudest || 1)) ** KEYS.apart;
         this.keys[toe]!.step(Math.min(1, pressed), dtS / steps);
       }
     }
-    for (let toe = 0; toe < TOES.length; toe++) {
+    for (let toe = 0; toe < tips.length; toe++) {
       const at = Math.min(1, Math.max(-0.3, this.keys[toe]!.at));
       this.played[toe] = Math.max(0, at);
       this.bend.keys[toe] = keys.bend * at;
@@ -261,7 +276,7 @@ export class Limb {
   }
 
   /**
-   * Where both edges of the leg are now, for each row from `first` on: x and y of the one, then of the other. The two
+   * Where both edges of the limb are now, for each row from `first` on: x and y of the one, then of the other. The two
    * cables of the outline say so, and where there are none the skin.
    */
   writeSkin(into: Float32Array, at: number, first: number): void {

@@ -26,7 +26,7 @@ export class Ties {
   private readonly points: Float32Array;
   private readonly ties: readonly Tie[];
 
-  /** All cables must have been placed on a leg that stands still. */
+  /** All cables must have been placed on a limb that stands still. `scale` is for one as large as a leg. */
   constructor(cables: readonly Cable[], points: Float32Array, scale: number) {
     this.points = points;
     const laid = (spec: Spec) => cables.find((cable) => cable.spec === spec)!;

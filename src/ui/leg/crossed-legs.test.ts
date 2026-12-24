@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Body } from './body.ts';
+import type { Body } from './body.ts';
 import { CROSSED_LEGS } from './crossed-legs.ts';
 import { STILL, type Movement } from './dance.ts';
 import { Figure } from './figure.ts';
@@ -13,25 +13,21 @@ import {
   PHONE,
   placeIn,
   play,
+  posed as posedIn,
   pointsOf,
-  SILENCE,
   Strikes,
   strongOf,
   toesOf,
 } from './testing.ts';
 
-const [TOP, BELOW] = CROSSED_LEGS.legs;
+const [TOP, BELOW] = CROSSED_LEGS.limbs;
 const FIVE = TOES.length;
 /** The toes of the foot in the air, and of the one below it, the big one first. */
 const feetOf = (figure: Figure) => {
   const toes = toesOf(figure.scene);
   return [toes.slice(0, FIVE), toes.slice(FIVE)] as const;
 };
-function posed(movement: Partial<Movement>): Figure {
-  const figure = new Figure(MAC, CROSSED_LEGS);
-  figure.move({ ...STILL, energy: 1, ...movement }, SILENCE, 0);
-  return figure;
-}
+const posed = (movement: Partial<Movement>) => posedIn(MAC, movement, CROSSED_LEGS);
 
 describe('the crossed legs', () => {
   it('have five toes on each foot, the big one on the inner side', () => {
@@ -57,10 +53,10 @@ describe('the crossed legs', () => {
   });
 
   it('keep their pose: the hips and the thighs stay where they are, and a lower leg swings a little', () => {
-    const stands = CROSSED_LEGS.standIn(MAC);
-    CROSSED_LEGS.legs.forEach(({ shape, steps }, leg) => {
-      const stand = stands[leg]!;
-      const body = new Body(stand, shape);
+    const bodies = CROSSED_LEGS.bodiesIn(MAC);
+    CROSSED_LEGS.limbs.forEach(({ steps }, leg) => {
+      const body = bodies[leg]!;
+      const { stand } = body;
       const bend = { turn: 0, lift: 0, give: 0, keys: new Float64Array(FIVE) };
       const seenAt = (movement: Movement) => {
         steps.bend(bend, movement, 0);
@@ -88,7 +84,7 @@ describe('the crossed legs', () => {
   it('dance with their lower legs and their feet, while the hips hardly move', () => {
     for (const room of [PHONE, MAC]) {
       const figure = new Figure(room, CROSSED_LEGS);
-      const { scale } = CROSSED_LEGS.standIn(room)[0]!;
+      const { scale } = CROSSED_LEGS.bodiesIn(room)[0]!.stand;
       const spots = laidIn(figure)
         .flat()
         .filter(({ spec }) => !spec.thrown && !spec.hangs)
@@ -119,7 +115,7 @@ describe('the crossed legs', () => {
   });
 
   it('throw no lines off their hips', () => {
-    for (const { throws } of CROSSED_LEGS.legs)
+    for (const { throws } of CROSSED_LEGS.limbs)
       for (const { lines } of throws)
         for (const { way } of lines) expect(Number.parseFloat(way)).toBeGreaterThan(27);
   });
@@ -310,7 +306,8 @@ describe('the crossed legs', () => {
   });
 
   it('sit as people do: the knees are bent, and the feet are not', () => {
-    for (const { pose } of CROSSED_LEGS.standIn(MAC)) {
+    for (const body of CROSSED_LEGS.bodiesIn(MAC)) {
+      const { pose } = (body as Body).stand;
       expect(pose.knee).toBeGreaterThan(85);
       expect(pose.knee).toBeLessThan(125);
       expect(Math.cos(pose.ankle * RAD)).toBeGreaterThan(0.5);

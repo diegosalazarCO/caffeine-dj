@@ -1,12 +1,12 @@
 // Everything that is no cable: the plugs, beads and clips, the five toes, and in a mix the plugs that run down the leg.
 import { smoothStep } from '../../core/lib/share.ts';
-import type { Body } from './body.ts';
 import type { Handover } from './handover.ts';
-import { plugHigh } from './hang.ts';
+import { isPlug, plugHigh } from './hang.ts';
 import type { Cable } from './lay.ts';
 import { Runner } from './runner.ts';
 import { PARTS, POINT, REACHES, STYLE } from './scene.ts';
-import { PLACES, TOES } from './shape.ts';
+import { PLACES, type Tip } from './shape.ts';
+import type { Skin } from './skin.ts';
 import { lookOf } from './stand.ts';
 
 /** How wide the page shows around a plug, in pixels. One that runs down the leg clears a place for itself. */
@@ -35,18 +35,22 @@ export interface Part {
 const RUNS = -1;
 
 /** All of them, from back to front. */
-export function partsOf(cables: readonly Cable[], scale: number): Part[] {
-  const toes = TOES.map(({ size }, toe) => ({
+export function partsOf(cables: readonly Cable[], tips: readonly Tip[], scale: number): Part[] {
+  const toes = tips.map(({ size }, toe) => ({
     ...{ high: size * scale, cable: null, at: 0, behind: 0, toe },
   }));
   return [
     ...cables.flatMap((cable) => fixedOn(cable, scale)),
     ...cables.filter(({ plug }) => plug).flatMap(runningOn),
     // The big toe is nearest.
-    ...toes.reverse().flatMap((toe): Part[] => [
-      { ...toe, kind: 'metal' },
-      { ...toe, kind: 'grip' },
-    ]),
+    ...toes.reverse().flatMap((toe): Part[] =>
+      tips[toe.toe]!.nail
+        ? [{ ...toe, kind: 'nail' }]
+        : [
+            { ...toe, kind: 'metal' },
+            { ...toe, kind: 'grip' },
+          ],
+    ),
   ];
 }
 
@@ -54,8 +58,7 @@ export function partsOf(cables: readonly Cable[], scale: number): Part[] {
 function fixedOn(cable: Cable, scale: number): Part[] {
   const { spec, count, half, rows } = cable;
   const part = (kind: Part['kind'], at: number, behind: number): Part => {
-    const isPlug = kind === 'jack' || kind === 'usb' || kind === 'pins' || kind === 'bead';
-    const high = isPlug ? plugHigh(kind, scale) : 2 * (half + CLIP_OVER);
+    const high = isPlug(kind) ? plugHigh(kind, scale, spec.size) : 2 * (half + CLIP_OVER);
     return { kind, high, cable, at, behind, toe: -1 };
   };
   const beadAt = () =>
@@ -80,12 +83,10 @@ function runningOn(cable: Cable): Part[] {
 }
 
 /** So high is a plug that is as long as what sits at the end of a cable. */
-function endHigh({ spec, half }: Cable, scale: number): number {
-  const { toe, end } = spec;
-  if (toe !== undefined) return (TOES[toe]!.size * scale * TOE_LONG) / REACHES.jack;
-  return end && end !== 'ring'
-    ? (plugHigh(end as 'usb', scale) * REACHES[end]) / REACHES.jack
-    : half / 4;
+function endHigh({ spec, half }: Cable, tips: readonly Tip[], scale: number): number {
+  const { toe, end, size } = spec;
+  if (toe !== undefined) return (tips[toe]!.size * scale * TOE_LONG) / REACHES.jack;
+  return end && isPlug(end) ? (plugHigh(end, scale, size) * REACHES[end]) / REACHES.jack : half / 4;
 }
 
 export class Plugs {
@@ -100,6 +101,7 @@ export class Plugs {
   /** They have their points and styles after those of the cables. */
   constructor(
     parts: readonly Part[],
+    tips: readonly Tip[],
     scale: number,
     points: Float32Array,
     styles: Float32Array,
@@ -115,7 +117,7 @@ export class Plugs {
     this.runners = new Map(
       parts.flatMap(({ kind, cable, at }) =>
         cable && kind === 'jack' && at === RUNS
-          ? [[cable, new Runner(cable, endHigh(cable, scale))]]
+          ? [[cable, new Runner(cable, endHigh(cable, tips, scale))]]
           : [],
       ),
     );
@@ -127,7 +129,7 @@ export class Plugs {
   }
 
   /** `keys` is how strongly each toe is played, from 0 to 1. All cables must have been placed. */
-  place(body: Body, handover: Handover, keys: Float64Array): void {
+  place(body: Skin, handover: Handover, keys: Float64Array): void {
     for (const runner of this.runners.values()) this.breakCable(runner, body, handover);
     for (let i = 0; i < this.parts.length; i++) {
       const part = this.parts[i]!;
@@ -138,7 +140,7 @@ export class Plugs {
   }
 
   /** Breaks a cable where it goes over to the next song just now. */
-  private breakCable(runner: Runner, body: Body, handover: Handover): void {
+  private breakCable(runner: Runner, body: Skin, handover: Handover): void {
     const { toe } = runner.cable.spec;
     runner.follow(this.points, handover, toe === undefined ? null : body.toes[toe]!);
     const at = runner.cable.id * STYLE + 5;
@@ -166,8 +168,9 @@ export class Plugs {
     const y = points[here + 1]!;
     const wayX = x - points[from]!;
     const wayY = y - points[from + 1]!;
-    // A clip holds its rope together, so it stays. A loose cable would look torn without its plug.
-    const seen = kind === 'ring' || spec.hangs ? 1 : this.besideRunners(x, y, high);
+    // A clip holds its rope together, so it stays, and so does a jewel. A loose cable would look torn without its plug.
+    const stays = kind === 'ring' || kind === 'knob' || spec.hangs;
+    const seen = stays ? 1 : this.besideRunners(x, y, high);
     this.put(i, x, y, wayX, wayY, high * seen);
   }
 
@@ -186,7 +189,7 @@ export class Plugs {
     else this.put(i, x, y, wayX, wayY, high);
   }
 
-  private placeToe(i: number, { kind, high, toe }: Part, body: Body, key: number): void {
+  private placeToe(i: number, { kind, high, toe }: Part, body: Skin, key: number): void {
     const { x, y, alongX, alongY } = body.toes[toe]!;
     const look = lookOf(alongX, alongY, this.scale);
     const long = Math.hypot(alongX, alongY) || 1;
