@@ -1,5 +1,5 @@
 // Draws a figure from the hip to the toes, or takes it away in the same direction, while it makes way for another one. A
-// front runs down the leg. Where it has not been, a cable has no width, and at the front it ends in a point. The skin stays
+// front runs down each limb. Where it has not been, a cable has no width, and at the front it ends in a point. The skin stays
 // all the time: it has the colour of the page, and what it hides in the whole figure must not show for a moment before.
 import { passed } from './handover.ts';
 import type { Cable } from './lay.ts';
@@ -33,7 +33,8 @@ export class Reveal {
     this.limbs = limbs.map((limb) => {
       const [edge] = limb.outline;
       const long = edge.long / (1 - PLACES[edge.rows[0]!]!);
-      const wayOf = ({ rows, chance }: Cable) => long * (PLACES[rows[0]!]! + LATE * chance);
+      const wayOf = ({ rows, chance }: Cable) =>
+        limb.after + long * (PLACES[rows[0]!]! + LATE * chance);
       return { limb, ways: new Map(limb.cables.map((cable) => [cable, wayOf(cable)])) };
     });
     const ends = this.limbs.flatMap(({ ways }) => [...ways].map(([{ long }, from]) => from + long));

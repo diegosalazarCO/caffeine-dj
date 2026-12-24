@@ -108,9 +108,29 @@ the leg that stands on the ball of its foot, with thinner lines, and suggested t
   wide as the crossed knees and are 1.7 times now. Before, the waves were highest at the hip and every kick threw lines off it.
   Now the waves grow from the knee on, the kick throws its lines off the shin, and both lower legs swing a little at the knee
   with their foot. In a loud song the hips move 0.6 cm instead of 1.9, and the feet 2.8 cm instead of 1.1.
-- **Both figures are the same machine.** A figure is a `Design`: its legs, the cables on them, how they stand and how they
-  dance. What a leg hears, how its cables open and how a mix goes over is the same code. New is only that one leg can lie in
+- **All figures are the same machine.** A figure is a `Design`: its limbs, the cables on them, how they stand and how they
+  dance. What a limb hears, how its cables open and how a mix goes over is the same code. New is only that one leg can lie in
   front of another: its skin is painted in the colour of the page and hides what is behind it.
+- **There is a third figure: a hand that holds a cigarette.** The owner asked for it on 2026-12-24, with a picture: "the female hand
+  holding a cigarette rendered in the blue cable-art illustration style, keeping the proportions, posture, remember to keep the
+  same framework of sound wave cable music visualization". So the pose never changes, and it is never squeezed to fit a page.
+  The hand sways 1.2 degrees at the wrist, the cigarette nods between two fingers, and the ring and the little finger tap like
+  keys. The arm ends in five jacks, which are played as the toes are.
+- **The cigarette burns below the names of the songs.** The hand first was as large as the page allows, and on a phone the name
+  of the next song lay over the burning end, which is what the picture is about. So on an upright page it is smaller where it has
+  to be: by 7 percent on a phone, and by 27 percent on the low page that Safari leaves. The wires and the smoke above that end
+  still go behind the name.
+- **The sound runs from the wrist to all ends at once:** into the nails, down the arm into its plugs, and up the cigarette, where
+  it comes out as smoke. The smoke is two more cables. The wave of the song pushes them further the higher they are, and the
+  loops of one open with its voice.
+- **The hand is drawn flat, and its lines follow the picture.** The legs are bodies that a camera sees from all sides. A hand with
+  bent fingers would have been a much harder body, and it never turns. So each finger is a ribbon between two lines, with
+  joints. The owner wanted the proportions and the posture of the picture, so the two edges of each limb and most cables were
+  traced from it, much closer than with the legs. The picture itself is not in this repository. It came from the
+  owner, and whether somebody else made it is not known here. If so, this drawing follows it closely enough to ask them.
+- **It changed nothing on the two others.** They were compared before and after, number for number, in twelve rooms, at rest,
+  loud and in a mix. A frame of the hand takes about 40 percent longer than one of the leg, as it has more
+  points: 1.4 ms against 1.0, with the processor slowed 4 times.
 - **The DJ changes the figure.** On 2026-12-24 the owner asked that the animations change by themselves, "not necessarily when
   changing a song", left the moment to us, and wanted the menu to stay. It works like the lights of a stage: the change comes
   on the first beat of a chorus or a drop, where the DJ also touches the sound, and at the earliest after 45 seconds. A figure

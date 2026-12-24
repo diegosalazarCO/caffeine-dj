@@ -1,10 +1,11 @@
 // Lays the cables of the composition on the skin of a leg that stands still, and works out all that never changes:
 // where the points of each cable are, how wide it is there, and how it swings.
-import { partWay, smoothStep } from '../../core/lib/share.ts';
-import { skinAt, type Body } from './body.ts';
+import { asShare, partWay, smoothStep } from '../../core/lib/share.ts';
 import { acrossAt, keysOf, type Kind, type Spec } from './cables.ts';
 import { FULL_TURN } from './dance.ts';
-import { ANKLE, KNEE, PLACES, ROWS, rowAt, TOES } from './shape.ts';
+import { POINT } from './scene.ts';
+import { PLACES, ROWS, rowAt } from './shape.ts';
+import { skinAt, type Skin } from './skin.ts';
 
 /** Pixels for a centimetre on a leg where the widths of the composition are meant. */
 const MEANT = 8.87;
@@ -14,15 +15,10 @@ const FINER = 0.85;
 const FINEST: Record<Kind, number> = {
   ...{ strong: 1.4, middle: 0.9, hair: 0.5, rope: 4.4, braid: 5.4, thrown: 0.55 },
 };
-/** How much of the slimness of the ankle each kind takes on. The pattern of a rope needs room. */
+/** How much of the slimness of a limb each kind takes on. The pattern of a rope needs room. */
 const SLIMS: Record<Kind, number> = {
   ...{ strong: 1, middle: 1, hair: 0, rope: 0.45, braid: 0.45, thrown: 0 },
 };
-/** The ankle is slim, so cables are finer there. */
-const slim = (s: number) =>
-  0.3 * smoothStep(KNEE + 0.08, ANKLE - 0.04, s) - 0.12 * smoothStep(ANKLE, 0.95, s);
-/** The free ends at the thigh open a little, by up to this part of the radius. */
-const OPEN_TOP = 0.09;
 /** A cable leaves the foot this much before its toe says, and goes into it in one long bend of so many points. */
 const EARLY = 0.045;
 export const BEND = 6;
@@ -30,6 +26,12 @@ export const BEND = 6;
 const FADES = 60;
 /** A line of a pen begins with this part of its width, and is whole after so many centimetres. */
 const [POINTED, TAPERS] = [0.12, 7];
+/** A cable that goes across a limb has so many points. */
+const CROSSING = 9;
+/** A coil grows out of the straight cable in so many turns, and back into it. A loop is so much flatter along its cable. */
+const [GROWS, FLAT] = [3, 1];
+/** The loops of a cable that lies on a limb are few, so they grow at once. */
+const GROWS_SOON = 0.7;
 /** So near to a plug a cable does not swing, in pixels, and a free end swings by only this part. */
 const [TIED, FREE] = [40, 0.4];
 /** Angles nearer to the edge than this are under the outline, and a rope never goes further from it than this. */
@@ -60,6 +62,10 @@ export interface Cable {
   readonly plug: number;
   /** The row of the skin for each point that lies on it. */
   readonly rows: Uint8Array;
+  /** For one that goes across the limb: how far each point is on the way to the next row. */
+  readonly between: Float32Array | null;
+  /** For one with loops: how far each point is along its way and beside it, in pixels, one after the other. */
+  readonly loops: Float32Array | null;
   /** How far the first is on the way to the second, and the last but one on the way to the last. */
   readonly begins: number;
   readonly ends: number;
@@ -105,7 +111,7 @@ export const finenessOf = (scale: number) => (scale / MEANT) ** FINER;
  * that hang from the end of a cable. A second leg has its numbers and its points `after` those of the first one.
  */
 export function layCables(
-  body: Body,
+  body: Skin,
   specs: readonly Spec[],
   tailOf: (spec: Spec) => readonly number[],
   after = { cables: 0, points: 0 },
@@ -122,7 +128,7 @@ export function layCables(
 }
 
 function layCable(
-  body: Body,
+  body: Skin,
   spec: Spec,
   tail: readonly number[],
   id: number,
@@ -130,33 +136,41 @@ function layCable(
 ): Cable {
   const { kind, toe } = spec;
   const { scale } = body.stand;
+  const { tips, slim, opensTop, cuts, size } = body.shape;
   const keys = keysOf(spec.way);
-  const from = keys[0]![0] / 100;
-  const to = toe === undefined ? keys.at(-1)![0] / 100 : TOES[toe]!.leaves - EARLY;
-  const rows = rowsBetween(from, to, kind === 'hair' ? 2 : 1);
+  const { rows, places, across, between, begins, ends } = spec.crosses
+    ? goAcross(keys)
+    : goDown(
+        keys,
+        toe === undefined ? keys.at(-1)![0] / 100 : tips[toe]!.leaves - EARLY,
+        stepOf(spec, body),
+      );
   const last = rows.length - 1;
-  const places = rows.map((row) => PLACES[row]!);
-  const begins = (from - places[0]!) / (places[1]! - places[0]!);
-  const ends = (to - places[last - 1]!) / (places[last]! - places[last - 1]!);
-  [places[0], places[last]] = [from, to];
-
-  const across = places.map((place) => acrossAt(keys, place));
   const angles = rows.map((row, i) => {
     const [front, back] = [body.frontEdge[row]!, body.backEdge[row]!];
     return front + across[i]! * (back - front);
   });
   // The wires of a group open and swing together.
   const own = chance((spec.group ?? id) + 40);
-  const outs = places.map((s) => OPEN_TOP * (1 - smoothStep(0, 0.2, s)) ** 2 * (0.6 + 0.8 * own));
+  const outs = places.map((s) => opensTop * (1 - smoothStep(0, 0.2, s)) ** 2 * (0.6 + 0.8 * own));
   const keeps = kind === 'strong' || kind === 'thrown' || spec.hidden || spec.hangs !== undefined;
   const holds = across.map((share) =>
     keeps || kind === 'middle' ? 1 - smoothStep(0.03, 0.24, Math.min(share, 1 - share)) : 0,
   );
 
-  const xs = rows.map((row, i) => skinAt(body, row, angles[i]!, 1 + outs[i]!));
   const mix = (a: readonly number[], b: readonly number[], by: number) =>
     [partWay(a[0]!, b[0]!, by), partWay(a[1]!, b[1]!, by)] as const;
+  const xs = rows.map((row, i) => {
+    const at = (row: number) => skinAt(body, row, angles[i]!, 1 + outs[i]!);
+    return between ? mix(at(row), at(row + 1), between[i]!) : at(row);
+  });
   [xs[0], xs[last]] = [mix(xs[0]!, xs[1]!, begins), mix(xs[last - 1]!, xs[last]!, ends)];
+  const loops = spec.loops ? loopsOf(spec.loops, places, scale) : null;
+  if (loops) {
+    const points = Float32Array.from(xs.flatMap(([x, y]) => [x, y, 0, 0]));
+    curl(points, 0, loops, () => 1);
+    xs.forEach((_, i) => (xs[i] = [points[i * POINT]!, points[i * POINT + 1]!]));
+  }
   const gaps = xs.slice(1).map(([x, y], i) => Math.hypot(x - xs[i]![0], y - xs[i]![1]));
   if (toe !== undefined) {
     const { x, y } = body.toes[toe]!;
@@ -172,28 +186,31 @@ function layCable(
   const halves = along.map((at, i) => {
     const wide = half * (1 - SLIMS[kind] * slim(places[Math.min(i, last)]!));
     if (kind !== 'hair') return wide;
-    const fadesIn = spec.startsUnder ? 1 : smoothStep(-0.25 * FADES, FADES, at);
-    const fadesOut = toe === undefined ? smoothStep(-0.25 * FADES, FADES, long - at) : 1;
+    const fades = FADES * size;
+    const fadesIn = spec.startsUnder ? 1 : smoothStep(-0.25 * fades, fades, at);
+    const fadesOut = toe === undefined ? smoothStep(-0.25 * fades, fades, long - at) : 1;
     return wide * fadesIn * fadesOut;
   });
-  // A rope lies beside the outline, and a wire goes under it.
+  // A rope lies beside the outline, and a wire goes under it. What crosses the limb may go up to it.
   const nearest = rows.map((row, i) => {
+    if (spec.crosses) return 0;
     if (keeps) return holds[i]! > 0 ? 0 : NEAREST;
     if (kind !== 'rope' && kind !== 'braid') return NEAREST;
     const { rope, outline, page } = BESIDE_EDGE;
-    const wide = rope * halves[i]! + (outline + page) * fineness;
+    const wide = rope * halves[i]! + (outline + page) * fineness * size;
     const room = (wide * body.centimetre[row]!) / scale;
     return Math.min(FURTHEST, Math.acos(1 - Math.min(0.75, room)));
   });
+  const tied = TIED * size;
   const free = along.map((at) => {
     const start =
       spec.top || spec.startsUnder
-        ? smoothStep(0, TIED, at)
-        : FREE + (1 - FREE) * smoothStep(0, 2 * TIED, at);
+        ? smoothStep(0, tied, at)
+        : FREE + (1 - FREE) * smoothStep(0, 2 * tied, at);
     const held = toe !== undefined || spec.end || spec.endsUnder || spec.hangs !== undefined;
-    return start * (held ? smoothStep(0, 2 * TIED, long - at) : 1);
+    return start * (held ? smoothStep(0, 2 * tied, long - at) : 1);
   });
-  const wave = (kind === 'hair' ? WAVE.hair : WAVE.middle) * scale;
+  const wave = (kind === 'hair' ? WAVE.hair : WAVE.middle) * scale * size;
   const phase = chance(spec.group ?? id + 3);
   const string = along.map((at, i) => free[i]! * Math.sin(FULL_TURN * (at / wave + phase)));
 
@@ -202,15 +219,17 @@ function layCable(
     plug:
       spec.turn === undefined
         ? 0
-        : fineness * Math.min(PLUG.most, Math.max(PLUG.least, PLUG.wide * spec.width)),
+        : size * fineness * Math.min(PLUG.most, Math.max(PLUG.least, PLUG.wide * spec.width)),
     // The outline moves as if it were right in front or right behind, whichever way the eye sees the leg.
     round: across.every((share) => share === across[0])
       ? across[0]! / 2
       : angles[Math.floor(rows.length / 3)]! / FULL_TURN,
     rows: Uint8Array.from(rows),
+    between: between && Float32Array.from(between),
+    loops,
     halves: Float32Array.from(halves),
     tapers: Float32Array.from(along, (at) =>
-      spec.tapers ? partWay(POINTED, 1, smoothStep(0, TAPERS * scale, at)) : 1,
+      spec.tapers ? partWay(POINTED, 1, smoothStep(0, TAPERS * scale * size, at)) : 1,
     ),
     lifts: partWay(LEAST_LIFT, 1, spec.nth ?? 1),
     along: Float32Array.from(along),
@@ -220,7 +239,7 @@ function layCable(
     holds: Float32Array.from(holds),
     nearest: Float32Array.from(nearest),
     cuts: Float32Array.from(across, (share, i) =>
-      kind === 'hair' ? 0.6 : cutsAt(places[i]!, share),
+      kind === 'hair' ? 0.6 : cuts(places[i]!, share),
     ),
     string: Float32Array.from(string),
     // Its two ends lie flat on the skin, or a lifted wire would look like a handle.
@@ -228,11 +247,94 @@ function layCable(
   };
 }
 
-/** How much a cable cuts the corner at a place, from 0 to 1. The outline does not, or the heel would become flat. */
-function cutsAt(place: number, across: number): number {
-  const nearAnkle =
-    smoothStep(ANKLE - 0.06, ANKLE - 0.02, place) * (1 - smoothStep(0.92, 0.95, place));
-  return nearAnkle * smoothStep(0.1, 0.3, Math.min(across, 1 - across));
+/**
+ * On every so many rows a cable has a point. Those that draw an edge need all of them, and so do loops and the lines that
+ * fly off an edge.
+ */
+function stepOf({ kind, loops }: Spec, { shape }: Skin): number {
+  if (kind === 'hair') return 2;
+  return kind === 'strong' || kind === 'thrown' || loops ? 1 : shape.step;
+}
+
+type Keys = ReturnType<typeof keysOf>;
+/** The points of a cable that goes down a limb: one on each row, or on every other one. */
+function goDown(keys: Keys, to: number, step: number) {
+  const from = keys[0]![0] / 100;
+  const rows = rowsBetween(from, to, step);
+  const last = rows.length - 1;
+  const places = rows.map((row) => PLACES[row]!);
+  const begins = (from - places[0]!) / (places[1]! - places[0]!);
+  const ends = (to - places[last - 1]!) / (places[last]! - places[last - 1]!);
+  [places[0], places[last]] = [from, to];
+  const across = places.map((place) => acrossAt(keys, place));
+  return { rows, places, across, between: null, begins, ends };
+}
+/** The points of one that goes across a limb. They lie between two rows. */
+function goAcross(keys: Keys) {
+  const [first, last] = [keys[0]![1], keys.at(-1)![1]];
+  const across = Array.from(
+    { length: CROSSING },
+    (_, i) => partWay(first, last, i / (CROSSING - 1)) / 100,
+  );
+  // Its way is read the other way round: how far down it is, so far across.
+  const turned = keys.map(([down, at]) => [Math.abs(at - first), down] as const);
+  const places = across.map((at) => asShare(acrossAt(turned, Math.abs(at - first / 100))));
+  const rows = places.map(rowAt);
+  const between = rows.map(
+    (row, i) => (places[i]! - PLACES[row]!) / (PLACES[row + 1]! - PLACES[row]!),
+  );
+  return { rows, places, across, between, begins: 0, ends: 1 };
+}
+
+/** A point of a coil that has turned so often, of `turns`: how far beside the middle line it is, and how far along it. */
+export function coilAt(
+  turned: number,
+  turns: number,
+  radius: number,
+  along: number,
+  grows = GROWS,
+) {
+  const loop = radius * smoothStep(0, grows, Math.min(turned, turns - turned));
+  const angle = FULL_TURN * turned;
+  return { beside: loop * Math.sin(angle), along: -along * loop * Math.cos(angle) };
+}
+
+/** How far the loops of a cable take each of its points along its way and beside it, in pixels, one after the other. */
+function loopsOf(
+  { from, to, turns, wide }: NonNullable<Spec['loops']>,
+  places: readonly number[],
+  scale: number,
+): Float32Array {
+  const [start, end] = [places[0]!, places.at(-1)!];
+  return Float32Array.from(
+    places.flatMap((place) => {
+      const turned = turns * asShare(((place - start) / (end - start) - from) / (to - from));
+      const { along, beside } = coilAt(turned, turns, wide * scale, FLAT, GROWS_SOON);
+      return [along, beside];
+    }),
+  );
+}
+
+/** Lays a cable in its loops. All its points must be on their way. `opens` is how much wider the loop at a point is just now. */
+export function curl(
+  points: Float32Array,
+  first: number,
+  loops: Float32Array,
+  opens: (point: number) => number,
+): void {
+  const last = loops.length / 2 - 1;
+  let [beforeX, beforeY] = [points[first * POINT]!, points[first * POINT + 1]!];
+  for (let i = 0; i <= last; i++) {
+    const at = (first + i) * POINT;
+    const [x, y] = [points[at]!, points[at + 1]!];
+    const after = i < last ? at + POINT : at;
+    const [downX, downY] = [points[after]! - beforeX, points[after + 1]! - beforeY];
+    const wide = opens(i) / (Math.hypot(downX, downY) || 1);
+    const [along, beside] = [wide * loops[2 * i]!, wide * loops[2 * i + 1]!];
+    points[at] = x + downX * along + downY * beside;
+    points[at + 1] = y + downY * along - downX * beside;
+    [beforeX, beforeY] = [x, y];
+  }
 }
 
 /** The rows from the one at or above `from` to the first at or below `to`. */

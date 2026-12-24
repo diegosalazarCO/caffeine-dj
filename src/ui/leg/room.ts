@@ -1,9 +1,9 @@
 // Where the leg may be: the part of the room that it can reach, and the walls that no point goes through.
 import { partWay, smoothStep } from '../../core/lib/share.ts';
 import type { Size } from '../lib/pad.ts';
-import { Body, type Bend, type Stand } from './body.ts';
 import { POINT, type Scene } from './scene.ts';
-import { ROWS, TOES, type Shape } from './shape.ts';
+import { ROWS } from './shape.ts';
+import type { Bend, Skin } from './skin.ts';
 
 /** The room of the leg, in pixels, and how high the handle of the pad is in it. The words stand below that. */
 export type Room = Size & { readonly handle: number };
@@ -32,14 +32,12 @@ export interface Walls {
 const GIVES = 8;
 const BESIDE_WORDS = 40;
 
-/** What a room has to know of a leg: its shape, and the furthest that the music may ever bend it. */
+/** What a room has to know of a limb: the furthest that the music may ever bend it. */
 interface Bends {
-  readonly shape: Shape;
   readonly steps: { readonly furthest: readonly Omit<Bend, 'keys'>[] };
 }
-/** Everywhere the legs may ever be. */
-export function boxOf(legs: readonly Bends[], stands: readonly Stand[], room: Room): Scene['box'] {
-  const keys = new Float64Array(TOES.length);
+/** Everywhere the limbs may ever be. */
+export function boxOf(limbs: readonly Bends[], bodies: readonly Skin[], room: Room): Scene['box'] {
   let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
   const cover = (x: number, y: number, beside: number, above: number) => {
     left = Math.min(left, x - beside);
@@ -47,9 +45,10 @@ export function boxOf(legs: readonly Bends[], stands: readonly Stand[], room: Ro
     top = Math.min(top, y - above);
     bottom = Math.max(bottom, y + above);
   };
-  legs.forEach(({ shape, steps }, leg) => {
-    const body = new Body(stands[leg]!, shape);
+  limbs.forEach(({ steps }, limb) => {
+    const body = bodies[limb]!;
     const { scale } = body.stand;
+    const keys = new Float64Array(body.toes.length);
     const around = REACHES_OUT * scale;
     for (const bent of steps.furthest) {
       body.bend({ ...bent, keys });

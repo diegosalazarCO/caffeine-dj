@@ -466,27 +466,30 @@ test.describe('the leg behind the page', () => {
     expect(await moves(page)).toBe(false);
   });
 
-  test('can be another figure, which moves as well and fits the page', async ({ page }) => {
-    await start(page);
-    const oneLeg = await ink(page);
-    await button(page, 'Moods').tap();
-    const choice = page.getByRole('group', { name: 'Figure' });
-    await expect(choice.getByRole('radio', { name: 'Auto' })).toBeChecked();
-    await choice.getByText('Crossed legs').tap();
-    await expect(choice.getByRole('radio', { name: 'Crossed legs' })).toBeChecked();
-    await button(page, 'Close').tap();
-    // The one leg goes first. The other figure is as wide as the phone when its foot swings out, and so not as high.
-    await patient
-      .poll(async () => (await ink(page)).width)
-      .toBeGreaterThan(0.75 * page.viewportSize()!.width);
-    expect(await moves(page)).toBe(true);
-    const crossed = await ink(page);
-    expect(crossed.y).toBeGreaterThan(oneLeg.y + 40);
-    const buttons = (await page.locator('.controls').first().boundingBox())!;
-    expect(crossed.x).toBeGreaterThan(0);
-    expect(crossed.x + crossed.width).toBeLessThan(page.viewportSize()!.width);
-    expect(crossed.y + crossed.height).toBeLessThan(buttons.y);
-  });
+  for (const name of ['Crossed legs', 'Hand'])
+    test(`can be another figure, which moves as well and fits the page (${name})`, async ({
+      page,
+    }) => {
+      await start(page);
+      const oneLeg = await ink(page);
+      await button(page, 'Moods').tap();
+      const choice = page.getByRole('group', { name: 'Figure' });
+      await expect(choice.getByRole('radio', { name: 'Auto' })).toBeChecked();
+      await choice.getByText(name).tap();
+      await expect(choice.getByRole('radio', { name })).toBeChecked();
+      await button(page, 'Close').tap();
+      // The one leg goes first. The other figure is as wide as the phone when it moves, and so not as high.
+      await patient
+        .poll(async () => (await ink(page)).width)
+        .toBeGreaterThan(0.75 * page.viewportSize()!.width);
+      expect(await moves(page)).toBe(true);
+      const other = await ink(page);
+      expect(other.y).toBeGreaterThan(oneLeg.y + 40);
+      const buttons = (await page.locator('.controls').first().boundingBox())!;
+      expect(other.x).toBeGreaterThan(0);
+      expect(other.x + other.width).toBeLessThan(page.viewportSize()!.width);
+      expect(other.y + other.height).toBeLessThan(buttons.y);
+    });
 
   test('is changed by the DJ while a song plays, until a listener chooses one', async ({
     page,
@@ -537,7 +540,7 @@ test.describe('the leg behind the page', () => {
     await expect(words).toHaveClass(/low/);
   });
 
-  test('leaves the words of the pad a place: beside the one leg, and below the crossed ones', async ({
+  test('leaves the words of the pad a place: beside the one leg and the hand, and below the crossed legs', async ({
     page,
   }) => {
     /** How far the last line of the words is above the lower edge of the pad. */
@@ -548,7 +551,7 @@ test.describe('the leg behind the page', () => {
       const [{ y, height }, edge] = [(await line)!, (await pad)!];
       return edge.y + edge.height - (y + height);
     };
-    expect(await gap('one')).toBeGreaterThan(60);
+    for (const figure of ['one', 'hand']) expect(await gap(figure)).toBeGreaterThan(60);
     const below = await gap('crossed');
     expect(below).toBeGreaterThanOrEqual(0);
     expect(below).toBeLessThan(24);
@@ -603,6 +606,8 @@ test.describe('the leg behind the page', () => {
     [1440, 900, 'one'],
     [390, 844, 'crossed'],
     [1440, 900, 'crossed'],
+    [390, 844, 'hand'],
+    [1440, 900, 'hand'],
   ] as const)
     test(`lets every word in front of it be read, at ${width}x${height} (${figure})`, async ({
       page,
@@ -751,11 +756,14 @@ for (const [width, height, figure] of [
   [375, 553, 'crossed'],
   [667, 375, 'crossed'],
   [568, 320, 'crossed'],
+  [375, 553, 'hand'],
+  [667, 375, 'hand'],
+  [568, 320, 'hand'],
 ] as const)
   test(`the words of the pad lie on nothing in the low room at ${width}x${height} (${figure})`, async ({
     page,
   }) => {
-    if (figure === 'crossed') await standStill(page);
+    if (figure !== 'one') await standStill(page);
     await page.setViewportSize({ width, height });
     await start(page, `?figure=${figure}`);
     await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
@@ -777,11 +785,12 @@ for (const [width, height] of [
     ['famous', 'one'],
     ['long', 'one'],
     ['long', 'crossed'],
+    ['long', 'hand'],
   ] as const)
     test(`everything has its place at ${width}x${height} with ${library} titles (${figure})`, async ({
       page,
     }) => {
-      if (figure === 'crossed') await standStill(page);
+      if (figure !== 'one') await standStill(page);
       await page.setViewportSize({ width, height });
       await start(page, `?library=${library}&figure=${figure}`);
       const pad = page.getByRole('slider');

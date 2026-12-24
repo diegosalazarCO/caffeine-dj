@@ -37,26 +37,35 @@ only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.
 
 ## The figure
 
-`Leg.svelte` holds its canvas and the loop of frames, and it takes no touches. There are two figures (`figures.ts`): one leg
-that stands, and two crossed legs that sit. Each is a `Design` for the same machine. The DJ changes them, or the listener
+`Leg.svelte` holds its canvas and the loop of frames, and it takes no touches. There are three figures (`figures.ts`): one leg
+that stands, two crossed legs that sit, and a hand that holds a cigarette. Each is a `Design` for the same machine. The DJ changes them, or the listener
 chooses one that stays. The work is in `src/ui/leg/`:
 
-| Files                                                                    | Hold                                                                                                                       |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `dance.ts`, `beat-clock.ts`, `dancer.ts`                                 | What the beat does: the turn, the tap, the nod of feet in the air, a wave for each song, and when there is nothing to draw |
-| `hearing.ts`, `passage.ts`, `sounds.ts`, `memory.ts`                     | What the sound does: twelve voices from kick to cymbals, how loud the passage is, and both on their way down               |
-| `design.ts`, `one-leg.ts`, `crossed-legs.ts`, `figures.ts`               | What makes one figure different from another: its legs, their cables, how they stand and dance                             |
-| `shape.ts`, `body.ts`, `stand.ts`, `sit.ts`, `room.ts`, `corners.ts`     | The body in centimetres, the camera, and where it stands or sits in a room                                                 |
-| `cables.ts`, `lay.ts`, `place.ts`, `aside.ts`, `ties.ts`, `rings.ts`     | The drawing: which cable goes where, and what moves it                                                                     |
-| `plugs.ts`, `hang.ts`, `bows.ts`, `swing.ts`, `handover.ts`, `runner.ts` | Plugs and toes, cables that hang and swing, and the plugs that run down the leg in a mix                                   |
-| `cue.ts`, `change.ts`, `reveal.ts`                                       | When the DJ sends in another figure, how far the change has come, and how it looks                                         |
-| `limb.ts`, `figure.ts`                                                   | One leg with all that is on it, and all legs together: a `Scene` of plain numbers, moved for each frame                    |
-| `scene.ts`                                                               | What the figure hands to the painter                                                                                       |
-| `painter.ts`, `shaders.ts`, `wire-shapes.ts`, `plug-shapes.ts`           | WebGL2: the scene as pixels, in one call. The page never waits for the shaders, and a lost context is made again           |
+| Files                                                                           | Hold                                                                                                                       |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `dance.ts`, `beat-clock.ts`, `dancer.ts`                                        | What the beat does: the turn, the tap, the nod of feet in the air, a wave for each song, and when there is nothing to draw |
+| `hearing.ts`, `passage.ts`, `sounds.ts`, `memory.ts`                            | What the sound does: twelve voices from kick to cymbals, how loud the passage is, and both on their way down               |
+| `design.ts`, `one-leg.ts`, `crossed-legs.ts`, `hand.ts`, `figures.ts`           | What makes one figure different from another: its limbs, their cables, how they stand and dance                            |
+| `skin.ts`, `shape.ts`, `body.ts`, `stand.ts`, `sit.ts`, `room.ts`, `corners.ts` | What each limb has, a leg in centimetres, the camera, and where it stands or sits in a room                                |
+| `ribbon.ts`, `hand-cables.ts`                                                   | A limb that is drawn flat, on a sheet, and the drawing of the hand                                                         |
+| `cables.ts`, `lay.ts`, `place.ts`, `aside.ts`, `ties.ts`, `rings.ts`            | The drawing: which cable goes where, and what moves it                                                                     |
+| `plugs.ts`, `hang.ts`, `bows.ts`, `swing.ts`, `handover.ts`, `runner.ts`        | Plugs and toes, cables that hang and swing, and the plugs that run down the leg in a mix                                   |
+| `cue.ts`, `change.ts`, `reveal.ts`                                              | When the DJ sends in another figure, how far the change has come, and how it looks                                         |
+| `limb.ts`, `figure.ts`                                                          | One limb with all that is on it, and all limbs together: a `Scene` of plain numbers, moved for each frame                  |
+| `scene.ts`                                                                      | What the figure hands to the painter                                                                                       |
+| `painter.ts`, `shaders.ts`, `wire-shapes.ts`, `plug-shapes.ts`                  | WebGL2: the scene as pixels, in one call. The page never waits for the shaders, and a lost context is made again           |
 
 - To change the drawing, start in `cables.ts` or `crossed-legs.ts`: one line for each cable, in percent down and across the leg.
 - The crossed legs keep their pose. The lower legs swing at the knee (`sway`), and the feet move: `flex`, `swing` and the
   toes, which are keys as on the one leg (`stepsOf`). `sit.ts` leaves room for the furthest that `stepsOf` says.
+- The hand is lines on a sheet, "x,y x,y", in `hand-cables.ts`. `flat` makes a limb of its two edges, and `wayOver` turns a line into
+  the percent that all other cables have, so a line can be moved by hand and stays on its finger. A limb begins at the wrist, except
+  the arm, which begins at the hand. A line has to go on down its limb. One with `crosses` goes across it: a fold, a rim, the ring.
+- To compare the hand with a picture, paint it over that. `hand.test.ts` has 17 landmarks, each for one limb,
+  which have to stay within 0.7 cm in every room.
+- `KNUCKLES` say from where a finger has skin. The palm has none, so there the lines of all limbs show.
+- A figure is drawn from where its limbs begin. A limb that begins further away, as the cigarette does, says so with `after`, or it
+  would be there before the fingers that hold it.
 - How far waves push a cable and how much a string swings at each place belongs to the shape (`reach` and `lively`). The hips
   that sit have little of both, as the owner wants the movement in legs and feet.
 - A way is a share between the two edges that the eye sees. So after a change of the slices, look at every line there: where the
@@ -92,11 +101,13 @@ chooses one that stays. The work is in `src/ui/leg/`:
   the tests of the leg ask for it with `drawAnyway` in `player.spec.ts`, and all others run without it.
 - To judge a change, look at stills from the whole turn (-20 to 20 degrees) and the whole tap in every room, at rest, loud
   and in a mix, not only at the leg at rest. Then measure a frame with the processor slowed 4 times: at most 2.5 ms.
+  Measure one figure at a time: with several pages open at once the times were wrong by half.
 - Its room is the page above the buttons: `.figure` in `App.svelte`, behind everything else and in a layer of its own.
-  `standIn` makes it as large as that room allows, and leans it back further the wider the room is.
+  `bodiesIn` makes it as large as that room allows. The one leg leans back further the wider the room is. The hand never does, and
+  on an upright page it is smaller, so that the cigarette burns below the names of the songs (`NAMES` in `hand.ts`).
 - The one leg leaves the corner below and to the right of the handle free for words: `.corner` in `Pad.svelte`, which follows
   the height of the pad (`@container`), not of the screen. The words hang from its lower edge, so that too many of them
-  grow over the pad and not over the buttons. The crossed legs have a foot there, so with them the words stand at the very
+  grow over the pad and not over the buttons. The hand leaves it free too. The crossed legs have a foot there, so with them the words stand at the very
   bottom (`sparesWords` of the design, `hintsBelow` of the pad).
 - Anything new on the page is in front of the leg. Words need the class `clear` (`page.css`), around which the cables fade
   out. Only the words in the corner have a box instead, because in a low room they lie on the cables of the pad too.

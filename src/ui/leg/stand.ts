@@ -1,9 +1,10 @@
 // Where the leg stands in a room, and how large it is.
 import { asShare, partWay } from '../../core/lib/share.ts';
 import type { Point, Size } from '../lib/pad.ts';
-import { Body, skinAt, type Bend, type Stand } from './body.ts';
+import { Body, type Stand } from './body.ts';
 import { TURN } from './dance.ts';
-import { PLACES, ROWS, TOES } from './shape.ts';
+import { PLACES, ROWS } from './shape.ts';
+import { skinAt, type Bend, type Place, type Skin } from './skin.ts';
 
 /** Between a figure and the edges of its room, in pixels. */
 export const MARGIN = { above: 6, under: 8, beside: 14 };
@@ -20,7 +21,14 @@ const LEAST = 0.85;
 const TOP = 0.02;
 /** From the back of the grip to the tip of a toe, in heights of its plug, and how much a toe may be foreshortened. */
 const TOE_LONG = 3.3;
-const [SLENDER, SHORTEST] = [1.15, 0.5];
+export const SLENDER = 1.15;
+const SHORTEST = 0.5;
+
+/** The same place, counted from a corner. */
+export const countedFrom = <P extends Place>(corner: Point = { x: 0, y: 0 }, place: P): P => ({
+  ...place,
+  ...{ x: place.x - corner.x, y: place.y - corner.y },
+});
 
 /** How long a toe looks from here: 1 is its full length. */
 export function lookOf(alongX: number, alongY: number, scale: number): number {
@@ -33,8 +41,8 @@ const FURTHEST = [-TURN, 0, TURN].flatMap((turn) =>
 );
 
 /** The skin from a place on and the toes, wherever these movements bring a leg. The body must be 1 pixel a centimetre. */
-export function outlineOf(body: Body, top: number, bends: readonly Omit<Bend, 'keys'>[]): Point[] {
-  const keys = new Float64Array(TOES.length);
+export function outlineOf(body: Skin, top: number, bends: readonly Omit<Bend, 'keys'>[]): Point[] {
+  const keys = new Float64Array(body.toes.length);
   const points: Point[] = [];
   for (const bend of bends) {
     body.bend({ ...bend, keys });
@@ -45,7 +53,7 @@ export function outlineOf(body: Body, top: number, bends: readonly Omit<Bend, 'k
         points.push({ x, y });
       }
     body.toes.forEach(({ x, y, alongX, alongY }, i) => {
-      const { size } = TOES[i]!;
+      const { size } = body.shape.tips[i]!;
       const seen = Math.hypot(alongX, alongY);
       const [toX, toY] = [alongX / seen, alongY / seen];
       const long = size * TOE_LONG * lookOf(alongX, alongY, 1);

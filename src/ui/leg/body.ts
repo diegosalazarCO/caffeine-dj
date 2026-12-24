@@ -19,6 +19,7 @@ import {
   type Joints,
   type Shape,
 } from './shape.ts';
+import { Skin, type Bend, type Place, type Toe } from './skin.ts';
 
 /** How the joints stand, in degrees. */
 export interface Pose extends Joints {
@@ -30,31 +31,12 @@ export interface Pose extends Joints {
 export type View = readonly [number, number, number, number, number, number];
 
 /** How the leg stands in a room, and where. */
-export interface Stand extends Point {
-  /** Pixels for a centimetre. */
-  readonly scale: number;
+export interface Stand extends Place {
   readonly pose: Pose;
   /** The whole picture, turned with the clock, in degrees. */
   readonly lean: number;
   /** A leg that sits is always seen from the same side, and stands at its knee. Without it a leg stands on its foot and turns. */
   readonly view?: View;
-}
-
-/** What moves the body at one moment. */
-export interface Bend {
-  /** Around its own line, in degrees. */
-  turn: number;
-  /** How far the toes are off the floor for a tap, from 0 to 1. */
-  lift: number;
-  /** How far the hip has given way, in centimetres. */
-  give: number;
-  /** How far each toe is bent up besides, in degrees. The big one first. */
-  readonly keys: Float64Array;
-  /** How far the foot is bent up at the ankle, and how far it swings around it on the picture, with the clock. In degrees. */
-  flex?: number;
-  swing?: number;
-  /** How far the lower leg and its foot swing around the knee on the picture, with the clock, in degrees. */
-  sway?: number;
 }
 
 /** The ball of the foot when the leg stands still. The leg turns around the line from here to its hip. */
@@ -66,40 +48,13 @@ const CAMERA = { turn: 26, tilt: 33 };
 const [TAP, TOES_TAP] = [19, 0.4];
 /** What part of a bent ankle the toes take on, and where the foot begins to swing with it and does so in full. */
 const TOES_FLEX = 0.35;
-const FOOT_SWINGS = [ANKLE - 0.05, ANKLE + 0.03] as const;
+const FOOT_SWINGS = PLACES.map((s) => smoothStep(ANKLE - 0.05, ANKLE + 0.03, s));
 /** The same for a lower leg that swings at its knee. */
-const SHIN_SWAYS = [KNEE, KNEE + 0.1] as const;
-/** Where a toe is, in pixels. */
-export interface Toe {
-  /** The back end of its grip. */
-  x: number;
-  y: number;
-  /** One centimetre along it, and one across it. */
-  alongX: number;
-  alongY: number;
-  acrossX: number;
-  acrossY: number;
-}
+const SHIN_SWAYS = PLACES.map((s) => smoothStep(KNEE, KNEE + 0.1, s));
+/** All toes go with the foot. */
+const ALL_TOES = TOES.map(() => 1);
 
-const eachRow = () => new Float64Array(ROWS);
-
-export class Body {
-  /** For each row, in pixels: the middle of the leg, the way to its front and the way to its inner side. */
-  readonly middleX = eachRow();
-  readonly middleY = eachRow();
-  readonly frontX = eachRow();
-  readonly frontY = eachRow();
-  readonly sideX = eachRow();
-  readonly sideY = eachRow();
-  /** The angle at which the skin turns away from the eye. 0 is the front, a quarter turn the inner side. */
-  readonly frontEdge = eachRow();
-  readonly backEdge = eachRow();
-  /** One centimetre, and how far a wave may push, as shares of the thickness there. */
-  readonly centimetre = eachRow();
-  readonly reach = eachRow();
-  readonly toes: readonly Toe[] = TOES.map(() => ({
-    ...{ x: 0, y: 0, alongX: 0, alongY: 0, acrossX: 0, acrossY: 0 },
-  }));
+export class Body extends Skin {
   readonly stand: Stand;
   readonly shape: Shape;
   private readonly pivot: Point;
@@ -108,6 +63,7 @@ export class Body {
   private readonly camera = new Float64Array(6);
 
   constructor(stand: Stand, shape: Shape = STANDING) {
+    super(shape);
     this.stand = stand;
     this.shape = shape;
     this.pivot = stand.view ? AT_KNEE : PIVOT;
@@ -122,8 +78,8 @@ export class Body {
     this.layRows();
     const toes = pose.toes + TOES_TAP * TAP * lift + TOES_FLEX * flex;
     this.toes.forEach((toe, i) => this.placeToe(toe, i, ankle, toes + keys[i]!));
-    if (swing !== 0) this.swing(this.ankle, FOOT_SWINGS, swing);
-    if (sway !== 0) this.swing(this.stand, SHIN_SWAYS, sway);
+    if (swing !== 0) this.swing(this.ankle, swing, FOOT_SWINGS, ALL_TOES);
+    if (sway !== 0) this.swing(this.stand, sway, SHIN_SWAYS, ALL_TOES);
     this.findEdge(this.frontEdge, 1);
     this.findEdge(this.backEdge, -1);
   }
@@ -202,37 +158,6 @@ export class Body {
     };
   }
 
-  /** Turns the leg on the picture around a joint, softly from the first to the second of these places, and all below it. */
-  private swing(joint: Point, [from, to]: readonly [number, number], degrees: number): void {
-    const { middleX, middleY, frontX, frontY, sideX, sideY } = this;
-    const { x: aroundX, y: aroundY } = joint;
-    let [cos, sin] = [1, 0];
-    const turned = (xs: Float64Array, ys: Float64Array, row: number, x = 0, y = 0) => {
-      const [toX, toY] = [xs[row]! - x, ys[row]! - y];
-      xs[row] = x + toX * cos - toY * sin;
-      ys[row] = y + toX * sin + toY * cos;
-    };
-    for (let row = 0; row < ROWS; row++) {
-      const share = smoothStep(from, to, PLACES[row]!);
-      if (share === 0) continue;
-      [cos, sin] = [Math.cos(share * degrees * RAD), Math.sin(share * degrees * RAD)];
-      turned(middleX, middleY, row, aroundX, aroundY);
-      turned(frontX, frontY, row);
-      turned(sideX, sideY, row);
-    }
-    // The last row was turned in full, and so are the toes.
-    for (const toe of this.toes) {
-      const [toX, toY] = [toe.x - aroundX, toe.y - aroundY];
-      toe.x = aroundX + toX * cos - toY * sin;
-      toe.y = aroundY + toX * sin + toY * cos;
-      const { alongX, alongY, acrossX, acrossY } = toe;
-      toe.alongX = alongX * cos - alongY * sin;
-      toe.alongY = alongX * sin + alongY * cos;
-      toe.acrossX = acrossX * cos - acrossY * sin;
-      toe.acrossY = acrossX * sin + acrossY * cos;
-    }
-  }
-
   /** For every row the angle at which the skin turns away from the eye: at the front 1, at the back -1. */
   private findEdge(edge: Float64Array, which: 1 | -1): void {
     const { middleX, middleY, frontX, frontY, sideX, sideY } = this;
@@ -286,18 +211,4 @@ export class Body {
     toe.acrossX = camera[2]!;
     toe.acrossY = camera[5]!;
   }
-}
-
-/** A place on the skin in a row, at an angle around the leg from its front. `depth` is 1 on the skin and 0 in the middle. */
-export function skinAt(
-  body: Body,
-  row: number,
-  angle: number,
-  depth = 1,
-): readonly [x: number, y: number] {
-  const [toFront, toSide] = [depth * Math.cos(angle), depth * Math.sin(angle)];
-  return [
-    body.middleX[row]! + body.frontX[row]! * toFront + body.sideX[row]! * toSide,
-    body.middleY[row]! + body.frontY[row]! * toFront + body.sideY[row]! * toSide,
-  ];
 }

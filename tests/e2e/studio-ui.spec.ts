@@ -606,7 +606,7 @@ test('the figure that was chosen the last time is there, and another or none can
   await openPage(page, 'Settings');
   const choice = page.getByRole('group', { name: 'Figure' });
   await expect(choice.getByRole('radio', { name: 'Crossed legs' })).toBeChecked();
-  for (const name of ['One leg', 'Auto']) {
+  for (const name of ['One leg', 'Hand', 'Auto']) {
     await choice.getByText(name).tap();
     await expect(choice.getByRole('radio', { name })).toBeChecked();
   }

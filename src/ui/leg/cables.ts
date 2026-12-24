@@ -19,13 +19,14 @@ export interface Spec {
   readonly turn?: number;
   /** How much wider the strongest sound makes it, if not as much as others of its kind. */
   readonly opens?: number;
-  /** The toe it goes into. The big one is 0. */
+  /** The toe it goes into. The big one is 0. On a hand that is a plug at the end of the arm, or a nail. */
   readonly toe?: number;
   /** Where it goes into the grip of that toe, from -1 to 1. */
   readonly into?: number;
-  /** What sits at its beginning and at its end. */
+  /** What sits at its beginning and at its end, and how much larger that is than others of its kind. */
   readonly top?: Plug;
   readonly end?: Plug;
+  readonly size?: number;
   /** The cable that covers its beginning or its end, so that nobody sees a wire that stops in the open. */
   readonly startsUnder?: Spec;
   readonly endsUnder?: Spec;
@@ -38,6 +39,15 @@ export interface Spec {
   /** How far the middle of such a cable stands off the line from its one end to the other, as a share of its length. */
   readonly curve?: number;
   readonly coiled?: boolean;
+  /** Runs across the limb, from one edge to the other, and may go down and up again on the way. */
+  readonly crosses?: boolean;
+  /** Runs in loops like a spring, from here to there down the cable, as shares of it. How many, and how wide, in centimetres. */
+  readonly loops?: {
+    readonly from: number;
+    readonly to: number;
+    readonly turns: number;
+    readonly wide: number;
+  };
   /** Wires of one group swing together. `nth` is how far through its group a wire is, from 0 to 1. */
   readonly group?: number;
   readonly nth?: number;

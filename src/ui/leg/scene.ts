@@ -25,14 +25,22 @@ export const PARTS = {
   metal: 16,
   /** The end of an old cable in a mix. The point is its mouth, and the cable comes out at its other end. */
   socket: 17,
+  /** A long nail at the end of a finger. */
+  nail: 18,
+  /** The wires at the end of a cable without a plug. */
+  fray: 19,
+  /** The stone of a ring: a knob to turn. */
+  knob: 20,
+  /** A short sleeve around a cable, where others come out of it. */
+  cuff: 21,
 } as const;
 
-/** The skin of a leg: the page between its two edges, which hides what is behind it. */
-export const SKIN = 20;
+/** The skin of a limb: the page between its two edges, which hides what is behind it. */
+export const SKIN = 30;
 
 /**
  * How far each part reaches beyond its point, in heights. The cable comes in at the point, from behind, except for
- * a bead and a ring, which sit around it and reach as far to both sides.
+ * a bead, a ring, a knob and a cuff, which sit around it and reach as far to both sides.
  */
 export const REACHES = {
   jack: 3.5,
@@ -43,6 +51,10 @@ export const REACHES = {
   grip: 1.6,
   metal: 3.2,
   socket: 1.6,
+  nail: 3.2,
+  fray: 1.9,
+  knob: 0.35,
+  cuff: 0.65,
 } as const satisfies Record<keyof typeof PARTS, number>;
 
 /** Numbers for each point, each style and each piece. */

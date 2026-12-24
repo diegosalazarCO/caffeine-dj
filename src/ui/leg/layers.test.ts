@@ -67,7 +67,7 @@ describe('the skin of the crossed legs', () => {
     const { scene } = figure;
     const outlines = [UPPER, LOWER].map((layer, leg) => ({
       layer,
-      cables: CROSSED_LEGS.legs[leg]!.outline.map((spec) =>
+      cables: CROSSED_LEGS.limbs[leg]!.outline.map((spec) =>
         laidIn(figure)[leg]!.find((cable) => cable.spec === spec)!,
       ),
     }));
@@ -113,7 +113,7 @@ describe('the skin of the crossed legs', () => {
   it('hides the start of every strong cable that is not pointed there, however loud it is', () => {
     const figure = new Figure(MAC, CROSSED_LEGS);
     const { scene } = figure;
-    const shin = laidIn(figure)[0]!.find(({ spec }) => spec === CROSSED_LEGS.legs[0]!.outline[0])!;
+    const shin = laidIn(figure)[0]!.find(({ spec }) => spec === CROSSED_LEGS.limbs[0]!.outline[0])!;
     const blunt = laidIn(figure)
       .flatMap(strongIn)
       .filter(({ spec }) => !spec.thrown && !spec.tapers && !spec.top && !spec.startsUnder);
