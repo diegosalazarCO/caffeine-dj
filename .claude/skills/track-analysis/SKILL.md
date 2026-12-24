@@ -26,7 +26,7 @@ The type is `TrackAnalysis` in `src/core/track.ts`, which says what each field m
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `grid.bpm`            | Exact. A whole number if that fits as well. Can be half or double of what people call it                                                                                                                                                                  |
 | `grid.beatsS`         | When the tempo wanders, or a machine's song leaves its grid. Smoothed for people, because a mix may stretch each beat by 10 % at most                                                                                                                     |
-| `grid.byMachine`      | A map of a song that a machine plays: an edit, a late loop or a slow drift moved the beat. 136 of the owner's 1,037 sure songs. `genre.ts` needs it, because any other map means that people play                                                         |
+| `grid.byMachine`      | A map of a song that a machine plays: an edit, a late loop or a slow drift moved the beat. 133 of the owner's 1,037 sure songs. `genre.ts` needs it, because any other map means that people play                                                         |
 | `grid.firstDownbeatS` | The first bar line that begins one of the song's own groups of four, carried back through a quiet intro. Up to three bars can lie before it                                                                                                               |
 | `grid.confidence`     | Below 0.5 the conductor fades plainly instead of matching beats. For a beat map it speaks for the 16 bars where the DJ comes in and the 16 where it leaves, not for the whole song                                                                        |
 | `key`                 | At a confidence of 0.5 it is as likely to clash as not. Left out when hardly a note is heard                                                                                                                                                              |
@@ -76,6 +76,8 @@ Traps that cost time, so do not walk into them again:
 - A perfect tempo is not a perfect grid. In 27 of the owner's sure songs some 16 bars were more than 20 ms off, nearly
   always because of an edit or a loop inside the song. After a cut the beat is right now, but the first beat of the bar can
   still be wrong.
+- A cut of exactly half a beat, or one near the middle of a song, is often not found: `slips.ts` compares with what the whole
+  song usually plays, and then both halves fit as well. Such a song is as wrong as it was without it.
 - Do not place beats by sharp attacks alone. In some songs the hats lie 20 to 85 ms beside the kicks.
 - The decoder does not cause a flam: Chromium differs from ffmpeg by 0.5 ms at most, WebKit on a Mac by 0.
 - **Published tempos are often wrong**: 7 of the 52 below, and 18 of another 52. When the analyser disagrees with a label, check the file

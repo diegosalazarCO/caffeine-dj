@@ -57,7 +57,8 @@ from the change. `--songs <folder>` is for a cache that does not lie beside its 
 - `dip` compares with the level around the mix, so a quiet place in a song counts too. `hole` compares with the louder of
   the two songs at that moment. Judge an overlap by both, and a bridge only by `dip`: while our band plays alone there is no
   song to compare with.
-- `flam ms` is how far apart the strokes of the two songs are: those of each song are piled up over the beats of the mix. A
+- `flam ms` is how far apart the strokes of the two songs are: those of each song are piled up over the beats of the mix. It
+  hears the sharp part of a stroke, and in 4 of 44 mixes only the low body of the two kicks was more than 20 ms apart. A
   guitar or a voice beside the beat in an intro can count as a stroke. `tight, %` is the share within 20 ms among the mixes
   with clear drums in both songs. Songs that run apart have no clear strokes either, so also watch
   `tight of all overlaps, %`: it falls when the DJ loses the beat, and means nothing by itself.
