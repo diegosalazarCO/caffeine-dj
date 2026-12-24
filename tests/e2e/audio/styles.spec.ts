@@ -69,8 +69,11 @@ for (const { style, preset, seed, live, next } of HANDOVERS)
     const { silences, loudnessBump } = listen(set.file, { from: 0.6, to: mix!.endS + 8 });
     // Without its bass, the made-up song itself rests for up to 0.09 s between two kicks.
     const gaps = silences.filter(({ startS, endS }) => endS - startS > 0.1);
+    // Where the bass of the next song comes in.
+    const [bassBeat] = mix!.plan.incoming.low?.at(-1) ?? [mix!.plan.beats];
+    const heardBpm = next.grid.bpm * mix!.incoming.segments.at(-1)!.rate;
     const kicksDb = [0, 1, 2, 3].map((beat) => {
-      const atS = mix!.endS + LIMITER_S + (beat * 60) / next.grid.bpm;
+      const atS = mix!.beatTimesS[bassBeat]! + LIMITER_S + (beat * 60) / heardBpm;
       return gainToDb(rms(seconds(set.channels[0]!, atS, atS + 0.15)));
     });
     report(info, { style: mix!.plan.style, click, samplePeakDb, silences, loudnessBump, kicksDb });

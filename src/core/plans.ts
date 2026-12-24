@@ -13,7 +13,10 @@ export const ROLL_BEATS: Readonly<Record<Feel, readonly [number, number, number,
 /** Beats between two repeats of an echo. Off the beat, so that they are heard between the strokes of the next song. */
 export const ECHO_BEATS: Readonly<Record<Feel, number>> = { straight: 3 / 4, triplet: 2 / 3 };
 
-/** Long equal-power crossfade. The basslines change places on the middle downbeat. */
+/** What both faders hold in the middle of a blend. With equal power it was 0.71, and the music sank there. */
+const BLEND_MIDDLE = 0.9;
+
+/** Long crossfade. The basslines change places on the middle downbeat. */
 export function blend(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
   const end = bars * beatsPerBar;
   const middle = end / 2;
@@ -29,6 +32,7 @@ export function blend(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
     outgoing: {
       fader: [
         [0, 1, 'step'],
+        [middle, BLEND_MIDDLE, 'linear'],
         [end, 0, 'cosine'],
       ],
       low: [
@@ -42,7 +46,8 @@ export function blend(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
     incoming: {
       fader: [
         [0, 0, 'step'],
-        [end, 1, 'sine'],
+        [middle, BLEND_MIDDLE, 'sine'],
+        [end, 1, 'linear'],
       ],
       low: [
         [0, KILL_DB, 'step'],
@@ -61,20 +66,17 @@ export function blend(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
   };
 }
 
-/** How long the repeats are heard alone, before the next song drops. */
-const ECHO_ALONE_BEATS = 2;
-
 /**
- * The songs change places band by band: the treble first, then voices and guitars, and the bass on T1. Each
- * band of the live one leaves with an echo. No band ever has two songs in it for long, so even two
+ * The songs change places band by band: the treble first, the bass on the middle downbeat, then voices and guitars.
+ * Each band of the live one leaves with an echo. No band ever has two songs in it for long, so even two
  * melodies that would clash can pass each other.
  */
 export function relay(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
   const end = bars * beatsPerBar;
   const highs = end / 4;
-  const mids = end / 2;
-  // Two beats with nothing but the echo of the old bass, so that the new one lands on T1.
-  const lows = end - ECHO_ALONE_BEATS;
+  // On T1 it came too late: until then there was only the old bass, and many songs end without one.
+  const lows = end / 2;
+  const mids = (end * 5) / 8;
   return {
     style: 'relay',
     beats: end,
@@ -85,11 +87,11 @@ export function relay(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
         [end, 0, 'step'],
       ],
       high: openUntil(highs),
-      mid: openUntil(mids),
       low: openUntil(lows),
+      mid: openUntil(mids),
       highEcho: lastBeatBefore(highs, 0.7),
-      midEcho: lastBeatBefore(mids, 0.7),
       lowEcho: lastBeatBefore(lows, 0.7),
+      midEcho: lastBeatBefore(mids, 0.7),
       echoFb: [
         [0, 0, 'step'],
         [highs - 1, 0.5, 'step'],
@@ -104,29 +106,33 @@ export function relay(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
         [0, -12, 'step'],
         [highs, 0, 'linear'],
       ],
-      mid: [
-        [0, KILL_DB, 'step'],
-        [mids - beatsPerBar, -18, 'step'],
-        [mids, -6, 'linear'],
-        [mids, 0, 'step'],
-      ],
       low: [
         [0, KILL_DB, 'step'],
-        [end, 0, 'step'],
+        [lows, 0, 'step'],
+      ],
+      mid: [
+        [0, KILL_DB, 'step'],
+        // Quietly under the old ones, because the new bass alone left a gap.
+        [lows, -12, 'step'],
+        [mids, -3, 'linear'],
+        [mids, 0, 'step'],
       ],
     },
   };
 }
 
+/** How long the repeats are heard alone, before the next song drops. */
+const ECHO_ALONE_BEATS = 2;
+
 /**
  * The live track dissolves into its own repeats. For two beats there is little else, then the next one drops. With a
- * whole bar of that, and two without a bass, real songs fell into a hole of 10 LU.
+ * whole bar of that, or of no bass, real songs fell into a hole of 10 LU. The bass leaves without an echo: one of its
+ * repeats would land on the first kick of the next song.
  */
 export function echo(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
   const end = bars * beatsPerBar;
   const gone = end - ECHO_ALONE_BEATS;
   const thrown = end - 2 * beatsPerBar;
-  const bassless = end - beatsPerBar;
   const intoEcho: Point[] = [
     [0, 0, 'step'],
     [thrown, 0, 'step'],
@@ -142,10 +148,9 @@ export function echo(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
         [0, 1, 'step'],
         [end, 0, 'step'],
       ],
-      low: openUntil(bassless),
+      low: openUntil(gone),
       mid: openUntil(gone),
       high: openUntil(gone),
-      lowEcho: lastBeatBefore(bassless, 0.6),
       midEcho: intoEcho,
       highEcho: intoEcho,
       echoFb: [
@@ -157,7 +162,7 @@ export function echo(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
       fader: [
         [0, 0, 'step'],
         [end / 2, 0, 'step'],
-        [bassless, 0.7, 'linear'],
+        [end - beatsPerBar, 0.7, 'linear'],
         [end, 1, 'step'],
       ],
       ...highsOnlyUntil(end),
@@ -178,11 +183,11 @@ export function sweep(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
         [0, 1, 'step'],
         [end, 0, 'step'],
       ],
-      // No higher than 500 Hz: at 1.5 kHz it sounded as if the music had stopped.
+      // No higher: many real songs live below that, and at 500 Hz nothing was left of them.
       hpf: [
         [0, HPF_OFF_HZ, 'step'],
         [middle, 100, 'exponential'],
-        [end, 500, 'exponential'],
+        [end, 250, 'exponential'],
       ],
       flDepth: [
         [0, 0, 'step'],
