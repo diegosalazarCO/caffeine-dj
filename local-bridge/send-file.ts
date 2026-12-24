@@ -1,22 +1,31 @@
 import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { open, type FileHandle } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pipeline } from 'node:stream/promises';
 import { parseRange } from './ranges.ts';
 
-/** Sends a file, or the piece a player asked for. A missing file is a 404, and so is a link. */
-export async function sendFile(
-  req: IncomingMessage,
-  res: ServerResponse,
-  path: string,
-  type: string,
-): Promise<void> {
-  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch(
+/** Opens a file for reading. Null when it is missing or a link, which could point anywhere on the Mac. */
+export function openFile(path: string): Promise<FileHandle | null> {
+  return open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch(
     (error: NodeJS.ErrnoException) => {
       if (['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP'].includes(error.code!)) return null;
       throw error;
     },
   );
+}
+
+/**
+ * Sends a file, or the piece a player asked for. A missing file is a 404, and so is a link. `cache` says how long the
+ * browser may use its copy. Without it, it asks each time whether the file is still the same.
+ */
+export async function sendFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  path: string,
+  type: string,
+  cache = 'private, no-cache',
+): Promise<void> {
+  const file = await openFile(path);
   if (!file) return void res.writeHead(404).end();
   let ours = true;
   try {
@@ -27,7 +36,7 @@ export async function sendFile(
       'Content-Type': type,
       'Accept-Ranges': 'bytes',
       ETag: etag,
-      'Cache-Control': 'private, no-cache',
+      'Cache-Control': cache,
     };
     if (req.headers['if-none-match'] === etag) return void res.writeHead(304, headers).end();
     const ifRange = req.headers['if-range'];
