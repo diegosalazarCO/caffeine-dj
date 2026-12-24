@@ -513,11 +513,14 @@ function drawEnding(
 
 /** Bass, riff, drums and voice leave, and the band rings on. If it is silent, the shakers do. */
 export function drawHinge(scene: Scene, random: Random): Draft {
-  const { band, shakers = beatIn(scene, 'shakers') } = stackBefore(scene);
+  const { bass, band, shakers = beatIn(scene, 'shakers') } = stackBefore(scene);
   const [kind, bed, beats] = ['hinge', scene.lines.at(-1)!.bed, HINGE_BEATS] as const;
   // Whatever the listener put in belongs to the old tempo and leaves with it.
   const open = { ...scene, holds: scene.holds.filter(({ sound }) => sound === null) };
-  const wish = band ? stackOf({ band, shakers: stackBefore(scene).shakers }) : stackOf({ shakers });
+  // The bass stays, and the filter takes it away bit by bit. If it left with the drums, there would be a hole.
+  const wish = band
+    ? stackOf({ bass, band, shakers: stackBefore(scene).shakers })
+    : stackOf({ shakers });
   const steps = settled(open, { kind, bed, beats }, [[0, () => wish]], random);
   const isTwice = scene.phrases.at(-1)?.ending === 'throw';
   return { kind, beats, bed, steps, ending: isTwice ? 'none' : 'throw' };

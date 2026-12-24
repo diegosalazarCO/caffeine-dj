@@ -136,19 +136,25 @@ function linesOf(scene: Scene, { bed, beats, steps }: Draft, anchors: Anchors): 
   });
 }
 
-/** The rise before a drop ends where the hit begins, over the two beats in which the band rests. */
+/**
+ * The rise before a drop ends where the hit begins, over the two beats in which the band rests. Between two tempos they do
+ * the same, as nothing else goes on there.
+ */
 function effectsOf(state: JamState, scene: Scene, { kind, from, beats }: Phrase): readonly Clip[] {
   const { pack, room, ready } = scene;
-  if (kind !== 'break' && kind !== 'peak') return [];
+  const chapter = state.chapters.at(-1)!;
+  const isRise = kind === 'break' || kind === 'hinge';
+  const isHit = kind === 'peak' || (chapter.way === 'hinge' && chapter.from === from);
+  if (!isRise && !isHit) return [];
   const fits = ({ id, kind: its, ...effect }: Effect) =>
-    its === (kind === 'break' ? 'rise' : 'hit') &&
+    its === (isRise ? 'rise' : 'hit') &&
     effect.room === room &&
     effect.beats <= beats &&
     ready.has(id);
   const options = [...pack.effects.values()].filter(fits);
   const effect = draw(options, () => 1, diceFor(state, 'effect', from));
   if (!effect) return [];
-  const start = kind === 'break' ? from + beats - effect.beats : from;
+  const start = isRise ? from + beats - effect.beats : from;
   return [{ layer: 'fx', sound: effect.id, from: start, to: start + effect.beats, anchor: start }];
 }
 

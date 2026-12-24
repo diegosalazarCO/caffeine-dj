@@ -3,7 +3,8 @@ import { FakeEvening, PlayedEvening } from './fake-evening.ts';
 import { fakePack } from './fake-pack.ts';
 import { openingOf } from './hand.ts';
 import { keepsOf, newJam, nightOf, stepJam, wantsOf, type JamOptions } from './jam.ts';
-import { bytesOf, PAD_LAYERS, STYLES } from './loops.ts';
+import { seededRandom } from '../lib/random.ts';
+import { bytesOf, PAD_LAYERS, STYLE, STYLES } from './loops.ts';
 import { MOST_DECODED_BYTES } from './ports.ts';
 import { beatOf } from './score.ts';
 
@@ -149,4 +150,83 @@ describe('a session that nobody touches', () => {
       expect(evening.state.chapters.length).toBeGreaterThan(9);
     },
   );
+});
+
+describe('breaks and changes of tempo', () => {
+  /** What the effects do, by the beat on which they begin, in a memory as small as that of a phone. */
+  async function playEffects(seed: number, minutes: number, tapEveryS = Infinity) {
+    const evening = await begin(seed);
+    const [endS, random] = [evening.nowS + 60 * minutes, seededRandom(seed)];
+    let tapS = evening.nowS + tapEveryS;
+    while (evening.nowS < endS) {
+      evening.goOn(0.5, 0.5);
+      await evening.fetch();
+      if (evening.nowS < tapS) continue;
+      tapS += tapEveryS;
+      const style = STYLES[Math.floor(random() * STYLES.length)]!;
+      evening.happens({ type: 'tap', tap: { type: 'style', style } });
+    }
+    const now = beatOf(evening.state.tempo, evening.nowFrame);
+    const effects = new Map(
+      evening.scores
+        .flatMap(({ clips }) => clips)
+        .flatMap(({ sound, from }) => {
+          const effect = pack.effects.get(sound);
+          return effect ? [[`${effect.kind} ${effect.room} ${from}`, true] as const] : [];
+        }),
+    );
+    const heard = evening.state.chapters.filter(({ from }) => from < now);
+    return { heard, now, has: (what: string) => effects.has(what) };
+  }
+
+  it.each([1, 2, 3, 4])('carry the energy over with a rise and a hit, night %i', async (seed) => {
+    const { heard, now, has } = await playEffects(seed, 30);
+    const missing: string[] = [];
+    for (const [i, { way, from, phrases, style }] of heard.entries()) {
+      const { room } = STYLE[style];
+      const old = heard[i - 1];
+      if (way === 'hinge') {
+        if (!has(`rise ${STYLE[old!.style].room} ${from - 8}`)) missing.push(`rise to ${from}`);
+        if (!has(`hit ${room} ${from}`)) missing.push(`hit at ${from}`);
+      }
+      for (const phrase of phrases.filter((each) => each.from + each.beats < now)) {
+        const end = phrase.from + phrase.beats;
+        if (phrase.kind === 'break' && !has(`rise ${room} ${end - 8}`))
+          missing.push(`rise in the break at ${phrase.from}`);
+        if (phrase.kind === 'peak' && !has(`hit ${room} ${phrase.from}`))
+          missing.push(`hit at the peak at ${phrase.from}`);
+      }
+    }
+    expect(heard.filter(({ way }) => way === 'hinge').length).toBeGreaterThan(1);
+    expect(missing).toEqual([]);
+  });
+
+  it('also do so when a tap asks for the other tempo', async () => {
+    const { heard, has } = await playEffects(5, 30, 45);
+    const hinges = heard.filter(({ way, tapped }) => way === 'hinge' && tapped);
+    expect(hinges.length).toBeGreaterThan(8);
+    const without = hinges.filter(({ from, style }) => !has(`hit ${STYLE[style].room} ${from}`));
+    expect(without).toEqual([]);
+  });
+
+  it('let the bass go with the filter and not with the drums', async () => {
+    const evening = new FakeEvening({ pack, seed: 2, nights: [] });
+    evening.start();
+    evening.goOn(1500);
+    const { chapters } = evening.state;
+    const hinges = chapters.flatMap(({ phrases }, i) =>
+      phrases.flatMap((phrase, j) =>
+        phrase.kind === 'hinge'
+          ? [[phrases[j - 1] ?? chapters[i - 1]!.phrases.at(-1)!, phrase]]
+          : [],
+      ),
+    );
+    expect(hinges.length).toBeGreaterThan(1);
+    for (const [before, hinge] of hinges) {
+      const { bass, drums } = before!.halves.at(-1)!;
+      const stack = hinge!.halves[0]!;
+      expect(stack.drums).toBeUndefined();
+      if (bass && drums) expect(stack.bass).toBe(bass);
+    }
+  });
 });

@@ -190,10 +190,15 @@
   .plugged:not(.counts) svg {
     translate: 0;
   }
-  /* Beside the longest word there is room for the metal only. */
-  @container (max-width: 78px) {
+  /* Beside the longest word there is room for the metal only, and on the smallest pads for its tip. */
+  @container (max-width: 120px) {
     .plugged:not(.counts) svg {
       translate: 28%;
+    }
+  }
+  @container (max-width: 74px) {
+    .plugged:not(.counts) svg {
+      translate: 56%;
     }
   }
 

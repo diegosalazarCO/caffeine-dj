@@ -151,17 +151,20 @@ export async function renderJam(
   };
   const due = touches.toSorted((a, b) => a.atS - b.atS);
   const moments = Array.from({ length: Math.ceil(durationS / TICK_S) }, (_, i) => i * TICK_S);
-  for (const atS of new Set([...moments, ...due.map((touch) => touch.atS)]))
-    void ctx.suspend(atS).then(async () => {
-      if (atS === 0) await nextTask();
-      if (atS === TICK_S) booth.start();
-      while (due[0] && due[0].atS <= atS + 1e-6) obey(booth, due.shift()!);
-      booth.tick();
-      look(atS);
-      await mixer.settled();
-      await ctx.resume();
-    });
-  const buffer = await ctx.startRendering();
+  const happen = async (atS: number) => {
+    if (atS === 0) await nextTask();
+    if (atS === TICK_S) booth.start();
+    while (due[0] && due[0].atS <= atS + 1e-6) obey(booth, due.shift()!);
+    booth.tick();
+    look(atS);
+    await mixer.settled();
+    await ctx.resume();
+  };
+  const all = [...new Set([...moments, ...due.map((touch) => touch.atS)])].map((atS) =>
+    ctx.suspend(atS).then(() => happen(atS)),
+  );
+  // After an error nobody would let the render go on.
+  const [buffer] = await Promise.all([ctx.startRendering(), ...all]);
   const { tempo, clips, gestures, mostBytes, report } = player;
   return {
     channels: [buffer.getChannelData(0), buffer.getChannelData(1)],

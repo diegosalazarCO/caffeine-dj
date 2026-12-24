@@ -146,3 +146,25 @@ export const layoutProblems = (lowest: number) => `(() => {
   return problems;
 })()`;
 export const LAYOUT_PROBLEMS = layoutProblems(48);
+
+/** Listens to what leaves the page: afterwards `peak()` is the loudest sample of the last 0.7 s. */
+export const TAP_SOUND = `
+  const connect = AudioNode.prototype.connect;
+  const meters = [];
+  AudioNode.prototype.connect = function (...args) {
+    if (args[0] instanceof AudioDestinationNode && this.context instanceof AudioContext) {
+      const meter = new AnalyserNode(this.context, { fftSize: 32768 });
+      connect.call(this, meter);
+      meters.push(meter);
+    }
+    return connect.apply(this, args);
+  };
+  const samples = new Float32Array(32768);
+  window.peak = () => {
+    let most = 0;
+    for (const meter of meters) {
+      meter.getFloatTimeDomainData(samples);
+      for (const sample of samples) most = Math.max(most, Math.abs(sample));
+    }
+    return most;
+  };`;

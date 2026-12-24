@@ -18,7 +18,7 @@ const { values, positionals } = parseArgs({
     minutes: { type: 'string', default: '10' },
     /** Another one gives another evening. */
     seed: { type: 'string', default: '1' },
-    /** Seconds, what, and which: `60 style cumbia, 90 layer drums, 120 guest, 150 drop, 180 next, 200 buildDown`. */
+    /** Seconds, what, and which: `60 style cumbia, 90 layer drums, 120 guest, 150 drop, 180 next, 200 pad 0.5 -0.3`. */
     touches: { type: 'string', default: '' },
     json: { type: 'string' },
   },
@@ -30,8 +30,9 @@ if (!folder || !out)
   );
 
 const touches = values.touches.split(',').flatMap((words) => {
-  const [atS, type, name] = words.trim().split(/\s+/);
-  return type ? [{ atS: Number(atS), type, style: name, layer: name } as JamTouch] : [];
+  const [atS, type, name, y] = words.trim().split(/\s+/);
+  const which = type === 'pad' ? { x: Number(name), y: Number(y) } : { style: name, layer: name };
+  return type ? [{ atS: Number(atS), type, ...which } as JamTouch] : [];
 });
 const { page, save, close } = await openHarness(folder);
 try {

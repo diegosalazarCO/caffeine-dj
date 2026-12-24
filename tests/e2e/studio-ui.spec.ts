@@ -852,6 +852,17 @@ const CUT_PADS = `[...document.querySelectorAll('[role=group] button:has(.face)'
   const isCovered = count && widthOf(name).right > count.getBoundingClientRect().left;
   return isCut || isCovered ? [pad.innerText] : [];
 })`;
+/** Pads on which the longest word would run into the plug of the listener. */
+const PLUGGED_WORDS = `[...document.querySelectorAll('[role=group] button.plugged:not(.counts)')].flatMap((pad) => {
+  const word = pad.querySelector('.face small');
+  const before = word.textContent;
+  word.textContent = 'Reggaeton';
+  const range = document.createRange();
+  range.selectNodeContents(word);
+  const gap = pad.querySelector('.face svg').getBoundingClientRect().left - range.getBoundingClientRect().right;
+  word.textContent = before;
+  return [gap];
+})`;
 const FACES = contrastsOf(
   '[role=group] button:has(.face), [role=group] button .lit:not([style*="--lit: 0;"])',
 );
@@ -1085,6 +1096,9 @@ for (const [width, height, who] of [
     await part(page, 'Band').click();
     await layout();
     await advance(page, 10);
+    const gaps = (await page.evaluate(PLUGGED_WORDS)) as number[];
+    expect(gaps.length).toBeGreaterThan(0);
+    expect(Math.min(...gaps)).toBeGreaterThan(0);
     await expect(part(page, 'Guest')).toContainText('Metal');
     await layout();
     await advance(page, 10);

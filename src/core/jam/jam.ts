@@ -147,15 +147,23 @@ export function wantsOf(state: JamState, nowFrame: number): readonly SoundId[] {
   // The one that still plays while the next one is written already. Only a tap can ask for the rest of its hand, but its
   // drums have to be there in case the listener takes out everything else.
   const live = [chapterAt(state, Math.max(0, now))].filter((chapter) => chapter !== last);
-  const rooms = [last.style, next.style].map((style) => STYLE[style].room);
-  const effects = [...pack.effects.values()].filter(({ room }) => rooms.includes(room));
+  // They are small, and nothing else can take their place in a break or between two tempos. A tap can ask for the other
+  // tempo at any moment, and then its first beat is a hit.
+  const { room } = STYLE[last.style];
+  const effects = [...pack.effects.values()].filter(
+    (effect) => effect.room === room || effect.kind === 'hit',
+  );
+  const nextEffects = [...pack.effects.values()].filter(
+    (effect) => effect.room === STYLE[next.style].room,
+  );
   return unique([
     ...written,
     ...live.flatMap(({ hand }) => hand.drums.slice(0, 1)),
     ...waiting.flatMap(({ sounds }) => sounds),
+    ...effects.map(({ id }) => id),
     ...soundsOf(pack, last.hand),
+    ...nextEffects.map(({ id }) => id),
     ...openingOf(pack, next.hand),
-    ...effects.toSorted((a) => (a.room === rooms[0] ? -1 : 1)).map(({ id }) => id),
     ...live.flatMap(({ hand }) => soundsOf(pack, hand)),
   ]);
 }
