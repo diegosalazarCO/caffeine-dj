@@ -298,8 +298,8 @@ function liveBeatTimes(live: Deck, line: BarLine, { beats }: Plan): number[] {
 }
 
 /**
- * Bar of the next track on T0. A style that builds up to something lands on T1, and a long one no later than in its
- * middle, where the two change places. It is negative when the track has to start late for that.
+ * Bar of the next track on T0. A style that builds up to something reaches the moment of the track on T1, and a long one
+ * in its middle, where the two change places, or later. It is negative when the track has to start late for that.
  */
 function entryBarFor(next: TrackAnalysis, style: OverlapStyle, barsTogether: number): number {
   const entryBar = isLong(style)

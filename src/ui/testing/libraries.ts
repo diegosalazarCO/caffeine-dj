@@ -179,9 +179,9 @@ export const LIBRARIES: Record<string, Crate[]> = {
   /** With the playlists of the section. */
   latina: library(
     ...SMALL,
-    [`${SECTION.prefix}Beéle`, 44],
-    [`${SECTION.prefix}Navidad Colombiana`, 103],
-    [`${SECTION.prefix}Vallenato en parranda`, 119],
+    [`${SECTION.prefix}Canción del verano`, 44],
+    [`${SECTION.prefix}Fin de año en casa`, 103],
+    [`${SECTION.prefix}Para cocinar bailando`, 119],
   ).map((crate) => (crate.name.startsWith(SECTION.prefix) ? latin(crate) : crate)),
   many: MANY,
   empty: [],

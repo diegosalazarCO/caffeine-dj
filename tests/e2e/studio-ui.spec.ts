@@ -231,7 +231,7 @@ test('there is no Latina without its playlists, and it takes no room from the mo
         all.slice(0, 10).map((one) => JSON.stringify(one.getBoundingClientRect())),
       );
   const before = await places();
-  await bring(page, `${prefix}Top Colombia 2026`, 64);
+  await bring(page, `${prefix}Domingo en la piscina`, 64);
   await expect(pad(page, LATINA)).toHaveAccessibleName(`${LATINA}, 64 songs`);
   expect(await places()).toEqual(before);
 });

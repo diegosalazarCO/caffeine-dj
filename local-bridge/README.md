@@ -164,4 +164,4 @@ to paste.
 
 The rules are in the `local-bridge` skill. `npm test` needs ffmpeg but not yt-dlp:
 `testing/yt-dlp-stand-in.ts` plays its part, and `testing/fake-mac.ts` gives each test its own programs,
-library and ports. The beat comes from the analyser in `src/core`, the same one the browser uses.
+library and ports. The beat comes from the analyser in `src/core`, the same one the scripts use.
