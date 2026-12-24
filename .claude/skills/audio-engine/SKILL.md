@@ -149,6 +149,9 @@ For each change, extend a test there and hold these:
 - `score-mixes` and `render-set` take a free port. With a fixed one, two worktrees that rendered at the same time heard the
   code and the songs of the first.
 - `listen` reports the true peak. Take the sample peak from the samples.
+- `src/core/foresight.ts` is a simple model of the strip: fader, bands, high-pass, flanger, roll and echo. Whoever changes how
+  loud one of these is changes it there too, and checks `dip not expected` of `score-mixes`. The crossovers of the isolator
+  stand in `src/core/plan.ts`, because the analyser measures songs in the same bands. If they move, so must `levels`.
 - Low-pass, flanger and stretch at rest give back the input. The isolator and the parked high-pass keep every
   level but shift the phase, so subtracting the input from the output proves nothing there: compare tones.
 

@@ -61,10 +61,16 @@ Evaluated when the mix locks; the first match wins:
 
 1. Build released with Mix Next pending: `dropCut`
 2. Either grid confidence below 0.5: the fade of the taste
-3. The chosen style, or on `auto` the first of `tasteFor` for which there is room. The bridge needs no tempo match and only
-   a few bars at the end of the live song, the others need both.
+3. The chosen style, or on `auto` the first of `tasteFor` for which there is room and in which the music sinks by 2 LU at
+   most (`chooseMix` in `transition.ts`, `dipOf` in `foresight.ts`). The bridge needs no tempo match and only a few bars at
+   the end of the live song, the others need both.
 4. No tempo match, different metres, or not enough bars left on either side, and no bridge: `brakeCut`, or the cut of the
    taste.
+
+Where every style would sink, an automatic mix tries all of them a 4-bar line earlier and then a line later, but not before
+the live song has had a phrase alone. If all of those sink too, the one that sinks least is played. A bridge and songs
+without `levels`, such as the demo's, are not judged. Mix Next chooses in the same way, but only at its own line. All this is
+worked out once, 4 bars before the earliest T0 that is possible, and kept in `next.decision`.
 
 Automatic mixes last 16 bars for Blend and Relay and 8 for the others. They start on 4-bar lines: long ones at `mixOutBar`,
 short ones 8 bars before `outroBar`. No overlap and no band plays past `clearUntilBar`; such a pair gets a cut. Mix Next always
@@ -79,8 +85,8 @@ On `auto`, the default, `tasteFor` in `src/core/style.ts` draws the order of the
 - The bridge has 8 between songs of two genres, because a set changes its genre only about every fourth song and then the
   band should lead: it does at 73 % of these changes. Inside one genre it has 0 and is the last resort before a cut. It
   rests for two mixes, also where songs cannot overlap, because nobody overlooks a band. Only `auto` has it.
-- The style of the last mix is a last resort, like all that does not suit the pair, and the one before has 0.4 of its
-  chances.
+- The style of the last mix and all that does not suit the pair are in `reserve`. They are tried when nothing in `mixes` has
+  room, but not because it sinks. The style before the last has 0.4 of its chances.
 - The seed is part of the state and goes up by one with each mix, so the same set can be played again. The studio
   starts with a random one, the demo always with the same.
 

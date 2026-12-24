@@ -19,7 +19,7 @@ roll or null), `next` (`loading` or `ready`) and `mixRequested`.
 |                 |                                                                         | No song is left to load                                       | `IDLE`          |
 |                 |                                                                         | 30 minutes of the audio clock without a song                  | `IDLE`          |
 | `CRUISING`      | Hold the tempo 4 bars, then glide home                                  | Mix Next, Build not held, next ready: lock at next 4-bar line | `PHASE_LOCKING` |
-|                 |                                                                         | 4 bars before the automatic T0, next ready                    | `PHASE_LOCKING` |
+|                 |                                                                         | 4 bars before the T0 that was decided, next ready             | `PHASE_LOCKING` |
 |                 |                                                                         | The pair cannot overlap: 4 bars before the live track's end   | `PHASE_LOCKING` |
 |                 |                                                                         | Next became ready too late for that T0: next 4-bar line       | `PHASE_LOCKING` |
 |                 |                                                                         | Build released with Mix Next pending: next downbeat           | `PHASE_LOCKING` |
@@ -33,14 +33,17 @@ roll or null), `next` (`loading` or `ready`) and `mixRequested`.
 
 `DECK_SWAP` waits for the release because the third track may only load once a buffer is free.
 
+Style and T0 are decided once, 4 bars before the earliest T0 that is possible (`Decision` in `conductor/state.ts`). On `auto`,
+with songs that have `levels`, T0 may be the 4-bar line before or after the usual one.
+
 ## Events
 
 | Event                | `CRUISING`              | Locking, transitioning, swapping | `HOLD_LOOP`  |
 | -------------------- | ----------------------- | -------------------------------- | ------------ |
 | Mix Next             | Remember the request    | Ignored; the button is disabled  | Remember     |
 | Queue changed        | Drop next, load the new | Plays after the incoming track   | Reload next  |
-| Style changed        | Stored                  | Stored for the mix after this    | Stored       |
-| Leaving changed      | Stored                  | Stored for the mix after this    | Stored       |
+| Style changed        | Stored, decided again   | Stored for the mix after this    | Stored       |
+| Leaving changed      | Stored, decided again   | Stored for the mix after this    | Stored       |
 | Build down, Build up | Master roll             | Master roll, plan unchanged      | Master roll  |
 | Load failed          | Try the following track | Try the following track          | Try the next |
 

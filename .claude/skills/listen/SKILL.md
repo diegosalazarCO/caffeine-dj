@@ -57,8 +57,15 @@ from the change. `--songs <folder>` is for a cache that does not lie beside its 
 - `dip` compares with the level around the mix, so a quiet place in a song counts too. `hole` compares with the louder of
   the two songs at that moment. Judge an overlap by both, and a bridge only by `dip`: while our band plays alone there is no
   song to compare with.
+- `flam ms` is how far apart the strokes of the two songs are: those of each song are piled up over the beats of the mix. A
+  guitar or a voice beside the beat in an intro can count as a stroke. `tight, %` is the share within 20 ms among the mixes
+  with clear drums in both songs. Songs that run apart have no clear strokes either, so also watch
+  `tight of all overlaps, %`: it falls when the DJ loses the beat, and means nothing by itself.
+- `dip not expected` is how far a dip is from what the DJ had expected, usually 0.3 to 0.4 LU and for one mix in ten more
+  than 1.2. If it grows after a change of the strip or of a plan, `src/core/foresight.ts` no longer models what is played.
+  Without `levels` in the cache the DJ chooses as if it had no foresight.
 - `maybe half a beat off` counts pairs whose drums agree better half a beat away. Some are only off-beat hi-hats, so a few
-  are normal (6 of 76). If the number rises, look for grids on the wrong half of the beat.
+  are normal (16 of 140). If the number rises, look for grids on the wrong half of the beat.
 
 ## Compare, do not judge alone
 

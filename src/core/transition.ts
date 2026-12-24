@@ -127,7 +127,7 @@ export function chooseMix(
     for (const option of options) {
       const planned = planStyle(live, next, option, option.style);
       if (!planned) continue;
-      // Our band is as loud as a song. Of songs that nobody has measured bar by bar, only the best is expected.
+      // Nobody has worked out yet how loud our band is, or a song without levels. Of those, only the best is expected.
       const dipLu = dipOf(planned.mix, live, planned.arriving) ?? 0;
       if (dipLu >= DEEPEST_LU) return { ...option, planned };
       // Even one of which nothing can be said is better than a cut.
