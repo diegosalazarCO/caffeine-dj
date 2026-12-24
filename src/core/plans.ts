@@ -112,8 +112,9 @@ export function relay(bars: 8 | 16, beatsPerBar: BeatsPerBar): Plan {
       ],
       mid: [
         [0, KILL_DB, 'step'],
-        [mids - beatsPerBar, -18, 'step'],
-        [mids, -6, 'linear'],
+        // Quietly under the old ones, because the new bass alone left a gap.
+        [lows, -12, 'step'],
+        [mids, -3, 'linear'],
         [mids, 0, 'step'],
       ],
     },
