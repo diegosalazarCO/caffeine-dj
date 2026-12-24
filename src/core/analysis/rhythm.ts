@@ -36,7 +36,7 @@ export function findRhythm(senses: Senses, mono: Float32Array, endS: number): Rh
   const reading = bestReading(senses, attacks, endS);
   if (!reading) return null;
   const { support, beatsPerBar } = reading;
-  const placed = ontoStrokes(reading.pulse, strokeCurve(mono, attacks));
+  const placed = ontoStrokes(reading.pulse, strokeCurve(mono, attacks), endS);
   // Beats that moved can show other bars.
   const half = placed === reading.pulse ? reading.half : halfBeatsOf(placed.beatsS, senses);
   const { offset, onBeat } = findBars(half, beatsPerBar, startOfMusic(senses.heard));

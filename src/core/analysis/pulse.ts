@@ -58,7 +58,7 @@ export function offBeatsOf(pulse: Pulse, attacks: Float32Array, endS: number): P
   const { beatsS, fixed, slips } = pulse;
   if (fixed && !slips) return steadyPulse({ ...fixed, beatS: fixed.beatS + 30 / fixed.bpm }, endS);
   const between = beatsS.slice(1).map((atS, i) => (beatsS[i]! + atS) / 2);
-  if (slips) return { ...pulse, beatsS: between };
+  if (slips) return { ...pulse, beatsS: extend(between, endS) };
   return { beatsS: extend(settle(attacks, between), endS) };
 }
 
@@ -71,7 +71,7 @@ function steadyPulse(fixed: FixedTempo, endS: number): Pulse {
 }
 
 /** Carries the pulse on to both ends of the music. */
-function extend(beatsS: readonly number[], endS: number): number[] {
+export function extend(beatsS: readonly number[], endS: number): number[] {
   const out = beatsS.filter((atS) => atS <= endS);
   const reach = Math.min(8, out.length - 1);
   const [first, last] = [out[0]!, out.at(-1)!];

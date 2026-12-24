@@ -4,7 +4,7 @@ import { bestPath, highest } from '../lib/path.ts';
 import { valueAtIndex } from '../lib/series.ts';
 import { quantile } from '../lib/stats.ts';
 import { PER_S, pileUp } from './attacks.ts';
-import { BEFORE_FILE_S, type Pulse } from './pulse.ts';
+import { BEFORE_FILE_S, extend, type Pulse } from './pulse.ts';
 
 /** Beats that are placed together. */
 const GROUP = 4;
@@ -27,9 +27,10 @@ const WORTH_MOVING_S = 0.005;
 
 /**
  * Moves a pulse of fixed tempo to where the song has its strokes. Every group of beats is compared with what the song
- * usually plays around a beat, off-beats and all. So a jump by half a beat can be told from hats that play on alone.
+ * usually plays around a beat, off-beats and all. So a jump by half a beat can
+ * often be told from hats that play on alone, but not when both parts of the song weigh the same.
  */
-export function ontoStrokes(pulse: Pulse, strokes: Float32Array): Pulse {
+export function ontoStrokes(pulse: Pulse, strokes: Float32Array, endS: number): Pulse {
   const { beatsS: gridS, fixed } = pulse;
   if (!fixed) return pulse;
   const home = Math.round((30 / fixed.bpm) * (PER_S / STEP));
@@ -44,7 +45,8 @@ export function ontoStrokes(pulse: Pulse, strokes: Float32Array): Pulse {
   const { offsetS } = pileUp(strokes, movedS, all, REACH_S);
   const slips = places.some((place) => place !== places[0]);
   if (!slips && Math.abs(offsS[0]! + offsetS) < WORTH_MOVING_S) return pulse;
-  const beatsS = movedS.map((atS) => atS + offsetS).filter((atS) => atS > -BEFORE_FILE_S);
+  const inFileS = movedS.map((atS) => atS + offsetS).filter((atS) => atS > -BEFORE_FILE_S);
+  const beatsS = extend(inFileS, endS);
   return { beatsS, fixed: { ...fixed, beatS: beatsS[0]! }, ...(slips && { slips }) };
 }
 

@@ -130,6 +130,15 @@ describe('music made by a machine', () => {
     expect(Math.max(...farFromCut)).toBeLessThan(0.005);
     expect(hasClearBeat(facts)).toBe(true);
   });
+
+  it('keeps the first bar of a song that starts at once and has an edit', () => {
+    const beatsS = steadyBeats(124, 56, { from: 0 }).map((atS, i) =>
+      i < 24 * 4 ? atS : atS - 0.2,
+    );
+    const { grid } = analyse('house', beatsS);
+    expect(grid.byMachine).toBe(true);
+    expect(grid.firstDownbeatS).toBeCloseTo(0, 2);
+  });
 });
 
 describe('music played by people', () => {
