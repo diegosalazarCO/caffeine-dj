@@ -8,8 +8,14 @@ export const PRESETS: readonly { readonly value: Preset; readonly label: string 
   { value: 'glitch', label: 'Glitch' },
 ];
 
-/** A number is a key from 1 to 9: how the Selector mixes, or a genre of the live Remixer. */
-export type KeyCommand = 'play' | 'mixNext' | 'build' | number;
+/** A number is one from 1 to 10: how the Selector mixes, or a genre of the live Remixer. */
+export type KeyCommand = 'play' | 'mixNext' | 'build' | 'again' | number;
+
+/** The tenth has the 0, which lies beside the 9. After that a keyboard has no more digits. */
+const LAST_DIGIT = 10;
+/** The key for one of many, counted from 1. */
+export const digitFor = (number: number): string | undefined =>
+  number > LAST_DIGIT ? undefined : String(number % LAST_DIGIT);
 
 /**
  * What a key means anywhere on the page. Shift is left alone: together with Tab it is how people who
@@ -24,7 +30,9 @@ export function keyCommand(event: KeyboardEvent): KeyCommand | null {
       return 'mixNext';
     case 'b':
       return 'build';
+    case 'l':
+      return 'again';
     default:
-      return /^[1-9]$/.test(event.key) ? Number(event.key) : null;
+      return /^[0-9]$/.test(event.key) ? Number(event.key) || LAST_DIGIT : null;
   }
 }

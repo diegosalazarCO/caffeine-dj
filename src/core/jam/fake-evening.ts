@@ -37,7 +37,8 @@ export function anyWish({ pack }: JamState, random: Random): Wish {
   const kind = random();
   if (kind < 0.35) return { type: 'browse', step: random() < 0.7 ? 1 : -1 };
   if (kind < 0.65) return { type: 'swap', part: oneOf(PARTS, random) };
-  if (kind < 0.8) return { type: 'next' };
+  if (kind < 0.77) return { type: 'next' };
+  if (kind < 0.85) return { type: 'again' };
   // None at all, one of them, or a few.
   const count = Math.floor(random() * 4);
   const styles = Array.from({ length: count }, () => oneOf(pack.styles, random));

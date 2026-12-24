@@ -193,7 +193,7 @@
     }
   }
   /* Before the start, where the genres leave no room for six parts. See `JamStart.svelte`. */
-  @container start ((max-width: 329px) and (max-height: 319px)) or ((min-width: 500px) and (max-height: 159px)) {
+  @container start ((max-width: 519px) and (max-height: 305px)) or ((min-width: 520px) and (max-height: 159px)) {
     .parts {
       display: none;
     }
@@ -209,10 +209,29 @@
       line-height: 1.1;
     }
   }
-  @container start (max-width: 329px) or (max-height: 94px) {
+  @container start (max-width: 519px) or (max-height: 94px) {
     .songs {
       -webkit-line-clamp: 1;
       line-clamp: 1;
+    }
+  }
+  /* A small phone held sideways, where the genres need the width: the arrows stand below the name. */
+  @container start (min-width: 520px) and (max-width: 639px) and (max-height: 159px) {
+    .card {
+      grid-template-rows: auto;
+    }
+    .top {
+      flex-wrap: wrap;
+    }
+    .words {
+      flex-basis: 100%;
+    }
+    .step {
+      flex: 1;
+      height: 44px;
+    }
+    .songs {
+      display: none;
     }
   }
 

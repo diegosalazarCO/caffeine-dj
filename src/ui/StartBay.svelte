@@ -97,6 +97,12 @@
   .pair {
     --dj: 76px;
   }
+  /* The words above them have one line less, see `StartPage.svelte`. */
+  @media (max-width: 699px) and (max-height: 699px) and (orientation: portrait) {
+    .pair {
+      --dj: 36px;
+    }
+  }
   .start {
     white-space: nowrap;
   }

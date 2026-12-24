@@ -9,6 +9,7 @@ import type {
 } from '../../app/jam-view.ts';
 import { PAD_LAYERS, PARTS, STYLES, type PadLayer, type StyleId } from '../../core/jam/loops.ts';
 import {
+  againLook,
   asleep,
   cardLook,
   dropLook,
@@ -44,6 +45,7 @@ const jam = (more: Partial<JamView> = {}): JamView => ({
   layers: PAD_LAYERS.map(silent),
   places: places(),
   next: next(),
+  again: { rounds: 0, isMost: false, canTap: true },
   ...{ guest: null, canCallGuest: true, isAwake: true, dropInBars: null, hand: [] },
   report: { late: 0, longestWaitS: 0, bytes: 0 },
   ...more,
@@ -257,6 +259,36 @@ it('counts a drop in bars', () => {
   const words = [null, 8, 4, 1].map((dropInBars) => dropLook(jam({ dropInBars })));
   expect(words.map(({ word }) => word)).toEqual(['hit it', 'in 8 bars', 'in 4 bars', 'in 1 bar']);
   expect(words.map(({ lit }) => lit)).toEqual([0, 0, 0.25, 1]);
+});
+
+describe('the pad that loops what plays', () => {
+  const lookOf = (rounds: number, canTap = true) =>
+    againLook(jam({ again: { rounds, isMost: rounds === 4, canTap } }));
+
+  it('says how many rounds are left, and gets fuller with each', () => {
+    const looks = [0, 1, 2, 3, 4].map((rounds) => lookOf(rounds));
+    expect(looks.map(({ word }) => word)).toEqual(['once more', '×1', '×2', '×3', '×4']);
+    expect(looks.map(({ lit }) => lit)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+    expect(looks.map(({ plugged }) => plugged)).toEqual([false, true, true, true, true]);
+    expect(looks.every(({ name, canPress }) => name === 'Loop' && canPress)).toBe(true);
+  });
+
+  it('says in words what a tap does, and at the most that it lets go', () => {
+    expect([0, 1, 2, 4].map((rounds) => lookOf(rounds).spoken)).toEqual([
+      'Loop, plays this mix once more',
+      'Loop, 1 more round',
+      'Loop, 2 more rounds',
+      'Loop, 4 more rounds, a tap lets go',
+    ]);
+  });
+
+  it('cannot be pressed when the next variation is too close, and still says what is left', () => {
+    expect(lookOf(0, false)).toMatchObject({
+      ...{ word: 'not now', ground: 'blank', lit: 0, canPress: false },
+      spoken: 'Loop, plays this mix once more, not now',
+    });
+    expect(lookOf(1, false)).toMatchObject({ word: '×1', lit: 0.25, canPress: false });
+  });
 });
 
 it('shows a loop with its song, and names the style only of a guest', () => {

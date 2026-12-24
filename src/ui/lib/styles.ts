@@ -1,5 +1,5 @@
 import { STYLE, type PadLayer, type Part, type StyleId } from '../../core/jam/loops.ts';
-import { TILES, type Tile } from './moods.ts';
+import { SECTION_TILE, TILES, type Tile } from './moods.ts';
 
 const styled = (style: StyleId, { colour, dark }: Tile): Tile => ({
   label: STYLE[style].name,
@@ -16,6 +16,8 @@ export const STYLE_TILES: Readonly<Record<StyleId, Tile>> = {
   house: styled('house', TILES.hacker),
   tropical: styled('tropical', TILES.sunny),
   cumbia: styled('cumbia', TILES.training),
+  vallenato: styled('vallenato', TILES.melancholic),
+  salsa: styled('salsa', SECTION_TILE),
   reggaeton: styled('reggaeton', TILES.party),
   dembow: styled('dembow', TILES.indie),
 };

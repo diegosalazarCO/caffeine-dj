@@ -14,7 +14,7 @@ const TICK_S = 0.25;
 
 /** Something the listener does. */
 export type JamTouch = { readonly atS: number } & (
-  | { readonly type: 'guest' | 'drop' | 'next' | 'buildDown' | 'buildUp' | 'padUp' }
+  | { readonly type: 'guest' | 'drop' | 'next' | 'again' | 'buildDown' | 'buildUp' | 'padUp' }
   | { readonly type: 'lock'; readonly style: StyleId }
   | { readonly type: 'browse'; readonly step: 1 | -1 }
   | { readonly type: 'swap'; readonly part: Part }
@@ -102,6 +102,8 @@ function obey(booth: Booth, touch: JamTouch): void {
       return booth.lock(touch.style);
     case 'browse':
       return booth.browse(touch.step);
+    case 'again':
+      return booth.again();
     case 'swap':
       return booth.swap(touch.part);
     case 'layer':

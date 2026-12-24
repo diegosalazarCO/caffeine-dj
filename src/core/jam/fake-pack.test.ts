@@ -35,7 +35,7 @@ describe.each(SEEDS)('the made-up pack %i', (seed) => {
     expect(loopCountsOf('house')).toEqual({
       ...{ kick: 20, snare: 19, hats: 19, perc: 14, bass: 26, band: 26, riff: 18, voice: 24 },
     });
-    expect(ROOM_IDS.map((room) => bedsIn(room).length)).toEqual([28, 70, 26, 26]);
+    expect(ROOM_IDS.map((room) => bedsIn(room).length)).toEqual([28, 70, 78, 26]);
   });
 
   it('has 2 rises and 2 hits for each room', () => {
@@ -101,8 +101,8 @@ describe.each(SEEDS)('the made-up pack %i', (seed) => {
   it('has a title of its own for every song', () => {
     const titles = new Map(all.map(({ songId, song }) => [songId, song]));
     expect(new Set(titles.values()).size).toBe(titles.size);
-    expect(titles.size).toBeGreaterThan(130);
-    expect(titles.size).toBeLessThanOrEqual(142);
+    expect(titles.size).toBeGreaterThan(160);
+    expect(titles.size).toBeLessThanOrEqual(180);
   });
 
   it('has a pickup and an ending of up to two beats around every voice', () => {

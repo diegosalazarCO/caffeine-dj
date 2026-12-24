@@ -10,13 +10,18 @@ import {
   type Loops,
 } from './chapters.ts';
 import { cutAt, endOf, phraseAt, phrasesOf, restFrom, type Moment } from './course.ts';
-import { LOOP_BEATS, STYLE, STYLES, type Part, type StyleId } from './loops.ts';
+import { BAR_BEATS, LOOP_BEATS, STYLE, STYLES, type Part, type StyleId } from './loops.ts';
 import { browsed, dealNext, isAllowed, withSwap } from './next.ts';
 import type { Beat } from './score.ts';
 import type { Chapter, JamState, NextChapter, Shown, Tap, Wish } from './state.ts';
 
-export const isWish = (tap: Tap): tap is Wish =>
-  tap.type === 'lock' || tap.type === 'browse' || tap.type === 'swap' || tap.type === 'next';
+const WISHES: ReadonlySet<Tap['type']> = new Set(['lock', 'browse', 'swap', 'next', 'again']);
+export const isWish = (tap: Tap): tap is Wish => WISHES.has(tap.type);
+
+/** A round is as long as what people know as one part of a dance track: about a minute. */
+export const ROUND_BEATS = 32 * BAR_BEATS;
+/** With four of them a variation lasts up to seven minutes, and its songs are few. */
+export const MOST_ROUNDS = 4;
 
 /** The first variation whose turn has not begun at this beat. It is shown as the next one, and can still be changed. */
 export const nextVariation = (
@@ -42,6 +47,8 @@ export function withWish(state: JamState, tap: Wish, loops: Loops, moment: Momen
       return locking(state, tap.styles, loops, moment);
     case 'next':
       return hurried(state, moment);
+    case 'again':
+      return withRound(state, moment);
     default: {
       const change = changeBy(state, tap, loops, moment);
       return change ? placed(state, change, moment) : state;
@@ -72,17 +79,57 @@ export const canBrowse = (state: JamState, step: 1 | -1, loops: Loops, moment: M
 export const canHurry = (state: JamState, moment: Moment): boolean =>
   hurried(state, moment) !== state;
 
-/** Another variation in the place of the next one: on the same line, and in the same way where that can be. */
-function placed(state: JamState, change: Shown, { beat }: Moment): JamState {
+/** The variation that plays, or the one that is on its way: whatever the next one follows. */
+const playsBefore = (state: JamState, beat: Beat): Chapter | undefined =>
+  upTo(state, nextVariation(state, beat)).chapters.at(-1);
+
+/** The rounds that the listener asked for and that are not over, and whether a tap would do anything. */
+export function againOf(state: JamState, moment: Moment) {
+  const plays = playsBefore(state, moment.beat);
+  const canTap = plays !== undefined && !isTooLate(state, moment);
+  if (!plays || state.again?.number !== plays.number) return { rounds: 0, canTap };
+  const left = nextVariation(state, moment.beat).from - moment.beat;
+  return { rounds: Math.min(state.again.rounds, Math.ceil(left / ROUND_BEATS)), canTap };
+}
+
+/** One more round of what plays, or none at all after the most. */
+function withRound(state: JamState, moment: Moment): JamState {
+  const { rounds, canTap } = againOf(state, moment);
+  if (!canTap) return state;
+  const { beat } = moment;
+  const { number } = playsBefore(state, beat)!;
+  if (rounds < MOST_ROUNDS) {
+    return { ...placed(state, null, moment, ROUND_BEATS), again: { number, rounds: rounds + 1 } };
+  }
+  const planned = lineOf(state, beat) - rounds * ROUND_BEATS;
+  return broughtForward(state, Math.max(planned, beat + NOTICE_BEATS), beat);
+}
+
+/** The line on which the variation that plays ends. */
+function lineOf(state: JamState, beat: Beat): Beat {
+  const next = nextVariation(state, beat);
+  return next.from - hingeBeats(playsBefore(state, beat)!.style, next.style);
+}
+
+/**
+ * Another variation in the place of the next one, or null for the same one: on the same line, or so many beats later, and
+ * in the same way where that can be.
+ */
+function placed(
+  state: JamState,
+  change: Shown | null,
+  { beat }: Moment,
+  delay: Beat = 0,
+): JamState {
   const old = nextVariation(state, beat);
   const isWritten = old !== state.next;
-  const isSameRoom = STYLE[old.style].room === STYLE[change.style].room;
+  const isSameRoom = !change || STYLE[old.style].room === STYLE[change.style].room;
   const back = isWritten ? cutAt(state, old.from) : state;
-  const next = { ...change, from: old.from, after: null };
+  const next = change ? { ...change, from: old.from, after: null } : back.next;
   if (!state.chapters.length) return { ...state, next: { ...next, way: old.way } };
   const line = lineAhead(back);
   // With less notice nobody would be ready for it.
-  const later = line < beat + NOTICE_BEATS ? line + LOOP_BEATS : line;
+  const later = delay ? line + delay : line < beat + NOTICE_BEATS ? line + LOOP_BEATS : line;
   const way = isSameRoom ? old.way : null;
   // A hinge begins on the line itself, and a break that leads up to a drop is of no use before one.
   const last = phrasesOf(back).at(-1)!;
@@ -150,19 +197,20 @@ function withLocked(before: JamState, loops: Loops, moment: Moment): JamState {
 function hurried(state: JamState, moment: Moment): JamState {
   if (!state.chapters.length || isTooLate(state, moment)) return state;
   const { beat } = moment;
-  const plays = upTo(state, nextVariation(state, beat)).chapters.at(-1)!;
+  const plays = playsBefore(state, beat)!;
   return broughtForward(state, Math.max(beat + NOTICE_BEATS, plays.turn[1] + LOOP_BEATS), beat);
 }
 
 /** The next variation comes on the first line from this beat on, if that is sooner than planned. */
 function broughtForward(state: JamState, least: Beat, beat: Beat): JamState {
-  const next = nextVariation(state, beat);
-  const plays = upTo(state, next).chapters.at(-1)!;
-  const planned = next.from - hingeBeats(plays.style, next.style);
+  const planned = lineOf(state, beat);
+  const plays = playsBefore(state, beat)!;
   const ends = plays.phrases.filter(({ kind }) => kind !== 'hinge').map(endOf);
   const last = ends.at(-1)!;
   const line =
     ends.find((end) => end >= least) ?? last + LOOP_BEATS * Math.ceil((least - last) / LOOP_BEATS);
   if (line >= planned) return state;
-  return withLine(line < state.writtenTo ? cutAt(state, line) : state, line);
+  const sooner = withLine(line < state.writtenTo ? cutAt(state, line) : state, line);
+  // Whoever wants the next one now has heard enough of this one.
+  return { ...sooner, again: null };
 }

@@ -7,6 +7,7 @@ import type {
   PartView,
   PlaceView,
 } from '../../app/jam-view.ts';
+import { MOST_ROUNDS } from '../../core/jam/jam.ts';
 import { BAR_BEATS, STYLE, type StyleId } from '../../core/jam/loops.ts';
 import { asShare } from '../../core/lib/share.ts';
 import type { Tile } from './moods.ts';
@@ -56,6 +57,7 @@ const counted = (left: number | null) => (left !== null && left <= STEPS ? left 
 const said = (...parts: readonly (string | null | undefined | false)[]) =>
   parts.filter(Boolean).join(', ');
 const bars = (count: number) => `in ${count} ${count === 1 ? 'bar' : 'bars'}`;
+const rounds = (count: number) => `${count} more ${count === 1 ? 'round' : 'rounds'}`;
 
 type Sounding = Pick<LayerView, 'state' | 'style' | 'inBeats'>;
 
@@ -146,6 +148,21 @@ export function dropLook({ dropInBars }: JamView): PadLook {
     ...{ ...PLAIN, name: 'Drop', word, ground: 'action', tile: INK },
     lit: dropInBars === null ? 0 : filled(dropInBars),
     spoken: said('Drop, everything goes and comes back at once', dropInBars !== null && word),
+  };
+}
+
+/** What plays goes on before the next variation comes. The colour covers one step for each round that is left. */
+export function againLook({ again }: JamView): PadLook {
+  const { rounds: left, isMost, canTap } = again;
+  return {
+    ...{ ...PLAIN, name: 'Loop', tile: INK, lit: left / MOST_ROUNDS, plugged: left > 0 },
+    word: left ? `×${left}` : canTap ? 'once more' : 'not now',
+    spoken: said(
+      ...['Loop', left ? rounds(left) : 'plays this mix once more'],
+      canTap ? isMost && 'a tap lets go' : 'not now',
+    ),
+    ground: canTap ? 'action' : 'blank',
+    canPress: canTap,
   };
 }
 

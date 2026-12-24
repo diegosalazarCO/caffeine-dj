@@ -1,10 +1,18 @@
 // Stands in for the two DJs in one app, so that the pads can be looked at without a Mac and without the real DJ. The
 // Selector is the real session. The live Remixer is a small script over made-up songs: it goes through every state that a
 // pad and the card can have, and answers taps in the way the real one does, roughly.
-import type { HandRow, JamView, LayerView, NextView, PadState } from '../../app/jam-view.ts';
+import type {
+  AgainView,
+  HandRow,
+  JamView,
+  LayerView,
+  NextView,
+  PadState,
+} from '../../app/jam-view.ts';
 import type { Board, Runner } from '../../app/player.ts';
 import type { Session } from '../../app/session.ts';
 import { DOING, type DeckView, type SessionView } from '../../app/view.ts';
+import { MOST_ROUNDS, ROUND_BEATS } from '../../core/jam/jam.ts';
 import {
   BAR_BEATS,
   LAYERS_OF,
@@ -113,6 +121,8 @@ export class FakeBooth implements Runner, Board {
   private cues = noCues();
   /** The beats on which everything comes back. */
   private drops: number[] = [];
+  /** So many more rounds of what plays were asked for. */
+  private rounds = 0;
   /** What was tapped and has not arrived. */
   private awaited: { readonly name: string; readonly go: () => void } | null = null;
   /** The real one works the rows of the grid out for each of these. */
@@ -205,6 +215,7 @@ export class FakeBooth implements Runner, Board {
     if (!this.on) return this.session.mixNext();
     this.options.tapped('mixNext');
     this.write(this.lineAfter(2 * BAR_BEATS));
+    this.rounds = 0;
     this.notify();
   }
 
@@ -236,6 +247,15 @@ export class FakeBooth implements Runner, Board {
       at,
       true,
     );
+    this.notify();
+  }
+
+  again() {
+    this.options.tapped('again');
+    const { rounds, isMost } = this.againView();
+    const from = this.next.from + (isMost ? -rounds : 1) * ROUND_BEATS;
+    this.write(Math.max(from, this.lineAfter(2 * BAR_BEATS)));
+    this.rounds = isMost ? 0 : rounds + 1;
     this.notify();
   }
 
@@ -344,6 +364,7 @@ export class FakeBooth implements Runner, Board {
         return { style, state: isMissing ? 'none' : state, isLocked: this.locked.includes(style) };
       }),
       next: this.nextView(),
+      again: this.againView(),
       guest,
       canCallGuest: live !== null && (guest !== null || this.options.hasGuests),
       isAwake: live !== null,
@@ -369,6 +390,13 @@ export class FakeBooth implements Runner, Board {
         canSwap: !this.options.single.has(part),
       })),
     };
+  }
+
+  private againView(): AgainView {
+    const left = this.next.turn[0] - this.beat;
+    const rounds = Math.min(this.rounds, Math.ceil(left / ROUND_BEATS));
+    const canTap = this.phase === 'playing' && left > 2 * BAR_BEATS;
+    return { rounds, isMost: rounds === MOST_ROUNDS, canTap };
   }
 
   private guestView(live: Chapter | null): JamView['guest'] {
@@ -477,6 +505,7 @@ export class FakeBooth implements Runner, Board {
     this.chapters = [{ number: 0, style, songs, from: 0, turn: [0, 0] }];
     this.cues = noCues();
     this.drops = [];
+    this.rounds = 0;
     for (const layer of ['hats', 'band'] as const) this.bring(layer, songs, 0);
     for (const layer of ['kick', 'snare', 'bass'] as const) this.bring(layer, songs, 4 * BAR_BEATS);
     this.bring('perc', songs, PHRASE);
@@ -488,6 +517,7 @@ export class FakeBooth implements Runner, Board {
   private plan() {
     const { number, style, songs, from, turn } = this.next;
     this.chapters.push({ number, style, songs, from, turn });
+    this.rounds = 0;
     this.planAfter(from + LENGTH);
   }
 

@@ -84,7 +84,7 @@ const jam = (change: Partial<JamState> = {}): JamState => ({
   ...{ pack, seed: 1, nights: [], locked: [], taps: 0, tempo: FAST, gestures: [], writtenTo: 160 },
   chapters: [opening],
   next: upNext('metal', metal, 160),
-  ...{ holds: [], waiting: [], asked: [] },
+  ...{ again: null, holds: [], waiting: [], asked: [] },
   lines: [{ from: 0, stack: {}, bed: rock.beds[0], anchor: 0 }],
   clips: band(rock, 0),
   ...change,
@@ -463,6 +463,19 @@ describe('the card of what comes next', () => {
   });
 });
 
+describe('Loop', () => {
+  it('says how many rounds are left of what plays, and that the most lets go', () => {
+    const looped = (rounds: number, number = 0) =>
+      jam({ again: { number, rounds }, next: upNext('metal', metal, 32 + 128 * rounds) });
+    expect(pads(jam(), 8).again).toEqual({ rounds: 0, isMost: false, canTap: true });
+    expect(pads(looped(2), 8).again).toEqual({ rounds: 2, isMost: false, canTap: true });
+    expect(pads(looped(2), 200).again).toMatchObject({ rounds: 1 });
+    expect(pads(looped(4), 8).again).toEqual({ rounds: 4, isMost: true, canTap: true });
+    // It was about one that is over.
+    expect(pads(looped(2, 7), 8).again).toMatchObject({ rounds: 0 });
+  });
+});
+
 describe('the grid', () => {
   it('has the loops of the variation first, layer by layer, and then others that fit', () => {
     const { hand } = pads(jam({ clips: [...band(rock, 0, 16), ...band(rock, 32)] }), 8);
@@ -626,7 +639,7 @@ describe('a tap at any moment of an evening', () => {
 
   it('brings a bass back whose bed has gone, where its loop looks silent', () => {
     let count = 0;
-    for (const evening of moments(200)) {
+    for (const evening of moments(300)) {
       const { beds } = chapterAt(evening.state, beatOf(evening.state.tempo, evening.nowFrame)).hand;
       const [mine, other] = beds.map((bed) => bedOf(pack, bed));
       const stateOf = (sound: SoundId) =>

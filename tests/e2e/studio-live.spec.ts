@@ -114,11 +114,25 @@ test('plays loops, goes where a tap says, and hands over to the songs and back',
   // The start page has genres as well, and fades out.
   await expect(page.getByRole('group', { name: 'Genres' })).toHaveCount(1);
 
+  // Every tap on Loop moves what comes next by 32 bars, and the fifth one lets go.
+  const card = page.getByRole('group', { name: /^Next/ });
+  const loop = page.getByRole('button', { name: /^Loop/ });
+  const barsLeft = async () => Number((await card.textContent())!.match(/in (\d+) bars?/)![1]);
+  const planned = await barsLeft();
+  for (const rounds of [1, 2, 3, 4]) {
+    await loop.click();
+    await expect(loop).toContainText(`×${rounds}`);
+    // The music goes on meanwhile.
+    expect(Math.abs((await barsLeft()) - planned - 32 * rounds)).toBeLessThan(5);
+  }
+  await loop.click();
+  await expect(loop).toContainText('once more');
+  expect(Math.abs((await barsLeft()) - planned)).toBeLessThan(5);
+
   // Of the other tempo, so it takes two bars more.
   await genre(page, 'Cumbia').click();
   await genre(page, 'Rock').click();
   await expect(page.getByText('Only Cumbia')).toBeVisible();
-  const card = page.getByRole('group', { name: /^Next/ });
   await expect(card.getByRole('heading')).toHaveText('Cumbia');
   await card.getByRole('button', { name: 'Mix now' }).click();
   const isCumbia = () => expect(live(page)).toHaveText('Cumbia', { timeout: 100 });

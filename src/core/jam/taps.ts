@@ -516,7 +516,7 @@ function guestsFor({ state, moment }: Ask): readonly Loop[] {
 
 /**
  * A voice of a near style, or a riff if none fits, or else one of another song of the same style: some styles have no near
- * one in their tempo. It stays up to a line between two phrases, for 8 bars at least.
+ * one in their tempo. Those that can stay come first. It stays up to a line between two phrases, for 8 bars at least.
  */
 function callGuest(ask: Ask): Outcome {
   const { state, moment, isLate } = ask;
@@ -536,12 +536,13 @@ function callGuest(ask: Ask): Outcome {
     const bed = newBedAfter(state, from, LOOP_BEATS);
     return !bed || fitsOver(pack, sound, bed);
   };
-  for (const isFar of [true, false])
-    for (const lead of LEADS) {
-      const entries = guests.filter((each) => each.layer === lead && isAtHome(each) !== isFar);
-      const lasting = entries.filter(canStay);
-      if (entries.length) return choose(ask, lasting.length ? lasting : entries, untilOf);
-    }
+  // One of the same style that stays is better than one of another style that has to leave after 4 bars.
+  for (const some of [guests.filter(canStay), guests])
+    for (const isFar of [true, false])
+      for (const lead of LEADS) {
+        const entries = some.filter((each) => each.layer === lead && isAtHome(each) !== isFar);
+        if (entries.length) return choose(ask, entries, untilOf);
+      }
   return { state };
 }
 

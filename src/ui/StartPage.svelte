@@ -47,6 +47,12 @@
       font-size: 28px;
     }
   }
+  /* Where the page is low, one of its two lines goes to the pads of two DJs. `StartBay.svelte` counts on it. */
+  @media (max-width: 699px) and (max-height: 699px) and (orientation: portrait) {
+    section:has(:global(.pair)) .promise {
+      font-size: min(7.7vw, 30px);
+    }
+  }
   .note {
     min-height: 1.25em;
     margin-top: 1.25em;

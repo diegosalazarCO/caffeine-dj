@@ -17,9 +17,11 @@ import {
 import { fakePack } from './fake-pack.ts';
 import { baseOf, openingOf, songOf, soundOf } from './hand.ts';
 import {
+  againOf,
   canBrowse,
   canHurry,
   canSwap,
+  MOST_ROUNDS,
   newJam,
   nextVariation,
   type Chapter,
@@ -80,6 +82,7 @@ describe('before the start', () => {
     const { state } = new FakeEvening(night(3));
     const taps: readonly Tap[] = [
       { type: 'next' },
+      { type: 'again' },
       { type: 'drop' },
       { type: 'guest' },
       { type: 'layer', layer: 'kick' },
@@ -528,6 +531,107 @@ describe('Mix Next', () => {
     evening.tap({ type: 'next' });
     const [, second] = evening.state.chapters;
     expect(lineOf(evening.state, 40)).toBeGreaterThanOrEqual(second!.turn[1] + 32);
+  });
+});
+
+describe('Loop', () => {
+  const ROUND = 128;
+  const roundsIn = (evening: FakeEvening) => againOf(evening.state, momentOf(evening)).rounds;
+  const again = (evening: FakeEvening, times = 1) => {
+    for (let i = 0; i < times; i++) evening.tap({ type: 'again' });
+  };
+
+  it('lets what plays go on for one more round with each tap, and the same variation comes after it', () => {
+    let count = 0;
+    for (const moment of moments(night(1300), 200, seededRandom(21))) {
+      const { evening, beat } = moment;
+      const { state } = evening;
+      if (!againOf(state, moment).canTap || state.again) continue;
+      const next = nextVariation(state, beat);
+      const plays = state.chapters.findLast(({ from }) => from < next.from)!;
+      again(evening, 2);
+      const later = nextVariation(evening.state, beat);
+      expect(later.from).toBe(next.from + 2 * ROUND);
+      expect(later.hand).toEqual(next.hand);
+      expect(roundsIn(evening)).toBe(2);
+      // Past the old line it is still the same one, in its own tempo.
+      goUpTo(evening, next.from + ROUND);
+      expect(chapterAt(evening.state, next.from + ROUND).number).toBe(plays.number);
+      goUpTo(evening, later.from + 8);
+      expect(chapterAt(evening.state, later.from + 8)).toMatchObject({
+        ...{ number: plays.number + 1, from: later.from, hand: next.hand },
+      });
+      count++;
+    }
+    expect(count).toBeGreaterThan(100);
+  });
+
+  it('leaves no hole where the next variation was to come, also when it is tapped in the last bars', () => {
+    let count = 0;
+    for (const seed of seeds(60)) {
+      const evening = begun(seed);
+      const { from } = shownIn(evening);
+      // By then all of it is written already, with the way into the next one.
+      goUpTo(evening, from - 1 - (seed % 24));
+      if (!againOf(evening.state, momentOf(evening)).canTap) continue;
+      const { beat } = momentOf(evening);
+      again(evening);
+      if (nextVariation(evening.state, beat).from !== from + ROUND) continue;
+      goUpTo(evening, from + 60);
+      const heard = heardIn(evening.scores);
+      const silentFor = (at: Beat): number =>
+        Object.keys(soundsAt(heard, at)).length ? 0 : 1 + silentFor(at + 1);
+      for (let at = beat; at < from + 32; at++) expect(silentFor(at)).toBeLessThanOrEqual(2);
+      for (const chapter of evening.state.chapters) expect(misfits(pack, chapter)).toEqual([]);
+      count++;
+    }
+    expect(count).toBeGreaterThan(20);
+  });
+
+  it('counts the rounds down, and forgets them with the variation', () => {
+    const evening = begun(5);
+    const { from } = shownIn(evening);
+    again(evening, 2);
+    const counted = [from + 1, from + ROUND + 1, from + 2 * ROUND + 9].map((beat) => {
+      goUpTo(evening, beat);
+      return roundsIn(evening);
+    });
+    expect(counted).toEqual([2, 1, 0]);
+  });
+
+  it('lets go after the most rounds, and the next one comes as it was planned', () => {
+    for (const seed of seeds(20)) {
+      const evening = begun(seed);
+      const { from, hand } = shownIn(evening);
+      again(evening, MOST_ROUNDS);
+      expect(roundsIn(evening)).toBe(MOST_ROUNDS);
+      again(evening);
+      expect(roundsIn(evening)).toBe(0);
+      expect(shownIn(evening)).toMatchObject({ from, hand });
+    }
+  });
+
+  it('ends with Mix Next, and goes on when the next one is another one', () => {
+    for (const seed of seeds(20)) {
+      const evening = begun(seed);
+      const { from } = shownIn(evening);
+      again(evening, 2);
+      evening.tap({ type: 'browse', step: 1 });
+      evening.tap({ type: 'swap', part: 'drums' });
+      expect(roundsIn(evening)).toBe(2);
+      expect(shownIn(evening).from).toBe(from + 2 * ROUND);
+      evening.tap({ type: 'next' });
+      expect(roundsIn(evening)).toBe(0);
+      expect(shownIn(evening).from).toBeLessThanOrEqual(from);
+    }
+  });
+
+  it('does nothing before the start', () => {
+    const evening = new FakeEvening(night(4));
+    const { next } = evening.state;
+    again(evening);
+    expect(evening.state).toMatchObject({ next, again: null });
+    expect(againOf(evening.state, momentOf(evening))).toEqual({ rounds: 0, canTap: false });
   });
 });
 

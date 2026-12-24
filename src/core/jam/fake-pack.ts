@@ -27,7 +27,7 @@ const USUAL: Readonly<Record<Source, number>> = {
   riff: 10,
   voice: 16,
 };
-/** These have a room of their own, and are meant to fill an hour alone. */
+/** These are meant to fill an hour alone. */
 const MANY: Readonly<Record<Source, number>> = {
   beat: 20,
   perc: 14,
@@ -43,6 +43,8 @@ const SOURCE_COUNTS: Readonly<Record<StyleId, Readonly<Record<Source, number>>>>
   house: MANY,
   tropical: USUAL,
   cumbia: USUAL,
+  vallenato: MANY,
+  salsa: MANY,
   reggaeton: USUAL,
   dembow: MANY,
 };
@@ -54,6 +56,8 @@ const SONG_COUNTS: Readonly<Record<StyleId, number>> = {
   house: 20,
   tropical: 15,
   cumbia: 16,
+  vallenato: 20,
+  salsa: 18,
   reggaeton: 17,
   dembow: 20,
 };
@@ -83,7 +87,7 @@ const EDGE_FRAMES = 4_800;
 const MOST_PICKUP_BEATS = 2;
 
 const FIRST_WORDS =
-  'Paper Velvet Painted Distant Hollow Crooked Sleeping Borrowed Folded Wooden Seventh Marble';
+  'Paper Velvet Painted Distant Hollow Crooked Sleeping Borrowed Folded Wooden Seventh Marble Silver Restless Tangled';
 const LAST_WORDS =
   'Lantern Orchard Compass Harbour Staircase Umbrella Satellite Teapot Meadow Tramway Postcard Lighthouse';
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';

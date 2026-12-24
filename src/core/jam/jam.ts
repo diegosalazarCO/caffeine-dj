@@ -26,7 +26,15 @@ export type * from './state.ts';
 export type { Loops } from './chapters.ts';
 export type { Moment } from './course.ts';
 export { canBringIn, canCallGuest, isGuest, loopsFor } from './taps.ts';
-export { canBrowse, canHurry, canSwap, nextVariation } from './wishes.ts';
+export {
+  againOf,
+  canBrowse,
+  canHurry,
+  canSwap,
+  MOST_ROUNDS,
+  nextVariation,
+  ROUND_BEATS,
+} from './wishes.ts';
 
 type Happening =
   /** `atFrame` is the first downbeat. What opens is `JamState.next`. */
@@ -64,6 +72,7 @@ export function newJam({ pack, seed, nights, locked = [] }: JamOptions): JamStat
   };
   const empty = {
     tempo: [],
+    again: null,
     holds: [],
     waiting: [],
     asked: [],

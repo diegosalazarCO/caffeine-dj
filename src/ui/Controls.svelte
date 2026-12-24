@@ -159,8 +159,8 @@
   }
   .pads {
     display: grid;
-    flex: 2.4;
-    grid-auto-columns: minmax(0, 1fr);
+    flex: 2.8;
+    grid-auto-columns: minmax(44px, 1fr);
     grid-auto-flow: column;
     gap: 5px;
     height: 52px;

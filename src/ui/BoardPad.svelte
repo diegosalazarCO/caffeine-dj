@@ -11,9 +11,11 @@
     wraps?: boolean;
     /** Opens something. */
     opens?: 'dialog';
+    /** The key that does the same. */
+    shortcut?: string;
     onpress: () => void;
   }
-  const { look, strikes = false, wraps = false, opens, onpress }: Props = $props();
+  const { look, strikes = false, wraps = false, opens, shortcut, onpress }: Props = $props();
 
   /** Under a finger. A phone shows `:active` late, or not at all. */
   let held = $state(false);
@@ -59,6 +61,7 @@
     aria-disabled={!look.canPress}
     aria-label={look.spoken}
     aria-haspopup={opens}
+    aria-keyshortcuts={shortcut}
     onpointerdown={({ button }) => (held = button === 0)}
     {@attach pressing}
   >
@@ -207,6 +210,12 @@
   @container (max-width: 74px) {
     .plugged:not(.counts) .jack {
       translate: 56%;
+    }
+  }
+  /* Where not even that could be made out. */
+  @container (max-width: 56px) {
+    .jack {
+      display: none;
     }
   }
   /* Beside "Bass & chords". */

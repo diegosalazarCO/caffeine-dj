@@ -10,7 +10,7 @@ changes, a `Score`: which sound of which layer goes from which beat to which. `s
 ## Words
 
 - **Room**: the styles that share one tempo and one key. Slow, 104.17 BPM: cumbia, reggaeton. Fast, 138.89: rock, metal, metalcore, electronic, tropical.
-  Dembow, 93.75, and house, 125, each have one of their own. The word never appears on the screen.
+  Dembow, 93.75: dembow, vallenato, salsa. House, 125, has one of its own. The word never appears on the screen.
 - **Hinge**: the two bars between two rooms, and the only way from one to the other.
 - **Layers**: kick, snare, hats, perc, bass, band, riff, voice, and `fx` without a pad. The drum loops have 4 bars, the others 8.
   **Perc** is the whole beat of another song without its kick.
@@ -71,6 +71,10 @@ phrases, and only what lies behind that line is written anew.
   first is back. With another bed, the voice and the riff stay if they fit it, and change if they do not. The DJ
   never deals more than 4 songs. Whoever swaps single parts can get up to 6, because a limit would leave them 2 songs for the hats and not 11.
 - `next` brings the next variation at the next line, but not before the one that plays had one phrase of its own.
+- `again` is Loop on the screen: the line of the next variation moves by a round of 32 bars, and the DJ goes on with the hand that plays, in new phrases.
+  Nothing repeats bar by bar. At most four rounds are ahead (`MOST_ROUNDS`), and the tap after that brings the planned line back. `state.again`
+  names the variation by its number, so it means nothing for the ones after it, and `againOf` works out how many rounds are left from the distance to the
+  line. Whatever brings the next one forward ends it. While two variations are mixed, it counts for the one that comes in.
 - A change needs 2 bars of notice (`NOTICE_BEATS`). What comes later than that, or has files that are not decoded, comes 8 bars later.
   A change of tempo that is written already is taken back in its last bar if what follows is not decoded.
 - **What is shown as next can be written already.** `nextVariation(state, beat)` finds it: the first chapter whose turn has not begun, or else `state.next`. Use it for everything
@@ -90,7 +94,7 @@ A live tap throws away what was planned from its line on, and plans anew around 
   holds. During a break it does nothing. If the next variation was to come meanwhile, it comes with the drop. Between two tempos it does nothing
   if the next variation is not decoded.
 - Guest: a voice of a near style of the same room, or a riff if no voice fits, or else one of another song of the same style, because house, dembow and tropical have
-  no near style in their tempo. It stays for 8 to 15 bars, up to the end of a phrase. `canCallGuest` says whether a tap
+  no near style in their tempo. One that can stay for its 8 bars goes before one of a near style that cannot. It stays for 8 to 15 bars, up to the end of a phrase. `canCallGuest` says whether a tap
   would do anything, with the same search.
 - "Not heard yet" means that `state.asked` has the layer with a line ahead (`isAsked`). A hold alone does not say so: a held bass is silent between two tempos too,
   and a tap on it there has to bring it in and not take it out for 32 bars. The list is only cleaned when a score is sent, so always compare with the beat.

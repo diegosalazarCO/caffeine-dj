@@ -56,7 +56,7 @@ export const ROOMS: Readonly<Record<RoomId, Room>> = {
   slow: { beatFrames: 27_648, feel: 'straight', echoS: 20_736 / SAMPLE_RATE },
   /** 138.89 BPM. Its songs are moved to G major or E minor. */
   fast: { beatFrames: 20_736, feel: 'straight', echoS: 20_736 / SAMPLE_RATE },
-  /** 93.75 BPM. */
+  /** 93.75 BPM. Vallenato and salsa live here too. */
   dembow: { beatFrames: 30_720, feel: 'straight', echoS: 23_040 / SAMPLE_RATE },
   /** 125 BPM. */
   house: { beatFrames: 23_040, feel: 'straight', echoS: 23_040 / SAMPLE_RATE },
@@ -71,6 +71,8 @@ export const STYLES = [
   'house',
   'tropical',
   'cumbia',
+  'vallenato',
+  'salsa',
   'reggaeton',
   'dembow',
 ] as const;
@@ -89,8 +91,21 @@ export const STYLE: Readonly<Record<StyleId, Style>> = {
   metalcore: { name: 'Metalcore', room: 'fast', heat: 0.9, near: ['metal', 'rock', 'electronic'] },
   electronic: { name: 'Electronic', room: 'fast', heat: 0.1, near: ['house', 'rock', 'metalcore'] },
   house: { name: 'House', room: 'house', heat: 0.3, near: ['electronic', 'dembow', 'tropical'] },
-  tropical: { name: 'Tropical', room: 'fast', heat: 0.45, near: ['cumbia', 'reggaeton', 'house'] },
-  cumbia: { name: 'Cumbia', room: 'slow', heat: 0.35, near: ['reggaeton', 'tropical'] },
+  tropical: {
+    ...{ name: 'Tropical', room: 'fast', heat: 0.45 },
+    near: ['cumbia', 'vallenato', 'salsa', 'reggaeton', 'house'],
+  },
+  cumbia: {
+    ...{ name: 'Cumbia', room: 'slow', heat: 0.35 },
+    near: ['reggaeton', 'tropical', 'vallenato', 'salsa'],
+  },
+  vallenato: {
+    name: 'Vallenato',
+    room: 'dembow',
+    heat: 0.3,
+    near: ['salsa', 'cumbia', 'tropical'],
+  },
+  salsa: { name: 'Salsa', room: 'dembow', heat: 0.5, near: ['vallenato', 'tropical', 'cumbia'] },
   reggaeton: { name: 'Reggaeton', room: 'slow', heat: 0.4, near: ['dembow', 'cumbia'] },
   dembow: { name: 'Dembow', room: 'dembow', heat: 0.55, near: ['reggaeton', 'house'] },
 };

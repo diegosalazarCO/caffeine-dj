@@ -885,6 +885,21 @@ describe('the card of what comes next', () => {
     await bandGoesOn(studio, 10);
   });
 
+  it('keeps what plays for as many rounds as Loop was tapped, and lets go with Mix now', async () => {
+    const studio = await playing();
+    const { booth, shown } = studio;
+    const { inBars, style } = nextOf(studio);
+    const loopOf = () => shown.view.jam!.again;
+    expect(loopOf()).toEqual({ rounds: 0, isMost: false, canTap: true });
+    booth.again();
+    booth.again();
+    expect(loopOf()).toMatchObject({ rounds: 2 });
+    expect(nextOf(studio)).toMatchObject({ inBars: inBars! + 64, style });
+    booth.mixNext();
+    expect(loopOf()).toMatchObject({ rounds: 0 });
+    expect(nextOf(studio).inBars).toBeLessThanOrEqual(inBars!);
+  });
+
   it('brings what it shows, sooner after Mix Next', async () => {
     const studio = await playing();
     const { booth, shown } = studio;

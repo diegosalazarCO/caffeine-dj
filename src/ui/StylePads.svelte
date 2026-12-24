@@ -2,6 +2,7 @@
   import type { PlaceView } from '../app/jam-view.ts';
   import type { StyleId } from '../core/jam/loops.ts';
   import { placeLooks } from './lib/board.ts';
+  import { digitFor } from './lib/keys.ts';
   import TilePad from './TilePad.svelte';
 
   interface Props {
@@ -14,6 +15,10 @@
   const { places, strikes = false, onlock }: Props = $props();
 
   const looks = $derived(placeLooks(places));
+  /** In every place they lie in: three, four or six beside each other. */
+  const CELLS = 12;
+  /** What the genres leave of these has no name, as on the real thing. */
+  const free = $derived(Math.max(0, CELLS - looks.length));
 </script>
 
 <!-- The genres, as the moods of the other DJ. Those that are plugged in are all it plays, and without any it plays every one. -->
@@ -24,12 +29,12 @@
         <TilePad
           {...look}
           {strikes}
-          shortcut={`${i + 1}`}
+          shortcut={digitFor(i + 1)}
           onpress={() => onlock(places[i]!.style)}
         />
       </div>
     {/each}
-    <i></i>
+    {#each { length: free }}<i></i>{/each}
   </div>
 </div>
 
@@ -54,9 +59,9 @@
     --column: mod(var(--i), var(--columns));
     min-width: 0;
   }
-  /* A pad without a name in the last place of two rows. Three rows of three have none. */
+  /* In front of the cables that run behind the pads, as they are. */
   i {
-    display: var(--tenth, block);
+    position: relative;
     border-radius: 8px;
     background: var(--blank);
   }

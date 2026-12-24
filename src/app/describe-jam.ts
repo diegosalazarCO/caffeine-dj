@@ -3,6 +3,7 @@
 import { endOf, phraseAt } from '../core/jam/course.ts';
 import { openingOf, soundOf, soundsOf } from '../core/jam/hand.ts';
 import {
+  againOf,
   canBringIn,
   canCallGuest,
   canBrowse,
@@ -11,6 +12,7 @@ import {
   isGuest,
   loopsFor,
   momentAt,
+  MOST_ROUNDS,
   nextVariation,
   type Chapter,
   type Hand,
@@ -40,6 +42,7 @@ import { asShare } from '../core/lib/share.ts';
 import type { PlanStyle } from '../core/plan.ts';
 import type { Track } from '../core/ports.ts';
 import type {
+  AgainView,
   GuestView,
   HandRow,
   JamReport,
@@ -137,6 +140,7 @@ export function describeJam(state: JamState, stock: Stock, nowFrame: number): Ja
     layers: PAD_LAYERS.map((layer) => layerView(now, layer)),
     places: placesOf(state, live.style, (coming ?? state.next).style),
     next: cardOf(state, stock, moment),
+    again: againView(state, moment),
     guest: guestOf(state, beat),
     canCallGuest: canCallGuest(state, stock, moment),
     isAwake: true,
@@ -158,6 +162,7 @@ export function describeBeforeStart(state: JamState, stock: Stock): JamView {
     })),
     places: placesOf(state, null, state.next.style),
     next: cardOf(state, stock, momentAt(state, 0)),
+    again: againView(state, momentAt(state, 0)),
     ...{ guest: null, canCallGuest: false, isAwake: false, dropInBars: null, hand: [] },
     report: stock.report,
   };
@@ -408,6 +413,11 @@ function cardOf(state: JamState, stock: Stock, moment: Moment): NextView {
     canGoBack: canBrowse(state, -1, stock, moment),
     mine: tapped && hand !== stock.standIn,
   };
+}
+
+function againView(state: JamState, moment: Moment): AgainView {
+  const { rounds, canTap } = againOf(state, moment);
+  return { rounds, isMost: rounds === MOST_ROUNDS, canTap };
 }
 
 /** Without what it opens with it cannot come. The rest is only waited for while it can still be had. */

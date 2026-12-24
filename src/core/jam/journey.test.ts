@@ -104,7 +104,7 @@ describe('the style that follows', () => {
   });
 
   it('is rather one of the same tempo, and rather one that was not heard for longest', () => {
-    // From tropical, cumbia, reggaeton and house are near, and all of them have another tempo.
+    // Whatever is near tropical has another tempo.
     const electronic = after(['electronic']);
     expect(electronic.house).toBeCloseTo(0.6 / 2.6, 1);
     expect(electronic.rock).toBeCloseTo(1 / 2.6, 1);
@@ -166,7 +166,7 @@ describe('the genre that follows where some are locked in', () => {
 
   it.each([3, 4])('gives each its turn, in every set of %i', (count) => {
     const sets = setsOf(count);
-    expect(sets).toHaveLength(count === 3 ? 84 : 126);
+    expect(sets).toHaveLength(count === 3 ? 165 : 330);
     const late = sets.flatMap((styles) =>
       [1, 2, 3].flatMap((seed) => {
         const genres = genresAfter(styles, seed, 40);

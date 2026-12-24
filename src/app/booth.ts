@@ -281,6 +281,10 @@ export class Booth implements Runner, Board {
     this.tap({ type: 'swap', part });
   }
 
+  again() {
+    this.tap({ type: 'again' });
+  }
+
   toggle(layer: PadLayer) {
     this.tap({ type: 'layer', layer });
   }

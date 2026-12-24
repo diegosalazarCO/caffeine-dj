@@ -31,6 +31,8 @@ export interface Board {
   browse(step: 1 | -1): void;
   /** Another song for one part of the next variation. Also before the start. `mixNext` brings the variation in. */
   swap(part: Part): void;
+  /** What plays goes on for one more round before the next variation comes. After the most rounds, it lets go again. */
+  again(): void;
   /** Takes out what sounds, or brings in what does not. */
   toggle(layer: PadLayer): void;
   /** One loop of the grid. */

@@ -17,7 +17,15 @@
   import { Downloads } from './lib/downloads.svelte.ts';
   import { chosenFigure, designOf, FIGURES, type FigureName } from './leg/figures.ts';
   import Leg from './Leg.svelte';
-  import { asleep, canLock, dropLook, guestLook, MORE_LOOK, type PadLook } from './lib/board.ts';
+  import {
+    againLook,
+    asleep,
+    canLock,
+    dropLook,
+    guestLook,
+    MORE_LOOK,
+    type PadLook,
+  } from './lib/board.ts';
   import { keyCommand, PRESETS } from './lib/keys.ts';
   import { HANDOVER, motion } from './lib/motion.ts';
   import { adviceFor } from './lib/mac.ts';
@@ -113,6 +121,10 @@
     if (canMixNext) session.mixNext();
   }
 
+  function again() {
+    if (jam?.again.canTap) board?.again();
+  }
+
   function build(held: boolean) {
     if (held === building || (held && !audible)) return;
     building = held;
@@ -165,6 +177,7 @@
     if (command === 'play') togglePlay();
     else if (command === 'mixNext') mixNext();
     else if (command === 'build') build(true);
+    else if (command === 'again') again();
     else if (jam) {
       const place = jam.places[command - 1];
       if (place && canLock(place)) board?.lock(place.style);
@@ -191,6 +204,7 @@
     {const awake = (look: PadLook) => (jam.isAwake ? look : asleep(look))}
     <BoardPad strikes look={awake(guestLook(jam))} onpress={() => board.guest()} />
     <BoardPad strikes look={awake(dropLook(jam))} onpress={() => board.drop()} />
+    <BoardPad strikes look={awake(againLook(jam))} shortcut="L" onpress={again} />
     <!-- Without room for the genres, their button opens the same. -->
     {#if roomy}
       <BoardPad look={MORE_LOOK} opens="dialog" onpress={() => (showsCrates = true)} />
@@ -437,7 +451,7 @@
     /* Two lines for a title, twice. */
     --song: calc(2 * max(51px, var(--high)) + var(--gap));
     --genres: clamp(97px, 17dvh, 160px);
-    --columns: 5;
+    --columns: 6;
     --rows: 2;
     grid-area: 4 / 1;
     padding: 4px var(--right) 0 var(--left);
@@ -474,13 +488,12 @@
       display: none;
     }
   }
-  /* Held upright, the genres have the room for large names. */
-  @media (max-width: 699px) and (min-height: 830px) {
+  /* Three rows, each as high as a thumb needs. */
+  @media (max-width: 699px) {
     .board {
       --genres: 142px;
-      --columns: 3;
+      --columns: 4;
       --rows: 3;
-      --tenth: none;
     }
   }
   @media (max-height: 480px) {

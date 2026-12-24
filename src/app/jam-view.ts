@@ -70,6 +70,16 @@ export interface NextView {
   readonly mine: boolean;
 }
 
+/** What plays goes on for more rounds of 32 bars before the next variation comes. */
+export interface AgainView {
+  /** With the one under way, from 0 to 4. At 0 the next variation comes as the DJ planned it. */
+  readonly rounds: number;
+  /** A tap adds a round. At the most it lets go, and the next variation comes as if nobody had asked for any. */
+  readonly isMost: boolean;
+  /** Whether a tap does anything now. */
+  readonly canTap: boolean;
+}
+
 /** The loops that can sound in one layer now, for the grid in the sheet. */
 export interface HandRow {
   readonly layer: PadLayer;
@@ -100,6 +110,7 @@ export interface JamView {
   /** In the order of `STYLES`, all of them. */
   readonly places: readonly PlaceView[];
   readonly next: NextView;
+  readonly again: AgainView;
   readonly guest: GuestView | null;
   /** A tap on Guest would do something now: bring one in, or take out the one that is there or on its way. */
   readonly canCallGuest: boolean;

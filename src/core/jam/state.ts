@@ -84,6 +84,13 @@ export interface Hold {
   readonly until: Beat;
 }
 
+/** The listener asked for more rounds of a variation. Which one it is keeps it from counting for the ones after it. */
+export interface Again {
+  /** `Chapter.number`. */
+  readonly number: number;
+  readonly rounds: number;
+}
+
 export interface JamState {
   readonly pack: Pack;
   readonly seed: number;
@@ -97,6 +104,8 @@ export interface JamState {
   readonly chapters: readonly Chapter[];
   /** The one after the last of `chapters`. Before the start it is the one that will open. */
   readonly next: NextChapter;
+  /** What the listener wants to hear more of. Null when nothing was asked for. */
+  readonly again: Again | null;
   readonly holds: readonly Hold[];
   /** Taps that count as soon as their loops are decoded. */
   readonly waiting: readonly Wait[];
@@ -145,7 +154,9 @@ export type Wish =
   /** Another song for one part of the next variation. */
   | { readonly type: 'swap'; readonly part: Part }
   /** The next variation comes at the next line between two phrases. */
-  | { readonly type: 'next' };
+  | { readonly type: 'next' }
+  /** What plays goes on for one more round before the next variation comes. After the most rounds it lets go again. */
+  | { readonly type: 'again' };
 
 /** About what plays. */
 export type LiveTap =

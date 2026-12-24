@@ -187,9 +187,8 @@
   .genres {
     --gap: 6px;
     --columns: 3;
-    --rows: 3;
-    --tenth: none;
-    --genres: 170px;
+    --rows: 4;
+    --genres: 228px;
     margin-top: 12px;
   }
   .grid {
@@ -217,9 +216,8 @@
       --down: 118px;
     }
     .genres {
-      --columns: 5;
+      --columns: 6;
       --rows: 2;
-      --tenth: block;
       --genres: 106px;
     }
   }

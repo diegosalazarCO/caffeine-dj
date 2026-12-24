@@ -839,10 +839,14 @@ const cell = (page: Page, name: string) =>
   card(page).getByRole('button', { name: new RegExp(`^${name}, `) });
 const songIn = (pad: Locator) => pad.locator('.name').first();
 const openMore = (page: Page) => button(page, /^More/);
+const loop = (page: Page) => button(page, /^Loop/);
+/** Of the next variation. */
+const barsLeft = async (page: Page) =>
+  Number((await card(page).textContent())!.match(/Next, in (\d+) bars?/)![1]);
 /** Every tap that reached the DJ. */
 const taps = (page: Page) =>
   page.evaluate(`stage.calls.filter(([name]) =>
-    ['toggle', 'lock', 'browse', 'swap', 'mixNext', 'guest', 'drop', 'put'].includes(name))
+    ['toggle', 'lock', 'browse', 'swap', 'mixNext', 'guest', 'drop', 'again', 'put'].includes(name))
       .map((call) => call.join(' '))`) as Promise<string[]>;
 /** The number that is counted down on a pad. */
 const countIn = (pad: Locator) => pad.locator('b').first();
@@ -923,9 +927,9 @@ test('the genres are where the moods are, with what opens, and nothing moves wit
   await chooseDj(page, 'Remixer');
   await expect(page.getByText('Pick a genre, or just start.')).toBeVisible();
   await expect(page.getByText('Plays live with parts of your songs.')).toBeVisible();
-  await expect(startSet(page)).toContainText('9 genres');
+  await expect(startSet(page)).toContainText('11 genres');
   expect(await startSet(page).boundingBox()).toEqual(plug);
-  await expect(genres(page).getByRole('button')).toHaveCount(9);
+  await expect(genres(page).getByRole('button')).toHaveCount(11);
   await expect(card(page)).toContainText('Starts with');
   await expect(card(page).getByRole('heading')).toHaveText('Rock');
   await expect(button(page, 'Mix now')).toHaveCount(0);
@@ -951,7 +955,7 @@ test('the genres are where the moods are, with what opens, and nothing moves wit
 test('a genre without enough parts cannot be locked in, before or later', async ({ page }) => {
   await open(page, 'phone&library=live&missing=metal');
   await expect(genre(page, 'Metal')).toBeDisabled();
-  await expect(startSet(page)).toContainText('8 genres');
+  await expect(startSet(page)).toContainText('10 genres');
   await play(page);
   await expect(genre(page, 'Metal')).toBeDisabled();
   await expect(genre(page, 'Metal')).toContainText('None');
@@ -960,7 +964,7 @@ test('a genre without enough parts cannot be locked in, before or later', async 
   expect(await taps(page)).toEqual([]);
   // Where a button stands for all of them, it does not wear the colour of this one either.
   await page.setViewportSize({ width: 390, height: 664 });
-  await expect(button(page, 'Genres: Every genre').locator('i')).toHaveCount(8);
+  await expect(button(page, 'Genres: Every genre').locator('i')).toHaveCount(10);
 });
 
 test('a tap on a genre changes what comes, and never what plays', async ({ page }) => {
@@ -1055,7 +1059,9 @@ test('while the first parts are loading, what comes next can be chosen already',
   await expect(page.getByText('Loading…')).toBeVisible();
   await expect(startSet(page)).toBeHidden();
   await expect(parts(page).getByRole('button', { disabled: true })).toHaveCount(8);
-  for (const name of ['Guest', 'Drop']) await expect(button(page, name)).toBeDisabled();
+  for (const name of ['Guest', 'Drop', 'Loop']) await expect(button(page, name)).toBeDisabled();
+  await page.keyboard.press('l');
+  expect(await taps(page)).toEqual([]);
   await expect(genres(page).getByRole('button', { disabled: true })).toHaveCount(0);
   await expect(cell(page, 'Drums')).toBeEnabled();
   await advance(page, 1);
@@ -1091,7 +1097,7 @@ test('a pad answers when the finger comes down, and several at once', async ({ p
   expect((await taps(page)).slice(2)).toEqual(['toggle kick', 'guest', 'drop', 'swap hats']);
 });
 
-test('while one finger holds Build, another one picks a genre, looks further and mixes', async ({
+test('while one finger holds Build, another one picks a genre, looks further, loops and mixes', async ({
   page,
 }) => {
   await playLive(page);
@@ -1103,6 +1109,7 @@ test('while one finger holds Build, another one picks a genre, looks further and
     [genre(page, 'Metal'), 'lock metal'],
     [button(page, 'Another one'), 'browse 1'],
     [button(page, 'Back to the one before'), 'browse -1'],
+    [loop(page), 'again'],
     [button(page, 'Mix now'), 'mixNext'],
   ] as const;
   const heard: string[] = [];
@@ -1158,6 +1165,46 @@ test('a finger holds Build beside the pads, and a call lets go of it', async ({ 
   await finger.press(1, build.x, build.y);
   await finger.cancel();
   await expect.poll(held).toEqual([true, false, true, false]);
+});
+
+test('Loop adds a round with each tap, up to four, and then lets go', async ({ page }) => {
+  await playLive(page);
+  await advance(page, 12);
+  await expect(loop(page)).toHaveAccessibleName('Loop, plays this mix once more');
+  await expect(loop(page)).toContainText('once more');
+  const planned = await barsLeft(page);
+  const covers = () =>
+    loop(page)
+      .locator('.lit')
+      .evaluate((lit) => lit.style.getPropertyValue('--lit'));
+  for (const [i, rounds] of ['1 more round', '2 more rounds', '3 more rounds'].entries()) {
+    await loop(page).tap();
+    await expect(loop(page)).toHaveAccessibleName(`Loop, ${rounds}`);
+    await expect(loop(page)).toContainText(`×${i + 1}`);
+    expect(await covers()).toBe(String((i + 1) / 4));
+    // The card says at once what it does.
+    expect(await barsLeft(page)).toBe(planned + 32 * (i + 1));
+  }
+  await loop(page).tap();
+  await expect(loop(page)).toHaveAccessibleName('Loop, 4 more rounds, a tap lets go');
+  await loop(page).tap();
+  await expect(loop(page)).toHaveAccessibleName('Loop, plays this mix once more');
+  expect(await barsLeft(page)).toBe(planned);
+  expect(await taps(page)).toEqual(Array(5).fill('again'));
+});
+
+test('the rounds of a loop count down by themselves, and go with a mix', async ({ page }) => {
+  await playLive(page);
+  await advance(page, 12);
+  await loop(page).tap();
+  await loop(page).tap();
+  await expect(loop(page)).toContainText('×2');
+  // Two bars and a half after the last round has begun.
+  const bars = (await barsLeft(page)) - 32;
+  await advance(page, ((bars + 2.5) * 4 * 60) / 138.9);
+  await expect(loop(page)).toContainText('×1');
+  await button(page, 'Mix now').tap();
+  await expect(loop(page)).toContainText('once more');
 });
 
 test('a pad counts the last beats, and is full on the line', async ({ page }) => {
@@ -1255,9 +1302,9 @@ test('a phone that is too low has the genres behind a button that wears their co
   await expect(genres(page)).toHaveCount(0);
   await expect(openMore(page)).toHaveCount(0);
   const opener = button(page, 'Genres: Every genre');
-  await expect(opener.locator('i')).toHaveCount(9);
+  await expect(opener.locator('i')).toHaveCount(11);
   await opener.tap();
-  await expect(genres(page).getByRole('button')).toHaveCount(9);
+  await expect(genres(page).getByRole('button')).toHaveCount(11);
   await genre(page, 'House').tap();
   await genre(page, 'Dembow').tap();
   await expect(sheet(page)).toContainText('House and Dembow');
@@ -1275,6 +1322,8 @@ test('the keys lock genres in and mix, and a pad with the focus acts once', asyn
   await expect(button(page, 'Keep effect')).toHaveCount(0);
   await page.keyboard.press('5');
   await expect(genre(page, 'House')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('l');
+  await expect(loop(page)).toContainText('×1');
   await page.keyboard.press('n');
   await part(page, 'Hats').focus();
   await page.keyboard.press('Enter');
@@ -1282,7 +1331,7 @@ test('the keys lock genres in and mix, and a pad with the focus acts once', asyn
   await cell(page, 'Voice').focus();
   await page.keyboard.press('Enter');
   expect(await taps(page)).toEqual([
-    ...['lock house', 'mixNext', 'toggle hats', 'toggle hats', 'swap voice'],
+    ...['lock house', 'again', 'mixNext', 'toggle hats', 'toggle hats', 'swap voice'],
   ]);
   await expect(button(page, 'Pause')).toBeVisible();
 
@@ -1304,7 +1353,8 @@ test('a key that is held presses once', async ({ page }) => {
   await part(page, 'Hats').focus();
   await hold('Enter');
   await hold(' ');
-  expect(await taps(page)).toEqual(['toggle hats', 'toggle hats']);
+  await hold('l');
+  expect(await taps(page)).toEqual(['toggle hats', 'toggle hats', 'again']);
   // Of two DJs, every arrow is the other one.
   await dj(page, 'Remixer').focus();
   await hold('ArrowLeft');
@@ -1503,7 +1553,7 @@ for (const [width, height, who] of [
     await layout();
     await expect(parts(page).getByRole('button')).toHaveCount(8);
     await expect(card(page).locator('.parts').getByRole('button')).toHaveCount(6);
-    await expect(genres(page).getByRole('button')).toHaveCount(hasGenres ? 9 : 0);
+    await expect(genres(page).getByRole('button')).toHaveCount(hasGenres ? 11 : 0);
     const effect = await page.getByRole('slider', { includeHidden: true }).boundingBox();
     if (effect) expect(effect.height).toBeGreaterThanOrEqual(100);
     await advance(page, 8);
@@ -1518,7 +1568,14 @@ for (const [width, height, who] of [
     await button(page, 'Drop').click();
     await expect(button(page, 'Drop')).toContainText(/in \d bars/);
     await layout();
-    for (const key of ['3', '7', '8']) await page.keyboard.press(key);
+    for (const rounds of [1, 2, 3, 4]) {
+      await loop(page).click();
+      await expect(loop(page)).toContainText(`×${rounds}`);
+      await layout();
+    }
+    await loop(page).click();
+    // The tenth is on the 0.
+    for (const key of ['3', '7', '0']) await page.keyboard.press(key);
     await expect(page.getByText('Metalcore, Cumbia and Reggaeton')).toBeVisible();
     await layout();
     await until(page, 'TRANSITIONING');
@@ -1531,6 +1588,22 @@ for (const [width, height, who] of [
     expect(await page.evaluate(CUT_GENRES)).toEqual([]);
     expect(Math.min(...((await page.evaluate(FACES)) as number[]))).toBeGreaterThan(4.5);
   });
+
+test('on every start page each genre has a pad for a thumb, with a name that can be read', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, 'phone&library=live&missing=salsa');
+  await genre(page, 'Reggaeton').tap();
+  // Upright, then sideways, both with and without the bars of the browser, and a small window.
+  const sizes =
+    '320x568 344x882 360x640 375x553 375x635 390x664 390x699 390x700 430x932 568x320 640x360 667x331 740x360 932x430 1024x600';
+  for (const size of sizes.split(' ')) {
+    const [width, height] = size.split('x').map(Number) as [number, number];
+    await page.setViewportSize({ width, height });
+    await test.step(size, () => expectBoardToFit(page));
+  }
+});
 
 test('in the sheet of a low window the plug of a genre stays on its pad', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });

@@ -35,52 +35,64 @@
     width: min(var(--across), 1240px);
     touch-action: none;
   }
-  /* Upright and low: two rows of genres leave the card the room for all its songs. */
+  /*
+   * The genres lie in 4 by 3 or in 6 by 2, and no pad is lower than 44 pixels. Upright and low, that leaves the card one line
+   * for its songs.
+   */
   .start {
     --gap: 5px;
-    --columns: 5;
-    --rows: 2;
+    --columns: 4;
+    --rows: 3;
     display: grid;
     height: 100%;
-    grid-template: 97px minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: minmax(0, 1fr) 78px / minmax(0, 1fr);
     gap: 10px;
   }
-  @container start (max-width: 329px) or (min-height: 320px) {
+  /* From here on it has room for the song of each part. `NextCard.svelte` asks for the same height. */
+  @container start (min-height: 306px) {
     .start {
-      --columns: 3;
-      --rows: 3;
-      --tenth: none;
-      grid-template-rows: minmax(0, 1fr) clamp(78px, 47cqh, 220px);
+      grid-template-rows: minmax(0, 1fr) clamp(154px, 47cqh, 220px);
     }
   }
-  /* Too narrow and too low for the songs of each part. The card names them in one line. */
-  @container start (max-width: 329px) and (max-height: 319px) {
+  /* As the moods lie, and with larger names. */
+  @container start (min-height: 380px) {
     .start {
-      grid-template-rows: minmax(0, 1fr) 78px;
+      --columns: 3;
+      --rows: 4;
     }
   }
   /* The smallest phone, held sideways. What it opens with is seen as soon as it plays. */
-  @container start (max-width: 499px) and (max-height: 159px) {
+  @container start (max-width: 519px) and (max-height: 159px) {
+    .start {
+      --columns: 6;
+      --rows: 2;
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    }
     .opens {
       display: none;
     }
   }
-  @container start (min-width: 500px) {
+  /* Beside each other. The names of the genres need their width more than the card does. */
+  @container start (min-width: 520px) {
     .start {
-      --gap: 8px;
-      --columns: 5;
+      --columns: 6;
       --rows: 2;
-      --tenth: block;
-      grid-template: minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr);
+      grid-template: minmax(0, 1fr) / minmax(394px, 1.5fr) minmax(0, 1fr);
       gap: 12px;
     }
   }
-  @container start (min-width: 500px) and (min-height: 160px) {
+  @container start (min-width: 640px) {
     .start {
-      --columns: 3;
+      --gap: 8px;
+      grid-template-columns: minmax(412px, 1.5fr) minmax(0, 1fr);
+    }
+  }
+  @container start (min-width: 520px) and (min-height: 160px) {
+    .start {
+      --gap: 8px;
+      --columns: 4;
       --rows: 3;
-      --tenth: none;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: minmax(272px, 1fr) minmax(0, 1fr);
     }
   }
 </style>
