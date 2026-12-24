@@ -11,6 +11,9 @@ local-crates/
 DJ-Crates/
 bpm-cache.json*
 .playlist.json
+.pads/
+.pads-new/
+pack.json
 .download-archive.txt
 *.mp3
 *.ogg

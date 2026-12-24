@@ -23,7 +23,7 @@ export interface LayerView {
   /** Whose colour the pad has: that of the loop that sounds, or comes. */
   readonly style: StyleId | null;
   readonly song: string | null;
-  /** Whole beats up to the change, 16 at most. Null when none is near. */
+  /** Whole beats up to the change. More than 16 only for what the listener asked for. Null when none is near. */
   readonly inBeats: number | null;
   /** The listener put it there or took it out, and the DJ leaves it alone for now. */
   readonly mine: boolean;
@@ -58,13 +58,19 @@ export interface JamReport extends PlayerReport {
   readonly longestWaitS: number;
 }
 
+/** A voice or riff of another style, from the tap that asked for it to its last beat. */
+export type GuestView = { readonly style: StyleId } & (
+  | { readonly state: 'loading' }
+  | { readonly state: 'coming'; readonly inBeats: number }
+  | { readonly state: 'in'; readonly barsLeft: number }
+);
+
 export interface JamView {
   /** In the order of `LAYERS`. */
   readonly layers: readonly LayerView[];
   /** In the order of `STYLES`, all of them. */
   readonly places: readonly PlaceView[];
-  /** A voice or riff of another style sounds. */
-  readonly guest: { readonly style: StyleId; readonly barsLeft: number } | null;
+  readonly guest: GuestView | null;
   /** A drop is on its way, by the DJ or a tap. */
   readonly dropInBars: number | null;
   /** Empty before the start. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FakeEvening, PlayedEvening } from './fake-evening.ts';
-import { fakePack } from './fake-pack.ts';
-import { openingOf } from './hand.ts';
+import { fakePack, fakePackFile } from './fake-pack.ts';
+import { fitsOver, openingOf } from './hand.ts';
 import { carries } from './arrange.ts';
 import {
   keepsOf,
@@ -13,7 +13,7 @@ import {
   type JamState,
 } from './jam.ts';
 import { seededRandom } from '../lib/random.ts';
-import { bytesOf, PAD_LAYERS, STYLE, STYLES } from './loops.ts';
+import { bytesOf, PAD_LAYERS, parsePack, STYLE, STYLES } from './loops.ts';
 import { MOST_DECODED_BYTES } from './ports.ts';
 import { beatOf, type Clip } from './score.ts';
 
@@ -154,6 +154,19 @@ describe('what has to be there', () => {
     });
     expect(scores.filter((score) => score !== null).length).toBeLessThan(5);
   });
+});
+
+it('never plays a riff over the very bars of the band that it was cut from', () => {
+  const file = fakePackFile();
+  const riff = file.loops.find(({ layer }) => layer === 'riff')!;
+  const band = file.loops.find(({ layer, bed }) => layer === 'band' && riff.over!.includes(bed!))!;
+  const over = (bar: number) => {
+    const same = { ...riff, song: band.song, songId: band.songId, bar };
+    const loops = file.loops.map((loop) => (loop === riff ? same : loop));
+    return fitsOver(parsePack({ ...file, loops })!, riff.id, band.bed!);
+  };
+  expect(over(band.bar)).toBe(false);
+  expect(over(band.bar + 8)).toBe(true);
 });
 
 describe('a session that nobody touches', () => {

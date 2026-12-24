@@ -123,28 +123,23 @@ export function placeLook({ style, state, mine }: PlaceView): PadLook {
   };
 }
 
-/** A voice or riff of another style. It is on its way as soon as its layer says so. */
-export function guestLook({ guest, layers, places }: JamView): PadLook {
-  const here = places.find(({ state }) => state === 'here')?.style;
-  const coming = layers.find(
-    ({ layer, state, style }) =>
-      (layer === 'voice' || layer === 'riff') &&
-      (state === 'coming' || state === 'loading') &&
-      style !== null &&
-      style !== here,
-  );
-  const idle = { ...PLAIN, ground: 'action', word: 'add' } as const;
-  const look = guest
-    ? { ...PLAIN, tile: STYLE_TILES[guest.style], lit: 1, word: STYLE[guest.style].name }
-    : coming
-      ? lookOf(coming)
-      : idle;
-  const from = guest?.style ?? coming?.style;
+/** A voice or riff of another style. */
+export function guestLook({ guest }: JamView): PadLook {
+  const look = (): Partial<PadLook> => {
+    if (!guest) return { word: 'add' };
+    if (guest.state === 'in')
+      return { ...lookOf({ ...guest, inBeats: null }), word: STYLE[guest.style].name };
+    return lookOf({ inBeats: null, ...guest });
+  };
   return {
-    ...look,
+    ...{ ...PLAIN, ...look() },
     ground: 'action',
     name: 'Guest',
-    spoken: said('Guest, a voice of another style', from && STYLE[from].name),
+    spoken: said(
+      'Guest, a voice of another style',
+      guest && STYLE[guest.style].name,
+      guest && HOW[guest.state],
+    ),
     pressed: undefined,
   };
 }

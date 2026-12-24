@@ -189,7 +189,8 @@ export class Jam {
     const longestWaitS = this.longestWaitFrames / SAMPLE_RATE;
     const report: JamReport = { ...player.report, longestWaitS };
     if (this.phase !== 'playing') return describeBeforeStart(pack, this.picked, report);
-    return describeJam(this.state, { ready: shelf.ready, report }, player.nowFrame());
+    const { ready, atHand } = shelf;
+    return describeJam(this.state, { ready, atHand, report }, player.nowFrame());
   }
 
   /** Cheaper than `moment`, for every frame of the screen. */

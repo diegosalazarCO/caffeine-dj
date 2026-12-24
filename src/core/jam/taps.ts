@@ -24,7 +24,16 @@ import {
   writeAhead,
   type Loops,
 } from './chapters.ts';
-import { chapterAt, changeFrom, cutAt, endOf, lineAt, phraseAt, phrasesOf } from './course.ts';
+import {
+  chapterAt,
+  changeFrom,
+  cutAt,
+  endOf,
+  lineAt,
+  phraseAt,
+  phrasesOf,
+  soundingAt,
+} from './course.ts';
 import { bedOf, fitsOver, isOneSong, openingOf } from './hand.ts';
 import { draw, freshness } from './journey.ts';
 import {
@@ -165,12 +174,20 @@ function answer(ask: Ask): Outcome {
 
 // ===== Single layers =====
 
-/** It sounds, or it was tapped already and is still on its way. */
-export function isIn({ holds, lines }: JamState, layer: PadLayer, beat: Beat): boolean {
-  if (lineAt({ lines }, beat).stack[layer]) return true;
+/** What sounds in a layer, or was tapped and is still on its way. */
+function soundIn(state: JamState, layer: PadLayer, beat: Beat): SoundId | undefined {
+  const { holds, lines } = state;
+  const now = soundingAt(state, beat)[layer];
+  if (now) return now;
+  // It rests before a line. After that it is back, or it was heard for the last time.
+  if (lineAt(state, beat).stack[layer])
+    return lineAt(state, endOf(phraseAt(state, beat))).stack[layer];
   const mine = holds.find((hold) => hold.layer === layer && hold.until > beat);
-  return mine ? lines.some(({ from, stack }) => from > beat && isKept(mine, stack)) : false;
+  return mine && lines.find(({ from, stack }) => from > beat && isKept(mine, stack))?.stack[layer];
 }
+
+export const isIn = (state: JamState, layer: PadLayer, beat: Beat): boolean =>
+  soundIn(state, layer, beat) !== undefined;
 
 const without = (stack: Stack, layer: PadLayer): Stack => {
   const { [layer]: _, ...others } = stack;
@@ -273,6 +290,10 @@ function newBedAfter(state: JamState, beat: Beat): string | undefined {
   return soon.find(isNew)?.bed;
 }
 
+/** The loops without which it cannot come in: itself, and the bed if it brings another one. */
+const needsOf = (state: JamState, { sound, bed, from }: Entry): readonly SoundId[] =>
+  bed === lineAt(state, from).bed ? [sound] : [sound, ...Object.values(bedOf(state.pack, bed))];
+
 /** Puts one of these in: rather one that is decoded, and then rather not the one that was heard last. */
 function choose(
   ask: Ask,
@@ -280,10 +301,9 @@ function choose(
   untilOf: (from: Beat) => Beat = (from) => from + IN_BEATS,
 ): Outcome {
   const { state, moment } = ask;
-  const { pack, lines } = state;
+  const { lines } = state;
   const { ready, atHand } = ask.loops;
-  const needs = ({ sound, bed, from }: Entry) =>
-    bed === lineAt(state, from).bed ? [sound] : [sound, ...Object.values(bedOf(pack, bed))];
+  const needs = (entry: Entry) => needsOf(state, entry);
   const possible = entries.filter((entry) => needs(entry).every((id) => atHand.has(id)));
   const isReady = (entry: Entry) => needs(entry).every((id) => ready.has(id));
   const heard = lines.filter(({ from }) => from <= moment.beat);
@@ -345,40 +365,51 @@ function putIn(
   return { ...state, lines: changeFrom(state, from, come) };
 }
 
+const bringIn = (ask: Ask, layer: PadLayer): Outcome => choose(ask, entriesFor(ask, layer));
+
+/** Whether a tap on a silent layer, or on a silent loop of the grid, would bring something in. */
+export function canBringIn(
+  state: JamState,
+  tap: Extract<Tap, { type: 'layer' | 'loop' }>,
+  loops: Loops,
+  moment: Moment,
+): boolean {
+  const ask = { state, tap, loops, moment, isLate: false };
+  const entries = tap.type === 'layer' ? entriesFor(ask, tap.layer) : entriesOf(ask, tap.sound);
+  return entries.some((entry) => needsOf(state, entry).every((id) => loops.atHand.has(id)));
+}
+
 /** Out of the hand of the chapter that plays when the layer can come in. */
-function bringIn(ask: Ask, layer: PadLayer): Outcome {
+function entriesFor(ask: Ask, layer: PadLayer): readonly Entry[] {
   const { pack } = ask.state;
   const from = openFrom(ask, layer);
   const { hand } = chapterAt(ask.state, from);
   const { stack, bed } = lineAt(ask.state, from);
   const only = (sounds: readonly SoundId[]) => sounds.flatMap((sound) => entryOf(ask, sound) ?? []);
-  const entries = (): readonly Entry[] => {
-    switch (layer) {
-      case 'drums':
-      case 'shakers': {
-        const all = only(hand[layer]);
-        const other = stack[layer === 'drums' ? 'shakers' : 'drums'];
-        const fit = all.filter(({ sound }) => !other || !isOneSong(pack, sound, other));
-        return fit.length ? fit : all;
-      }
-      case 'riff': {
-        const all = only(hand.riffs);
-        const soonest = Math.min(...all.map((entry) => entry.from));
-        return all.filter((entry) => entry.from === soonest);
-      }
-      case 'voice':
-        return only(hand.voices);
-      default: {
-        const partner = stack[layer === 'bass' ? 'band' : 'bass'];
-        const leads = [stack.riff, stack.voice].filter((id) => id !== undefined);
-        const fits = (other: string) => leads.every((id) => fitsOver(pack, id, other));
-        // While the other half of the bed sounds, only its own half will do.
-        const beds = partner ? [bed] : [bed, ...hand.beds.filter(fits)];
-        return [...new Set(beds)].flatMap((id) => entryOf(ask, bedOf(pack, id)[layer], id) ?? []);
-      }
+  switch (layer) {
+    case 'drums':
+    case 'shakers': {
+      const all = only(hand[layer]);
+      const other = stack[layer === 'drums' ? 'shakers' : 'drums'];
+      const fit = all.filter(({ sound }) => !other || !isOneSong(pack, sound, other));
+      return fit.length ? fit : all;
     }
-  };
-  return choose(ask, entries());
+    case 'riff': {
+      const all = only(hand.riffs);
+      const soonest = Math.min(...all.map((entry) => entry.from));
+      return all.filter((entry) => entry.from === soonest);
+    }
+    case 'voice':
+      return only(hand.voices);
+    default: {
+      const partner = stack[layer === 'bass' ? 'band' : 'bass'];
+      const leads = [stack.riff, stack.voice].filter((id) => id !== undefined);
+      const fits = (other: string) => leads.every((id) => fitsOver(pack, id, other));
+      // While the other half of the bed sounds, only its own half will do.
+      const beds = partner ? [bed] : [bed, ...hand.beds.filter(fits)];
+      return [...new Set(beds)].flatMap((id) => entryOf(ask, bedOf(pack, id)[layer], id) ?? []);
+    }
+  }
 }
 
 /** One loop of the grid. If it does not fit the bed that sounds, the other bed of the hand comes with it. */
@@ -387,13 +418,18 @@ function putLoop(ask: Ask, sound: SoundId): Outcome {
   const loop = state.pack.loops.get(sound);
   if (!loop) return { state };
   const { layer } = loop;
-  const isHere = lineAt(state, moment.beat).stack[layer] === sound;
-  const isOnItsWay = state.holds.some((hold) => hold.sound === sound);
-  if (isIn(state, layer, moment.beat) && (isHere || isOnItsWay))
-    return { state: isLate ? state : takeOut(ask, layer) };
-  const { hand } = chapterAt(state, openFrom(ask, layer));
+  const now = soundIn(state, layer, moment.beat);
+  const isOnItsWay = now !== undefined && state.holds.some((hold) => hold.sound === sound);
+  if (now === sound || isOnItsWay) return { state: isLate ? state : takeOut(ask, layer) };
+  return choose(ask, entriesOf(ask, sound));
+}
+
+/** The soonest way in for one loop, over the bed that sounds or over one of the hand. */
+function entriesOf(ask: Ask, sound: SoundId): readonly Entry[] {
+  const { layer } = ask.state.pack.loops.get(sound)!;
+  const { hand } = chapterAt(ask.state, openFrom(ask, layer));
   const entries = [undefined, ...hand.beds].flatMap((bed) => entryOf(ask, sound, bed) ?? []);
-  return choose(ask, entries.toSorted((a, b) => a.from - b.from).slice(0, 1));
+  return entries.toSorted((a, b) => a.from - b.from).slice(0, 1);
 }
 
 /** A voice of another style, or a riff if none fits. It stays up to a line between two phrases, for 8 bars at least. */

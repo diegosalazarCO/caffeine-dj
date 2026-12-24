@@ -9,9 +9,11 @@ import type { Night } from './ports.ts';
 import { isSame } from '../lib/same.ts';
 import { beatOf, type Beat, type Score } from './score.ts';
 import type { JamState, NextChapter, Tap } from './state.ts';
-import { withLate, withTap } from './taps.ts';
+import { withLate, withTap, type Moment } from './taps.ts';
 
 export type * from './state.ts';
+export { canBringIn, type Moment } from './taps.ts';
+export type { Loops } from './chapters.ts';
 
 type Happening =
   /** Style null: the DJ chooses. `atFrame` is the first downbeat. */
@@ -76,17 +78,18 @@ function opening(
  */
 export function stepJam(state: JamState, event: JamEvent): readonly [JamState, Score | null] {
   if (!state.chapters.length) return stepBeforeStart(state, event);
-  const soonest = Math.ceil(beatOf(state.tempo, event.nowFrame + NOTICE_FRAMES));
-  const beat = Math.max(0, soonest);
-  const moment = {
-    now: beatOf(state.tempo, event.nowFrame),
-    beat,
-    bar: BAR_BEATS * Math.ceil(beat / BAR_BEATS),
-  };
+  const moment = momentAt(state, event.nowFrame);
+  const { beat } = moment;
   const written = writeAhead(state, event, beat);
   const tapped = event.type === 'tap' ? withTap(written, event.tap, event, moment) : written;
   const all = withEffects(withLate(tapped, event, moment), event, beat);
   return sent(state, all, beat, event.nowFrame);
+}
+
+/** When a tap would count. */
+export function momentAt({ tempo }: Pick<JamState, 'tempo'>, nowFrame: number): Moment {
+  const beat = Math.max(0, Math.ceil(beatOf(tempo, nowFrame + NOTICE_FRAMES)));
+  return { now: beatOf(tempo, nowFrame), beat, bar: BAR_BEATS * Math.ceil(beat / BAR_BEATS) };
 }
 
 function stepBeforeStart(state: JamState, event: JamEvent): readonly [JamState, Score | null] {

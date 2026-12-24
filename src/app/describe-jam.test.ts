@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { anyTap, FakeEvening } from '../core/jam/fake-evening.ts';
 import { fakePack } from '../core/jam/fake-pack.ts';
-import type { Chapter, Hand, JamState, NextChapter, Phrase, PhraseKind } from '../core/jam/jam.ts';
+import type {
+  Chapter,
+  Hand,
+  JamState,
+  NextChapter,
+  Phrase,
+  PhraseKind,
+  Tap,
+} from '../core/jam/jam.ts';
 import { STYLES, type Loop, type PadLayer, type SoundId, type StyleId } from '../core/jam/loops.ts';
 import { frameOf, type Beat, type Clip, type Stretch } from '../core/jam/score.ts';
+import { seededRandom } from '../core/lib/random.ts';
 import { describeBeforeStart, describeJam, describeJamMoment } from './describe-jam.ts';
+import type { JamView } from './jam-view.ts';
 
 const pack = fakePack();
 const REPORT = { late: 0, longestWaitS: 1, bytes: 84e6 };
@@ -69,7 +80,8 @@ const jam = (change: Partial<JamState> = {}): JamState => ({
     ['metal', metal],
     ['cumbia', cumbia],
   ]),
-  ...{ waiting: [], asked: [], lines: [] },
+  ...{ waiting: [], asked: [] },
+  lines: [{ from: 0, stack: {}, bed: rock.beds[0], anchor: 0, beatAnchor: 0 }],
   clips: band(rock, 0),
   ...change,
 });
@@ -78,7 +90,7 @@ const at = (state: JamState, beat: Beat) => frameOf(state.tempo, beat);
 const moment = (state: JamState, beat: Beat, ready = everything) =>
   describeJamMoment(state, ready, at(state, beat));
 const pads = (state: JamState, beat: Beat, ready = everything) =>
-  describeJam(state, { ready, report: REPORT }, at(state, beat));
+  describeJam(state, { ready, atHand: everything, report: REPORT }, at(state, beat));
 const layer = (state: JamState, beat: Beat, name: PadLayer, ready = everything) =>
   pads(state, beat, ready).layers.find((view) => view.layer === name)!;
 
@@ -275,11 +287,26 @@ describe('the pads of the layers', () => {
   it('tell of a guest from another style, up to the end of the phrase if nobody says when it goes', () => {
     const guest = loopsOf('metal', 'voice')[0]!.id;
     const state = jam({ clips: [...band(rock, 0), clip('voice', guest, 32, 64)] });
-    expect(pads(state, 20).guest).toBeNull();
-    expect(pads(state, 41).guest).toEqual({ style: 'metal', barsLeft: 6 });
+    expect(pads(state, 15).guest).toBeNull();
+    expect(pads(state, 20).guest).toEqual({ style: 'metal', state: 'coming', inBeats: 12 });
+    const here = { style: 'metal', state: 'in', barsLeft: 6 };
+    expect(pads(state, 41).guest).toEqual(here);
     const open = jam({ clips: [...band(rock, 0), clip('voice', guest, 32)] });
-    expect(pads(open, 41).guest).toEqual({ style: 'metal', barsLeft: 6 });
+    expect(pads(open, 41).guest).toEqual(here);
     expect(pads(jam({ clips: [clip('voice', voice, 0)] }), 8).guest).toBeNull();
+  });
+
+  it('announce no guest that comes with its own style', () => {
+    const [own] = metal.voices;
+    const coming = chapter({
+      ...{ number: 1, style: 'metal', hand: metal, way: 'now', from: 64, turn: [64, 96] },
+    });
+    const clips = [...band(rock, 0, 64), ...band(metal, 64), clip('voice', own!, 64)];
+    const state = jam({ chapters: [opening, coming], clips });
+    for (const beat of [50, 63, 70, 100]) expect(pads(state, beat).guest).toBeNull();
+    // Before its style begins, it is one.
+    const early = jam({ chapters: [opening, coming], clips: [clip('voice', own!, 32, 64)] });
+    expect(pads(early, 40).guest).toMatchObject({ style: 'metal', state: 'in' });
   });
 });
 
@@ -340,6 +367,80 @@ describe('the grid', () => {
       style: 'rock',
       song: pack.loops.get(rock.drums[0]!)!.song,
     });
+  });
+});
+
+describe('a tap at any moment of an evening', () => {
+  const random = seededRandom(12);
+  const evenings = Array.from({ length: 6 }, (_, i) => {
+    const evening = new FakeEvening({ pack, seed: 40 + i, nights: [] });
+    evening.start();
+    return evening;
+  });
+  const viewOf = ({ state, nowFrame, ready, atHand }: FakeEvening) =>
+    describeJam(state, { ready, atHand, report: REPORT }, nowFrame);
+  /** So many moments, each after some random taps. */
+  const moments = (count: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const evening = evenings[i % evenings.length]!.goOn(20 * random());
+      for (; random() < 0.4; evening.goOn(random()))
+        evening.happens({ type: 'tap', tap: anyTap(evening.state, random) });
+      evening.happens({ type: 'tick' });
+      return evening.fork();
+    });
+  /** Whether a tap puts something in. */
+  const isAnswered = (evening: FakeEvening, tap: Tap) => {
+    const other = evening.fork();
+    const { holds } = other.state;
+    other.happens({ type: 'tap', tap });
+    return other.state.holds.some((hold) => hold.sound !== null && !holds.includes(hold));
+  };
+
+  it('does something exactly where a silent layer or loop says so', () => {
+    const seen = { out: 0, none: 0 };
+    for (const evening of moments(400)) {
+      const { layers, hand } = viewOf(evening);
+      const taps = [
+        ...layers.map(({ layer, state }) => [{ type: 'layer', layer }, state] as const),
+        ...hand.flatMap(({ loops }) =>
+          loops.map(({ sound, state }) => [{ type: 'loop', sound }, state] as const),
+        ),
+      ];
+      for (const [tap, state] of taps) {
+        if (state !== 'out' && state !== 'none') continue;
+        seen[state]++;
+        expect(isAnswered(evening, tap), `${JSON.stringify(tap)} is ${state}`).toBe(
+          state === 'out',
+        );
+      }
+    }
+    expect(seen.none).toBeGreaterThan(100);
+    expect(seen.out).toBeGreaterThan(1000);
+  });
+
+  it('shows a guest or a drop at once', () => {
+    const count = { guest: 0, drop: 0 };
+    for (const evening of moments(300))
+      for (const type of ['guest', 'drop'] as const) {
+        const other = evening.fork();
+        const what = (view: JamView) => (type === 'guest' ? view.guest : view.dropInBars);
+        if (what(viewOf(other)) !== null) continue;
+        other.happens({ type: 'tap', tap: { type } });
+        if (!other.state.asked.some(({ tap }) => tap.type === type)) continue;
+        expect(what(viewOf(other))).not.toBeNull();
+        count[type]++;
+      }
+    expect(count.guest).toBeGreaterThan(100);
+    expect(count.drop).toBeGreaterThan(100);
+  });
+
+  it('never finds a loop twice in the grid, also with few loops at hand', () => {
+    const [bed] = rock.beds;
+    const view = pads(jam({ chapters: [{ ...opening, hand: { ...rock, beds: [bed, bed] } }] }), 8);
+    for (const { layer, loops } of view.hand) {
+      const sounds = loops.map(({ sound }) => sound);
+      expect(new Set(sounds).size, layer).toBe(sounds.length);
+    }
   });
 });
 

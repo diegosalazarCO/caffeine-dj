@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JamView, LayerView, PadState, PlaceView } from '../../app/jam-view.ts';
-import { PAD_LAYERS, STYLES, type PadLayer, type StyleId } from '../../core/jam/loops.ts';
+import { PAD_LAYERS, STYLES, type PadLayer } from '../../core/jam/loops.ts';
 import { asleep, dropLook, guestLook, layerLook, loopLook, placeLook } from './board.ts';
 import { STYLE_TILES } from './styles.ts';
 
@@ -82,19 +82,25 @@ it('puts a plug only into the style that the listener asked for', () => {
 });
 
 describe('the guest', () => {
-  const voiceOf = (style: StyleId, state: PadState) =>
-    jam({ layers: [layer(state, { layer: 'voice', style, inBeats: 2 })] });
+  const lookOf = (guest: JamView['guest']) => guestLook(jam({ guest }));
+  const [style, tile] = ['metal', STYLE_TILES.metal] as const;
 
   it('has the colour of its own style, from the tap on', () => {
-    expect(guestLook(voiceOf('metal', 'coming'))).toMatchObject({
-      ...{ word: 'Metal', tile: STYLE_TILES.metal, count: 2, lit: 0.75 },
+    expect(lookOf({ style, state: 'loading' })).toMatchObject({
+      word: 'loading',
+      tile,
+      waits: true,
     });
-    const guest = { style: 'metal', barsLeft: 6 } as const;
-    expect(guestLook(jam({ guest }))).toMatchObject({ word: 'Metal', lit: 1 });
+    expect(lookOf({ style, state: 'coming', inBeats: 2 })).toMatchObject({
+      ...{ word: 'Metal', tile, count: 2, lit: 0.75 },
+      spoken: 'Guest, a voice of another style, Metal, coming in',
+    });
+    expect(lookOf({ style, state: 'in', barsLeft: 6 })).toMatchObject({ word: 'Metal', lit: 1 });
   });
 
-  it('is nobody while a voice of this style comes in', () => {
-    expect(guestLook(voiceOf('rock', 'coming'))).toMatchObject({ word: 'add', lit: 0 });
+  it('can be called while there is none, whatever comes into the layers', () => {
+    const layers = [layer('coming', { layer: 'voice', style: 'metal', inBeats: 2 })];
+    expect(guestLook(jam({ layers }))).toMatchObject({ word: 'add', lit: 0 });
   });
 });
 

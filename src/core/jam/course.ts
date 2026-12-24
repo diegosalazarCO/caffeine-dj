@@ -92,6 +92,29 @@ const RESTS: Readonly<Partial<Record<Ending, readonly PadLayer[]>>> = {
 };
 const REST_BEATS = 2;
 
+/** What is left of a stack in the last beats of a phrase. */
+function restOf(holds: JamState['holds'], phrase: Phrase, stack: Stack): Stack {
+  const at = endOf(phrase) - REST_BEATS;
+  // What the listener put in does not rest.
+  const isResting = (layer: PadLayer) =>
+    RESTS[phrase.ending]?.includes(layer) && !heldIn(holds, layer, at, stack);
+  const others = Object.fromEntries(
+    PAD_LAYERS.flatMap((layer) => {
+      const sound = isResting(layer) ? undefined : stack[layer];
+      return sound ? [[layer, sound]] : [];
+    }),
+  ) as Stack;
+  // Two beats without any sound are only meant in a stop.
+  return phrase.ending === 'gap' && isSilent(others) ? stack : others;
+}
+
+/** What is heard of the line at this beat. */
+export function soundingAt(state: JamState, beat: Beat): Stack {
+  const { stack } = lineAt(state, beat);
+  const phrase = phraseAt(state, beat);
+  return beat < endOf(phrase) - REST_BEATS ? stack : restOf(state.holds, phrase, stack);
+}
+
 interface Piece extends Omit<Line, 'bed'> {
   readonly to: Beat | null;
 }
@@ -114,21 +137,10 @@ function piecesFrom(state: JamState, start: Beat): readonly Piece[] {
     const rest = rests.find((phrase) => phrase.from < to && endOf(phrase) >= to);
     const restFrom = rest ? endOf(rest) - REST_BEATS : Infinity;
     if (!rest || restFrom >= to) return [{ ...line, from, to }];
-    const { stack } = line;
-    // What the listener put in does not rest.
-    const resting = RESTS[rest.ending]!.filter((layer) => !heldIn(holds, layer, restFrom, stack));
-    const others = Object.fromEntries(
-      PAD_LAYERS.flatMap((layer) => {
-        const sound = resting.includes(layer) ? undefined : stack[layer];
-        return sound ? [[layer, sound]] : [];
-      }),
-    ) as Stack;
-    // Two beats without any sound are only meant in a stop.
-    const quiet = rest.ending === 'gap' && isSilent(others) ? stack : others;
     const middle = Math.max(from, restFrom);
     return [
       ...(from < middle ? [{ ...line, from, to: middle }] : []),
-      { ...line, from: middle, to, stack: quiet },
+      { ...line, from: middle, to, stack: restOf(holds, rest, line.stack) },
     ];
   });
   return [...written, { ...tailOf(state), from: Math.max(start, writtenTo), to: null }];

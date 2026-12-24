@@ -258,14 +258,7 @@ export class FakeBooth implements Runner, Board {
 
   private jamView(live: Chapter | null, next: Chapter | null): JamView {
     const layers = PAD_LAYERS.map((layer) => this.layerView(layer));
-    const visitor = this.cues.voice.findLast(({ at }) => at <= this.beat)?.loop;
-    const leaves = this.cues.voice.find(({ at }) => at > this.beat)?.at ?? this.beat + PHRASE;
     const drop = this.nextDrop();
-    const isGuest =
-      visitor &&
-      visitor !== 'none' &&
-      live &&
-      ![live, next].some((one) => one?.style === visitor.style);
     return {
       layers,
       places: STYLES.map((style) => {
@@ -273,13 +266,19 @@ export class FakeBooth implements Runner, Board {
         const isAsked = this.phase !== 'playing' || this.isTapped || state === 'loading';
         return { style, state, mine: isAsked && (state === 'coming' || state === 'loading') };
       }),
-      guest: isGuest
-        ? { style: visitor.style, barsLeft: Math.ceil((leaves - this.beat) / BAR_BEATS) }
-        : null,
+      guest: this.guestOf(live, next),
       dropInBars: drop === null ? null : Math.ceil((drop - this.beat) / BAR_BEATS),
       hand: live ? PAD_LAYERS.map((layer) => this.rowOf(layer, live.style)) : [],
       report: { late: 0, longestWaitS: 1.04, bytes: 84_200_000 },
     };
+  }
+
+  private guestOf(live: Chapter | null, next: Chapter | null): JamView['guest'] {
+    const { style, state, inBeats } = this.layerView('voice');
+    if (!style || !live || style === live.style || style === next?.style) return null;
+    if (state === 'coming') return { style, state, inBeats: inBeats! };
+    const leaves = this.cues.voice.find(({ at }) => at > this.beat)?.at ?? this.beat + PHRASE;
+    return { style, state: 'in', barsLeft: Math.ceil((leaves - this.beat) / BAR_BEATS) };
   }
 
   private nextDrop(): number | null {
