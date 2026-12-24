@@ -143,6 +143,12 @@
       margin-top: -15px;
     }
   }
+  /* The same in Safari, whose bars take some of the height. The pads get what is empty around the words. */
+  @media (orientation: landscape) and (max-height: 374px) {
+    .bay {
+      --rest: 190px;
+    }
+  }
   @media (min-width: 700px) and (min-height: 600px) {
     .bay {
       --rest: 340px;

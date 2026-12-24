@@ -10,7 +10,7 @@
     view: SessionView;
     playing: boolean;
     message: string | null;
-    /** One line for each name on a phone too, because the pads below need the room. */
+    /** One line for each name on a phone too and in a low window, because the pads below need the room. */
     compact?: boolean;
   }
   const { view, playing, message, compact = false }: Props = $props();
@@ -142,6 +142,11 @@
       font-size: 32px;
       line-height: 36px;
       letter-spacing: -0.02em;
+    }
+  }
+  @media (min-width: 700px) and (min-height: 600px) and (max-height: 799px) {
+    .compact .names {
+      height: 140px;
     }
   }
 </style>

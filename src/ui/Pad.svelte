@@ -353,4 +353,10 @@
       display: block;
     }
   }
+  /* Not even room for one line. */
+  @container (max-height: 8px) {
+    .optional ~ .corner {
+      display: none;
+    }
+  }
 </style>

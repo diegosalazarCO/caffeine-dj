@@ -253,6 +253,9 @@ test('there is no Latina without its playlists, and it takes no room from the mo
 const mixes = (page: Page) => page.getByRole('group', { name: 'Mixes' });
 const chooseDj = (page: Page, name: 'Selector' | 'Remixer') =>
   page.getByRole('group', { name: 'DJ' }).getByText(name, { exact: true }).click();
+/** For the keyboard. */
+const dj = (within: Page | Locator, name: 'Selector' | 'Remixer') =>
+  within.getByRole('group', { name: 'DJ' }).getByRole('radio', { name });
 
 test('the Remixer plays the parts of one remix in order, and the Selector the songs', async ({
   page,
@@ -867,6 +870,13 @@ const FACES = contrastsOf(
   '[role=group] button:has(.face), [role=group] button .lit:not([style*="--lit: 0;"])',
 );
 
+/** All that is on the board can be read and pressed. */
+async function expectBoardToFit(page: Page) {
+  await expect.poll(() => page.evaluate(layoutProblems(44))).toEqual([]);
+  expect(await page.evaluate(CUT_PADS)).toEqual([]);
+  expect(Math.min(...((await page.evaluate(FACES)) as number[]))).toBeGreaterThan(4.5);
+}
+
 async function playLive(page: Page, query = '') {
   await open(page, `phone&library=live${query}`);
   await play(page);
@@ -1014,6 +1024,108 @@ test('the keys go to the styles, and a pad with the focus acts once', async ({ p
   await expect(presets).toBeVisible();
 });
 
+test('a key that is held presses once', async ({ page }) => {
+  await page.setViewportSize(MAC);
+  await open(page, 'mac&library=live');
+  await play(page);
+  const hold = async (key: string) => {
+    for (let i = 0; i < 6; i++) await page.keyboard.down(key);
+    await page.keyboard.up(key);
+  };
+  await part(page, 'Shakers').focus();
+  await hold('Enter');
+  await hold(' ');
+  expect(await taps(page)).toEqual(['toggle shakers', 'toggle shakers']);
+  // Of two DJs, every arrow is the other one.
+  await dj(page, 'Remixer').focus();
+  await hold('ArrowLeft');
+  await expect(dj(page, 'Selector')).toBeChecked();
+});
+
+test('the focus goes along with the choice of the DJ, to where the other one has it', async ({
+  page,
+}) => {
+  const change = async (key: string, to: 'Selector' | 'Remixer') => {
+    await page.keyboard.press(key);
+    await expect(dj(page, to)).toBeChecked();
+    await expect(dj(page, to)).toBeFocused();
+  };
+  await page.setViewportSize(MAC);
+  await open(page, 'mac&library=live');
+  await play(page);
+  await dj(page, 'Remixer').focus();
+  await change('ArrowLeft', 'Selector');
+  await change('ArrowRight', 'Remixer');
+
+  // From the sheet, where only the Remixer has it on such a screen.
+  await button(page, /^More/).press('Enter');
+  await expect(sheet(page)).toBeFocused();
+  await dj(sheet(page), 'Remixer').focus();
+  await change('ArrowLeft', 'Selector');
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toBeHidden();
+  await expect(dj(page, 'Selector')).toBeFocused();
+  await change('ArrowRight', 'Remixer');
+
+  // Too small for the moods, so the Selector has it behind a button.
+  await page.setViewportSize({ width: 900, height: 720 });
+  await page.keyboard.press('ArrowLeft');
+  await expect(button(page, /^Moods/)).toBeFocused();
+});
+
+test('the sheet keeps the focus, and gives it back to a button that is there', async ({ page }) => {
+  await playLive(page);
+  await button(page, /^More/).press('Enter');
+  await dj(sheet(page), 'Remixer').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(dj(sheet(page), 'Selector')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toBeHidden();
+  await expect(button(page, /^Moods/)).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await dj(sheet(page), 'Selector').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(dj(sheet(page), 'Remixer')).toBeFocused();
+  await advance(page, 4);
+  // This part goes with its style.
+  await sheet(page).getByRole('group', { name: 'Drums' }).getByRole('button').first().focus();
+  await page.evaluate(`stage.until('TRANSITIONING')`);
+  await page.evaluate(`stage.until('CRUISING')`);
+  await expect(sheet(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toBeHidden();
+  await expect(button(page, /^More/)).toBeFocused();
+});
+
+test('two thumbs that slip apart do not zoom, and the sheet scrolls from its pads', async ({
+  page,
+}) => {
+  // The sheet is there at once.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await playLive(page);
+  const finger = await fingers(page);
+  const [one, two] = [await middleOf(part(page, 'Shakers')), await middleOf(button(page, /^More/))];
+  await finger.press(1, one.x, one.y);
+  await finger.press(2, two.x, two.y);
+  for (let slip = 5; slip <= 30; slip += 5) {
+    await finger.move(1, one.x - slip, one.y - slip);
+    await finger.move(2, two.x + slip, two.y + slip);
+  }
+  await finger.lift(1);
+  await finger.lift(2);
+  expect(await page.evaluate('visualViewport.scale')).toBe(1);
+
+  await button(page, /^More/).tap();
+  const band = await middleOf(sheet(page).getByRole('group', { name: 'Band' }));
+  await finger.press(1, band.x, band.y);
+  for (let way = 20; way <= 120; way += 20) await finger.move(1, band.x, band.y - way);
+  await finger.lift(1);
+  await expect.poll(() => sheet(page).evaluate((node) => node.scrollTop)).toBeGreaterThan(50);
+  expect((await taps(page)).filter((tap) => tap.startsWith('put'))).toEqual([]);
+});
+
 test('More has every part of this style, and what else can be set', async ({ page }) => {
   await playLive(page);
   await advance(page, 12);
@@ -1022,6 +1134,8 @@ test('More has every part of this style, and what else can be set', async ({ pag
   const drums = sheet(page).getByRole('group', { name: 'Drums' }).getByRole('button');
   await expect(drums).toHaveCount(2);
   await expect(drums.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(drums.first()).toContainText('playing');
+  await expect(drums.last()).not.toContainText('playing');
   await drums.last().tap();
   await expect(drums.last()).toContainText('coming');
   await advance(page, 3);
@@ -1061,7 +1175,10 @@ for (const [width, height, who] of [
   [390, 664, 'phone'],
   [320, 568, 'phone'],
   [844, 390, 'phone'],
+  // Two iPhones held sideways in Safari, whose bars are there as well.
+  [844, 340, 'phone'],
   [667, 375, 'phone'],
+  [667, 331, 'phone'],
   [820, 1180, 'phone'],
   [1100, 760, 'mac'],
   [1100, 808, 'mac'],
@@ -1070,11 +1187,7 @@ for (const [width, height, who] of [
   test(`all pads have their place at ${width}x${height}`, async ({ page }) => {
     // Colours that are on their way are neither one nor the other.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const layout = async () => {
-      await expect.poll(() => page.evaluate(layoutProblems(44))).toEqual([]);
-      expect(await page.evaluate(CUT_PADS)).toEqual([]);
-      expect(Math.min(...((await page.evaluate(FACES)) as number[]))).toBeGreaterThan(4.5);
-    };
+    const layout = () => expectBoardToFit(page);
     await page.setViewportSize({ width, height });
     await open(page, `${who}&library=live&dj=selector`);
     const plug = await startSet(page).boundingBox();
@@ -1116,3 +1229,22 @@ for (const [width, height, who] of [
     expect(await page.evaluate(CUT_PADS)).toEqual([]);
     expect(Math.min(...((await page.evaluate(FACES)) as number[]))).toBeGreaterThan(4.5);
   });
+
+test('in low windows the pads stay as high as a thumb, and nothing lies on them', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await playLive(page);
+  await advance(page, 4.6);
+  const hint = page.getByText('Tap a part to take it out or bring it in.');
+  const phones = '844x340 812x325 667x331 568x320 693x300';
+  const windows =
+    '900x700 960x700 1000x700 1280x700 1440x705 900x720 960x750 900x760 900x799 900x800';
+  for (const size of `${phones} ${windows}`.split(' ')) {
+    const [width, height] = size.split('x').map(Number) as [number, number];
+    await page.setViewportSize({ width, height });
+    await test.step(size, () => expectBoardToFit(page));
+    // Only there is no line left for it.
+    await expect(hint).toBeVisible({ visible: height > 300 });
+  }
+});
