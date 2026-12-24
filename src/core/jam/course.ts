@@ -1,6 +1,5 @@
 // What has been written down for tonight: where which line, phrase and chapter lies, how a tap takes back what nobody has
 // heard yet, and how lines become the clips that the player gets.
-import { isSame } from '../lib/same.ts';
 import { heldIn, HINGE_BEATS, isSilent } from './arrange.ts';
 import { LOOP_BEATS, PAD_LAYERS, ROOMS, type PadLayer } from './loops.ts';
 import {
@@ -206,5 +205,3 @@ export function scoreFrom({ tempo, clips, gestures }: JamState, from: Beat): Sco
     gestures,
   };
 }
-
-export const isSameScore = (a: Score, b: Score): boolean => isSame(a, b);

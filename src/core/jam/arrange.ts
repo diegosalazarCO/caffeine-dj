@@ -98,11 +98,11 @@ export function heldIn(
 }
 
 /**
- * What becomes of a wish once the listener and the rules have had their say. Something always sounds, except where the
- * listener took out all six layers.
+ * What becomes of a wish once the listener and the rules have had their say. Something always sounds, except after the
+ * listener took out the last layer.
  */
 export function settle(scene: Scene, wish: Stack, bed: string, at: Beat, before: Stack): Stack {
-  const { pack, holds, room } = scene;
+  const { pack, holds, room, ready } = scene;
   const stack: Partial<Record<PadLayer, SoundId>> = { ...wish };
   const held = (layer: PadLayer) => {
     const sound = heldIn(holds, layer, at, before);
@@ -114,11 +114,13 @@ export function settle(scene: Scene, wish: Stack, bed: string, at: Beat, before:
     const mine = held(layer);
     if (isOut(holds, layer, at)) delete stack[layer];
     else if (mine) stack[layer] = mine;
+    // The other half of the old bed can have made room for something else by now.
+    if (stack[layer] && !ready.has(stack[layer])) delete stack[layer];
   }
   if (stack.voice && stack.riff) delete stack[held('riff') ? 'voice' : 'riff'];
   if (stack.drums && stack.shakers && isOneSong(pack, stack.drums, stack.shakers))
     delete stack[held('shakers') ? 'drums' : 'shakers'];
-  return isSilent(stack) ? somethingFor(scene, bed, at) : stack;
+  return isSilent(stack) ? somethingFor(scene, bed, at, before) : stack;
 }
 
 /** Bass and band have to be those of the bed, a voice or a riff has to fit it. */
@@ -131,11 +133,11 @@ function isOver(pack: Pack, layer: PadLayer, sound: SoundId, bed: string): boole
 const FILLERS: readonly PadLayer[] = ['shakers', 'band', 'drums', 'bass', 'riff'];
 
 /** One layer that keeps the music going where nothing else is left. */
-function somethingFor(scene: Scene, bed: string, at: Beat): Stack {
+function somethingFor(scene: Scene, bed: string, at: Beat, before: Stack): Stack {
   const { pack, choice, holds } = scene;
   const sounds: { readonly [layer in PadLayer]?: SoundId | undefined } = {
-    shakers: beatIn(scene, 'shakers'),
-    drums: beatIn(scene, 'drums'),
+    shakers: spareBeat(scene, 'shakers'),
+    drums: spareBeat(scene, 'drums'),
     ...bedOf(pack, bed),
     riff: choice.riffs.find((id) => fitsOver(pack, id, bed)),
   };
@@ -145,9 +147,20 @@ function somethingFor(scene: Scene, bed: string, at: Beat): Stack {
   };
   const free = FILLERS.find(canSound);
   if (free) return stackOf({ [free]: sounds[free] });
-  // The drums are always the first to come back: here because a voice that was left alone has to rest.
-  const isAll = PAD_LAYERS.every((layer) => isOut(holds, layer, at));
-  return isAll ? NOTHING : stackOf({ drums: sounds.drums });
+  // The listener took out the last layer, so it is quiet until the drums come back.
+  if (isSilent(before)) return NOTHING;
+  // A voice that was left alone has to rest. The drums are always the first to come back.
+  return stackOf({ drums: sounds.drums });
+}
+
+/** Drums or shakers for where nothing else is left: if need be, any that are decoded and have this tempo. */
+export function spareBeat(scene: Scene, layer: 'drums' | 'shakers'): SoundId | undefined {
+  const { pack, room, ready } = scene;
+  const isSpare = (id: SoundId) => {
+    const loop = pack.loops.get(id);
+    return loop?.layer === layer && loop.room === room;
+  };
+  return beatIn(scene, layer) ?? [...ready].find(isSpare);
 }
 
 /** The drums or shakers that go on: the last ones, if they belong to the chapter. */
@@ -569,12 +582,17 @@ export function drumsFirst(scene: Scene, beats: number, random: Random): Draft {
   return { kind: 'turn', beats, bed, steps, ending: 'none' };
 }
 
-/** After a tap on Drop: the band alone, or the shakers if it is silent, and all of the rest will come back at once. */
-export function thinOut(scene: Scene, beats: number, random: Random): Draft {
-  const { bed, stack } = scene.lines.at(-1)!;
-  const { band, shakers } = stack;
-  const wish =
-    band || shakers ? stackOf({ band, shakers }) : stackOf({ band: bedOf(scene.pack, bed).band });
+/**
+ * After a tap on Drop: the band alone, or the shakers if it is silent, and all of the rest will come back at once. In a
+ * new tempo it is only the shakers, because the echo of the old key is still there.
+ */
+export function thinOut(scene: Scene, beats: number, isNew: boolean, random: Random): Draft {
+  const { choice, pack } = scene;
+  const last = scene.lines.at(-1)!;
+  const bed = isNew ? choice.beds[0]! : last.bed;
+  const { band, shakers } = last.stack;
+  const old = band || shakers ? { band, shakers } : { band: bedOf(pack, bed).band };
+  const wish = stackOf(isNew ? { shakers: choice.shakers[0] } : old);
   const steps = settled(scene, { kind: 'break', bed, beats }, [[0, () => wish]], random);
   return { kind: 'break', beats, bed, steps, ending: 'stop' };
 }

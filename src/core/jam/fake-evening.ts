@@ -1,8 +1,17 @@
 // Whole evenings for tests and for `score-jam`: the DJ of the loops with a clock, and with a shelf that decodes what it
 // wants, but without files or sound. The app never imports this.
 import { FakePlayer } from './fake-player.ts';
-import { newJam, stepJam, wantsOf, type JamEvent, type JamOptions, type JamState } from './jam.ts';
-import { bytesOf, SAMPLE_RATE, type SoundId } from './loops.ts';
+import {
+  newJam,
+  stepJam,
+  wantsOf,
+  type JamEvent,
+  type JamOptions,
+  type JamState,
+  type Tap,
+} from './jam.ts';
+import type { Random } from './journey.ts';
+import { bytesOf, PAD_LAYERS, SAMPLE_RATE, STYLES, type SoundId } from './loops.ts';
 import { MOST_DECODED_BYTES } from './ports.ts';
 import type { Score } from './score.ts';
 
@@ -16,6 +25,22 @@ export type Happening = Asked extends infer Event
     ? Omit<Event, 'nowFrame' | 'ready' | 'atHand'>
     : never
   : never;
+
+/** Any tap that the screen offers. */
+export function anyTap({ chapters, next }: JamState, random: Random): Tap {
+  const one = <T>(options: readonly T[]): T => options[Math.floor(random() * options.length)]!;
+  const { hand } = chapters.at(-1) ?? next;
+  const kind = random();
+  if (kind < 0.55) return { type: 'layer', layer: one(PAD_LAYERS) };
+  if (kind < 0.7) return { type: 'style', style: one(STYLES) };
+  if (kind < 0.8)
+    return {
+      type: 'loop',
+      sound: one([...hand.drums, ...hand.shakers, ...hand.riffs, ...hand.voices]),
+    };
+  if (kind < 0.88) return { type: 'guest' };
+  return one([{ type: 'drop' }, { type: 'drop' }, { type: 'next' }]);
+}
 
 /** Every loop is decoded all the time, so that only the DJ decides what is heard. */
 export class FakeEvening {
@@ -37,6 +62,14 @@ export class FakeEvening {
   }
   get atHand(): ReadonlySet<SoundId> {
     return this.everything;
+  }
+
+  /** The same evening, to try out what else could happen. */
+  fork(): FakeEvening {
+    const { pack, seed, nights } = this.state;
+    const other = new FakeEvening({ pack, seed, nights });
+    other.scores.push(...this.scores);
+    return Object.assign(other, { state: this.state, nowS: this.nowS });
   }
 
   happens(happening: Happening): Score | null {
@@ -87,6 +120,14 @@ export class PlayedEvening extends FakeEvening {
   }
   override get atHand(): ReadonlySet<SoundId> {
     return this.mac ? new Set([...this.mac, ...this.player.ready]) : this.everything;
+  }
+
+  /** Everything is there from the start, as if loops took no room. Only for the rules of the player. */
+  async holdAll(): Promise<this> {
+    const { loops, effects } = this.state.pack;
+    for (const sound of [...loops.values(), ...effects.values()])
+      await this.player.load({ ...sound, beats: 0, lead: 0, tail: 0 }, new ArrayBuffer(0));
+    return this;
   }
 
   /** Decodes three at a time, the most urgent first, and drops what nobody wants any more to make room. */

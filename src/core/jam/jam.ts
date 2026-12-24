@@ -1,13 +1,15 @@
 // The DJ that plays loops in layers: a pure function from what happens to what is to be heard. It decides alone which
 // style comes next and how, and a tap of the listener always wins.
-import { SAMPLE_RATE, STYLE, type Pack, type SoundId, type StyleId } from './loops.ts';
-import { canOpen, beginChapter, dealAll, writeUpTo } from './chapters.ts';
+import { BAR_BEATS, SAMPLE_RATE, STYLE, type Pack, type SoundId, type StyleId } from './loops.ts';
+import { canOpen, beginChapter, dealAll, writeAhead } from './chapters.ts';
 import { gesturesFrom, scoreFrom, writeClips } from './course.ts';
 import { openingOf, soundsOf } from './hand.ts';
 import { diceOf, openingStyle } from './journey.ts';
 import type { Night } from './ports.ts';
+import { isSame } from '../lib/same.ts';
 import { beatOf, type Beat, type Score } from './score.ts';
 import type { JamState, NextChapter, Tap } from './state.ts';
+import { withLate, withTap } from './taps.ts';
 
 export type * from './state.ts';
 
@@ -35,13 +37,20 @@ export interface JamOptions {
 
 /** Less is not enough time for the player to get ready. */
 const NOTICE_FRAMES = 0.12 * SAMPLE_RATE;
-/** So much is always written down, in case a locked phone is slow to ask again. */
-const AHEAD_BEATS = 48;
 
 /** Nothing plays yet, but it is known what will open. */
 export function newJam({ pack, seed, nights }: JamOptions): JamState {
   if (!Number.isInteger(seed)) throw new Error('the seed of a night is a whole number');
-  const empty = { taps: 0, tempo: [], chapters: [], holds: [], waiting: [], lines: [], clips: [] };
+  const empty = {
+    taps: 0,
+    tempo: [],
+    chapters: [],
+    holds: [],
+    waiting: [],
+    asked: [],
+    lines: [],
+    clips: [],
+  };
   const known = { ...empty, pack, seed, nights, gestures: [], writtenTo: 0 };
   const places = dealAll(known, new Set(pack.loops.keys()));
   return { ...known, places, next: opening({ ...known, places }, null) };
@@ -67,9 +76,16 @@ function opening(
  */
 export function stepJam(state: JamState, event: JamEvent): readonly [JamState, Score | null] {
   if (!state.chapters.length) return stepBeforeStart(state, event);
-  const beat = Math.ceil(beatOf(state.tempo, event.nowFrame + NOTICE_FRAMES));
-  const written = writeUpTo(state, event, beat + AHEAD_BEATS, beat);
-  return sent(state, written, beat, event.nowFrame);
+  const soonest = Math.ceil(beatOf(state.tempo, event.nowFrame + NOTICE_FRAMES));
+  const beat = Math.max(0, soonest);
+  const moment = {
+    now: beatOf(state.tempo, event.nowFrame),
+    beat,
+    bar: BAR_BEATS * Math.ceil(beat / BAR_BEATS),
+  };
+  const written = writeAhead(state, event, beat);
+  const tapped = event.type === 'tap' ? withTap(written, event.tap, event, moment) : written;
+  return sent(state, withLate(tapped, event, moment), beat, event.nowFrame);
 }
 
 function stepBeforeStart(state: JamState, event: JamEvent): readonly [JamState, Score | null] {
@@ -89,7 +105,7 @@ function stepBeforeStart(state: JamState, event: JamEvent): readonly [JamState, 
   const frame = Math.max(event.atFrame, Math.ceil(event.nowFrame + NOTICE_FRAMES));
   const tempo = [{ beat: 0, frame, room: STYLE[next.style].room }];
   const begun = beginChapter({ ...waiting, tempo }, event, 'open');
-  return sent(state, writeUpTo(begun, event, AHEAD_BEATS, 0), 0, event.nowFrame);
+  return sent(state, writeAhead(begun, event, 0), 0, event.nowFrame);
 }
 
 /** What the player has to know, if anything is new. */
@@ -103,13 +119,17 @@ function sent(
   const isNew = gestures.some((gesture) => !state.gestures.includes(gesture));
   if (state === before && !isNew) return [state, null];
   const now = beatOf(state.tempo, nowFrame);
-  const next = {
+  const next: JamState = {
     ...state,
     gestures,
     holds: state.holds.filter(({ until }) => until > now),
+    asked: state.asked.filter((each) => each.from > now),
     clips: writeClips(state, from).filter(({ to }) => to === null || to > now),
   };
-  return [next, scoreFrom(next, from)];
+  const score = scoreFrom(next, from);
+  // Not every tap can do something.
+  const isKnown = before.clips.length > 0 && isSame(score, scoreFrom(before, from));
+  return [next, isKnown ? null : score];
 }
 
 // ===== What has to be there =====
