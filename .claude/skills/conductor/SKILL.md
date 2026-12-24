@@ -70,7 +70,8 @@ Evaluated when the mix locks; the first match wins:
 Where every style would sink, an automatic mix tries all of them a 4-bar line earlier and then a line later, but not before
 the live song has had a phrase alone. If all of those sink too, the one that sinks least is played. A bridge and songs
 without `levels`, such as the demo's, are not judged. Mix Next chooses in the same way, but only at its own line. All this is
-worked out once, 4 bars before the earliest T0 that is possible, and kept in `next.decision`.
+worked out 4 bars before the earliest T0 that is possible and kept in `next.decision`. It is worked out again only when the
+listener changes the style or the leaving, the moment is missed, or the live song glides on to another tempo.
 
 Automatic mixes last 16 bars for Blend and Relay and 8 for the others. They start on 4-bar lines: long ones at `mixOutBar`,
 short ones 8 bars before `outroBar`. No overlap and no band plays past `clearUntilBar`; such a pair gets a cut. Mix Next always
@@ -83,14 +84,14 @@ On `auto`, the default, `tasteFor` in `src/core/style.ts` draws the order of the
   sound together for long. Styles that build up to a drop have 0.3 to 0.5 when the next song has nothing to land on
   (`landingBar` in `grid.ts`). Glitch has 0.1 when either song is calm (`sound.energy` under 0.5).
 - The bridge has 8 between songs of two genres, because a set changes its genre only about every fourth song and then the
-  band should lead: it does at 73 % of these changes. Inside one genre it has 0 and is the last resort before a cut. It
-  rests for two mixes, also where songs cannot overlap, because nobody overlooks a band. Only `auto` has it.
+  band should lead: it does at more than 80 % of these changes. Inside one genre it has 0 and is the last resort before a
+  cut. It rests for two mixes, also where songs cannot overlap, because nobody overlooks a band. Only `auto` has it.
 - The style of the last mix and all that does not suit the pair are in `reserve`. They are tried when nothing in `mixes` has
   room, but not because it sinks. The style before the last has 0.4 of its chances.
 - The seed is part of the state and goes up by one with each mix, so the same set can be played again. The studio
   starts with a random one, the demo always with the same.
 
-In 24 simulated hours on the owner's 1,268 songs, blends are 20 % (91 % before there was a taste), relays 21 %, bridges 19 %,
+In 24 simulated hours on the owner's 1,268 songs, blends are 20 % (91 % before there was a taste), relays 19 %, bridges 21 %,
 and no style comes twice in a row. The demo's seed has to be chosen again whenever styles, plans or moments of mixes change:
 `demo-set.test.ts` says what it has to keep.
 

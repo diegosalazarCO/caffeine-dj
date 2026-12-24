@@ -22,20 +22,20 @@ Do not add `essentia.js`: it is AGPL, which would bind the whole site. `web-audi
 
 The type is `TrackAnalysis` in `src/core/track.ts`, which says what each field means.
 
-| Fact                  | Meaning worth knowing                                                                                                                                                                                                                                     |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `grid.bpm`            | Exact. A whole number if that fits as well. Can be half or double of what people call it                                                                                                                                                                  |
-| `grid.beatsS`         | When the tempo wanders, or a machine's song leaves its grid. Smoothed for people, because a mix may stretch each beat by 10 % at most                                                                                                                     |
-| `grid.byMachine`      | A map of a song that a machine plays: an edit, a late loop or a slow drift moved the beat. 133 of the owner's 1,037 sure songs. `genre.ts` needs it, because any other map means that people play                                                         |
-| `grid.firstDownbeatS` | The first bar line that begins one of the song's own groups of four, carried back through a quiet intro. Up to three bars can lie before it                                                                                                               |
-| `grid.confidence`     | Below 0.5 the conductor fades plainly instead of matching beats. For a beat map it speaks for the 16 bars where the DJ comes in and the 16 where it leaves, not for the whole song                                                                        |
-| `key`                 | At a confidence of 0.5 it is as likely to clash as not. Left out when hardly a note is heard                                                                                                                                                              |
-| `cues`                | Bars on the song's own groups of four. Bar 0 begins one, so every fourth bar does. For a beat map all but `outroBar` lie where the beat is clear                                                                                                          |
-| `cues.liftBars`       | Where the song gets clearly fuller, as at a chorus, 8 bars apart at least. 79 % of the owner's songs with a sure beat have one, 54 % two or more                                                                                                          |
-| `cues.outroBar`       | The last line before the song only thins out, never before its middle. Nearly every song of 32 bars or more has one                                                                                                                                       |
-| `cues.clearUntilBar`  | Only for a beat map that is a guess at the end: the last line with four clear bars before it. 166 of the owner's 1,037 sure songs have one                                                                                                                |
-| `levels`              | How loud every bar is in the three bands of the isolator: whole dB against the loudness of the song, weighted like LUFS, so the bands add up to it. 0.6 to 2.4 KB, only for a sure beat, and never in the profile that a phone gets for the whole library |
-| `musicEndS`           | From here on it stays 40 dB below the loud parts                                                                                                                                                                                                          |
+| Fact                  | Meaning worth knowing                                                                                                                                                                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grid.bpm`            | Exact. A whole number if that fits as well. Can be half or double of what people call it                                                                                                                                                                                      |
+| `grid.beatsS`         | When the tempo wanders, or a machine's song leaves its grid. Smoothed for people, because a mix may stretch each beat by 10 % at most                                                                                                                                         |
+| `grid.byMachine`      | A map of a song that a machine plays: an edit, a late loop or a slow drift moved the beat. 133 of the owner's 1,037 sure songs. `genre.ts` needs it, because any other map counts as played by people. About 15 songs of a machine with a cut of a quarter of a beat still do |
+| `grid.firstDownbeatS` | The first bar line that begins one of the song's own groups of four, carried back through a quiet intro. Up to three bars can lie before it                                                                                                                                   |
+| `grid.confidence`     | Below 0.5 the conductor fades plainly instead of matching beats. For a beat map it speaks for the 16 bars where the DJ comes in and the 16 where it leaves, not for the whole song                                                                                            |
+| `key`                 | At a confidence of 0.5 it is as likely to clash as not. Left out when hardly a note is heard                                                                                                                                                                                  |
+| `cues`                | Bars on the song's own groups of four. Bar 0 begins one, so every fourth bar does. For a beat map all but `outroBar` lie where the beat is clear                                                                                                                              |
+| `cues.liftBars`       | Where the song gets clearly fuller, as at a chorus, 8 bars apart at least. 79 % of the owner's songs with a sure beat have one, 54 % two or more                                                                                                                              |
+| `cues.outroBar`       | The last line before the song only thins out, never before its middle. Nearly every song of 32 bars or more has one                                                                                                                                                           |
+| `cues.clearUntilBar`  | Only for a beat map that is a guess at the end: the last line with four clear bars before it. 166 of the owner's 1,037 sure songs have one                                                                                                                                    |
+| `levels`              | How loud every bar is in the three bands of the isolator: whole dB against the loudness of the song, weighted like LUFS, so the bands add up to it. About 1 KB, 4 KB at most, only for a sure beat, and never in the profile that a phone gets for the whole library          |
+| `musicEndS`           | From here on it stays 40 dB below the loud parts                                                                                                                                                                                                                              |
 
 A wrong grid that claims to be right ruins a mix. An honest "not sure" becomes a short fade.
 
@@ -74,7 +74,7 @@ Traps that cost time, so do not walk into them again:
   sure maps went from 194 to 360 of the owner's 552.
 - The first and last seconds are the largest change of a song and say nothing about its bars.
 - A perfect tempo is not a perfect grid. In 27 of the owner's sure songs some 16 bars were more than 20 ms off, nearly
-  always because of an edit or a loop inside the song. After a cut the beat is right now, but the first beat of the bar can
+  always because of an edit or a loop inside the song. After most cuts the beat is right now, but the first beat of the bar can
   still be wrong.
 - A cut of exactly half a beat, or one near the middle of a song, is often not found: `slips.ts` compares with what the whole
   song usually plays, and then both halves fit as well. Such a song is as wrong as it was without it.
@@ -118,11 +118,11 @@ On 150 songs that it was not built with, gathered and timed by somebody else, 95
 When it is sure, 89 % of the songs can be mixed on, and 96 % from a confidence of 0.9. Of the rest that it is sure
 of, 10 have a few beats 25 to 50 ms off and 4 are wrong: three with three against two, and a ragtime.
 
-The tables above are from before version 5, which changed the confidence of beat maps and nothing about the beats. On 303
-songs of the owner's library that were made to drift (`npm run score-drift`, seeds 1 to 3), 273 are sure. Of those, 76 % are
-on the beat both where they come in and where they leave, 91 % in the last bars that our band plays over, and 54 % all
-through. Where the DJ comes in or leaves, 1 of the 1,013 songs that could be judged is more than 20 ms off, and 13 were before
-`slips.ts`.
+The tables above are from before version 5, which changed the confidence of beat maps and, with `slips.ts`, moved the beats
+of songs that leave their grid: 95 of the owner's 1,268 by more than 20 ms. On 303 songs of the owner's library that were
+made to drift (`npm run score-drift`, seeds 1 to 3), 273 are sure. Of those, 76 % are on the beat both where they come in and
+where they leave, 91 % in the last bars that our band plays over, and 54 % all through. Where the DJ comes in or leaves, 1 of
+the 1,013 songs that could be judged is more than 20 ms off, and 13 were before `slips.ts`.
 
 One song has no known beat, hence 56. What is wrong and sure is half a beat off, all but a few times.
 
