@@ -1,7 +1,6 @@
 // Writes the night, phrase by phrase and chapter by chapter, always a little further than what is heard. It uses only
 // loops that are decoded, so what is written can be played.
 import {
-  beatIn,
   canBreak,
   canSing,
   drawHinge,
@@ -15,6 +14,7 @@ import {
   isSilent,
   settle,
   sincePeak,
+  spareBeat,
   type Draft,
   type Order,
   type Scene,
@@ -42,10 +42,13 @@ export interface Loops {
   readonly atHand: ReadonlySet<SoundId>;
 }
 
+/** So much is always written, in case a locked phone is slow to ask again. */
+const AHEAD_BEATS = 12 * BAR_BEATS;
+
 /** Tells the dice of one place in the night from each other. */
-const FOR = { style: 1, hands: 2, length: 3, phrase: 4, way: 5, effect: 6 } as const;
+const FOR = { style: 1, hands: 2, length: 3, phrase: 4, way: 5, effect: 6, tap: 7 } as const;
 /** The number of taps is part of all dice, so that a tap changes what comes after it, and the same taps give the same. */
-const diceFor = ({ seed, taps }: JamState, what: keyof typeof FOR, place: number): Random =>
+export const diceFor = ({ seed, taps }: JamState, what: keyof typeof FOR, place: number): Random =>
   diceOf(seed, taps, FOR[what], place);
 
 export const roomAt = ({ tempo }: Pick<JamState, 'tempo'>, beat: Beat): RoomId =>
@@ -53,7 +56,7 @@ export const roomAt = ({ tempo }: Pick<JamState, 'tempo'>, beat: Beat): RoomId =
 
 const isOtherRoom = (a: StyleId, b: StyleId) => STYLE[a].room !== STYLE[b].room;
 /** Where the next style begins when the one before it ends here. */
-const beginsAfter = (beat: Beat, now: StyleId, next: StyleId): Beat =>
+export const beginsAfter = (beat: Beat, now: StyleId, next: StyleId): Beat =>
   beat + (isOtherRoom(now, next) ? HINGE_BEATS : 0);
 
 export const canOpen = ({ pack }: JamState, hand: Hand, sounds: ReadonlySet<SoundId>): boolean =>
@@ -121,15 +124,15 @@ function linesOf(scene: Scene, { bed, beats, steps }: Draft, anchors: Anchors): 
     const holdOn = (layer: PadLayer) =>
       holds.find((hold) => hold.layer === layer && endsHere(hold));
 
-    // All six layers were taken out.
+    // The listener took out the last layer.
     const drumsBack = isSilent(stack) ? holdOn('drums')?.until : undefined;
-    const drums = beatIn(scene, 'drums');
+    const drums = spareBeat(scene, 'drums');
     if (drumsBack && drums) return [line, { ...line, from: drumsBack, stack: { drums } }];
 
     const voiceEnd = heldIn(holds, 'voice', from, stack) ? holdOn('voice')?.until : undefined;
     if (!voiceEnd) return [line];
     const { voice: _, ...others } = stack;
-    return [line, { ...line, from: voiceEnd, stack: settle(scene, others, bed, voiceEnd, others) }];
+    return [line, { ...line, from: voiceEnd, stack: settle(scene, others, bed, voiceEnd, stack) }];
   });
 }
 
@@ -174,12 +177,14 @@ export const lineOfFour = (anchor: Beat, beat: Beat): Beat =>
   anchor + HALF_BEATS * Math.ceil((beat - anchor) / HALF_BEATS);
 
 /** From where to where the screen shows two styles as one mix. */
-function turnOf(way: Way, from: Beat): Chapter['turn'] {
+function turnOf(state: JamState, way: Way): Chapter['turn'] {
+  const from = state.writtenTo;
   switch (way) {
     case 'open':
       return [from, from];
     case 'drop':
-      return [from - LOOP_BEATS, from];
+      // The break before it. After a tap it can be shorter than a phrase.
+      return [phrasesOf(state).at(-1)!.from, from];
     case 'cut':
       return [from - BAR_BEATS, from];
     case 'hinge':
@@ -191,12 +196,21 @@ function turnOf(way: Way, from: Beat): Chapter['turn'] {
   }
 }
 
+/** Another tempo from here on, if the style wants another one than the one that plays. */
+function tempoFor({ tempo, writtenTo: beat }: JamState, style: StyleId): JamState['tempo'] {
+  const { room } = STYLE[style];
+  const before = tempo.filter((each) => each.beat < beat);
+  if (!before.length) return tempo;
+  if (before.at(-1)!.room === room) return before;
+  return [...before, { beat, frame: frameOf(before, beat), room }];
+}
+
 /** The next chapter becomes the last one, and what follows it is decided. It has no phrase yet. */
 export function openChapter(state: JamState, { atHand }: Loops, way: Way): JamState {
   const { pack, nights, next, writtenTo: from } = state;
   const { style, hand, tapped } = next;
   const number = state.chapters.length;
-  const chapter = { number, style, way, from, turn: turnOf(way, from), hand, phrases: [], tapped };
+  const chapter = { number, style, way, from, turn: turnOf(state, way), hand, phrases: [], tapped };
   const chapters = [...state.chapters, chapter];
   const route = chapters.map((each) => each.style);
   const follow = (styles: readonly StyleId[], so: readonly StyleId[]) =>
@@ -212,6 +226,7 @@ export function openChapter(state: JamState, { atHand }: Loops, way: Way): JamSt
   const start = grid - (grid > from ? LOOP_BEATS : 0) + phrases * LOOP_BEATS;
   return {
     ...state,
+    tempo: tempoFor(state, style),
     chapters,
     places,
     next: {
@@ -240,19 +255,12 @@ export function beginChapter(state: JamState, loops: Loops, way: Way): JamState 
   return addPhrase(opened, scene, draft, { anchor, beatAnchor: grid - LOOP_BEATS });
 }
 
-/** Two bars in which the old tempo rings out. The new one begins right behind them. */
+/** Two bars in which the old tempo rings out. The next chapter begins right behind them, in its own one. */
 function writeHinge(state: JamState, loops: Loops): JamState {
   const scene = sceneFor(state, state.chapters.at(-1)!, loops);
   const { anchor, beatAnchor } = state.lines.at(-1)!;
   const draft = drawHinge(scene, diceFor(state, 'phrase', scene.at));
-  const hinged = addPhrase(state, scene, draft, { anchor, beatAnchor });
-  const beat = hinged.writtenTo;
-  const stretch = {
-    beat,
-    frame: frameOf(state.tempo, beat),
-    room: STYLE[state.next.style].room,
-  };
-  return { ...hinged, tempo: [...hinged.tempo, stretch] };
+  return addPhrase(state, scene, draft, { anchor, beatAnchor });
 }
 
 /** The style that plays goes on for so many phrases more. If the next one is out of reach, another one takes its place. */
@@ -386,9 +394,9 @@ function catchUp(state: JamState, beat: Beat): JamState {
   };
 }
 
-/** Writes on until so far. */
-export function writeUpTo(state: JamState, loops: Loops, beat: Beat, now: Beat): JamState {
-  let written = catchUp(state, now);
-  while (written.writtenTo < beat) written = writeNext(written, loops);
+/** Whatever happens at this beat, the next bars are always written down. */
+export function writeAhead(state: JamState, loops: Loops, beat: Beat): JamState {
+  let written = catchUp(state, beat);
+  while (written.writtenTo < beat + AHEAD_BEATS) written = writeNext(written, loops);
   return written;
 }

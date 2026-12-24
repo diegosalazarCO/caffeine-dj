@@ -90,6 +90,8 @@ export interface JamState {
   readonly holds: readonly Hold[];
   /** Taps that count as soon as their loops are decoded. */
   readonly waiting: readonly Wait[];
+  /** Taps that are written down and not heard yet, so that another tap before them does not undo them. */
+  readonly asked: readonly Asked[];
   /** What all layers with a pad play, from the first beat of tonight up to `writtenTo`. */
   readonly lines: readonly Line[];
   /** All that has been written down and is not over. */
@@ -112,6 +114,13 @@ export interface NextChapter {
 export interface Wait {
   readonly tap: Tap;
   readonly sounds: readonly SoundId[];
+}
+
+export interface Asked {
+  readonly tap: Tap;
+  /** Null for a drop. */
+  readonly layer: PadLayer | null;
+  readonly from: Beat;
 }
 
 export type Tap =
