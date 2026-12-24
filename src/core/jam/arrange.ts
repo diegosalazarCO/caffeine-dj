@@ -19,10 +19,10 @@ export const HALF_BEATS = LOOP_BEATS / 2;
 /** The two bars between two tempos, in which only the band rings on. */
 export const HINGE_BEATS = 2 * BAR_BEATS;
 /** The new bed waits until the echo of the old key is gone. That takes this long, and usually it waits twice as long. */
-export const QUICK_BED_BEATS = 2 * BAR_BEATS;
+const QUICK_BED_BEATS = 2 * BAR_BEATS;
 /** The same loops go on for 16 bars at most, and so does a voice. Then it rests for 8 bars at least. */
-export const LONGEST_STILL_BEATS = 16 * BAR_BEATS;
-export const LONGEST_VOICE_BEATS = 16 * BAR_BEATS;
+const LONGEST_STILL_BEATS = 16 * BAR_BEATS;
+const LONGEST_VOICE_BEATS = 16 * BAR_BEATS;
 const VOICE_REST_BEATS = 8 * BAR_BEATS;
 /** Whoever hears no voice for so long gets one, if one fits. */
 const VOICE_DUE_BEATS = 32 * BAR_BEATS;
@@ -61,13 +61,13 @@ const NOTHING: Stack = {};
 const stackOf = (layers: { readonly [layer in PadLayer]?: SoundId | undefined }): Stack =>
   Object.fromEntries(Object.entries(layers).filter(([, sound]) => sound !== undefined));
 
-export const isSameStack = (a: Stack, b: Stack): boolean =>
+const isSameStack = (a: Stack, b: Stack): boolean =>
   PAD_LAYERS.every((layer) => a[layer] === b[layer]);
 
 export const isSilent = (stack: Stack): boolean => PAD_LAYERS.every((layer) => !stack[layer]);
 
 /** Since which beat this has been so, up to the last line. */
-export function sinceWhen(lines: readonly Line[], isSo: (line: Line) => boolean): Beat {
+function sinceWhen(lines: readonly Line[], isSo: (line: Line) => boolean): Beat {
   const other = lines.findLastIndex((line) => !isSo(line));
   return lines[other + 1]?.from ?? Infinity;
 }
@@ -83,19 +83,25 @@ const stackBefore = ({ lines }: Scene): Stack => lines.at(-1)?.stack ?? NOTHING;
 export const isOut = (holds: readonly Hold[], layer: PadLayer, at: Beat): boolean =>
   holds.some((hold) => hold.layer === layer && hold.sound === null && hold.until > at);
 
+/** Whether what the listener put in is in this stack. Bass and band stay when the bed changes: they change with it. */
+export function isKept({ layer, sound }: Hold, stack: Stack): boolean {
+  if (sound === null) return false;
+  return layer === 'bass' || layer === 'band' ? stack[layer] !== undefined : stack[layer] === sound;
+}
+
 /**
  * The loop that the listener put into a layer, while it sounds. Once it had to go, because the DJ went on to where it does
  * not fit, it does not come back by itself.
  */
-export function heldIn(
+export const heldIn = (
   holds: readonly Hold[],
   layer: PadLayer,
   at: Beat,
   before: Stack,
-): SoundId | undefined {
-  const hold = holds.find((each) => each.layer === layer && each.sound && each.until > at);
-  return hold?.sound && before[layer] === hold.sound ? hold.sound : undefined;
-}
+): SoundId | undefined =>
+  holds.some((hold) => hold.layer === layer && hold.until > at && isKept(hold, before))
+    ? before[layer]
+    : undefined;
 
 /**
  * What becomes of a wish once the listener and the rules have had their say. Something always sounds, except after the
@@ -105,7 +111,9 @@ export function settle(scene: Scene, wish: Stack, bed: string, at: Beat, before:
   const { pack, holds, room, ready } = scene;
   const stack: Partial<Record<PadLayer, SoundId>> = { ...wish };
   const held = (layer: PadLayer) => {
-    const sound = heldIn(holds, layer, at, before);
+    const own = heldIn(holds, layer, at, before);
+    const isPart = layer === 'bass' || layer === 'band';
+    const sound = own && isPart ? bedOf(pack, bed)[layer] : own;
     return sound && roomOf(pack, sound) === room && isOver(pack, layer, sound, bed)
       ? sound
       : undefined;
@@ -164,7 +172,7 @@ export function spareBeat(scene: Scene, layer: 'drums' | 'shakers'): SoundId | u
 }
 
 /** The drums or shakers that go on: the last ones, if they belong to the chapter. */
-export function beatIn({ lines, choice }: Scene, layer: 'drums' | 'shakers'): SoundId | undefined {
+function beatIn({ lines, choice }: Scene, layer: 'drums' | 'shakers'): SoundId | undefined {
   const last = lastIn(lines, layer);
   return last && choice[layer].includes(last) ? last : choice[layer][0];
 }

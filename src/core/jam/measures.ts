@@ -2,10 +2,10 @@
 // monotonous, and whether they are smooth. For the tests and for `score-jam`. The app never imports this. None of it says
 // that something sounds good.
 import { mean, quantile, roundTo } from '../lib/stats.ts';
-import type { FakeEvening } from './fake-evening.ts';
+import { FakeEvening } from './fake-evening.ts';
+import { nightOf, type Chapter, type Phrase, type Stack } from './jam.ts';
 import {
   BAR_BEATS,
-  LAYERS,
   LOOP_BEATS,
   PAD_LAYERS,
   SAMPLE_RATE,
@@ -18,7 +18,7 @@ import {
   type StyleId,
 } from './loops.ts';
 import { frameOf, type Beat, type Clip, type Score, type Stretch } from './score.ts';
-import type { Chapter, Phrase, Stack } from './jam.ts';
+import type { Night as LastNight } from './ports.ts';
 
 /** What a listener would have heard, put together from the scores alone. */
 export interface Heard {
@@ -44,16 +44,26 @@ export function heardIn(scores: readonly Score[]): Heard {
   return { clips, tempo };
 }
 
-/** What sounds at a beat. */
-export const heardAt = ({ clips }: Heard, beat: Beat): Partial<Record<Layer, Clip>> =>
-  Object.fromEntries(
-    LAYERS.flatMap((layer) => {
-      const clip = clips.find(
-        (each) => each.layer === layer && each.from <= beat && (each.to === null || beat < each.to),
-      );
-      return clip ? [[layer, clip]] : [];
-    }),
-  );
+type Sounding = Partial<Record<Layer, Clip>>;
+/** By beat. The last row holds for everything after it. */
+const tables = new WeakMap<Heard, readonly Sounding[]>();
+function tableOf(heard: Heard): readonly Sounding[] {
+  const known = tables.get(heard);
+  if (known) return known;
+  const last = heard.clips.reduce((end, { from, to }) => Math.max(end, to ?? from), 0);
+  const table = Array.from({ length: last + 1 }, (): Sounding => ({}));
+  for (const clip of heard.clips)
+    for (let beat = clip.from; beat < (clip.to ?? table.length); beat++)
+      table[beat]![clip.layer] ??= clip;
+  tables.set(heard, table);
+  return table;
+}
+
+/** What sounds at a whole beat. */
+export function heardAt(heard: Heard, beat: Beat): Readonly<Sounding> {
+  const table = tableOf(heard);
+  return table[Math.min(beat, table.length - 1)] ?? {};
+}
 
 export interface Bar {
   readonly beat: Beat;
@@ -108,6 +118,30 @@ export function nightFrom({ state, scores }: FakeEvening, minutes: number): Nigh
   };
 }
 
+const MINUTES = 30;
+/** The last chapter needs an end that is not the end of the measured time. */
+const SPARE_S = 30;
+
+function played(pack: Pack, seed: number, nights: readonly LastNight[]): FakeEvening {
+  const evening = new FakeEvening({ pack, seed, nights });
+  evening.start();
+  return evening.goOn(MINUTES * 60 + SPARE_S);
+}
+
+/** Half an hour each, without a tap, for listeners who hear the DJ for the first time. */
+export const playStrangers = (pack: Pack, count: number): readonly Night[] =>
+  Array.from({ length: count }, (_, i) => nightFrom(played(pack, 1000 + 7919 * i, []), MINUTES));
+
+/** So many nights of one listener. The DJ knows the last ten each time. */
+export function playRegulars(pack: Pack, count: number): readonly Night[] {
+  let known: readonly LastNight[] = [];
+  return Array.from({ length: count }, (_, i) => {
+    const evening = played(pack, 500_000 + 31 * i, known);
+    known = [nightOf(evening.state, MINUTES * 60 * SAMPLE_RATE), ...known].slice(0, 10);
+    return nightFrom(evening, MINUTES);
+  });
+}
+
 const isSame = (a: Stack, b: Stack) => PAD_LAYERS.every((layer) => a[layer] === b[layer]);
 /** Bass and band come and go as one, so they count as one change. */
 const changesBetween = (a: Stack, b: Stack): number => {
@@ -117,7 +151,7 @@ const changesBetween = (a: Stack, b: Stack): number => {
 const layersOf = (stack: Stack): readonly PadLayer[] => PAD_LAYERS.filter((layer) => stack[layer]);
 
 /** Bars from each change of the stack to the next one, and at the end those that nothing changed any more. */
-export function distances(bars: readonly Bar[]): readonly number[] {
+function distances(bars: readonly Bar[]): readonly number[] {
   const all: number[] = [];
   let last = 0;
   for (let i = 1; i < bars.length; i++)
@@ -234,13 +268,13 @@ export function brokenRules(pack: Pack, night: Night): readonly string[] {
 }
 
 /** For how many bars each stack goes on, with the last one. */
-export function stillness(bars: readonly Bar[]): readonly number[] {
+function stillness(bars: readonly Bar[]): readonly number[] {
   const all = distances(bars);
   return [...all, bars.length - all.reduce((sum, length) => sum + length, 0)];
 }
 
 /** Beats without any sound, but for the two before a drop. */
-export function silences({ bars, heard }: Pick<Night, 'bars' | 'heard'>): readonly string[] {
+function silences({ bars, heard }: Pick<Night, 'bars' | 'heard'>): readonly string[] {
   return bars.flatMap(({ beat, phrase }) =>
     [0, 1, 2, 3].flatMap((i) => {
       const toEnd = phrase.from + phrase.beats - beat - i;

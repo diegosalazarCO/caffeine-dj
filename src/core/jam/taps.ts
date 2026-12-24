@@ -1,6 +1,15 @@
 // What a tap does. It always wins: what the DJ had planned from there on is thrown away and planned anew around it.
 import { isSame } from '../lib/same.ts';
-import { HINGE_BEATS, isOut, isSilent, lastIn, settle, spareBeat, thinOut } from './arrange.ts';
+import {
+  HALF_BEATS,
+  HINGE_BEATS,
+  isKept,
+  isSilent,
+  lastIn,
+  settle,
+  spareBeat,
+  thinOut,
+} from './arrange.ts';
 import {
   addPhrase,
   beginChapter,
@@ -43,8 +52,8 @@ const OUT_BEATS = 32 * BAR_BEATS;
 const IN_BEATS = 16 * BAR_BEATS;
 /** When nothing is left, the drums come back after so long at most. */
 const SILENCE_BEATS = 4 * BAR_BEATS;
-/** After the next bar line, a voice waits so long at most for the start of a sung line. */
-const VOICE_WAIT_BEATS = 3 * BAR_BEATS;
+/** After the next bar line, a voice waits so long at most for the start of a sung line, and a riff for a bed that fits. */
+const LEAD_WAIT_BEATS = 3 * BAR_BEATS;
 /** The echo of the old key has to be gone before a new bed, voice or riff comes in. */
 const ECHO_BEATS = 2 * BAR_BEATS;
 const DROP_BEATS = 4 * BAR_BEATS;
@@ -109,7 +118,7 @@ function withoutLosses(before: JamState, loops: Loops, moment: Moment): JamState
     // Another tap took it back.
     if (layer && !hold) continue;
     const isThere = layer
-      ? state.lines.some((line) => line.from >= from && line.stack[layer] === hold!.sound)
+      ? state.lines.some((line) => line.from >= from && isKept(hold!, line.stack))
       : phrasesOf(state).some((phrase) => phrase.kind === 'break' && phrase.from === from);
     if (isThere) continue;
     const holds = state.holds.filter((each) => each !== hold);
@@ -149,8 +158,8 @@ function answer(ask: Ask): Outcome {
 /** It sounds, or it was tapped already and is still on its way. */
 export function isIn({ holds, lines }: JamState, layer: PadLayer, beat: Beat): boolean {
   if (lineAt({ lines }, beat).stack[layer]) return true;
-  const mine = holds.find((hold) => hold.layer === layer && hold.until > beat)?.sound;
-  return mine ? lines.some(({ from, stack }) => from > beat && stack[layer] === mine) : false;
+  const mine = holds.find((hold) => hold.layer === layer && hold.until > beat);
+  return mine ? lines.some(({ from, stack }) => from > beat && isKept(mine, stack)) : false;
 }
 
 const without = (stack: Stack, layer: PadLayer): Stack => {
@@ -166,23 +175,23 @@ const sceneAt = (state: JamState, beat: Beat, loops: Loops) =>
     loops,
   );
 
-/** The same line without one layer, and never without any sound, unless all of them were taken out. */
-const leaving =
-  (state: JamState, layer: PadLayer, loops: Loops) =>
-  (line: Line): Line => {
+/** The lines without one layer. Where it was the last one at the tap itself, nothing is left, and later something is. */
+function leaving(state: JamState, layer: PadLayer, loops: Loops): (line: Line) => Line {
+  let before: Stack = {};
+  return (line) => {
     const rest = without(line.stack, layer);
     const scene = sceneAt(state, line.from, loops);
-    return { ...line, stack: settle(scene, rest, line.bed, line.from, rest) };
+    before = settle(scene, rest, line.bed, line.from, isSilent(rest) ? before : rest);
+    return { ...line, stack: before };
   };
+}
 
 function takeOut({ state: before, loops, moment: { beat } }: Ask, layer: PadLayer): JamState {
   const others = before.holds.filter((hold) => hold.layer !== layer);
   const holds: readonly Hold[] = [...others, { layer, sound: null, until: beat + OUT_BEATS }];
   const state = { ...cutAt(before, endOf(phraseAt(before, beat))), holds };
   const lines = changeFrom(state, beat, leaving(state, layer, loops));
-  const { stack } = lineAt({ lines }, beat);
-  // Drums that sound although they were taken out are all that is left.
-  if (!isSilent(stack) && !(stack.drums && isOut(holds, 'drums', beat))) return { ...state, lines };
+  if (!isSilent(lineAt({ lines }, beat).stack)) return { ...state, lines };
 
   const back = BAR_BEATS * Math.floor((beat + SILENCE_BEATS) / BAR_BEATS);
   const drums = spareBeat(sceneAt(state, back, loops), 'drums');
@@ -226,20 +235,32 @@ function openFrom({ state, moment: { now, beat, bar } }: Ask, layer: PadLayer): 
 /** Where this loop can come in, if it can, over the bed that sounds there or over this one. */
 function entryOf(ask: Ask, sound: SoundId, otherBed?: string): Entry | null {
   const { state } = ask;
-  const { layer, room, enters } = state.pack.loops.get(sound)!;
+  const { pack } = state;
+  const { layer, room, enters } = pack.loops.get(sound)!;
+  const isPart = layer === 'bass' || layer === 'band';
   const start = openFrom(ask, layer);
-  const last = start + (layer === 'voice' ? VOICE_WAIT_BEATS : 0);
+  const last = start + (layer === 'voice' || layer === 'riff' ? LEAD_WAIT_BEATS : 0);
   for (let from = start; from <= last; from += BAR_BEATS) {
     const line = lineAt(state, from);
     const bed = otherBed ?? line.bed;
     const bar = ((from - line.anchor) / BAR_BEATS) % (LOOP_BEATS / BAR_BEATS);
     if (phraseAt(state, from).kind === 'hinge' || roomAt(state, from) !== room) continue;
     if (layer === 'voice' && !enters.includes(bar)) continue;
-    const isPart = layer === 'bass' || layer === 'band';
-    if (isPart ? bedOf(state.pack, bed)[layer] === sound : fitsOver(state.pack, sound, bed))
+    const next = newBedAfter(state, from);
+    if (next && !fitsOver(pack, sound, next)) continue;
+    if (isPart ? bedOf(pack, bed)[layer] === sound : fitsOver(pack, sound, bed))
       return { layer, sound, from, bed };
   }
   return null;
+}
+
+/** The bed that a new style brings within 4 bars. Whatever does not fit it would have to leave again at once. */
+function newBedAfter(state: JamState, beat: Beat): string | undefined {
+  const { bed } = lineAt(state, beat);
+  const isNew = (line: Line) =>
+    line.bed !== bed && !chapterAt(state, line.from).hand.beds.includes(bed);
+  const soon = state.lines.filter(({ from }) => from > beat && from < beat + HALF_BEATS);
+  return soon.find(isNew)?.bed;
 }
 
 /** Puts one of these in: rather one that is decoded, and then rather not the one that was heard last. */
@@ -249,29 +270,36 @@ function choose(
   untilOf: (from: Beat) => Beat = (from) => from + IN_BEATS,
 ): Outcome {
   const { state, moment } = ask;
+  const { pack, lines } = state;
   const { ready, atHand } = ask.loops;
   const needs = ({ sound, bed, from }: Entry) =>
-    bed === lineAt(state, from).bed ? [sound] : [sound, ...Object.values(bedOf(state.pack, bed))];
+    bed === lineAt(state, from).bed ? [sound] : [sound, ...Object.values(bedOf(pack, bed))];
   const possible = entries.filter((entry) => needs(entry).every((id) => atHand.has(id)));
   const isReady = (entry: Entry) => needs(entry).every((id) => ready.has(id));
-  const heard = state.lines.filter(({ from }) => from <= moment.beat);
-  const isOld = ({ sound, layer }: Entry) => lastIn(heard, layer) === sound;
+  const heard = lines.filter(({ from }) => from <= moment.beat);
+  const isNew = ({ sound, layer }: Entry) => lastIn(heard, layer) !== sound;
+  const wishes: readonly ((entry: Entry) => boolean)[] = [
+    (entry) => isReady(entry) && isNew(entry),
+    isReady,
+    isNew,
+    () => true,
+  ];
+  const best = wishes.map((isWanted) => possible.filter(isWanted)).find(({ length }) => length > 0);
   const chanceOf = freshness(state.nights, new Set());
-  const random = diceFor(state, 'tap', 0);
-  const drawn = (options: readonly Entry[]) =>
-    draw(options, ({ sound }) => chanceOf(sound), random);
-  const entry =
-    drawn(possible.filter((each) => isReady(each) && !isOld(each))) ??
-    drawn(possible.filter(isReady)) ??
-    drawn(possible.filter((each) => !isOld(each))) ??
-    drawn(possible);
+  const entry = draw(best ?? [], ({ sound }) => chanceOf(sound), diceFor(state, 'tap', 0));
   if (!entry) return { state };
   if (!isReady(entry)) return { missing: needs(entry) };
   return { state: putIn(ask, entry, untilOf(entry.from)) };
 }
 
+/** Without its voice, unless that is all that sounds. */
+function hushed(line: Line): Line {
+  const rest = without(line.stack, 'voice');
+  return isSilent(rest) ? line : { ...line, stack: rest };
+}
+
 function putIn(
-  { state: before, tap, loops, moment }: Ask,
+  { state: before, tap, moment }: Ask,
   { layer, sound, from, bed }: Entry,
   until: Beat,
 ): JamState {
@@ -288,9 +316,7 @@ function putIn(
     asked: [...cut.asked.filter((each) => each.layer !== layer), { tap, layer, from }],
     // The last words are over before a riff begins.
     lines:
-      layer === 'riff' && from > moment.beat
-        ? changeFrom(cut, moment.beat, leaving({ ...cut, holds: others }, 'voice', loops))
-        : cut.lines,
+      layer === 'riff' && from > moment.beat ? changeFrom(cut, moment.beat, hushed) : cut.lines,
   };
   const come = (line: Line): Line => {
     let stack = rival ? without(line.stack, rival) : line.stack;
@@ -325,8 +351,11 @@ function bringIn(ask: Ask, layer: PadLayer): Outcome {
         const fit = all.filter(({ sound }) => !other || !isOneSong(pack, sound, other));
         return fit.length ? fit : all;
       }
-      case 'riff':
-        return only(hand.riffs);
+      case 'riff': {
+        const all = only(hand.riffs);
+        const soonest = Math.min(...all.map((entry) => entry.from));
+        return all.filter((entry) => entry.from === soonest);
+      }
       case 'voice':
         return only(hand.voices);
       default: {
@@ -353,9 +382,8 @@ function putLoop(ask: Ask, sound: SoundId): Outcome {
   if (isIn(state, layer, moment.beat) && (isHere || isOnItsWay))
     return { state: isLate ? state : takeOut(ask, layer) };
   const { hand } = chapterAt(state, openFrom(ask, layer));
-  const own = entryOf(ask, sound);
-  const others = hand.beds.flatMap((bed) => entryOf(ask, sound, bed) ?? []);
-  return choose(ask, (own ? [own] : others).slice(0, 1));
+  const entries = [undefined, ...hand.beds].flatMap((bed) => entryOf(ask, sound, bed) ?? []);
+  return choose(ask, entries.toSorted((a, b) => a.from - b.from).slice(0, 1));
 }
 
 /** A voice of another style, or a riff if none fits. It stays up to a line between two phrases, for 8 bars at least. */
@@ -378,18 +406,12 @@ function callGuest(ask: Ask): Outcome {
     return end - from >= LOOP_BEATS ? end : end + LOOP_BEATS;
   };
   for (const layer of leads) {
-    const from = openFrom(ask, layer);
-    const { style: host, hand } = chapterAt(state, from);
-    const strangers = [...pack.loops.values()].filter(
-      (loop) => loop.layer === layer && loop.style !== host && loops.atHand.has(loop.id),
-    );
-    const dealt = new Set([...hand.voices, ...hand.riffs]);
-    // The one of the hand is decoded already.
-    const inHand = strangers.filter(({ id }) => dealt.has(id) && loops.ready.has(id));
-    for (const guests of [inHand, strangers]) {
-      const entries = guests.flatMap(({ id }) => entryOf(ask, id) ?? []);
-      if (entries.length) return choose(ask, entries, untilOf);
-    }
+    const { style: host } = chapterAt(state, openFrom(ask, layer));
+    const entries = [...pack.loops.values()]
+      .filter((loop) => loop.layer === layer && loop.style !== host && loops.atHand.has(loop.id))
+      .flatMap(({ id }) => entryOf(ask, id) ?? []);
+    // The one of the hand is decoded already, so it comes first.
+    if (entries.length) return choose(ask, entries, untilOf);
   }
   return { state };
 }
@@ -447,10 +469,7 @@ function shifted(state: JamState): JamState {
 // ===== Styles =====
 
 /** The one that the DJ goes to next, as long as it is not on the way. */
-export function plannedAt(
-  { chapters, next }: JamState,
-  now: Beat,
-): Pick<NextChapter, 'style' | 'hand'> {
+function plannedAt({ chapters, next }: JamState, now: Beat): Pick<NextChapter, 'style' | 'hand'> {
   return chapters.find(({ turn, number }) => number > 0 && turn[0] > now) ?? next;
 }
 
@@ -458,7 +477,7 @@ const isTurn = ({ turn: [from, to] }: { turn: readonly [Beat, Beat] }, now: Beat
   from <= now && now < to;
 
 /** The DJ is on the way from one style into the next. */
-export const isTurning = ({ chapters }: JamState, now: Beat): boolean =>
+const isTurning = ({ chapters }: JamState, now: Beat): boolean =>
   chapters.some((chapter) => isTurn(chapter, now));
 
 /** Whether this style is on its way already, by a tap or by the DJ. */

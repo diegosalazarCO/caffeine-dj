@@ -2,7 +2,7 @@
 // style comes next and how, and a tap of the listener always wins.
 import { BAR_BEATS, SAMPLE_RATE, STYLE, type Pack, type SoundId, type StyleId } from './loops.ts';
 import { canOpen, beginChapter, dealAll, writeAhead } from './chapters.ts';
-import { gesturesFrom, scoreFrom, writeClips } from './course.ts';
+import { chapterAt, gesturesFrom, scoreFrom, writeClips } from './course.ts';
 import { openingOf, soundsOf } from './hand.ts';
 import { diceOf, openingStyle } from './journey.ts';
 import type { Night } from './ports.ts';
@@ -143,15 +143,17 @@ export function wantsOf(state: JamState, nowFrame: number): readonly SoundId[] {
     .filter(({ to }) => to === null || to > now)
     .toSorted((a, b) => a.from - b.from)
     .map(({ sound }) => sound);
-  const [last, ...older] = chapters.toReversed();
-  // The one that still plays while the next one is written already. Only a tap can ask for the rest of its hand.
-  const live = older.slice(0, 1).filter(() => last!.from > now);
-  const rooms = [last!.style, next.style].map((style) => STYLE[style].room);
+  const last = chapters.at(-1)!;
+  // The one that still plays while the next one is written already. Only a tap can ask for the rest of its hand, but its
+  // drums have to be there in case the listener takes out everything else.
+  const live = [chapterAt(state, Math.max(0, now))].filter((chapter) => chapter !== last);
+  const rooms = [last.style, next.style].map((style) => STYLE[style].room);
   const effects = [...pack.effects.values()].filter(({ room }) => rooms.includes(room));
   return unique([
     ...written,
+    ...live.flatMap(({ hand }) => hand.drums.slice(0, 1)),
     ...waiting.flatMap(({ sounds }) => sounds),
-    ...soundsOf(pack, last!.hand),
+    ...soundsOf(pack, last.hand),
     ...openingOf(pack, next.hand),
     ...effects.toSorted((a) => (a.room === rooms[0] ? -1 : 1)).map(({ id }) => id),
     ...live.flatMap(({ hand }) => soundsOf(pack, hand)),
