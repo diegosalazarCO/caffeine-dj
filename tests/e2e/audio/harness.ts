@@ -9,6 +9,7 @@ import { MasterRack } from '../../../src/audio/master-rack.ts';
 import { StretchDeck, type Loop } from '../../../src/audio/stretch-deck.ts';
 import type { Segment } from '../../../src/core/deck.ts';
 import type { TrackAnalysis } from '../../../src/core/track.ts';
+import { renderJam, type JamOptions, type JamReport } from './jam.ts';
 import { liveSet, type LiveOptions } from './live.ts';
 import { RATE, renderSet, type SetOptions, type SetReport } from './set.ts';
 import { perform, type Music } from './tracks.ts';
@@ -255,6 +256,13 @@ const harness = {
       url: new URL(file, base).href,
     }));
     return harness.set(name, { ...options, tracks, durationS: minutes * 60 });
+  },
+
+  /** An evening of the live Remixer, offline. The sound arrives as the download `name`. */
+  async jam(name: string, options: JamOptions): Promise<JamReport> {
+    const { channels, report } = await renderJam(options);
+    download(name, channels);
+    return report;
   },
 
   /** A set in real time, started by the next click on Start. */

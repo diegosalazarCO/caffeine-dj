@@ -67,7 +67,7 @@ export interface SetReport {
 }
 
 /** What the session asked of the mixer, and how to wait until it has been done. */
-class Watched implements Mixer {
+export class Watched implements Mixer {
   readonly commands: SoundCommand[] = [];
   readonly mixes: SetMix[] = [];
   /** Which file each deck holds. */
@@ -127,7 +127,7 @@ class Watched implements Mixer {
   }
 }
 
-function nextTask(): Promise<void> {
+export function nextTask(): Promise<void> {
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = () => resolve();
