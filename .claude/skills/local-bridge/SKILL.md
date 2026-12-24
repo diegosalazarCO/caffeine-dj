@@ -39,7 +39,7 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
   MP3 stay as they are. Not Ogg, the PRD's choice: Safari misreads Ogg Opus durations (WebKit bug 293310)
   and older iPhones cannot open it. Changing the container was measured not to move the audio by a single
   sample. Cover art goes beside the file as `.jpg`, because WebM cannot embed it.
-- **Server.** Plain `node:http`, no framework. Six routes do not need one, and framework stream helpers
+- **Server.** Plain `node:http`, no framework. Eight routes do not need one, and framework stream helpers
   leaked file handles in testing when a phone hung up mid-song.
 - **Same origin.** The bridge serves the built site and the library together, so there are no CORS headers
   to get wrong. It listens on `127.0.0.1` only; Tailscale is the way in from the phone.
@@ -59,6 +59,8 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 ```text
 ~/DJ-Crates/                      DJ_CRATES overrides it
 ├── bpm-cache.jsonl               analysis per file, one line each
+├── .pads/                        loops of the live Remixer: pack.json and <id>.webm. No crate
+├── .pads-new/                    the next ones while they are being made. Never served
 └── Friday Night/                 one crate per playlist
     ├── .playlist.json            the playlist's address
     ├── .download-archive.txt     ids already fetched, so a second run downloads nothing
@@ -90,13 +92,30 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
   a better rule needs no new measuring. Many uploaders write "The Song - The Band". `Musicians`, everybody whose own
   uploads are in the library, tells which of the two is the band; without them the first one counts as the band.
 - Write a whole file with `replaceFile`: a temporary file, then a rename.
-- Ignore names starting with a dot (`.DS_Store`, `._Title.webm`) and symbolic links. `sendFile` opens none either.
+- Ignore names starting with a dot (`.DS_Store`, `._Title.webm`) and symbolic links. `openFile` opens no link either, and
+  `sendFile` uses it.
 - The analysis is the core's, run on the samples of `decodeMonoWithLog` from `shared/ffmpeg.ts`, with loudness from ffmpeg's
   `ebur128=peak=true:dualmono=true` (without `dualmono`, mono files read 3 LU too quiet). Digital silence measures
   minus infinity, which JSON turns into `null`. The Mac and the scripts must
   agree on where a beat is, so never write a second analyser here.
 - Types and validators for the API live in `src/core/bridge-api.ts`, so the site and the bridge cannot
-  drift apart.
+  drift apart. Those of the loops are in `src/core/jam/loops.ts`.
+
+## Loops of the live Remixer
+
+A tool outside this repository cuts them and writes `.pads`. Here only `pads.ts` knows the folder, and it only reads.
+
+- `GET api/pads` answers `pack.json` as it is. `null` with 200 means that there is none, or none that `parsePack` can use, and
+  then the studio's window says so. A 404 would look like a broken Mac to the site. A music folder that is gone is a 500 with a
+  sentence, so the phone tries again instead of going back to the recorded remixes.
+- `GET api/pads/:id` answers a sound, only for an id that `parsePack` finds in the pack. It goes out as `immutable`, so a phone
+  keeps it for a year and never asks again. That is right only because the id is a hash of the file: **another content needs
+  another id**. Tracks can be replaced under their id, and keep `no-cache`.
+- The pack is read again when the inode, size or date of `pack.json` changes. So a new one is written to `.pads-new` and
+  renamed. A rename cannot replace a folder with files in it: move the old one away first, then rename, then delete it.
+- `.pads` has to be a real folder. Behind a link it would escape the quota, so it counts as no pack.
+- The dot keeps it out of `listCrates`, and with that out of the crates, the measuring and every sync. The quota counts it.
+  `pads.test.ts` proves each of these. No crate can be called `.pads`, because a new name starts with a letter or a number.
 
 ## Security rules, each with a test
 
@@ -107,8 +126,9 @@ default,-generic`, or yt-dlp will fetch any address it is given, including ones 
 3. Check the `Host` header against a short list. That stops a hostile website from reaching the bridge
    through DNS tricks.
 4. Every write needs an allowed `Origin` and `Content-Type: application/json`.
-5. Never take a file path from a request. Tracks have opaque ids. A crate name is that of a folder `listCrates` has
-   found, or passes `normalizeCrateName`. An address read back from `.playlist.json` passes `checkPlaylistUrl` again.
+5. Never take a file path from a request. Tracks have opaque ids, and a loop has to be in the pack. A crate name is
+   that of a folder `listCrates` has found, or passes `normalizeCrateName`. An address read back from `.playlist.json`
+   passes `checkPlaylistUrl` again.
    No answer contains a path of the Mac either, so a `Problem` that the page can show names none.
 6. Never use Tailscale Funnel, which would publish the library to the internet. Refuse to start if it is
    on, and refuse any request that carries `Tailscale-Funnel-Request`.
