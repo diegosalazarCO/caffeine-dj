@@ -694,6 +694,21 @@ describe('a change of DJ', () => {
     await studio.until(() => placeOf(far) === 'here', 30);
   });
 
+  it('waits for the next song when Build was about to drop into it', async () => {
+    for (const heldS of [0.3, 1, 1.7, 2.6]) {
+      const studio = await playingSongs();
+      const { booth } = studio;
+      const { found, look } = listenTo(studio);
+      booth.holdBuild(true);
+      await studio.wait(heldS, look);
+      booth.mixNext();
+      await studio.choose(true);
+      await studio.wait(25, look);
+      expect(found, `after ${heldS} s`).toMatchObject({ silences: [], songs: 0 });
+      expect(found.loops).toBeGreaterThan(0);
+    }
+  });
+
   it('that is taken back while the first song loads lets the band play on', async () => {
     const studio = await playing();
     studio.mac.songS = 5;

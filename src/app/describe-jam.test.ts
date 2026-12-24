@@ -69,7 +69,7 @@ const jam = (change: Partial<JamState> = {}): JamState => ({
     ['metal', metal],
     ['cumbia', cumbia],
   ]),
-  ...{ waiting: [], lines: [] },
+  ...{ waiting: [], asked: [], lines: [] },
   clips: band(rock, 0),
   ...change,
 });

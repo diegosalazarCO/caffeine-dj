@@ -403,8 +403,9 @@ export class Booth implements Runner, Board {
     }
     if (phase !== 'IDLE') {
       if (live && !(this.isSettled && jam.isHeld && session.canLeave && !this.isRinging)) return;
-      // A roll would go on over the first loops.
+      // A roll would go on over the first loops. Without it the next song can come in at once, and then it is too late.
       session.holdBuild(false);
+      if (live && !session.canLeave) return;
       this.fadeFromS = live ? this.nowS() : null;
       void session.leave().then(() => this.act());
       this.open(jam);
