@@ -1,7 +1,23 @@
 // Whether two drummers play together, heard in the sound itself and not in what the analyser says about it.
-import { roundTo } from '../../src/core/lib/stats.ts';
+import { energyRise } from '../../scripts/grid-check.ts';
+import { mean, roundTo } from '../../src/core/lib/stats.ts';
 import type { Mix } from '../../src/core/plan.ts';
 
+/** Strokes come some milliseconds early or late, and only pile up when they are blurred by as much. */
+const BLUR_MS = 5;
+/**
+ * A stroke is meant to be on the beat when it is no further away than this part of one. A quarter of a beat away it is
+ * a rhythm of its own, and two rhythms may interlock.
+ */
+const ON_BEAT = 0.2;
+/** Of two places where strokes pile up the nearer one counts, unless the other pile is up to this share higher. */
+const NEARER = 0.5;
+/** Clear strokes pile up this many times as high as the average place, and in every other bar at the same place. */
+const CLEAR = 3;
+const SAME_PLACE_MS = 10;
+const BAR = 4;
+
+const RATE = 48_000;
 const HOP_S = 0.002;
 /** Strokes this far apart are one stroke for this purpose. */
 const BLUR_HOPS = 3;
@@ -31,9 +47,9 @@ function attacks(samples: Float32Array, rate: number, fromS: number, toS: number
 }
 
 export interface Flam {
-  /** How late the second song is where their strokes agree best, up to a quarter of a beat. */
-  readonly ms: number;
-  /** How well they agree there, from 0 to 1. Without drums in one of them it is small, and `ms` means nothing. */
+  /** How much later than the first song the second one has its strokes. Left out when one of them has no clear ones. */
+  readonly ms?: number;
+  /** How well all their attacks agree, from 0 to 1, up to a quarter of a beat apart. */
   readonly peak: number;
   /**
    * They agree better still about half a beat away. That is a grid on the wrong half of the beat, or only an off-beat
@@ -42,12 +58,52 @@ export interface Flam {
   readonly halfBeatPeak?: number;
 }
 
+/** How often and how hard something starts at every millisecond from half a beat before the beats to half a beat after. */
+function pileUp(rise: Float64Array, beatsS: readonly number[], halfMs: number): Float64Array {
+  return Float64Array.from({ length: 2 * halfMs + 1 }, (_, at) => {
+    let sum = 0;
+    for (const beatS of beatsS) {
+      const ms = Math.round(1000 * beatS) - halfMs + at;
+      for (let k = -BLUR_MS; k <= BLUR_MS; k++)
+        sum += (BLUR_MS + 1 - Math.abs(k)) * (rise[ms + k] ?? 0);
+    }
+    return sum;
+  });
+}
+
+/** How many milliseconds after the beats a song has its strokes, or null when it has no clear ones near them. */
+function lateness(samples: Float32Array, beatsS: readonly number[]): number | null {
+  const rise = energyRise(samples).map((louder) => Math.max(0, louder));
+  const beatMs = (1000 * (beatsS.at(-1)! - beatsS[0]!)) / (beatsS.length - 1);
+  const [halfMs, reachMs] = [Math.round(beatMs / 2), Math.round(ON_BEAT * beatMs)];
+  const top = (pile: Float64Array) => {
+    const heightAt = (ms: number) => pile[halfMs + ms]! * (1 - (NEARER * Math.abs(ms)) / reachMs);
+    let best = 0;
+    for (let ms = -reachMs; ms <= reachMs; ms++) if (heightAt(ms) > heightAt(best)) best = ms;
+    return best;
+  };
+  const pile = pileUp(rise, beatsS, halfMs);
+  const lateMs = top(pile);
+  const [even, odd] = [0, 1].map((turn) =>
+    top(
+      pileUp(
+        rise,
+        beatsS.filter((_, i) => Math.floor(i / BAR) % 2 === turn),
+        halfMs,
+      ),
+    ),
+  );
+  const isClear =
+    pile[halfMs + lateMs]! >= CLEAR * mean(pile) && Math.abs(even! - odd!) <= SAME_PLACE_MS;
+  return isClear ? lateMs : null;
+}
+
+/** `decks` has the sound of each at 48 kHz, from the start of the set. */
 export function flamOf(
   decks: readonly [Float32Array, Float32Array],
-  rate: number,
   { startS, endS, beatTimesS }: Mix,
 ): Flam | null {
-  const [a, b] = decks.map((samples) => attacks(samples, rate, startS, endS)) as [
+  const [a, b] = decks.map((samples) => attacks(samples, RATE, startS, endS)) as [
     Float64Array,
     Float64Array,
   ];
@@ -55,18 +111,18 @@ export function flamOf(
   if (!norm) return null;
   const beatS = (endS - startS) / (beatTimesS.length - 1);
   const reach = Math.round(beatS / 2 / HOP_S);
-  let near = { ms: 0, peak: -1 };
-  let far = -1;
+  let [near, far] = [-1, -1];
   for (let lag = -reach; lag <= reach; lag++) {
     let sum = 0;
     for (let i = Math.max(0, -lag); i < Math.min(a.length, a.length - lag); i++)
       sum += a[i]! * b[i + lag]!;
-    const peak = sum / norm;
-    if (Math.abs(lag) > reach / 2) far = Math.max(far, peak);
-    else if (peak > near.peak) near = { ms: lag * HOP_S * 1000, peak };
+    if (Math.abs(lag) > reach / 2) far = Math.max(far, sum / norm);
+    else near = Math.max(near, sum / norm);
   }
+  const [first, second] = decks.map((samples) => lateness(samples, beatTimesS.slice(0, -1)));
   return {
-    ...{ ms: Math.round(near.ms), peak: roundTo(near.peak, 2) },
-    ...(far > near.peak && { halfBeatPeak: roundTo(far, 2) }),
+    ...(first != null && second != null && { ms: second - first }),
+    peak: roundTo(near, 2),
+    ...(far > near && { halfBeatPeak: roundTo(far, 2) }),
   };
 }

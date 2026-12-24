@@ -24,8 +24,10 @@ import { playSet, readLibrary, type Song } from './simulate.ts';
 /** Bars of the first song before its mix. */
 const LEAD_BARS = 24;
 const RATE = 48_000;
-/** Strokes that agree less than this are no drums, or not of both songs. */
+/** Attacks that agree less than this are not of drums, or not in both songs. */
 const AUDIBLE_PEAK = 0.15;
+/** Two strokes further apart than this are heard as two. */
+const TIGHT_MS = 20;
 
 interface Pair {
   readonly from: string;
@@ -121,7 +123,7 @@ function scoreMix(
   const during: Span = [startS + 1, endS + 2];
   const levels = heard(during);
   const [before, after] = alone.map((span) => median(heard(span))) as [number, number];
-  const flam = plan.beatMatched && flamOf([wav[2]!, wav[3]!], RATE, mix);
+  const flam = plan.beatMatched && flamOf([wav[2]!, wav[3]!], mix);
   return {
     ...{ pair, style: plan.style, lengthS: roundTo(endS - startS, 1) },
     dipLu: roundTo(Math.min(0, Math.min(...levels) - Math.min(before, after)), 1),
@@ -134,20 +136,13 @@ function scoreMix(
   };
 }
 
-/** The flam of a mix in which the drums of both songs are heard. */
-const drumsOf = ({ flam }: MixScore) =>
-  flam && Math.max(flam.peak, flam.halfBeatPeak ?? 0) > AUDIBLE_PEAK ? flam : undefined;
-
 /** 0 is perfect in each of them. */
 const FAULTS: Readonly<Record<string, (score: MixScore) => number | undefined>> = {
   'dip LU': ({ dipLu }) => -dipLu,
   'hole LU': ({ holeLu }) => holeLu && -holeLu,
   'bump LU': ({ bumpLu }) => bumpLu,
   'step LU': ({ stepLu }) => Math.abs(stepLu),
-  'flam ms': (score) => {
-    const drums = drumsOf(score);
-    return drums && Math.abs(drums.ms);
-  },
+  'flam ms': ({ flam }) => flam?.ms && Math.abs(flam.ms),
 };
 
 /** The worst is what one mix in ten reaches. */
@@ -159,12 +154,16 @@ function summary(scores: readonly MixScore[]): Record<string, number> {
     numbers[`${name}, median`] = roundTo(quantile(values, 0.5), 1);
     numbers[`${name}, worst`] = roundTo(quantile(values, 0.9), 1);
   }
-  const drums = scores.flatMap((score) => drumsOf(score) ?? []);
-  if (drums.length) {
-    numbers['drums heard in both'] = drums.length;
-    numbers['tight, %'] = roundTo(100 * mean(drums.map(({ ms }) => Number(Math.abs(ms) <= 20))), 0);
-    numbers['maybe half a beat off'] = drums.filter(({ halfBeatPeak }) => halfBeatPeak).length;
+  const flams = scores.flatMap(({ flam }) => flam ?? []);
+  const apartMs = flams.flatMap(({ ms }) => (ms === undefined ? [] : Math.abs(ms)));
+  if (apartMs.length) {
+    numbers['drums clear in both'] = apartMs.length;
+    numbers['tight, %'] = roundTo(100 * mean(apartMs.map((ms) => Number(ms <= TIGHT_MS))), 0);
   }
+  if (flams.length)
+    numbers['maybe half a beat off'] = flams.filter(
+      ({ halfBeatPeak = 0 }) => halfBeatPeak > AUDIBLE_PEAK,
+    ).length;
   return numbers;
 }
 
