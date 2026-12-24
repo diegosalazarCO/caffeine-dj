@@ -95,6 +95,19 @@ the leg that stands on the ball of its foot, with thinner lines, and suggested t
   their cable.
 - **The leg waits for slow speakers.** Bluetooth can be 0.2 s behind, and the leg moves when the sound is heard, as far as
   the browser knows that delay. Safari may not say it, and then the leg is a little early.
+- **There is a second figure: two crossed legs that sit.** The owner asked for it on 2026-12-24, with a picture of such legs:
+  "the same kind of lines of our original leg animation, the waves keep following the music, consider some realistic
+  shape 5 fingers and female feminine, the movements the posture should keep the same just smooth movements of feet with
+  the tempo / drum bass". So the pose never changes. The foot in the air comes down on every beat and the one below it on
+  every other, a kick gives both a soft blow and the bass holds them down. In a song above 132 BPM both take twice as
+  long, or they would tremble. That picture is a reference too: the legs are a body of their own, with five toes on each foot,
+  and it is not in this repository. On a phone they are as wide as the page, so they do not reach the top of it as the one
+  leg does, and the words of the pad stand at its lower edge, as a foot is in the corner where they are otherwise.
+- **Both figures are the same machine.** A figure is a `Design`: its legs, the cables on them, how they stand and how they
+  dance. What a leg hears, how its cables open and how a mix goes over is the same code. New is only that one leg can lie in
+  front of another: its skin is painted in the colour of the page and hides what is behind it.
+- **The listener chooses the figure**, in the settings of the studio, which remembers it, and below the songs of the demo.
+  The first leg is there until somebody does. Where no figure can be drawn, there is nothing to choose.
 - **Not corrected:** the slowing down in a brake cut, where its dance goes on at full speed for that one bar.
 
 ## Latina

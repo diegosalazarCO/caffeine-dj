@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DeckView } from '../../app/view.ts';
+import type { TrackProfile } from '../../core/profile.ts';
 import type { Movement } from './dance.ts';
 import { Dancer, type Look } from './dancer.ts';
 
@@ -112,6 +113,86 @@ describe('a song with a clear beat', () => {
     const turns = dance(awake(), alone, 2000, 18_000).map(({ movement }) => movement.turn);
     expect(Math.max(...turns)).toBeGreaterThan(19);
     expect(Math.min(...turns)).toBeLessThan(-19);
+  });
+});
+
+describe('feet in the air', () => {
+  /** When a foot is down, in beats of a song that goes this fast. */
+  const lowsAt = (bpm: number, foot: 'nod' | 'slowNod') => {
+    const beatMs = 60_000 / bpm;
+    const look = (ms: number) => ({ ...alone(ms), live: deck('one', ms / beatMs, { bpm }) });
+    const frames = dance(awake(look), look, 2000, 12_000);
+    return frames
+      .filter(({ movement }, i) => {
+        const at = movement[foot];
+        return at < frames[i - 1]?.movement[foot]! && at <= frames[i + 1]?.movement[foot]!;
+      })
+      .map(({ ms }) => ms / beatMs);
+  };
+  const paceOf = (lows: readonly number[]) => (lows.at(-1)! - lows[0]!) / (lows.length - 1);
+
+  it('come down with every beat, and the one below with every other', () => {
+    const lows = lowsAt(120, 'nod');
+    for (const beat of lows) expect(Math.abs(beat - Math.round(beat))).toBeLessThan(0.05);
+    expect(paceOf(lows)).toBeCloseTo(1, 1);
+    expect(paceOf(lowsAt(120, 'slowNod'))).toBeCloseTo(2, 1);
+  });
+
+  it('take two beats in a fast song, or they would tremble', () => {
+    expect(paceOf(lowsAt(174, 'nod'))).toBeCloseTo(2, 1);
+    expect(paceOf(lowsAt(174, 'slowNod'))).toBeCloseTo(4, 1);
+  });
+
+  it('take their pace from the song itself, though a mix brings it in at the tempo of the last one', () => {
+    /** The first song goes at 120 BPM, and so does the next one as long as they are mixed. */
+    const paceAfterMix = (bpm: number) => {
+      const profile = { grid: { bpm } } as TrackProfile;
+      const other = (beat: number, heard: number) => {
+        const { track, ...heardNow } = deck('other', beat, { bpm: heard });
+        return { ...heardNow, track: { ...track, profile } };
+      };
+      const mixed = (ms: number): Look => ({
+        ...{ phase: 'TRANSITIONING', live: alone(ms).live },
+        ...{ next: other(ms / BEAT_MS, 120), mix: mixFrom(2000, ms) },
+      });
+      const beatAt = (ms: number) => 20 + ((ms - 10_000) * bpm) / 60_000;
+      const after = (ms: number): Look => ({ ...alone(ms), live: other(beatAt(ms), bpm) });
+      const dancer = awake();
+      dance(dancer, mixed, 2000, 10_000);
+      const frames = dance(dancer, after, 10_000, 20_000);
+      const lows = frames.filter(({ movement }, i) => {
+        const before = frames[i - 1]?.movement.nod ?? 0;
+        return movement.nod < before && movement.nod <= (frames[i + 1]?.movement.nod ?? 1);
+      });
+      return paceOf(lows.map(({ ms }) => beatAt(ms)));
+    };
+    expect(paceAfterMix(174)).toBeCloseTo(2, 1);
+    expect(paceAfterMix(100)).toBeCloseTo(1, 1);
+  });
+
+  it('do not jump when the tempo of a song passes the one from which they take two beats', () => {
+    // It goes up from 131 to 133 BPM within ten seconds.
+    const bpmAt = (ms: number) => 131 + ms / 5000;
+    const beatAt = (ms: number) => (131 * ms + (ms * ms) / 10_000) / 60_000;
+    const faster = (ms: number) => ({
+      ...alone(ms),
+      live: deck('one', beatAt(ms), { bpm: bpmAt(ms) }),
+    });
+    const frames = dance(awake(faster), faster, 2000, 10_000).map(({ movement }) => movement);
+    expect(largestStep(frames.map(({ nod }) => nod))).toBeLessThan(0.2);
+    expect(largestStep(frames.map(({ roll }) => roll))).toBeLessThan(0.15);
+  });
+
+  it('swing to one side and to the other in each bar', () => {
+    const rolls = dance(awake(), alone, 2000, 4000).map(({ movement }) => movement.roll);
+    expect(Math.max(...rolls)).toBeGreaterThan(0.9);
+    expect(Math.min(...rolls)).toBeLessThan(-0.9);
+  });
+
+  it('move slowly and softly when a song has no clear beat', () => {
+    const nods = dance(awake(calm), calm, 2000, 12_000).map(({ movement }) => movement.nod);
+    expect(Math.max(...nods)).toBeGreaterThan(0.2);
+    expect(largestStep(nods)).toBeLessThan(0.02);
   });
 });
 

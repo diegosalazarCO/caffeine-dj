@@ -8,6 +8,8 @@ export interface Choices {
   readonly wish?: Wish;
   readonly leaving?: Leaving;
   readonly preset?: Preset;
+  /** The name of the figure behind the player. Only the interface knows which there are. */
+  readonly figure?: string;
 }
 
 const KEY = 'caffeine-dj.choices';
@@ -18,9 +20,12 @@ const PRESETS: readonly Preset[] = ['auto', 'blend', 'sweep', 'glitch'];
 export function createSettings() {
   let saved: string | null = null;
   return {
-    /** Leaves out whatever this version of the app does not know, such as a mood that is gone. */
+    /**
+     * Leaves out whatever this version of the app does not know, such as a mood that is gone. Only the interface can say
+     * that of a figure.
+     */
     load(): Choices {
-      const { wish, leaving, style, preset } = read();
+      const { wish, leaving, style, preset, figure } = read();
       const { on, aside } = fieldsOf(fieldsOf(wish).section);
       return {
         wish: {
@@ -29,11 +34,12 @@ export function createSettings() {
         },
         ...only('leaving', LEAVINGS, leaving),
         ...only('preset', PRESETS, style ?? chosenBefore(preset)),
+        ...(typeof figure === 'string' && { figure }),
       };
     },
     /** Cheap to call with every change of the session. */
-    save({ wish, leaving, preset }: Choices) {
-      const text = JSON.stringify({ wish, leaving, style: preset });
+    save({ wish, leaving, preset, figure }: Choices) {
+      const text = JSON.stringify({ wish, leaving, style: preset, figure });
       if (text === saved) return;
       saved = text;
       try {

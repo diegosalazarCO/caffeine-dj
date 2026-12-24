@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { rippleOf, STILL, TURN, waveOf, type Movement } from './dance.ts';
+import type { Design } from './design.ts';
 import { Figure } from './figure.ts';
+import { FIGURES } from './figures.ts';
+import { ONE_LEG } from './one-leg.ts';
 import { CABLES, PARTS, PIECE, POINT, STYLE, type Scene } from './scene.ts';
 import {
   danceAt,
@@ -16,18 +19,25 @@ import {
   SILENCE,
   Strikes,
   TIGHT_ROOMS,
+  toesOf,
 } from './testing.ts';
 
 /** A figure that has gone at once to one movement, without a sound. */
-function posed(room: (typeof ROOMS)[number], movement: Partial<Movement>): Figure {
-  const figure = new Figure(room);
+function posed(
+  room: (typeof ROOMS)[number],
+  movement: Partial<Movement>,
+  design: Design = ONE_LEG,
+): Figure {
+  const figure = new Figure(room, design);
   figure.move({ ...STILL, energy: 1, ...movement }, SILENCE, 0);
   return figure;
 }
-const marksIn = (room: (typeof ROOMS)[number], movement: Partial<Movement> = {}) =>
-  marksOf(posed(room, movement).scene);
+/** As far to one side, and as far up, as a figure ever goes: those that turn and tap, and those that move their feet. */
+const FURTHEST: readonly Partial<Movement>[] = [-1, 0, 1].flatMap((side) =>
+  [0, 1].map((up) => ({ turn: side * TURN, roll: side, lift: up, nod: up, slowNod: up })),
+);
 
-function expectInside(scene: Scene, room: (typeof ROOMS)[number]): void {
+function expectInside(scene: Scene, room: (typeof ROOMS)[number], sparesWords = true): void {
   const { box } = scene;
   const marks = marksOf(scene);
   const across = (sign: 1 | -1) => extentOf(marks.map(({ x, half }) => x + sign * half));
@@ -37,6 +47,7 @@ function expectInside(scene: Scene, room: (typeof ROOMS)[number]): void {
   expect(across(1).to).toBeLessThan(Math.min(room.width, box.x + box.width));
   expect(up(-1).from).toBeGreaterThan(Math.max(0, box.y));
   expect(up(1).to).toBeLessThan(Math.min(room.height, box.y + box.height));
+  if (!sparesWords) return;
   const besideWords = marks.filter(({ y }) => y > room.handle + 10 && y < room.handle + 88);
   // The lines that a strike throws off are held right there.
   expect(extentOf(besideWords.map(({ x, half }) => x + half)).to).toBeLessThan(
@@ -44,33 +55,37 @@ function expectInside(scene: Scene, room: (typeof ROOMS)[number]): void {
   );
 }
 
-describe.each(ROOMS)('on $on', (room) => {
-  it('fits, also while it turns and taps, and leaves the corner below the handle free for words', () => {
-    for (const turn of [-TURN, 0, TURN])
-      for (const lift of [0, 1]) expectInside(posed(room, { turn, lift }).scene, room);
+const EVERYWHERE = FIGURES.flatMap(({ label, design }) =>
+  ROOMS.map((room) => ({ label, on: room.on, room, design })),
+);
+describe.each(EVERYWHERE)('$label on $on', ({ room, design }) => {
+  it('fits however it moves, and leaves free what the words of the pad need', () => {
+    for (const movement of FURTHEST)
+      expectInside(posed(room, movement, design).scene, room, design.sparesWords);
   });
 
   it('fits with the strongest wave, the strongest sound and its loose cables thrown the furthest', () => {
     // At this pace the loose cables swing further with each strike.
     for (const everyS of [0.47, 0.95]) {
-      const figure = new Figure(room);
+      const figure = new Figure(room, design);
       play(figure, new Strikes(everyS), 4, (nowS) => {
-        if (Math.round(nowS * 60) % 6 === 0) expectInside(figure.scene, room);
+        if (Math.round(nowS * 60) % 6 === 0) expectInside(figure.scene, room, design.sparesWords);
       });
     }
   });
 
-  it('is as high as the page, and stands in the middle of it', () => {
-    const marks = marksIn(room);
+  it('is as high as the page or as wide, and stands in the middle of it', () => {
+    const marks = marksOf(posed(room, {}, design).scene);
     const [across, up] = [extentOf(marks.map(({ x }) => x)), extentOf(marks.map(({ y }) => y))];
-    expect(up.to - up.from).toBeGreaterThan(0.87 * room.height);
+    const isWide = !design.sparesWords && across.to - across.from > 0.85 * room.width;
+    if (!isWide) expect(up.to - up.from).toBeGreaterThan(0.87 * room.height);
     expect(Math.abs((across.from + across.to) / 2 - room.width / 2)).toBeLessThan(
       0.08 * room.width,
     );
   });
 
   it('has lines that can still be seen, fine and strong ones', () => {
-    const { styles, pieces } = posed(room, {}).scene;
+    const { styles, pieces } = posed(room, {}, design).scene;
     const halves = [];
     for (let i = 1; i < pieces.length; i += PIECE)
       if (styles[pieces[i]! * STYLE]! < PARTS.jack) halves.push(styles[pieces[i]! * STYLE + 1]!);
@@ -80,7 +95,7 @@ describe.each(ROOMS)('on $on', (room) => {
   });
 
   it('gives the painter only what is there', () => {
-    const { points, styles, pieces } = new Figure(room).scene;
+    const { points, styles, pieces } = new Figure(room, design).scene;
     expect(points.length / POINT).toBeLessThan(65_536);
     for (let i = 0; i < pieces.length; i += PIECE) {
       const [first, style] = [pieces[i]!, pieces[i + 1]!];
@@ -91,16 +106,40 @@ describe.each(ROOMS)('on $on', (room) => {
   });
 });
 
-it.each(TIGHT_ROOMS)('fits through a whole mix on $on', (room) => {
-  const figure = new Figure(room);
-  const movementAt = (nowS: number) => ({
-    ...danceAt(2 * nowS),
-    ...{ next: danceAt(2 * nowS, 'saints').live, mixed: Math.min(1, nowS / 6) },
+describe.each(FIGURES)('$label', ({ design }) => {
+  it.each(TIGHT_ROOMS)('fits through a whole mix on $on', (room) => {
+    const figure = new Figure(room, design);
+    const movementAt = (nowS: number) => ({
+      ...danceAt(2 * nowS),
+      ...{ next: danceAt(2 * nowS, 'saints').live, mixed: Math.min(1, nowS / 6) },
+    });
+    const look = (nowS: number) => {
+      if (Math.round(nowS * 60) % 6 === 0) expectInside(figure.scene, room, design.sparesWords);
+    };
+    play(figure, new Strikes(0.5), 6.5, look, { movementAt });
   });
-  const look = (nowS: number) => {
-    if (Math.round(nowS * 60) % 6 === 0) expectInside(figure.scene, room);
-  };
-  play(figure, new Strikes(0.5), 6.5, look, { movementAt });
+
+  it('keeps its toes in a high window on a large screen, where they swing the furthest', () => {
+    const room = { width: 1200, height: 2200, handle: 1430 };
+    const figure = new Figure(room, design);
+    play(figure, new Strikes(0.5), 8, () => {
+      const across = marksOf(figure.scene).flatMap(({ x, half }) => [x - half, x + half]);
+      const { from, to } = extentOf(across);
+      expect(from).toBeGreaterThan(0);
+      expect(to).toBeLessThan(room.width);
+    });
+  });
+
+  it('has more cables on a Mac than on a phone', () => {
+    const cables = (room: (typeof ROOMS)[number]) => {
+      const { styles } = new Figure(room, design).scene;
+      return Array.from({ length: styles.length / STYLE }, (_, i) => styles[i * STYLE]!).filter(
+        (kind) => kind < PARTS.jack,
+      ).length;
+    };
+    expect(cables(PHONE)).toBeGreaterThan(40);
+    expect(cables(MAC)).toBeGreaterThan(cables(PHONE) + 10);
+  });
 });
 
 it('stays large in a window beside another one, where it has no room beside the words', () => {
@@ -121,29 +160,7 @@ it('stays large in a window beside another one, where it has no room beside the 
   }
 });
 
-it('has more cables on a Mac than on a phone', () => {
-  const cables = (room: (typeof ROOMS)[number]) => {
-    const { styles } = new Figure(room).scene;
-    return Array.from({ length: styles.length / STYLE }, (_, i) => styles[i * STYLE]!).filter(
-      (kind) => kind < PARTS.jack,
-    ).length;
-  };
-  expect(cables(PHONE)).toBeGreaterThan(40);
-  expect(cables(MAC)).toBeGreaterThan(cables(PHONE) + 10);
-});
-
 describe('the leg', () => {
-  /** The grips of the toes, the big one first. */
-  const toesOf = ({ points, styles, pieces }: Scene) => {
-    const toes = [];
-    for (let i = pieces.length - PIECE; i >= 0; i -= PIECE)
-      if (styles[pieces[i + 1]! * STYLE] === PARTS.grip) {
-        const at = pieces[i]! * POINT;
-        toes.push({ x: points[at]!, y: points[at + 1]!, half: points[at + 4]! });
-      }
-    return toes;
-  };
-
   it('has five plugs for toes, the big one first', () => {
     const halves = toesOf(new Figure(PHONE).scene).map(({ half }) => half);
     expect(halves).toHaveLength(5);

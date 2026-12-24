@@ -27,6 +27,9 @@ export const PARTS = {
   socket: 17,
 } as const;
 
+/** The skin of a leg: the page between its two edges, which hides what is behind it. */
+export const SKIN = 20;
+
 /**
  * How far each part reaches beyond its point, in heights. The cable comes in at the point, from behind, except for
  * a bead and a ring, which sit around it and reach as far to both sides.
@@ -60,6 +63,8 @@ export interface Scene {
    * A part has two: x, y and the direction it points in (a unit vector), then half its height, how long
    * it looks from here (1 is its full length), 0 and 0.
    *
+   * The skin has one for each row: x and y of the one edge, and then of the other.
+   *
    * Where the half width or height is 0 or less, nothing shows, not even a gap.
    */
   readonly points: Float32Array;
@@ -74,7 +79,7 @@ export interface Scene {
   readonly styles: Float32Array;
   /**
    * From back to front: the first point and the style of each. A piece of a cable takes four points in a row,
-   * a part two.
+   * a part or a piece of skin two.
    */
   readonly pieces: Uint16Array;
 }

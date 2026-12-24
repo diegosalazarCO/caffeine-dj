@@ -1,144 +1,85 @@
-// The figure behind the player: a woman's leg and foot made of audio cables, which dances to the beat and plays what
-// it hears. It keeps all points in one list of numbers, and moves them for each picture.
-import { partWay } from '../../core/lib/share.ts';
-import { Aside } from './aside.ts';
-import { Body, type Bend } from './body.ts';
-import { bowsOf, gapsOf } from './bows.ts';
-import { COMPOSITION, OUTLINE, type Kind, type Spec } from './cables.ts';
+// The figure behind the player: a woman's leg and foot made of audio cables, or two of them, which dance to the beat and
+// play what they hear. It keeps all points in one list of numbers, and moves them for each picture.
 import type { Movement } from './dance.ts';
+import type { Design, Layer } from './design.ts';
 import { Handover } from './handover.ts';
-import { Hanging, roomFor } from './hang.ts';
-import { chance, layCables, type Cable } from './lay.ts';
-import { Placer } from './place.ts';
-import { partsOf, Plugs, type Part } from './plugs.ts';
+import { chance } from './lay.ts';
+import { layLimb, Limb, type Laid } from './limb.ts';
+import { ONE_LEG } from './one-leg.ts';
+import type { Part } from './plugs.ts';
 import { boxOf, wallsOf, type Room } from './room.ts';
-import { CABLES, PIECE, POINT, STYLE, type Scene } from './scene.ts';
-import { ROWS, TOES } from './shape.ts';
-import { Rings } from './rings.ts';
-import { RUN_S, Sounds, type Ears } from './sounds.ts';
-import { standIn } from './stand.ts';
-import { Spring, stepsIn } from './swing.ts';
-import { Ties } from './ties.ts';
+import { PIECE, POINT, SKIN, STYLE, type Scene } from './scene.ts';
+import { PLACES, ROWS } from './shape.ts';
+import { Sounds, type Ears } from './sounds.ts';
 
-/** The strongest kick makes the hip give way at this speed, in centimetres a second, and it springs back. */
-const HIP = { speed: 17, hz: 2.6, damping: 0.42 };
-/** The toes are five keys, from the bass in the big one to the treble. They bend by so many degrees, one after the other. */
-const KEYS = {
-  ...{ voices: [0, 3, 5, 7, 10], bend: 8, hz: 5.5, damping: 0.5, laterS: 0.03 },
-  /** The one with the loudest voice goes down the furthest, or they would look like one foot that taps. */
-  apart: 1.3,
-  /** A sound as loud as this presses a toe all the way down. */
-  full: 0.77,
-};
-/** In a mix a plug that arrives in its toe gives that a blow of this speed, and the toe answers with all it has. */
-const LANDS = 58;
-/** The last cable that is pulled out in a mix. */
-const LAST_TURN = Math.max(...COMPOSITION.map(({ turn = 0 }) => turn));
-/** How the painter draws each kind, and how wide the page shows beside it, in pixels. */
-const LOOKS: Record<Kind, { readonly kind: number; readonly gap: number }> = {
-  strong: { kind: CABLES.strong, gap: 1.15 },
-  middle: { kind: CABLES.plain, gap: 0.75 },
-  hair: { kind: CABLES.plain, gap: 0.6 },
-  rope: { kind: CABLES.rope, gap: 1.25 },
-  braid: { kind: CABLES.braid, gap: 1.25 },
-  thrown: { kind: CABLES.plain, gap: 0.6 },
-};
-/** The turns of a coil lie so close together that a wider gap would hide each behind the next. */
-const COILED = { kind: CABLES.plain, gap: 0.3 };
-/** A whole turn of a rope and of a sleeve is so long, in halves of its width. */
-const PITCH: Partial<Record<Kind, number>> = { rope: 6.6, braid: 8.1 };
-/** How fast a rope turns, in turns a second: a little always, and more in its voice. A sleeve has many wires. */
-const TWIST = { always: 0.1, more: 1.1, sleeve: 0.25 };
+/** The first row that is not above a place. Skin that began any higher would cut into the cables of the layer above it. */
+const firstRow = (place: number) => PLACES.findIndex((s) => s >= place);
+
+/** The skin of one layer: whose it is, its first row, and where its points begin. */
+interface Skin {
+  readonly limb: Limb;
+  readonly row: number;
+  readonly point: number;
+}
 
 export class Figure {
   readonly scene: Scene;
-  private readonly body: Body;
-  private readonly cables: readonly Cable[];
-  private readonly hanging: readonly Hanging[];
-  private readonly plugs: Plugs;
+  private readonly limbs: readonly Limb[];
+  private readonly skins: readonly Skin[];
   private readonly sounds = new Sounds();
   private readonly handover: Handover;
-  private readonly placer: Placer;
-  private readonly outline: readonly [front: Cable, back: Cable];
-  private readonly aside: Aside;
-  private readonly ties: Ties;
-  private readonly rings: readonly [front: Rings, back: Rings];
-  private readonly hip = new Spring(HIP.hz, HIP.damping);
-  /** How strong the kick was a moment ago. */
-  private kick = 0;
-  private readonly keys = TOES.map(() => new Spring(KEYS.hz, KEYS.damping));
-  /** For each toe the strong cable that goes into it. With that one the toe goes over to the next song. */
-  private readonly toeCables: readonly Cable[];
-  /** How strong the voice of each toe is, and how far that has pressed it down. */
-  private readonly heard = new Float64Array(TOES.length);
-  private readonly played = new Float64Array(TOES.length);
-  private readonly bend: Bend & { readonly keys: Float64Array } = {
-    ...{ turn: 0, lift: 0, give: 0, keys: new Float64Array(TOES.length) },
-  };
-  /** How long the leg has danced, in seconds. */
+  /** How long it has danced, in seconds. */
   private timeS = 0;
   private rests = true;
 
-  constructor(room: Room) {
-    const stand = standIn(room, room.handle);
-    const box = boxOf(stand, room);
-    this.body = new Body({ ...stand, x: stand.x - box.x, y: stand.y - box.y });
-    const inRoom = new Body(stand);
-    const specs = COMPOSITION.filter(({ least = 0 }) => stand.scale >= least);
-    const lengths = new Map(
-      specs.filter(({ hangs }) => hangs).map((spec) => [spec, roomFor(spec, inRoom, room)]),
-    );
-    this.body.bend(this.bend);
-    this.cables = layCables(
-      this.body,
-      specs.filter((spec) => lengths.get(spec) !== 0),
-      (spec) => {
-        const long = lengths.get(spec);
-        return long ? gapsOf(bowsOf(spec, long, stand.scale), long) : [];
-      },
-    );
-    const { cables, body } = this;
-    const last = cables.at(-1)!;
-    const firstPart = last.first + last.count + 1;
-    const parts = partsOf(cables, stand.scale);
-    const points = new Float32Array((firstPart + 2 * parts.length) * POINT);
-    const styles = new Float32Array((cables.length + parts.length) * STYLE);
-    this.plugs = new Plugs(parts, stand.scale, points, styles, firstPart, cables.length);
-    for (const { spec, id, half } of cables) {
-      const { kind, gap } = spec.coiled ? COILED : LOOKS[spec.kind];
-      const pitch = PITCH[spec.kind];
-      styles.set([kind, half, gap, chance(id), pitch ? 1 / (pitch * half) : 0], id * STYLE);
+  constructor(room: Room, design: Design = ONE_LEG) {
+    const { legs, layers } = design;
+    const stands = design.standIn(room);
+    const box = boxOf(legs, stands, room);
+    const laid: Laid[] = [];
+    const count = { cables: 0, points: 0, parts: 0 };
+    for (const [i, leg] of legs.entries()) {
+      const one = layLimb(leg, stands[i]!, room, box, count, design.sparesWords);
+      laid.push(one);
+      const last = one.cables.at(-1)!;
+      count.cables += one.cables.length;
+      count.points = last.first + last.count + 1;
+      count.parts += one.parts.length;
     }
-    this.scene = { box, points, styles, pieces: piecesOf(cables, this.plugs, firstPart) };
+    // First the points of all cables, then two for each part, and then one for each row of skin.
+    let point = count.points + 2 * count.parts;
+    const rows = layers.map(({ from = 0, hasSkin }) => (hasSkin ? ROWS - firstRow(from) : 0));
+    const points = new Float32Array((point + rows.reduce((a, b) => a + b, 0)) * POINT);
+    const skin = count.cables + count.parts;
+    const styles = new Float32Array((skin + (rows.some((many) => many) ? 1 : 0)) * STYLE);
+    if (skin * STYLE < styles.length) styles[skin * STYLE] = SKIN;
 
-    const laid = (of: Spec) => cables.find(({ spec }) => spec === of)!;
-    this.outline = [laid(OUTLINE[0]), laid(OUTLINE[1])];
-    this.toeCables = TOES.map((_, toe) =>
-      cables.findLast(({ spec }) => spec.kind === 'strong' && spec.toe === toe)!,
-    );
+    const lastTurn = Math.max(...legs.flatMap(({ cables }) => cables.map(({ turn = 0 }) => turn)));
     this.handover = new Handover(
-      cables.map(({ spec, id, long, plug }) => ({
-        order: spec.turn === undefined ? chance((spec.group ?? id) + 7) : spec.turn / LAST_TURN,
-        long,
-        plug,
-      })),
+      laid.flatMap(({ cables }) =>
+        cables.map(({ spec, id, long, plug }) => ({
+          order: spec.turn === undefined ? chance((spec.group ?? id) + 7) : spec.turn / lastTurn,
+          long,
+          plug,
+        })),
+      ),
     );
-    const walls = wallsOf(box, room);
-    const ringsAt = (side: 1 | -1, edge: Cable) => {
-      const lines = cables.filter(({ spec }) => spec.thrown && spec.voice > 0 === side > 0);
-      return new Rings(side, edge, lines, body, points, walls);
-    };
-    this.rings = [ringsAt(-1, this.outline[0]), ringsAt(1, this.outline[1])];
-    this.placer = new Placer(body, this.sounds, this.handover, walls, points);
-    this.hanging = cables
-      .filter(({ spec }) => spec.hangs)
-      .map((cable) => new Hanging(cable, lengths.get(cable.spec)!, body, points));
-    this.placeSkin();
-    this.aside = new Aside(parts, cables, this.outline, points, stand.scale);
-    this.ties = new Ties(cables, points, stand.scale);
-    this.placeCables();
-    for (const hanging of this.hanging) hanging.settle();
-    this.finish();
+    const { sounds, handover } = this;
+    const walls = wallsOf(box, room, design.sparesWords);
+    let part = 0;
+    this.limbs = laid.map((one) => {
+      const shared = { points, styles, sounds, handover, walls };
+      const limb = new Limb(one, shared, count.points + 2 * part, count.cables + part);
+      part += one.parts.length;
+      return limb;
+    });
+    this.skins = layers.flatMap(({ leg, from = 0 }, i) => {
+      if (!rows[i]) return [];
+      point += rows[i]!;
+      return [{ limb: this.limbs[leg]!, row: firstRow(from), point: point - rows[i]! }];
+    });
+    this.scene = { box, points, styles, pieces: this.piecesOf(layers, skin) };
+    this.writeSkins();
   }
 
   /** True once nothing plays and nothing swings any more. Until the music goes on, the picture stays as it is. */
@@ -150,125 +91,63 @@ export class Figure {
     const { energy, mixed, mix } = movement;
     if (this.rests && energy === 0) return;
     const passedS = Math.max(0, dtS);
-    const { body, bend, handover } = this;
     this.timeS += passedS;
-    handover.step(mixed, passedS, mix);
+    this.handover.step(mixed, passedS, mix);
     this.sounds.hear(hearing, movement, passedS);
-    this.swingBody(hearing, mixed, passedS);
-    bend.turn = movement.turn;
-    bend.lift = movement.lift;
-    body.bend(bend);
-    this.sounds.ripple(movement, body.reach);
-    for (let side = 0; side < 2; side++) {
-      const crossed = handover.crossedAt(this.outline[side]!.id, 0);
-      this.rings[side]!.hear(this.sounds, hearing, crossed, passedS);
-    }
-    this.placeCables();
-    for (const hanging of this.hanging) {
-      const { id, long } = hanging.cable;
-      hanging.move(this.sounds, hearing, handover.crossedAt(id, long), energy, passedS);
-    }
-    this.twist(energy, passedS);
-    this.finish();
-    this.rests = energy === 0 && this.isStill();
+    for (const limb of this.limbs) limb.move(movement, hearing, passedS, this.timeS);
+    this.writeSkins();
+    this.rests = energy === 0 && this.handover.isStill && this.limbs.every((limb) => limb.isStill);
   }
 
-  private isStill(): boolean {
-    return (
-      this.handover.isStill &&
-      this.rings.every((rings) => rings.isStill) &&
-      this.hip.isStill(0.005) &&
-      this.keys.every((key) => key.isStill(0.002)) &&
-      this.hanging.every((hanging) => hanging.isStill)
-    );
+  private writeSkins(): void {
+    for (const { limb, row, point } of this.skins)
+      limb.writeSkin(this.scene.points, point * POINT, row);
   }
 
-  /** The hip answers the kick at once, and each toe its own voice, once that has run down the leg. */
-  private swingBody(ears: Ears, mixed: number, dtS: number): void {
-    const { sounds, handover } = this;
-    for (const { spec, id } of this.cables)
-      if (spec.toe !== undefined && handover.landed[id]) this.keys[spec.toe]!.push(LANDS);
-    const steps = dtS > 0 ? stepsIn(dtS) : 0;
-    for (let step = 1; step <= steps; step++) {
-      const agoS = dtS * (1 - step / steps);
-      const kick = sounds.level(ears, 0, agoS, mixed);
-      this.hip.push(HIP.speed * Math.max(0, kick - this.kick));
-      this.hip.step(0, dtS / steps);
-      this.kick = kick;
-      let loudest = 0;
-      for (let toe = 0; toe < TOES.length; toe++) {
-        const cable = this.toeCables[toe]!;
-        const crossed = handover.crossedAt(cable.id, cable.long);
-        const heardS = RUN_S + KEYS.laterS * toe + agoS;
-        this.heard[toe] = sounds.level(ears, KEYS.voices[toe]!, heardS, crossed);
-        loudest = Math.max(loudest, this.heard[toe]!);
+  /**
+   * From back to front: for each layer the skin, then the cables in their order, each clip and each plug that hangs right
+   * after its cable, and then all other plugs. So a clip is never on the outline.
+   */
+  private piecesOf(layers: readonly Layer[], skin: number): Uint16Array {
+    const pieces: number[] = [];
+    const skins = [...this.skins];
+    for (const { leg, from = 0, to = 1, hasSkin } of layers) {
+      if (hasSkin) {
+        const { row, point } = skins.shift()!;
+        for (let i = 0; row + i < ROWS - 1 && PLACES[row + i]! < to; i++)
+          pieces.push(point + i, skin);
       }
-      for (let toe = 0; toe < TOES.length; toe++) {
-        const pressed = (loudest / KEYS.full) * (this.heard[toe]! / (loudest || 1)) ** KEYS.apart;
-        this.keys[toe]!.step(Math.min(1, pressed), dtS / steps);
-      }
+      addLimb(pieces, this.limbs[leg]!, from, to);
     }
-    this.bend.give = this.hip.at;
-    for (let toe = 0; toe < TOES.length; toe++) {
-      const at = Math.min(1, Math.max(-0.3, this.keys[toe]!.at));
-      this.played[toe] = Math.max(0, at);
-      this.bend.keys[toe] = KEYS.bend * at;
-    }
-  }
-
-  private placeCables(): void {
-    this.placeSkin();
-    this.aside.step();
-    this.ties.pull();
-    for (const rings of this.rings) rings.place();
-  }
-
-  /** Each cable where the skin, the waves and the sound put it, whatever the others do. */
-  private placeSkin(): void {
-    const { placer, cables, outline, timeS } = this;
-    placer.readOutline(outline[0], outline[1]);
-    for (const cable of cables) if (!cable.spec.thrown) placer.place(cable, timeS);
-  }
-
-  /** What can only be done when all cables are in their place. */
-  private finish(): void {
-    for (const cable of this.cables) this.placer.close(cable);
-    this.plugs.place(this.body, this.handover, this.played);
-  }
-
-  /** Ropes turn, faster in their voice. */
-  private twist(energy: number, dtS: number): void {
-    const { cables, sounds, handover, scene } = this;
-    for (const { spec, id, rows, along } of cables) {
-      if (spec.kind !== 'rope' && spec.kind !== 'braid') continue;
-      const middle = rows.length >> 1;
-      const at = spec.voice * ROWS + rows[middle]!;
-      const crossed = handover.crossedAt(id, along[middle]!);
-      const level = partWay(sounds.live.levels[at]!, sounds.next.levels[at]!, crossed);
-      const speed =
-        (TWIST.always * energy + TWIST.more * level) * (spec.kind === 'braid' ? TWIST.sleeve : 1);
-      const style = id * STYLE + 3;
-      scene.styles[style] = (scene.styles[style]! - speed * dtS + 1) % 1;
-    }
+    if (pieces.length / PIECE > 65535) throw new RangeError('Too many pieces for one figure');
+    return new Uint16Array(pieces);
   }
 }
 
-/**
- * From back to front: the cables in their order, each clip and each plug that hangs right after its cable, and then all
- * other plugs. So a clip is never on the outline.
- */
-function piecesOf(cables: readonly Cable[], { parts }: Plugs, firstPart: number): Uint16Array {
-  const pieces: number[] = [];
+/** The pieces of a leg from one place to another. What runs down a cable belongs to where that cable ends. */
+function addLimb(pieces: number[], limb: Limb, from: number, to: number): void {
+  const { cables, plugs } = limb;
+  const isIn = (place: number, start: number) => place >= start && (place < to || to === 1);
   const staysWithCable = ({ kind, cable }: Part) => kind === 'ring' || !!cable?.spec.hangs;
+  const placeOf = (rows: Uint8Array, i: number) => PLACES[rows[Math.min(i, rows.length - 1)]!]!;
   const addParts = (which: (part: Part) => boolean) =>
-    parts.forEach((part, i) => {
-      if (which(part)) pieces.push(firstPart + 2 * i, cables.length + i);
+    plugs.parts.forEach((part, i) => {
+      const { cable, at } = part;
+      const place = cable ? placeOf(cable.rows, at < 0 ? cable.rows.length : at) : 1;
+      if (which(part) && isIn(place, from))
+        pieces.push(plugs.firstPoint + 2 * i, plugs.firstStyle + i);
     });
+  // A cable that comes from the layer below begins a little further up, or a gap would show at the cut. The higher it lies,
+  // the more, or one that lies under it would show on top of it there.
+  let overlaps = 0;
   for (const cable of cables) {
-    for (let i = 0; i < cable.count - 1; i++) pieces.push(cable.first - 1 + i, cable.id);
+    const { rows, spec } = cable;
+    const goesOn = placeOf(rows, 0) < from && placeOf(rows, rows.length) > from;
+    if (goesOn && !spec.thrown) overlaps++;
+    const start = PLACES[Math.max(0, firstRow(from) - (goesOn ? Math.max(1, overlaps) : 1))]!;
+    for (let i = 0; i < cable.count - 1; i++)
+      if (isIn(placeOf(rows, i), start)) pieces.push(cable.first - 1 + i, cable.id);
     addParts((part) => part.cable === cable && staysWithCable(part));
   }
   addParts((part) => !staysWithCable(part));
-  if (pieces.length / PIECE > 65535) throw new RangeError('Too many pieces for one leg');
-  return new Uint16Array(pieces);
 }

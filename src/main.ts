@@ -1,7 +1,7 @@
 // Composition root: the only file that knows every layer. It builds the adapters
 // and hands them to the UI; nothing imports it.
 import { mount } from 'svelte';
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import { DEMO_OPTIONS } from './app/demo.ts';
 import { Session } from './app/session.ts';
 import { STUDIO_OPTIONS, StudioWatch } from './app/studio.ts';
@@ -44,7 +44,7 @@ const publicUrl = document.querySelector<HTMLLinkElement>('link[rel=canonical]')
 const status = await findStudio(document.baseURI, publicUrl);
 clearTimeout(looking);
 target.className = target.textContent = '';
-const { session, studio } = status ? openStudio(status) : openDemo();
+const { session, studio, figure } = status ? openStudio(status) : openDemo();
 
 const lockScreen = createLockScreen({
   play: () => void session.setPaused(false),
@@ -53,7 +53,7 @@ const lockScreen = createLockScreen({
 });
 session.subscribe(({ live, paused }) => lockScreen.show(live?.track ?? null, !paused));
 
-mount(App, { target, props: { session, studio, interrupted } });
+mount(App, { target, props: { session, studio, interrupted, figure } });
 setInterval(() => {
   session.tick();
   studio?.tick();
@@ -61,16 +61,21 @@ setInterval(() => {
 
 function openDemo() {
   const source = new DemoSource(new URL('demo-manifest.json', document.baseURI).href);
-  return { session: new Session({ mixer, source }, DEMO_OPTIONS), studio: null };
+  const session = new Session({ mixer, source }, DEMO_OPTIONS);
+  return { session, studio: null, figure: writable<string>() };
 }
 
 function openStudio(status: StudioStatus) {
   const source = new LibrarySource(document.baseURI);
   const settings = createSettings();
   const seed = Math.floor(Math.random() * 2 ** 32);
-  const options = { ...STUDIO_OPTIONS, ...settings.load(), random: Math.random, seed };
+  const { figure: chosen, ...choices } = settings.load();
+  const figure = writable(chosen);
+  const options = { ...STUDIO_OPTIONS, ...choices, random: Math.random, seed };
   const session = new Session({ mixer, source }, options);
-  session.subscribe(() => settings.save(session.choices));
+  const save = () => settings.save({ ...session.choices, figure: get(figure) });
+  session.subscribe(save);
+  figure.subscribe(save);
   const studio = new StudioWatch(
     source,
     status,
@@ -78,5 +83,5 @@ function openStudio(status: StudioStatus) {
     () => performance.now() / 1000,
   );
   studio.subscribe(({ offline }) => offline && session.lose());
-  return { session, studio };
+  return { session, studio, figure };
 }

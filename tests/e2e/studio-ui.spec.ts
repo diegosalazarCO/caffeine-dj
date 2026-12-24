@@ -8,6 +8,7 @@ import {
   advance,
   button,
   calls,
+  drawAnyway,
   fingers,
   LAYOUT_PROBLEMS,
   middleOf,
@@ -593,6 +594,17 @@ test('how a song ends can be chosen', async ({ page }) => {
   await openPage(page, 'Settings');
   await page.getByText('Leave when it cools down').tap();
   expect(await page.evaluate('stage.view().leaving')).toBe('cooldown');
+});
+
+test('the figure that was chosen the last time is there, and another can be chosen', async ({
+  page,
+}) => {
+  await drawAnyway(page);
+  await start(page, '?studio=phone&figure=crossed');
+  await openPage(page, 'Settings');
+  await expect(page.getByRole('radio', { name: 'Crossed legs' })).toBeChecked();
+  await page.getByText('One leg').tap();
+  await expect(page.getByRole('radio', { name: 'One leg' })).toBeChecked();
 });
 
 /** The contrast between the letters and what is behind them, as WCAG defines it, for every pad. */

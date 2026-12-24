@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Figure } from './figure.ts';
-import { PARTS, PIECE, POINT, STYLE } from './scene.ts';
+import { FIGURES } from './figures.ts';
+import { PARTS, PIECE, POINT, STYLE, type Scene } from './scene.ts';
 import {
   danceAt,
   EDGE_ROOMS,
   extentOf,
   isBroken,
+  laidIn,
   MAC,
   marksOf,
   outlineOf,
@@ -24,11 +26,13 @@ describe('a mix', () => {
     ...{ next: danceAt(2 * nowS, 'saints').live, mixed: Math.min(1, nowS / MIX_S) },
   });
 
-  it('pulls out one cable after another, and never opens both sides of the leg', () => {
-    const figure = new Figure(MAC);
+  it.each(FIGURES)('pulls out one cable of $label after another', ({ design }) => {
+    const figure = new Figure(MAC, design);
     const { scene } = figure;
     const strong = strongOf(scene);
-    const outline = outlineOf(scene);
+    const outlines = laidIn(figure).map((cables, leg) =>
+      design.legs[leg]!.outline.map((spec) => cables.find((cable) => cable.spec === spec)!.id),
+    );
     const began = new Map<number, number>();
     play(
       figure,
@@ -37,16 +41,9 @@ describe('a mix', () => {
       (nowS) => {
         const broken = strong.filter((style) => isBroken(scene, style));
         for (const style of broken) if (!began.has(style)) began.set(style, nowS);
-        expect(outline.filter((style) => broken.includes(style)).length).toBeLessThan(2);
-        // On each side of the leg one strong line is whole at every height.
-        const whole = marksOf(scene).filter(
-          ({ style }) => strong.includes(style) && !broken.includes(style),
-        );
-        for (let y = 0.15 * MAC.height; y < 0.8 * MAC.height; y += 60) {
-          const near = whole.filter((mark) => Math.abs(mark.y - y) < 20).map(({ x }) => x);
-          const { from, to } = extentOf(near);
-          expect(to - from).toBeGreaterThan(40);
-        }
+        // Never both sides of a leg at once.
+        for (const outline of outlines)
+          expect(outline.filter((style) => broken.includes(style)).length).toBeLessThan(2);
       },
       { movementAt },
     );
@@ -56,6 +53,29 @@ describe('a mix', () => {
     expect(new Set(starts).size).toBe(starts.length);
     expect(Math.min(...starts)).toBeLessThan(0.1 * MIX_S);
     expect(Math.max(...starts)).toBeGreaterThan(0.7 * MIX_S);
+  });
+
+  it('leaves the one leg whole at every height', () => {
+    const figure = new Figure(MAC);
+    const { scene } = figure;
+    const strong = strongOf(scene);
+    play(
+      figure,
+      new Strikes(0.5),
+      MIX_S,
+      () => {
+        // On each side of the leg one strong line is whole at every height.
+        const whole = marksOf(scene).filter(
+          ({ style }) => strong.includes(style) && !isBroken(scene, style),
+        );
+        for (let y = 0.15 * MAC.height; y < 0.8 * MAC.height; y += 60) {
+          const near = whole.filter((mark) => Math.abs(mark.y - y) < 20).map(({ x }) => x);
+          const { from, to } = extentOf(near);
+          expect(to - from).toBeGreaterThan(40);
+        }
+      },
+      { movementAt },
+    );
   });
 
   it('breaks loose cables only on the leg, or their ends would float in the air', () => {
@@ -78,20 +98,38 @@ describe('a mix', () => {
     play(figure, new Strikes(0.5), MIX_S, look, { movementAt });
   });
 
+  /** How many plugs and sockets can be seen. */
+  const plugsIn = (scene: Scene) => {
+    const kindOf = (style: number) => scene.styles[style * STYLE]!;
+    return new Set(
+      marksOf(scene).flatMap(({ style }) => (kindOf(style) >= PARTS.jack ? [style] : [])),
+    ).size;
+  };
+
   it('shows a plug at every break of a strong cable, and none without a mix', () => {
     const figure = new Figure(MAC);
     const { scene } = figure;
-    const plugs = () => {
-      const kindOf = (style: number) => scene.styles[style * STYLE]!;
-      return new Set(
-        marksOf(scene).flatMap(({ style }) => (kindOf(style) >= PARTS.jack ? [style] : [])),
-      ).size;
-    };
-    const always = plugs();
+    const always = plugsIn(scene);
     play(figure, new Strikes(0.5), 0.6 * MIX_S, () => {}, { movementAt });
     const broken = strongOf(scene).filter((style) => isBroken(scene, style));
-    expect(plugs() - always).toBeGreaterThanOrEqual(2 * broken.length);
+    expect(plugsIn(scene) - always).toBeGreaterThanOrEqual(2 * broken.length);
     expect(broken.length).toBeGreaterThan(0);
+  });
+
+  it.each(FIGURES)('has more plugs than breaks in the strong cables of $label', ({ design }) => {
+    const figure = new Figure(MAC, design);
+    const { scene } = figure;
+    const always = plugsIn(scene);
+    let [breaks, plugs] = [0, 0];
+    const look = (nowS: number) => {
+      if (Math.round(nowS * 60) % 6) return;
+      breaks += strongOf(scene).filter((style) => isBroken(scene, style)).length;
+      plugs += plugsIn(scene) - always;
+    };
+    play(figure, new Strikes(0.5), MIX_S, look, { movementAt });
+    // Two for each, but one of them may be in the toe already, or not yet out of its cable.
+    expect(breaks).toBeGreaterThan(50);
+    expect(plugs / breaks).toBeGreaterThan(1);
   });
 
   it.each(EDGE_ROOMS)('cuts no plug off at the edge of what is painted, on $on', (room) => {

@@ -1,20 +1,26 @@
 import { describe, expect, it } from 'vitest';
+import { CROSSED_LEGS } from './crossed-legs.ts';
 import { STILL, type Movement } from './dance.ts';
 import { Figure } from './figure.ts';
+import { FIGURES } from './figures.ts';
+import { ONE_LEG } from './one-leg.ts';
 import { CABLES, PARTS, PIECE, POINT, STYLE, type Scene } from './scene.ts';
 import { KNEE } from './shape.ts';
 import {
   danceAt,
   extentOf,
   isBroken,
+  laidIn,
   MAC,
   marksOf,
   outlineOf,
   PHONE,
+  placeIn,
   play,
   pointsOf,
   SILENCE,
   Strikes,
+  strongIn,
 } from './testing.ts';
 
 /** How alike two courses are, from -1 to 1. */
@@ -46,8 +52,8 @@ describe('without a sound', () => {
     expect(extentOf(seen).to).toBeGreaterThan(3);
   });
 
-  it('draws only real numbers, whatever happens', () => {
-    const figure = new Figure(PHONE);
+  it.each([ONE_LEG, CROSSED_LEGS])('draws only real numbers, whatever happens', (design) => {
+    const figure = new Figure(PHONE, design);
     const movements: Movement[] = [
       ...[STILL, { ...STILL, energy: 1 }, danceAt(3.3), { ...danceAt(4), mixed: 0.5 }],
       { ...danceAt(5), next: danceAt(5, 'saints').live, mixed: 0.7 },
@@ -188,6 +194,43 @@ describe('a strike', () => {
   });
 });
 
+describe.each(FIGURES)('every strong cable of $label', ({ design }) => {
+  it('opens with the sound', () => {
+    const figure = new Figure(MAC, design);
+    const strong = laidIn(figure).flatMap(strongIn);
+    const widthsNow = () =>
+      strong.map((cable) =>
+        Array.from({ length: cable.count }, (_, i) => placeIn(figure.scene, cable, i).half),
+      );
+    const atRest = widthsNow();
+    const widest = strong.map(() => 0);
+    play(figure, new Strikes(0.5), 2, () =>
+      widthsNow().forEach((widths, which) => {
+        const shares = widths.map((half, i) => half / Math.max(0.3, atRest[which]![i]!));
+        widest[which] = Math.max(widest[which]!, ...shares);
+      }),
+    );
+    strong.forEach(({ spec }, i) => expect(widest[i], spec.way).toBeGreaterThan(1.5));
+  });
+
+  it('goes with the wave of the song, also without a sound', () => {
+    const [waving, still] = [new Figure(MAC, design), new Figure(MAC, design)];
+    const strong = laidIn(waving).flatMap(strongIn);
+    const furthest = new Map(strong.map((cable) => [cable, 0]));
+    for (let nowS = 0; nowS < 4; nowS += 0.05) {
+      waving.move(danceAt(2 * nowS), SILENCE, 0.05);
+      still.move({ ...danceAt(2 * nowS), live: null }, SILENCE, 0.05);
+      for (const cable of strong)
+        for (let i = 0; i < cable.count; i++) {
+          const [a, b] = [waving, still].map(({ scene }) => placeIn(scene, cable, i));
+          const far = Math.hypot(a!.x - b!.x, a!.y - b!.y);
+          furthest.set(cable, Math.max(furthest.get(cable)!, far));
+        }
+    }
+    for (const [{ spec }, far] of furthest) expect(far, spec.way).toBeGreaterThan(1.5);
+  });
+});
+
 describe('at every speed of the screen', () => {
   const MIX = (nowS: number) => ({
     ...danceAt(2 * nowS),
@@ -211,11 +254,15 @@ describe('at every speed of the screen', () => {
 });
 
 describe('when the music stops', () => {
-  const paused: Movement = { ...danceAt(6), live: null, lift: 0, energy: 0 };
+  const paused: Movement = { ...STILL, turn: danceAt(6).turn };
 
   it('comes to rest within a second and a half, and then nothing changes', () => {
-    for (const room of [PHONE, MAC]) {
-      const figure = new Figure(room);
+    for (const [room, design] of [
+      [PHONE, ONE_LEG],
+      [MAC, ONE_LEG],
+      [MAC, CROSSED_LEGS],
+    ] as const) {
+      const figure = new Figure(room, design);
       const { points, styles } = figure.scene;
       expect(figure.atRest).toBe(true);
       play(figure, new Strikes(0.5), 3);

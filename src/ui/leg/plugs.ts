@@ -93,7 +93,8 @@ export class Plugs {
   private readonly scale: number;
   private readonly points: Float32Array;
   private readonly styles: Float32Array;
-  private readonly firstPoint: number;
+  readonly firstPoint: number;
+  readonly firstStyle: number;
   private readonly runners: ReadonlyMap<Cable, Runner>;
 
   /** They have their points and styles after those of the cables. */
@@ -110,6 +111,7 @@ export class Plugs {
     this.points = points;
     this.styles = styles;
     this.firstPoint = firstPoint;
+    this.firstStyle = firstStyle;
     this.runners = new Map(
       parts.flatMap(({ kind, cable, at }) =>
         cable && kind === 'jack' && at === RUNS

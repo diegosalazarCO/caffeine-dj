@@ -1,31 +1,33 @@
 // The body of the leg: a volume in centimetres, seen by a camera, so that it can bend, tap and turn. Everything a
 // cable needs to lie on its skin is worked out anew for each picture, in arrays that are made only once.
 import type { Point } from '../lib/pad.ts';
+import { smoothStep } from '../../core/lib/share.ts';
 import { FULL_TURN } from './dance.ts';
 import {
+  ANKLE,
   BALL,
   CUT,
-  LAST,
+  PLACES,
   poseInto,
   RAD,
   REACH,
   ROWS,
   SHIN_LONG,
-  SLICES,
+  STANDING,
   THIGH_LONG,
   TOES,
-  WEIGHTS,
+  type Joints,
+  type Shape,
 } from './shape.ts';
 
 /** How the joints stand, in degrees. */
-export interface Pose {
-  /** 0 is a straight leg, 90 a leg that sits. */
-  readonly knee: number;
-  /** 0 is a foot flat on the floor, 70 a dancer's. */
-  readonly ankle: number;
+export interface Pose extends Joints {
   /** How far the toes bend back up. */
   readonly toes: number;
 }
+
+/** What a centimetre forward, up and to the inner side is on the picture, in centimetres: x of each, then y of each. */
+export type View = readonly [number, number, number, number, number, number];
 
 /** How the leg stands in a room, and where. */
 export interface Stand extends Point {
@@ -34,6 +36,8 @@ export interface Stand extends Point {
   readonly pose: Pose;
   /** The whole picture, turned with the clock, in degrees. */
   readonly lean: number;
+  /** A leg that sits is always seen from the same side, and stands at its knee. Without it a leg stands on its foot and turns. */
+  readonly view?: View;
 }
 
 /** What moves the body at one moment. */
@@ -46,14 +50,21 @@ export interface Bend {
   give: number;
   /** How far each toe is bent up besides, in degrees. The big one first. */
   readonly keys: Float64Array;
+  /** How far the foot is bent up at the ankle, and how far it swings around it on the picture, with the clock. In degrees. */
+  flex?: number;
+  swing?: number;
 }
 
 /** The ball of the foot when the leg stands still. The leg turns around the line from here to its hip. */
 const PIVOT = { x: 9, y: -59.5 };
+const AT_KNEE = { x: 0, y: 0 };
 /** From where the leg is seen, in degrees: `turn` from the side, `tilt` from above. */
 const CAMERA = { turn: 26, tilt: 33 };
 /** How far the toes come up for a tap, in degrees, and what part of that the toes bend by themselves. */
 const [TAP, TOES_TAP] = [19, 0.4];
+/** What part of a bent ankle the toes take on, and where the foot begins to swing with it and does so in full. */
+const TOES_FLEX = 0.35;
+const [SWINGS_FROM, SWINGS_TO] = [ANKLE - 0.05, ANKLE + 0.03];
 /** Where a toe is, in pixels. */
 export interface Toe {
   /** The back end of its grip. */
@@ -86,30 +97,39 @@ export class Body {
     ...{ x: 0, y: 0, alongX: 0, alongY: 0, acrossX: 0, acrossY: 0 },
   }));
   readonly stand: Stand;
-  private readonly cuts = new Float64Array(SLICES.length * CUT);
+  private readonly shape: Shape;
+  private readonly pivot: Point;
+  private readonly cuts: Float64Array;
   /** What a centimetre forward, up and to the inner side is on the picture: x of each, then y of each. */
   private readonly camera = new Float64Array(6);
 
-  constructor(stand: Stand) {
+  constructor(stand: Stand, shape: Shape = STANDING) {
     this.stand = stand;
+    this.shape = shape;
+    this.pivot = stand.view ? AT_KNEE : PIVOT;
+    this.cuts = new Float64Array(shape.slices.length * CUT);
   }
 
-  bend({ turn, lift, give, keys }: Bend): void {
+  bend({ turn, lift, give, keys, flex = 0, swing = 0 }: Bend): void {
     const { pose } = this.stand;
-    const ankle = pose.ankle - TAP * lift;
+    const ankle = pose.ankle - TAP * lift - flex;
     this.look(turn);
-    poseInto(this.cuts, pose.knee, ankle, give);
+    poseInto(this.cuts, this.shape.slices, { ...pose, ankle }, give);
     this.layRows();
+    const toes = pose.toes + TOES_TAP * TAP * lift + TOES_FLEX * flex;
+    this.toes.forEach((toe, i) => this.placeToe(toe, i, ankle, toes + keys[i]!));
+    if (swing !== 0) this.swingFoot(swing);
     this.findEdge(this.frontEdge, 1);
     this.findEdge(this.backEdge, -1);
-    this.toes.forEach((toe, i) => {
-      this.placeToe(toe, i, ankle, pose.toes + TOES_TAP * TAP * lift + keys[i]!);
-    });
   }
 
   /** The camera is the same for every point, so six numbers are enough. The toes point to the left. */
   private look(turn: number): void {
-    const { scale, lean, pose } = this.stand;
+    const { scale, lean, pose, view } = this.stand;
+    if (view) {
+      for (let i = 0; i < view.length; i++) this.camera[i] = scale * view[i]!;
+      return;
+    }
     const sin = (degrees: number) => Math.sin(degrees * RAD);
     const cos = (degrees: number) => Math.cos(degrees * RAD);
     const hipX = -THIGH_LONG * sin(pose.knee) - PIVOT.x;
@@ -132,7 +152,8 @@ export class Body {
   }
 
   private layRows(): void {
-    const { cuts, stand } = this;
+    const { cuts, stand, pivot } = this;
+    const { slices, weights } = this.shape;
     const [ax, bx, cx, ay, by, cy] = this.camera as unknown as readonly number[];
     for (let row = 0; row < ROWS; row++) {
       let frontX = 0;
@@ -140,27 +161,64 @@ export class Body {
       let backX = 0;
       let backY = 0;
       let half = 0;
-      for (let i = 0; i <= LAST; i++) {
-        const weight = WEIGHTS[row * SLICES.length + i]!;
+      let inward = 0;
+      for (let i = 0; i < slices.length; i++) {
+        const weight = weights[row * slices.length + i]!;
         if (weight === 0) continue;
         frontX += weight * cuts[i * CUT]!;
         frontY += weight * cuts[i * CUT + 1]!;
         backX += weight * cuts[i * CUT + 2]!;
         backY += weight * cuts[i * CUT + 3]!;
         half += weight * cuts[i * CUT + 4]!;
+        inward += weight * cuts[i * CUT + 5]!;
       }
-      const middleX = (frontX + backX) / 2 - PIVOT.x;
-      const middleY = (frontY + backY) / 2 - PIVOT.y;
+      const middleX = (frontX + backX) / 2 - pivot.x;
+      const middleY = (frontY + backY) / 2 - pivot.y;
       const deepX = (frontX - backX) / 2;
       const deepY = (frontY - backY) / 2;
-      this.middleX[row] = stand.x + ax! * middleX + bx! * middleY;
-      this.middleY[row] = stand.y + ay! * middleX + by! * middleY;
+      this.middleX[row] = stand.x + ax! * middleX + bx! * middleY + cx! * inward;
+      this.middleY[row] = stand.y + ay! * middleX + by! * middleY + cy! * inward;
       this.frontX[row] = ax! * deepX + bx! * deepY;
       this.frontY[row] = ay! * deepX + by! * deepY;
       this.sideX[row] = cx! * half;
       this.sideY[row] = cy! * half;
       this.centimetre[row] = 2 / (Math.hypot(deepX, deepY) + half);
       this.reach[row] = REACH[row]! * this.centimetre[row]!;
+    }
+  }
+
+  /** Turns the foot on the picture around its ankle, softly from there on. */
+  private swingFoot(degrees: number): void {
+    const { stand, camera } = this;
+    const { middleX, middleY, frontX, frontY, sideX, sideY } = this;
+    const [aroundX, aroundY] = [
+      stand.x - camera[1]! * (SHIN_LONG + this.pivot.y) - camera[0]! * this.pivot.x,
+      stand.y - camera[4]! * (SHIN_LONG + this.pivot.y) - camera[3]! * this.pivot.x,
+    ];
+    let [cos, sin] = [1, 0];
+    const turned = (xs: Float64Array, ys: Float64Array, row: number, x = 0, y = 0) => {
+      const [toX, toY] = [xs[row]! - x, ys[row]! - y];
+      xs[row] = x + toX * cos - toY * sin;
+      ys[row] = y + toX * sin + toY * cos;
+    };
+    for (let row = 0; row < ROWS; row++) {
+      const share = smoothStep(SWINGS_FROM, SWINGS_TO, PLACES[row]!);
+      if (share === 0) continue;
+      [cos, sin] = [Math.cos(share * degrees * RAD), Math.sin(share * degrees * RAD)];
+      turned(middleX, middleY, row, aroundX, aroundY);
+      turned(frontX, frontY, row);
+      turned(sideX, sideY, row);
+    }
+    // The last row was turned in full, and so are the toes.
+    for (const toe of this.toes) {
+      const [toX, toY] = [toe.x - aroundX, toe.y - aroundY];
+      toe.x = aroundX + toX * cos - toY * sin;
+      toe.y = aroundY + toX * sin + toY * cos;
+      const { alongX, alongY, acrossX, acrossY } = toe;
+      toe.alongX = alongX * cos - alongY * sin;
+      toe.alongY = alongX * sin + alongY * cos;
+      toe.acrossX = acrossX * cos - acrossY * sin;
+      toe.acrossY = acrossX * sin + acrossY * cos;
     }
   }
 
@@ -200,13 +258,13 @@ export class Body {
   }
 
   private placeToe(toe: Toe, i: number, ankle: number, bent: number): void {
-    const { stand, camera } = this;
+    const { stand, camera, pivot } = this;
     const { ahead, inward, above, out } = TOES[i]!;
     const [sin, cos] = [Math.sin(-ankle * RAD), Math.cos(-ankle * RAD)];
     // The floor under the toes.
     const [floorX, floorY] = [Math.cos((bent - ankle) * RAD), Math.sin((bent - ankle) * RAD)];
-    const forward = BALL.x * cos - BALL.y * sin + floorX * ahead - floorY * above - PIVOT.x;
-    const up = BALL.x * sin + BALL.y * cos - SHIN_LONG + floorY * ahead + floorX * above - PIVOT.y;
+    const forward = BALL.x * cos - BALL.y * sin + floorX * ahead - floorY * above - pivot.x;
+    const up = BALL.x * sin + BALL.y * cos - SHIN_LONG + floorY * ahead + floorX * above - pivot.y;
     const [forth, aside] = [Math.cos(out * RAD), Math.sin(out * RAD)];
     const seen = (from: 0 | 3, x: number, y: number, z: number) =>
       camera[from]! * x + camera[from + 1]! * y + camera[from + 2]! * z;

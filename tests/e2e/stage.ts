@@ -61,6 +61,17 @@ export async function start(page: Page, query = '') {
   await expect(button(page, 'Start Set')).toBeHidden({ timeout: 20_000 });
 }
 
+/** The page leaves the leg out where no graphics chip draws it, as in most browsers for tests. Here nobody says so. */
+export const drawAnyway = (page: Page) =>
+  page.addInitScript(`const open = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, wishes) {
+      return open.call(this, kind, { ...wishes, failIfMajorPerformanceCaveat: false });
+    };
+    const ask = WebGL2RenderingContext.prototype.getExtension;
+    WebGL2RenderingContext.prototype.getExtension = function (name) {
+      return name === 'WEBGL_debug_renderer_info' ? null : ask.call(this, name);
+    };`);
+
 /** Real fingers. Playwright itself can only tap. */
 export async function fingers(page: Page) {
   const client = await page.context().newCDPSession(page);

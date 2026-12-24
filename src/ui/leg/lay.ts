@@ -28,6 +28,8 @@ const EARLY = 0.045;
 export const BEND = 6;
 /** A wire that ends on the skin becomes fine over this distance, in pixels. */
 const FADES = 60;
+/** A line of a pen begins with this part of its width, and is whole after so many centimetres. */
+const [POINTED, TAPERS] = [0.12, 7];
 /** So near to a plug a cable does not swing, in pixels, and a free end swings by only this part. */
 const [TIED, FREE] = [40, 0.4];
 /** Angles nearer to the edge than this are under the outline, and a rope never goes further from it than this. */
@@ -49,6 +51,8 @@ export interface Cable {
   /** Half its width at rest, in pixels, and at each point, where the ankle may make it slim. */
   readonly half: number;
   readonly halves: Float32Array;
+  /** What part of its width each point ever has: 1, if its beginning is not pointed. */
+  readonly tapers: Float32Array;
   /** How far along the resting cable each point is, and how long it is, in pixels. */
   readonly along: Float32Array;
   readonly long: number;
@@ -98,17 +102,18 @@ export const finenessOf = (scale: number) => (scale / MEANT) ** FINER;
 
 /**
  * Lays all cables on a body that stands still, from back to front. `tailOf` has the distances between the points
- * that hang from the end of a cable.
+ * that hang from the end of a cable. A second leg has its numbers and its points `after` those of the first one.
  */
 export function layCables(
   body: Body,
   specs: readonly Spec[],
   tailOf: (spec: Spec) => readonly number[],
+  after = { cables: 0, points: 0 },
 ): Cable[] {
   const cables: Cable[] = [];
-  let first = 1;
+  let first = after.points + 1;
   for (const spec of [...specs].sort((a, b) => a.layer - b.layer)) {
-    const cable = layCable(body, spec, tailOf(spec), cables.length, first);
+    const cable = layCable(body, spec, tailOf(spec), after.cables + cables.length, first);
     cables.push(cable);
     // One more point beyond each end, so that the line begins and ends in its first and last point.
     first += cable.count + 2;
@@ -204,6 +209,9 @@ function layCable(
       : angles[Math.floor(rows.length / 3)]! / FULL_TURN,
     rows: Uint8Array.from(rows),
     halves: Float32Array.from(halves),
+    tapers: Float32Array.from(along, (at) =>
+      spec.tapers ? partWay(POINTED, 1, smoothStep(0, TAPERS * scale, at)) : 1,
+    ),
     lifts: partWay(LEAST_LIFT, 1, spec.nth ?? 1),
     along: Float32Array.from(along),
     angles: Float32Array.from(angles),

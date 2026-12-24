@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
-  import type { Readable } from 'svelte/store';
+  import type { Readable, Writable } from 'svelte/store';
   import { fade, fly } from 'svelte/transition';
   import { DEMO_MOODS } from '../app/demo.ts';
   import type { Session } from '../app/session.ts';
@@ -11,6 +11,7 @@
   import Controls from './Controls.svelte';
   import Crates from './Crates.svelte';
   import { Downloads } from './lib/downloads.svelte.ts';
+  import { figureNamed } from './leg/figures.ts';
   import Leg from './Leg.svelte';
   import { keyCommand } from './lib/keys.ts';
   import { HANDOVER, motion } from './lib/motion.ts';
@@ -30,8 +31,10 @@
     interrupted: Readable<boolean>;
     /** The Mac that holds the owner's music. Null in the demo. */
     studio: Pick<StudioWatch, 'subscribe' | 'download'> | null;
+    /** The name of the figure that was chosen, if any was. */
+    figure: Writable<string | undefined>;
   }
-  const { session, interrupted, studio }: Props = $props();
+  const { session, interrupted, studio, figure }: Props = $props();
   // It lasts as long as the page.
   // svelte-ignore state_referenced_locally
   const downloads = studio && new Downloads(studio);
@@ -74,6 +77,9 @@
     const timer = setTimeout(openLibrary, RETRY_MS);
     return () => clearTimeout(timer);
   });
+
+  const shown = $derived(figureNamed($figure));
+  let drawn = $state(false);
 
   const wish = (change: Partial<Wish>) => session.setWish(change);
 
@@ -177,7 +183,14 @@
   {:else}
     <!-- The start page does not cover the header, where the figure would show too early. -->
     <div class="figure" in:fade={motion(HANDOVER)}>
-      <Leg {view} {audible} pad={padHeight} hear={() => session.hear()} />
+      <Leg
+        design={shown.design}
+        {view}
+        {audible}
+        pad={padHeight}
+        hear={() => session.hear()}
+        bind:drawn
+      />
     </div>
     <div class="songs">
       <Songs {view} {playing} message={view.message ?? (offline ? LOST : null)} />
@@ -198,6 +211,7 @@
         enabled={audible}
         advice={mac && lost ? adviceFor(mac.status.maySync) : null}
         keep={keepsEffect}
+        hintsBelow={drawn && !shown.design.sparesWords}
         onmove={(x, y) => session.movePad(x, y)}
         onrelease={() => session.releasePad()}
       />
@@ -235,6 +249,8 @@
             onwish={wish}
             onsearch={(text) => session.search(text)}
             onleaving={(leaving) => session.setLeaving(leaving)}
+            figure={drawn ? shown.name : null}
+            onfigure={(name) => ($figure = name)}
             onclose={() => (showsCrates = false)}
           />
         {:else}
@@ -244,6 +260,8 @@
             onqueue={queue}
             hasPads={!roomy.current}
             onwish={wish}
+            figure={drawn ? shown.name : null}
+            onfigure={(name) => ($figure = name)}
             onclose={() => (showsCrates = false)}
           />
         {/if}

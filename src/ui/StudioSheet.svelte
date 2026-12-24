@@ -5,6 +5,7 @@
   import type { Leaving } from '../core/deck.ts';
   import type { Track } from '../core/ports.ts';
   import Choices from './Choices.svelte';
+  import type { FigureName } from './leg/figures.ts';
   import type { Downloads } from './lib/downloads.svelte.ts';
   import { songs } from './lib/words.ts';
   import MoodPads from './MoodPads.svelte';
@@ -24,11 +25,26 @@
     onsearch: (text: string) => readonly Track[];
     onqueue: (track: Track) => void;
     onleaving: (leaving: Leaving) => void;
+    /** Null where none can be drawn. */
+    figure: FigureName | null;
+    onfigure: (figure: FigureName) => void;
     onclose: () => void;
   }
   const props: Props = $props();
-  const { view, mac, downloads, queued, hasPads, onwish, onsearch, onqueue, onleaving, onclose } =
-    $derived(props);
+  const {
+    view,
+    mac,
+    downloads,
+    queued,
+    hasPads,
+    onwish,
+    onsearch,
+    onqueue,
+    onleaving,
+    figure,
+    onfigure,
+    onclose,
+  } = $derived(props);
 
   type Page = 'songs' | 'playlists' | 'settings';
   const pages = $derived<{ value: Page; label: string }[]>([
@@ -130,7 +146,7 @@
       onleaveout={(leftOut) => onwish({ leftOut })}
     />
   {:else}
-    <Settings leaving={view.leaving} {onleaving} />
+    <Settings leaving={view.leaving} {onleaving} {figure} {onfigure} />
   {/if}
 </Sheet>
 

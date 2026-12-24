@@ -1,7 +1,7 @@
 // How cables and plugs become pixels. The graphics chip bends a strip along each piece of a cable,
 // then works out for every pixel how much of it is ink, and how much is the page around the ink.
 import { PLUGS } from './plug-shapes.ts';
-import { CABLES } from './scene.ts';
+import { CABLES, SKIN } from './scene.ts';
 import { WIRES } from './wire-shapes.ts';
 
 /** Straight cuts for one piece of a cable. */
@@ -19,7 +19,7 @@ uniform sampler2D points, styles;
 uniform vec2 room;     // in CSS pixels
 uniform float density; // real pixels in one of those
 // Of a cable: along it at rest, across it, half its width now, and pixels here for one at rest.
-// Of a plug: along it, across it, half its height, and how long it looks.
+// Of a plug: along it, across it, half its height, and how long it looks. Of skin: nothing.
 out vec4 place;
 out vec2 past;      // pixels before the start of the cable, and beyond its end
 flat out vec4 look; // kind, half its width at rest, page beside it, turns that it has made
@@ -44,7 +44,12 @@ void main() {
   float margin = 0.7 / density + (isPlug || !isInk ? look.z : 0.0);
   past = vec2(0.0);
   vec2 spot;
-  if (isPlug) {
+  if (look.x > ${SKIN}.0 - 0.5) {
+    // From one row of the skin to the next.
+    vec4 row = numbers(points, piece.x + (cut < 1 ? 0u : 1u));
+    spot = side < 0.0 ? row.xy : row.zw;
+    place = vec4(0.0);
+  } else if (isPlug) {
     // One box is large enough for every plug, from 1.4 heights behind its point to 3.5 before it.
     vec4 at = numbers(points, piece.x), size = numbers(points, piece.x + 1u);
     float high = 2.0 * size.x;
@@ -138,6 +143,10 @@ vec2 cableHere(int kind) {
 }
 void main() {
   int kind = int(look.x + 0.5);
+  if (kind == ${SKIN}) {
+    color = vec4(page, 1.0);
+    return;
+  }
   vec2 here = kind > 9 ? plugHere(kind) : cableHere(kind);
   float cover = max(here.x, here.y);
   color = vec4(ink * here.x + page * (cover - here.x), cover);

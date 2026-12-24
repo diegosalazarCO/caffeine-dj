@@ -5,11 +5,13 @@
   import type { Sounding } from '../app/session.ts';
   import type { SessionView } from '../app/view.ts';
   import { Dancer } from './leg/dancer.ts';
+  import type { Design } from './leg/design.ts';
   import { Figure } from './leg/figure.ts';
   import { Hearing } from './leg/hearing.ts';
   import { createPainter, type Painter } from './leg/painter.ts';
 
   interface Props {
+    design: Design;
     view: SessionView;
     /** There is sound to move to. */
     audible: boolean;
@@ -17,8 +19,10 @@
     pad: number;
     /** What is heard at this moment. */
     hear: () => Sounding;
+    /** This browser can draw a figure. Without WebGL2 there is none, and the page is whole without it. */
+    drawn: boolean;
   }
-  const { view, audible, pad, hear }: Props = $props();
+  let { design, view, audible, pad, hear, drawn = $bindable() }: Props = $props();
 
   /** Until the page has been laid out, it has no size. No screen is smaller than this. */
   const SMALLEST = 100;
@@ -33,7 +37,6 @@
   let height = $state(0);
   let hidden = $state(document.hidden);
   let canvas = $state<HTMLCanvasElement>();
-  /** Null without WebGL2. The page is whole without the figure. */
   let painter = $state.raw<Painter | null>(null);
   const contrast = new MediaQuery('(forced-colors: active)');
   const calm = $derived(prefersReducedMotion.current);
@@ -43,7 +46,7 @@
     // Whoever asks for less movement gets a new leg, which stands still, and dances with another one after that.
     void calm;
     if (Math.min(width, height) < SMALLEST) return null;
-    return new Figure({ width, height, handle: height - pad / 2 });
+    return new Figure({ width, height, handle: height - pad / 2 }, design);
   });
   let dancer = new Dancer();
   const hearing = new Hearing();
@@ -52,6 +55,7 @@
   $effect(() => {
     if (!canvas) return;
     const made = (painter = createPainter(canvas));
+    drawn = made !== null;
     return () => made?.stop();
   });
   $effect(() => {

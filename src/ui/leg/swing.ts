@@ -68,6 +68,8 @@ const ROUNDS = 6;
 const STIFF = 0.35;
 /** The plug is so much heavier that it moves by only this part of a correction. */
 const PLUG_GIVES = 0.2;
+/** On which side of its leg a cable hangs, as the eye sees it: 1 is the right one. */
+export type Side = 1 | -1;
 /**
  * It swings freely between these two: towards the leg, or it would hang behind it, and away from it, or it would lose
  * its weight. As shares of its length, and how hard it is held there, in weights.
@@ -87,9 +89,11 @@ export class Pendulum {
   private readonly speedX = new Float64Array(NODES);
   private readonly speedY = new Float64Array(NODES);
   private readonly link: number;
+  private readonly side: Side;
 
-  constructor(long: number) {
+  constructor(long: number, side: Side = 1) {
     this.link = long / (NODES - 1);
+    this.side = side;
   }
 
   /** Straight down from where it is held. */
@@ -110,9 +114,8 @@ export class Pendulum {
     const beforeY = this.beforeY;
     beforeX.set(x);
     beforeY.set(y);
-    // The leg stands on the left of all cables that hang from it.
-    const lean = (x[NODES - 1]! - x[0]!) / (link * (NODES - 1));
-    const over = Math.max(0, -INWARD - lean) - Math.max(0, lean - OUTWARD);
+    const lean = (this.side * (x[NODES - 1]! - x[0]!)) / (link * (NODES - 1));
+    const over = this.side * (Math.max(0, -INWARD - lean) - Math.max(0, lean - OUTWARD));
     for (let n = 1; n < NODES; n++) {
       const share = n / (NODES - 1);
       const push = pull.push * share;

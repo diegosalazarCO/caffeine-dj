@@ -42,6 +42,19 @@ describe('Pendulum', () => {
     }
   });
 
+  it('hangs on the left of a leg as it does on the right', () => {
+    const [right, left] = [new Pendulum(LONG), new Pendulum(LONG, -1)];
+    for (const [pendulum, side] of [
+      [right, 1],
+      [left, -1],
+    ] as const) {
+      pendulum.drop(HANGS);
+      run(pendulum, { ...HANGS, awayX: side, push: 6000 }, 0.3);
+      run(pendulum, { ...HANGS, awayX: side }, 0.4);
+    }
+    right.x.forEach((x, n) => expect(left.x[n]).toBeCloseTo(-x, 6));
+  });
+
   it('comes to rest within a second and a half once the music stops', () => {
     const pendulum = new Pendulum(LONG);
     pendulum.drop(HANGS);

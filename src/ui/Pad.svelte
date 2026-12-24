@@ -22,10 +22,12 @@
     keep: boolean;
     /** What to do now. It stands where the pad explains itself. */
     advice: string | null;
+    /** Its words stand at the lower edge, and not right below the handle, where a foot of the figure is. */
+    hintsBelow: boolean;
     onmove: (x: number, y: number) => void;
     onrelease: () => void;
   }
-  const { enabled, keep, advice, onmove, onrelease }: Props = $props();
+  const { enabled, keep, advice, hintsBelow, onmove, onrelease }: Props = $props();
 
   let width = $state(0);
   let height = $state(0);
@@ -158,7 +160,7 @@
   {/each}
 </div>
 
-<div class="corner">
+<div class={['corner', { low: hintsBelow }]}>
   <div role="status">
     {#if advice}<p>{advice}</p>{/if}
   </div>
@@ -262,6 +264,9 @@
     max-width: 24em;
     margin-left: calc(50% + 14px);
     pointer-events: none;
+  }
+  .corner.low {
+    min-height: 0;
   }
   p {
     width: fit-content;

@@ -37,20 +37,32 @@ only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.
 
 ## The figure
 
-`Leg.svelte` holds its canvas and the loop of frames, and it takes no touches. The work is in `src/ui/leg/`:
+`Leg.svelte` holds its canvas and the loop of frames, and it takes no touches. There are two figures to choose from
+(`figures.ts`): one leg that stands, and two crossed legs that sit. Each is a `Design` for the same machine. The work is
+in `src/ui/leg/`:
 
-| Files                                                                    | Hold                                                                                                             |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `dance.ts`, `beat-clock.ts`, `dancer.ts`                                 | What the beat does: the turn, the tap and a wave for each song, and when there is nothing to draw                |
-| `hearing.ts`, `passage.ts`, `sounds.ts`, `memory.ts`                     | What the sound does: twelve voices from kick to cymbals, how loud the passage is, and both on their way down     |
-| `shape.ts`, `body.ts`, `stand.ts`, `room.ts`, `corners.ts`               | The body in centimetres, the camera, and where it stands in a room                                               |
-| `cables.ts`, `lay.ts`, `place.ts`, `aside.ts`, `ties.ts`, `rings.ts`     | The drawing: which cable goes where, and what moves it                                                           |
-| `plugs.ts`, `hang.ts`, `bows.ts`, `swing.ts`, `handover.ts`, `runner.ts` | Plugs and toes, cables that hang and swing, and the plugs that run down the leg in a mix                         |
-| `figure.ts`                                                              | Puts all of it together: a `Scene` of plain numbers, moved for each frame                                        |
-| `scene.ts`                                                               | What the figure hands to the painter                                                                             |
-| `painter.ts`, `shaders.ts`, `wire-shapes.ts`, `plug-shapes.ts`           | WebGL2: the scene as pixels, in one call. The page never waits for the shaders, and a lost context is made again |
+| Files                                                                    | Hold                                                                                                                       |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `dance.ts`, `beat-clock.ts`, `dancer.ts`                                 | What the beat does: the turn, the tap, the nod of feet in the air, a wave for each song, and when there is nothing to draw |
+| `hearing.ts`, `passage.ts`, `sounds.ts`, `memory.ts`                     | What the sound does: twelve voices from kick to cymbals, how loud the passage is, and both on their way down               |
+| `design.ts`, `one-leg.ts`, `crossed-legs.ts`, `figures.ts`               | What makes one figure different from another: its legs, their cables, how they stand and dance                             |
+| `shape.ts`, `body.ts`, `stand.ts`, `sit.ts`, `room.ts`, `corners.ts`     | The body in centimetres, the camera, and where it stands or sits in a room                                                 |
+| `cables.ts`, `lay.ts`, `place.ts`, `aside.ts`, `ties.ts`, `rings.ts`     | The drawing: which cable goes where, and what moves it                                                                     |
+| `plugs.ts`, `hang.ts`, `bows.ts`, `swing.ts`, `handover.ts`, `runner.ts` | Plugs and toes, cables that hang and swing, and the plugs that run down the leg in a mix                                   |
+| `limb.ts`, `figure.ts`                                                   | One leg with all that is on it, and all legs together: a `Scene` of plain numbers, moved for each frame                    |
+| `scene.ts`                                                               | What the figure hands to the painter                                                                                       |
+| `painter.ts`, `shaders.ts`, `wire-shapes.ts`, `plug-shapes.ts`           | WebGL2: the scene as pixels, in one call. The page never waits for the shaders, and a lost context is made again           |
 
-- To change the drawing, start in `cables.ts`: one line for each cable, in percent down and across the leg.
+- To change the drawing, start in `cables.ts` or `crossed-legs.ts`: one line for each cable, in percent down and across the leg.
+- The crossed legs keep their pose. Only their feet move: `flex`, `swing` and the toes, which are keys as on the one leg
+  (`stepsOf`). `sit.ts` leaves room for the furthest that `stepsOf` says.
+- They are painted in three layers: the hip on the left, the leg below, the knee on top. A layer with `hasSkin` hides what is
+  behind it. Its edge is that of the two cables in `outline`, so these must run along 0 and 100 across.
+- Where the hip meets the thigh, and in the hollow of the knee, the skin of a leg that sits folds. There a key that is off by
+  2 percent can fold a line back on itself, at rest or only when it is loud. A test looks for that. A line that swings has
+  places that stay still: another `group` moves them, so that one lies on the fold.
+- A cable of the leg below must begin well behind the shin on top, or with a point (`tapers`), or its end shows when the
+  shin swings. `layers.test.ts` looks for that, for gaps where two layers meet and for skin that leaves its edge.
 - How far a mix is comes from `view.mix`, never from a song: in a bridge the first one is over after a quarter of it.
 - What it hears comes from `session.hear()`: 32 bands for each deck, from `src/audio/ears.ts`. Our own band counts on both
   decks, or the leg would stand still while it plays alone. `beat` is null for a song
@@ -67,9 +79,10 @@ only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.
   and in a mix, not only at the leg at rest. Then measure a frame with the processor slowed 4 times: at most 2.5 ms.
 - Its room is the page above the buttons: `.figure` in `App.svelte`, behind everything else and in a layer of its own.
   `standIn` makes it as large as that room allows, and leans it back further the wider the room is.
-- The leg leaves the corner below and to the right of the handle free for words: `.corner` in `Pad.svelte`, which follows
+- The one leg leaves the corner below and to the right of the handle free for words: `.corner` in `Pad.svelte`, which follows
   the height of the pad (`@container`), not of the screen. The words hang from its lower edge, so that too many of them
-  grow over the pad and not over the buttons.
+  grow over the pad and not over the buttons. The crossed legs have a foot there, so with them the words stand at the very
+  bottom (`sparesWords` of the design, `hintsBelow` of the pad).
 - Anything new on the page is in front of the leg. Words need the class `clear` (`page.css`), around which the cables fade
   out. Only the words in the corner have a box instead, because in a low room they lie on the cables of the pad too.
   A drawing in the same blue needs a rim in `--rim`: `.space` in `Wire.svelte` and `Pad.svelte`, or the filter in
@@ -116,7 +129,7 @@ would ask every portfolio visitor for permission to reach devices on their netwo
 
 In the studio `main.ts` puts `LibrarySource` in the place of `DemoSource`, and `App` gets a `studio`: a store with how
 the Mac is doing, and `download`. In the demo that is null. Only the studio remembers the listener's choices,
-moods, left-out playlists and Latina included (`src/platform/settings.ts`), and shows the picture of a song on the lock screen instead of the icon.
+moods, left-out playlists, Latina and the figure included (`src/platform/settings.ts`), and shows the picture of a song on the lock screen instead of the icon.
 
 ## The studio's screens
 

@@ -1,13 +1,24 @@
-// The shape of the leg in centimetres, from the side, and the rows down its skin at which it is worked out.
+// The shape of a leg in centimetres, from the side, and the rows down its skin at which it is worked out. One leg
+// stands, and one sits: there the thigh is wider, the hip belongs to it, and the skin folds behind the knee.
 import { asShare, partWay, smoothStep } from '../../core/lib/share.ts';
 
 export const RAD = Math.PI / 180;
-const [THIGH, KNEECAP, SHIN, FOOT] = [0, 1, 2, 3];
+const [HIP, THIGH, KNEECAP, SHIN, FOOT] = [-1, 0, 1, 2, 3];
 /**
- * Cuts through the leg, from the thigh to where the toes begin: the bone, where the cut crosses the front and the
- * back (forward and up), and half its width. Thigh and shin count from the knee, the foot from the ankle.
+ * A cut through the leg: the bone, where the cut crosses the front and the back (forward and up), half its width, and
+ * how far its middle lies to the inner side. Thigh and shin count from the knee, the hip and the foot from their joint.
  */
-export const SLICES = [
+type Slice = readonly [
+  bone: number,
+  frontX: number,
+  frontY: number,
+  backX: number,
+  backY: number,
+  half: number,
+  inward?: number,
+];
+/** The slices go from the thigh, or from the hip, to where the toes begin. */
+const STANDS: readonly Slice[] = [
   [THIGH, 8.6, 44, -8.6, 44, 8.1],
   [THIGH, 8.9, 32, -8.7, 32, 8],
   [THIGH, 8, 20, -7.7, 20, 7],
@@ -26,7 +37,29 @@ export const SLICES = [
   [FOOT, 10.4, 0.1, 5.8, -4.1, 3.4],
   [FOOT, 12.9, -1.7, 11.2, -4.9, 4.2],
   [FOOT, 15.3, -3.2, 14.7, -5.3, 4.6],
-] as const;
+];
+/** From the lower half of the shin on, a leg that sits is the same. */
+const SHARED = STANDS.slice(-10);
+/**
+ * Behind the knee the thigh lies on the calf, so there the slices meet in one place. `leans` is how
+ * far the hip lies further inward for each centimetre up: a thigh that crosses the other one comes out of it aslant.
+ * `fuller` is what the other leg presses the calf to the sides.
+ */
+const sits = (leans: number, fuller: number): readonly Slice[] => [
+  [HIP, -2.4, 26, -10.6, 25, 8.4, 0.4 + 23 * leans],
+  [HIP, -2.8, 19, -11.6, 18, 7.6, 0.6 + 18.5 * leans],
+  [HIP, -2.4, 13, -12, 10, 8.1, 0.4 + 11 * leans],
+  [HIP, 0.5, 7, -11, 1, 8.5, 3 * leans],
+  [THIGH, 8.4, 35, -8.8, 40, 8.6, 0],
+  [THIGH, 8.5, 26, -8.6, 31, 8.4, 0],
+  [THIGH, 7.8, 17, -8, 22, 7.9, 0],
+  [THIGH, 6.6, 8, -7.4, 14, 6.8, 0],
+  [KNEECAP, 5.8, 1.2, -11, 0.6, 5.7, 0],
+  [SHIN, 4.4, -6, -7.4, -10.5, 5.2 + 0.7 * fuller, 0],
+  [SHIN, 3.6, -14, -8, -15.5, 5.5 + fuller, 0],
+  [SHIN, 2.8, -23, -6.4, -23, 4.5 + 0.6 * fuller, 0],
+  ...SHARED,
+];
 /** From the knee to the ankle, and from the knee to the hip. */
 export const [SHIN_LONG, THIGH_LONG] = [46, 44];
 /** Where the toes begin, on the foot. */
@@ -34,41 +67,58 @@ export const BALL = { x: 15.7, y: -4.1 };
 /** When the hip gives way, the knee goes forward by this part of it. */
 const KNEE_GIVES = 0.45;
 
-/** A slice in a pose has so many numbers: front x and y, back x and y, half its width. */
-export const CUT = 5;
-export const LAST = SLICES.length - 1;
+/** A slice in a pose has so many numbers: front x and y, back x and y, half its width, how far it lies inward. */
+export const CUT = 6;
 
-/** Bends the slices at the joints, whose angles are in degrees. `give` is how far the hip has given way, in centimetres. */
-export function poseInto(cuts: Float64Array, knee: number, ankle: number, give: number): void {
-  for (let i = 0; i <= LAST; i++) {
-    const slice = SLICES[i]!;
-    const bone = slice[0];
+/** How the joints stand, in degrees. */
+export interface Joints {
+  /** 0 is a straight leg, 90 a leg that sits. */
+  readonly knee: number;
+  /** 0 is a foot flat on the floor, 70 a dancer's. */
+  readonly ankle: number;
+  /** How far the hip bends the other way. Only for a leg that has one. */
+  readonly hip?: number;
+}
+
+/** Bends the slices at the joints. `give` is how far the hip has given way, in centimetres. Only a leg that stands does. */
+export function poseInto(
+  cuts: Float64Array,
+  slices: readonly Slice[],
+  { knee, ankle, hip = 0 }: Joints,
+  give: number,
+): void {
+  slices.forEach(([bone, frontX, frontY, backX, backY, half, inward = 0], i) => {
     // The hip lies behind the knee when it bends.
-    const degrees =
-      bone === THIGH ? knee : bone === KNEECAP ? knee / 2 : bone === SHIN ? 0 : -ankle;
-    const [sin, cos] = [Math.sin(degrees * RAD), Math.cos(degrees * RAD)];
+    const degrees = { [HIP]: knee - hip, [THIGH]: knee, [KNEECAP]: knee / 2, [SHIN]: 0 }[bone];
+    const turned = (degrees ?? -ankle) * RAD;
+    const [sin, cos] = [Math.sin(turned), Math.cos(turned)];
     // The foot stays where it is, and the more of the leg is below a place, the more that gives way.
     const given = bone === FOOT ? 0 : give * asWeight(i);
-    const [ahead, up] = [
+    let [ahead, up] = [
       bone === KNEECAP ? KNEE_GIVES * give : 0,
       bone === FOOT ? -SHIN_LONG : -given,
     ];
-    cuts[i * CUT] = slice[1] * cos - slice[2] * sin + ahead;
-    cuts[i * CUT + 1] = slice[1] * sin + slice[2] * cos + up;
-    cuts[i * CUT + 2] = slice[3] * cos - slice[4] * sin + ahead;
-    cuts[i * CUT + 3] = slice[3] * sin + slice[4] * cos + up;
-    cuts[i * CUT + 4] = slice[5];
-  }
+    if (bone === HIP) {
+      ahead -= THIGH_LONG * Math.sin(knee * RAD);
+      up += THIGH_LONG * Math.cos(knee * RAD);
+    }
+    cuts[i * CUT] = frontX * cos - frontY * sin + ahead;
+    cuts[i * CUT + 1] = frontX * sin + frontY * cos + up;
+    cuts[i * CUT + 2] = backX * cos - backY * sin + ahead;
+    cuts[i * CUT + 3] = backX * sin + backY * cos + up;
+    cuts[i * CUT + 4] = half;
+    cuts[i * CUT + 5] = inward;
+  });
 }
 /** 1 for the slices of the thigh, and less and less down to the ankle. */
 const asWeight = (slice: number) => 1 - smoothStep(3, 10, slice);
 
 /** How far down the leg each slice is, from 0 to 1. Measured once, so that no cable slides while a joint bends. */
 const DOWN: readonly number[] = (() => {
-  const cuts = new Float64Array(SLICES.length * CUT);
-  poseInto(cuts, 12, 42, 0);
+  const cuts = new Float64Array(STANDS.length * CUT);
+  poseInto(cuts, STANDS, { knee: 12, ankle: 42 }, 0);
   const at = [0];
-  for (let i = 1; i <= LAST; i++) {
+  for (let i = 1; i < STANDS.length; i++) {
     const moved = (k: number) => cuts[i * CUT + k]! - cuts[(i - 1) * CUT + k]!;
     const middle = Math.hypot(moved(0) + moved(2), moved(1) + moved(3)) / 2;
     const edges = Math.hypot(moved(0), moved(1)) + Math.hypot(moved(2), moved(3));
@@ -76,8 +126,9 @@ const DOWN: readonly number[] = (() => {
   }
   return at.map((length) => length / at.at(-1)!);
 })();
+const firstOf = (joint: number) => DOWN[STANDS.findIndex(([bone]) => bone === joint)]!;
 /** Where the knee and the ankle are, as a share of the leg. */
-export const [KNEE, ANKLE] = [DOWN[4]!, DOWN[10]!];
+export const [KNEE, ANKLE] = [firstOf(KNEECAP), firstOf(FOOT)];
 
 /** The skin is worked out at so many places. */
 export const ROWS = 104;
@@ -106,20 +157,30 @@ export function rowAt(place: number): number {
 
 /** In the hollow above the heel the skin is rounded off over this share of the leg, or it would have a corner there. */
 const ROUND_HOLLOW = 0.037;
-/** How much each slice counts for each row: a smooth way through all slices (Catmull-Rom). */
-export const WEIGHTS: Float64Array = (() => {
-  const weights = new Float64Array(ROWS * SLICES.length);
+/** Not further down, or the heel itself would become flat. */
+const hollow = (place: number) =>
+  ROUND_HOLLOW * smoothStep(0.7, 0.8, place) * (1 - smoothStep(0.83, 0.9, place));
+/** The hip and the knee of a leg that sits turn so sharply that they are rounded off as well. */
+const ROUND_BENDS = 0.024;
+const bends = (place: number) =>
+  ROUND_BENDS * smoothStep(0, 0.05, place) * (1 - smoothStep(0.5, 0.58, place));
+/**
+ * How much each slice counts for each row: a smooth way through all slices (Catmull-Rom). `down` is where each is, and
+ * `softAt` how far around a place the skin is rounded off.
+ */
+function weigh(down: readonly number[], softAt: (place: number) => number): Float64Array {
+  const last = down.length - 1;
+  const weights = new Float64Array(ROWS * down.length);
   const add = (row: number, place: number, share: number) => {
     let i = 0;
-    while (i < LAST - 1 && DOWN[i + 1]! < place) i++;
-    const span = DOWN[i + 1]! - DOWN[i]!;
-    const t = (place - DOWN[i]!) / span;
+    while (i < last - 1 && down[i + 1]! < place) i++;
+    const span = down[i + 1]! - down[i]!;
+    const t = (place - down[i]!) / span;
     const over = smoothStep(0, 1, t);
-    const [before, after] = [Math.max(0, i - 1), Math.min(LAST, i + 2)];
-    const slopeA = (t * (1 - t) * (1 - t) * span) / (DOWN[i + 1]! - DOWN[before]!);
-    const slopeB = (-t * t * (1 - t) * span) / (DOWN[after]! - DOWN[i]!);
-    const give = (slice: number, by: number) =>
-      (weights[row * SLICES.length + slice]! += share * by);
+    const [before, after] = [Math.max(0, i - 1), Math.min(last, i + 2)];
+    const slopeA = (t * (1 - t) * (1 - t) * span) / (down[i + 1]! - down[before]!);
+    const slopeB = (-t * t * (1 - t) * span) / (down[after]! - down[i]!);
+    const give = (slice: number, by: number) => (weights[row * down.length + slice]! += share * by);
     give(before, -slopeA);
     give(i, 1 - over - slopeB);
     give(i + 1, over + slopeA);
@@ -131,13 +192,30 @@ export const WEIGHTS: Float64Array = (() => {
   for (let look = -LOOKS; look <= LOOKS; look++) all += bell(look);
   for (let row = 0; row < ROWS; row++) {
     const place = PLACES[row]!;
-    // Not further down, or the heel itself would become flat.
-    const soft = ROUND_HOLLOW * smoothStep(0.7, 0.8, place) * (1 - smoothStep(0.83, 0.9, place));
+    const soft = softAt(place);
     for (let look = -LOOKS; look <= LOOKS; look++)
       add(row, asShare(place + (look / 4) * soft), bell(look) / all);
   }
   return weights;
-})();
+}
+
+/** The slices of a leg, and how much each of them counts for each row, one row after the other. */
+export interface Shape {
+  readonly slices: readonly Slice[];
+  readonly weights: Float64Array;
+}
+export const STANDING: Shape = { slices: STANDS, weights: weigh(DOWN, hollow) };
+/**
+ * How far down each of its slices is. Its hip and its knee turn sharply, so they have more rows than they are long. The
+ * ankle is as far down as in the other leg.
+ */
+const SITS_DOWN = [0, 0.05, 0.11, 0.18, 0.27, 0.33, 0.38, 0.43, 0.48, 0.54, 0.59, 0.645];
+function sitting(leans: number, fuller: number): Shape {
+  const down = [...SITS_DOWN, ...DOWN.slice(-SHARED.length)];
+  return { slices: sits(leans, fuller), weights: weigh(down, (at) => hollow(at) + bends(at)) };
+}
+export const SITTING = sitting(0, 0);
+export const CROSSING = sitting(0.45, 1);
 
 /** How far a wave may push a cable, in centimetres. The free ends swing the most, and the toes hold still. */
 export const REACH = PLACES.map((s) => {

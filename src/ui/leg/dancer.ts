@@ -1,11 +1,13 @@
 import { asShare, partWay } from '../../core/lib/share.ts';
 import type { DeckView, MixView, SessionView } from '../../app/view.ts';
-import { beatNow, lookAgain, type BeatClock } from './beat-clock.ts';
+import { beatNow, lookAgain, type BarBeat, type BeatClock } from './beat-clock.ts';
 import {
   DELAY,
   FULL_TURN,
   liftAt,
+  nodAt,
   rippleOf,
+  rollAt,
   strengthAt,
   TURN,
   waveOf,
@@ -23,6 +25,8 @@ interface Partner {
   /** In crests. A song comes in half a crest away from the one that plays, so that a mix can be seen. */
   readonly shift: number;
   readonly beatsPerBar: number;
+  /** A soft foot moves once in so many beats. */
+  readonly stride: number;
   /** Null for a song without a clear beat. */
   readonly clock: BeatClock | null;
 }
@@ -30,6 +34,8 @@ interface Partner {
 /** A song without a clear beat: one slow wave in this time, half as strong as a first beat. */
 const CALM_MS = 5200;
 const CALM = 0.5;
+/** In a faster song than this, in beats a minute, a foot could only twitch with each beat. So it takes two for each step. */
+const FAST_BPM = 132;
 /** The leg has turned to both sides and is back after so many beats or milliseconds. */
 export const TURN_BEATS = 32;
 const CALM_TURN_MS = 32_000;
@@ -37,6 +43,8 @@ const CALM_TURN_MS = 32_000;
 const [WAKE_MS, REST_MS] = [500, 350];
 /** A page that was away for longer goes on from where it was. */
 const LONGEST_FRAME_MS = 100;
+
+const FEET_DOWN = { lift: 0, nod: 0, slowNod: 0, roll: 0 };
 
 /** Dances to what the session says ten times a second, for a screen that asks as often as it wants. */
 export class Dancer {
@@ -101,23 +109,38 @@ export class Dancer {
     const heardMs = nowMs - lagMs;
     const mixed = this.mix ? asShare(beatNow(this.mix, heardMs)) : 0;
     const [live, next] = [this.stepsOf(this.live, heardMs), this.stepsOf(this.next, heardMs)];
+    const both = (what: 'lift' | 'nod' | 'slowNod' | 'roll') =>
+      this.energy * partWay(live[what], next[what], mixed);
     return {
       turn: TURN * Math.sin(FULL_TURN * this.turned),
-      lift: this.energy * partWay(live.lift, next.lift, mixed),
+      ...{ lift: both('lift'), nod: both('nod'), slowNod: both('slowNod'), roll: both('roll') },
       ...{ live: live.ripple, next: next.ripple, energy: this.energy },
       ...{ mixed, mix: this.next?.id ?? null },
     };
   }
 
   private stepsOf(partner: Partner | null, nowMs: number) {
-    if (!partner || !this.energy) return { lift: 0, ripple: null };
-    const { wave, shift, clock, beatsPerBar } = partner;
+    if (!partner || !this.energy) return { ...FEET_DOWN, ripple: null };
+    const { wave, shift, clock, beatsPerBar, stride } = partner;
     const { energy, calm } = this;
-    if (!clock) return { lift: 0, ripple: rippleOf(wave, calm + shift, () => energy * CALM) };
+    if (!clock) {
+      const slowly = { beat: calm, beatsPerBar: 2 };
+      const [nod, slowNod] = [CALM * nodAt(slowly), CALM * nodAt({ ...slowly, beat: calm / 2 })];
+      const ripple = rippleOf(wave, calm + shift, () => energy * CALM);
+      return { lift: 0, nod, slowNod, roll: CALM * rollAt(slowly), ripple };
+    }
     const beat = beatNow(clock, nowMs);
+    const [step, slowStep] = [stride, 2 * stride].map((beats) => ({
+      beat: beat / beats,
+      beatsPerBar: Math.max(1, Math.ceil(beatsPerBar / beats)),
+    })) as [BarBeat, BarBeat];
     const strength = (along: number) =>
       energy * strengthAt({ beat: beat - DELAY * along, beatsPerBar });
-    return { lift: liftAt({ beat, beatsPerBar }), ripple: rippleOf(wave, beat + shift, strength) };
+    return {
+      ...{ lift: liftAt({ beat, beatsPerBar }), nod: nodAt(step), slowNod: nodAt(slowStep) },
+      roll: rollAt({ beat: beat / stride, beatsPerBar }),
+      ripple: rippleOf(wave, beat + shift, strength),
+    };
   }
 }
 
@@ -133,6 +156,8 @@ function partnerFor(
     wave: known?.wave ?? waveOf(track.id),
     shift: known?.shift ?? shift,
     beatsPerBar,
+    // Once for each song, or the foot would jump where the tempo passes that. In a mix it is still heard at another tempo.
+    stride: known?.stride ?? ((track.profile?.grid.bpm ?? bpm ?? 0) > FAST_BPM ? 2 : 1),
     clock: beat === null || bpm === null ? null : lookAgain(known?.clock ?? null, beat, nowMs, bpm),
   };
 }

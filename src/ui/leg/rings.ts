@@ -37,7 +37,7 @@ export class Rings {
   private readonly body: Body;
   private readonly points: Float32Array;
   private readonly walls: Walls;
-  private readonly edge: Cable;
+  readonly edge: Cable;
   /** 1 behind the leg, where the way out is on the left of the way down, and -1 in front. */
   private readonly side: 1 | -1;
   private readonly lines: readonly Cable[];

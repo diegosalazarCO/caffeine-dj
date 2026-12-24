@@ -8,6 +8,7 @@ import { encodeWav } from '../../shared/wav.ts';
 import { ANALYSIS_RATE } from '../../src/core/analysis.ts';
 import { renderSong, steadyBeats, STYLES } from '../../src/core/analysis/fake-songs.ts';
 import { SECTION } from '../../src/core/wish.ts';
+import { drawAnyway } from './stage.ts';
 
 /** Title, artist, style and tempo. All of them can be mixed with each other. */
 const SONGS = [
@@ -111,6 +112,21 @@ test("plays the owner's songs, and mixes them without a gap", async ({ page }) =
   }).toPass({ timeout: 70_000, intervals: [250] });
   expect(Math.min(...peaks)).toBeGreaterThan(0.05);
   expect(problems).toEqual([]);
+});
+
+test('remembers the figure behind the player when the page is opened again', async ({ page }) => {
+  await drawAnyway(page);
+  const chooseFrom = async () => {
+    await page.goto(studio);
+    await page.getByRole('button', { name: /Start Set/ }).click();
+    await page.getByRole('button', { name: /^(Moods|Songs)$/ }).click();
+    await page.getByRole('dialog').getByText('Settings', { exact: true }).click();
+    return page.getByRole('group', { name: 'Figure' });
+  };
+  const first = await chooseFrom();
+  await expect(first.getByRole('radio', { name: 'One leg' })).toBeChecked();
+  await first.getByText('Crossed legs').click();
+  await expect((await chooseFrom()).getByRole('radio', { name: 'Crossed legs' })).toBeChecked();
 });
 
 test('plays only the section after one tap, also when the page is opened again', async ({

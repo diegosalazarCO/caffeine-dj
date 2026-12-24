@@ -1,12 +1,12 @@
 // Where the leg stands in a room, and how large it is.
 import { asShare, partWay } from '../../core/lib/share.ts';
-import type { Size } from '../lib/pad.ts';
-import { Body, skinAt, type Stand } from './body.ts';
+import type { Point, Size } from '../lib/pad.ts';
+import { Body, skinAt, type Bend, type Stand } from './body.ts';
 import { TURN } from './dance.ts';
 import { PLACES, ROWS, TOES } from './shape.ts';
 
-/** Between the leg and the edges of its room, in pixels. */
-const MARGIN = { above: 6, under: 8, beside: 14 };
+/** Between a figure and the edges of its room, in pixels. */
+export const MARGIN = { above: 6, under: 8, beside: 14 };
 /** How far a strong wave throws the free ends up, in centimetres. */
 const SWING = 2;
 /**
@@ -27,28 +27,32 @@ export function lookOf(alongX: number, alongY: number, scale: number): number {
   return SLENDER * Math.min(1, Math.max(SHORTEST, Math.hypot(alongX, alongY) / scale));
 }
 
-/** The skin and the toes in centimetres, wherever a turn or a tap may bring them: x and y in turns. */
-function outlineOf(pose: Stand['pose'], lean: number): number[] {
-  const body = new Body({ x: 0, y: 0, scale: 1, pose, lean });
+/** Wherever a turn or a tap may bring it. */
+const FURTHEST = [-TURN, 0, TURN].flatMap((turn) =>
+  [0, 1].map((lift) => ({ turn, lift, give: 0 })),
+);
+
+/** The skin from a place on and the toes, wherever these movements bring a leg. The body must be 1 pixel a centimetre. */
+export function outlineOf(body: Body, top: number, bends: readonly Omit<Bend, 'keys'>[]): Point[] {
   const keys = new Float64Array(TOES.length);
-  const points: number[] = [];
-  for (const turn of [-TURN, 0, TURN])
-    for (const lift of [0, 1]) {
-      body.bend({ turn, lift, give: 0, keys });
-      for (const edge of [body.frontEdge, body.backEdge])
-        for (let row = 0; row < ROWS; row++) {
-          if (PLACES[row]! < TOP) continue;
-          points.push(...skinAt(body, row, edge[row]!));
-        }
-      body.toes.forEach(({ x, y, alongX, alongY }, i) => {
-        const { size } = TOES[i]!;
-        const seen = Math.hypot(alongX, alongY);
-        const [toX, toY] = [alongX / seen, alongY / seen];
-        const long = size * TOE_LONG * lookOf(alongX, alongY, 1);
-        points.push(x + toX * long, y + toY * long);
-        for (const by of [-size / 2, size / 2]) points.push(x - toY * by, y + toX * by);
-      });
-    }
+  const points: Point[] = [];
+  for (const bend of bends) {
+    body.bend({ ...bend, keys });
+    for (const edge of [body.frontEdge, body.backEdge])
+      for (let row = 0; row < ROWS; row++) {
+        if (PLACES[row]! < top) continue;
+        const [x, y] = skinAt(body, row, edge[row]!);
+        points.push({ x, y });
+      }
+    body.toes.forEach(({ x, y, alongX, alongY }, i) => {
+      const { size } = TOES[i]!;
+      const seen = Math.hypot(alongX, alongY);
+      const [toX, toY] = [alongX / seen, alongY / seen];
+      const long = size * TOE_LONG * lookOf(alongX, alongY, 1);
+      points.push({ x: x + toX * long, y: y + toY * long });
+      for (const by of [-size / 2, size / 2]) points.push({ x: x - toY * by, y: y + toX * by });
+    });
+  }
   return points;
 }
 
@@ -67,8 +71,8 @@ export function standIn(room: Size, handle: number): Stand {
     toes: partWay(34, 13, wide),
   };
   const lean = partWay(8, 45, wide);
-  const points = outlineOf(pose, lean);
-  const [xs, ys] = [points.filter((_, i) => i % 2 === 0), points.filter((_, i) => i % 2 === 1)];
+  const points = outlineOf(new Body({ x: 0, y: 0, scale: 1, pose, lean }), TOP, FURTHEST);
+  const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
   const [left, right] = [Math.min(...xs), Math.max(...xs)];
   const [top, bottom] = [Math.min(...ys) - SWING, Math.max(...ys)];
   /** Where it stands at this scale: not too far left, not too far right for the words, and how low. */

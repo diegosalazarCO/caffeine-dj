@@ -31,6 +31,8 @@ export interface Spec {
   readonly endsUnder?: Spec;
   /** A bead of ferrite, so far down the leg, or in a cable that hangs from it, so far down that. In percent. */
   readonly bead?: number;
+  /** Begins as a fine point, as the line of a pen does. */
+  readonly tapers?: boolean;
   /** Leaves the leg at its end and hangs so long, in centimetres. */
   readonly hangs?: number;
   /** How far the middle of such a cable stands off the line from its one end to the other, as a share of its length. */
@@ -48,16 +50,16 @@ export interface Spec {
 }
 
 type More = Omit<Spec, 'kind' | 'way' | 'width' | 'voice' | 'layer'>;
-const cable =
+export const cable =
   (kind: Kind) =>
   (width: number, voice: number, layer: number, way: string, more: More = {}): Spec => ({
     ...{ kind, way, width, voice, layer },
     ...more,
   });
-const strong = cable('strong');
-const middle = cable('middle');
-const rope = cable('rope');
-const braid = cable('braid');
+export const strong = cable('strong');
+export const middle = cable('middle');
+export const rope = cable('rope');
+export const braid = cable('braid');
 
 /** The two that draw the whole outline, in front and behind. Nothing lies on them, so that the leg always has its edge. */
 export const OUTLINE = [
@@ -137,7 +139,7 @@ const LOOSE: readonly Spec[] = [
 ];
 
 /** Fine wires that run side by side between two ways, close together here and far apart there, as in an engraving. */
-function group(
+export function group(
   id: number,
   count: number,
   voice: number,

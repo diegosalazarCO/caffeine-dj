@@ -1,10 +1,9 @@
 // Where the leg may be: the part of the room that it can reach, and the walls that no point goes through.
 import { partWay, smoothStep } from '../../core/lib/share.ts';
 import type { Size } from '../lib/pad.ts';
-import { Body, type Stand } from './body.ts';
-import { TURN } from './dance.ts';
+import { Body, type Bend, type Stand } from './body.ts';
 import { POINT, type Scene } from './scene.ts';
-import { ROWS, TOES } from './shape.ts';
+import { ROWS, TOES, type Shape } from './shape.ts';
 
 /** The room of the leg, in pixels, and how high the handle of the pad is in it. The words stand below that. */
 export type Room = Size & { readonly handle: number };
@@ -33,9 +32,13 @@ export interface Walls {
 const GIVES = 8;
 const BESIDE_WORDS = 40;
 
-/** Everywhere the leg may ever be. */
-export function boxOf(stand: Stand, room: Room): Scene['box'] {
-  const body = new Body(stand);
+/** What a room has to know of a leg: its shape, and the furthest that the music may ever bend it. */
+interface Bends {
+  readonly shape: Shape;
+  readonly steps: { readonly furthest: readonly Omit<Bend, 'keys'>[] };
+}
+/** Everywhere the legs may ever be. */
+export function boxOf(legs: readonly Bends[], stands: readonly Stand[], room: Room): Scene['box'] {
   const keys = new Float64Array(TOES.length);
   let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
   const cover = (x: number, y: number, beside: number, above: number) => {
@@ -44,10 +47,12 @@ export function boxOf(stand: Stand, room: Room): Scene['box'] {
     top = Math.min(top, y - above);
     bottom = Math.max(bottom, y + above);
   };
-  const around = REACHES_OUT * stand.scale;
-  for (const turn of [-TURN, 0, TURN])
-    for (const lift of [0, 1]) {
-      body.bend({ turn, lift, give: 0, keys });
+  legs.forEach(({ shape, steps }, leg) => {
+    const body = new Body(stands[leg]!, shape);
+    const { scale } = body.stand;
+    const around = REACHES_OUT * scale;
+    for (const bent of steps.furthest) {
+      body.bend({ ...bent, keys });
       for (let row = 0; row < ROWS; row++)
         cover(
           body.middleX[row]!,
@@ -55,8 +60,9 @@ export function boxOf(stand: Stand, room: Room): Scene['box'] {
           Math.hypot(body.frontX[row]!, body.sideX[row]!) + around,
           Math.hypot(body.frontY[row]!, body.sideY[row]!) + around,
         );
-      for (const { x, y } of body.toes) cover(x, y, 9 * stand.scale, 9 * stand.scale);
+      for (const { x, y } of body.toes) cover(x, y, 9 * scale, 9 * scale);
     }
+  });
   const [x, y] = [Math.max(0, Math.floor(left)), Math.max(0, Math.floor(top))];
   return {
     ...{ x, y },
@@ -65,13 +71,14 @@ export function boxOf(stand: Stand, room: Room): Scene['box'] {
   };
 }
 
-export function wallsOf(box: Scene['box'], room: Room): Walls {
+/** `sparesWords` is whether there is a wall around the words of the pad. */
+export function wallsOf(box: Scene['box'], room: Room, sparesWords: boolean): Walls {
   return {
     left: EDGE - box.x,
     right: room.width - EDGE - box.x,
     top: EDGE - box.y,
     bottom: room.height - EDGE - box.y,
-    words: room.width / 2 + WORDS.right - box.x,
+    words: sparesWords ? room.width / 2 + WORDS.right - box.x : Infinity,
     from: room.handle + WORDS.from - box.y,
     to: room.handle + WORDS.to - box.y,
   };

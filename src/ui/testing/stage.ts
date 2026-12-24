@@ -2,7 +2,7 @@
 // the clock by hand, through `stage` on the window. The public build does not contain this page.
 //
 // It shows the demo, or with `?studio=mac` and `?studio=phone` the owner's playlists. `library` names one
-// of those in libraries.ts, `leftout` the ids of playlists, and `mood` one that was chosen the last time.
+// of those in libraries.ts, `leftout` the ids of playlists, and `mood` and `figure` what was chosen the last time.
 import { mount } from 'svelte';
 import { writable } from 'svelte/store';
 import { DEMO_OPTIONS } from '../../app/demo.ts';
@@ -27,6 +27,7 @@ let crates: readonly Crate[] = studio
     ];
 const mixer = new FakeMixer();
 const interrupted = writable(false);
+const figure = writable(wants.get('figure') ?? undefined);
 /** What the interface asked for, with the time of the clock. */
 const calls: [string, ...unknown[]][] = [];
 /** Songs that a test wants to fail or to keep waiting. */
@@ -137,4 +138,7 @@ const stage = {
 export type Stage = typeof stage;
 Object.assign(window, { stage });
 
-mount(App, { target: document.getElementById('app')!, props: { session, interrupted, studio } });
+mount(App, {
+  target: document.getElementById('app')!,
+  props: { session, interrupted, studio, figure },
+});

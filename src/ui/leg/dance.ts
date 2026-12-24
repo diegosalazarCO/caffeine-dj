@@ -45,6 +45,21 @@ export function liftAt(place: BarBeat): number {
   return height * up * down;
 }
 
+/**
+ * How far a foot that hangs in the air has come up, from 0 to 1. It is down on each beat, and goes there and back without
+ * haste: at the top and at the bottom it stands still for a moment. Before a new bar it comes from higher.
+ */
+export function nodAt(place: BarBeat): number {
+  const { beat, share, beatsPerBar } = positionInBar(place);
+  return partWay(LOW_NOD, 1, strike((beat + 1) % beatsPerBar)) * Math.sin(Math.PI * share) ** 2;
+}
+/** How much of the highest nod is left of one that no strike follows. */
+const LOW_NOD = 0.45;
+/** How far it has swung to one side, from -1 to 1. There and back in a bar. */
+export function rollAt({ beat, beatsPerBar }: BarBeat): number {
+  return Math.sin((FULL_TURN * beat) / beatsPerBar);
+}
+
 /** A push out of the leg and around it. Both go from -1 to 1. */
 export type Push = readonly [out: number, around: number];
 
@@ -65,6 +80,13 @@ export interface Movement {
   readonly turn: number;
   /** How far the toes are off the floor, from 0 to 1. */
   readonly lift: number;
+  /**
+   * For feet that move softly: how far the free one has come up, and the one below it, which takes twice as long, from 0
+   * to 1, and how far both have swung to the side, from -1 to 1.
+   */
+  readonly nod: number;
+  readonly slowNod: number;
+  readonly roll: number;
   /** The wave of the song that plays, and of the one that comes in. */
   readonly live: Ripple | null;
   readonly next: Ripple | null;
@@ -77,7 +99,8 @@ export interface Movement {
 
 /** Nothing plays, or somebody asked for less movement. */
 export const STILL: Movement = {
-  ...{ turn: 0, lift: 0, live: null, next: null, mixed: 0, mix: null, energy: 0 },
+  ...{ turn: 0, lift: 0, nod: 0, slowNod: 0, roll: 0 },
+  ...{ live: null, next: null, mixed: 0, mix: null, energy: 0 },
 };
 
 /**

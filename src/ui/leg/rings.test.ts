@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { Spec } from './cables.ts';
 import { Figure } from './figure.ts';
+import { FIGURES } from './figures.ts';
 import { PARTS, STYLE, type Scene } from './scene.ts';
 import {
   danceAt,
   extentOf,
+  laidIn,
   MAC,
   marksOf,
   PHONE,
@@ -93,6 +96,18 @@ describe('Rings', () => {
       expect(sharpest).toBeLessThan(12);
     }
   });
+
+  it.each(FIGURES)(
+    'of $label begin beside the start of the edge that throws them',
+    ({ design }) => {
+      const legs = laidIn(new Figure(MAC, design));
+      design.legs.forEach(({ throws }, leg) => {
+        const rowOf = (spec: Spec) => legs[leg]!.find((cable) => cable.spec === spec)!.rows[0];
+        for (const { edge, lines } of throws)
+          for (const line of lines) expect(rowOf(line), line.way).toBe(rowOf(edge));
+      });
+    },
+  );
 
   it('fly out on both sides of the leg', () => {
     const figure = new Figure(MAC);

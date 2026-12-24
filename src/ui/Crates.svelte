@@ -3,7 +3,9 @@
   import type { SessionView } from '../app/view.ts';
   import type { Wish } from '../core/wish.ts';
   import type { Track } from '../core/ports.ts';
+  import FigureChoice from './FigureChoice.svelte';
   import Help from './Help.svelte';
+  import type { FigureName } from './leg/figures.ts';
   import MoodPads from './MoodPads.svelte';
   import Sheet from './Sheet.svelte';
   import SongList from './SongList.svelte';
@@ -15,9 +17,12 @@
     hasPads: boolean;
     onwish: (change: Partial<Wish>) => void;
     onqueue: (track: Track) => void;
+    /** Null where none can be drawn. */
+    figure: FigureName | null;
+    onfigure: (figure: FigureName) => void;
     onclose: () => void;
   }
-  const { view, queued, hasPads, onwish, onqueue, onclose }: Props = $props();
+  const { view, queued, hasPads, onwish, onqueue, figure, onfigure, onclose }: Props = $props();
 
   const CREDITS = 'https://github.com/diegosalazarCO/caffeine-dj/blob/main/CREDITS.md';
 </script>
@@ -37,6 +42,9 @@
     and the app mixes them.
     <a href={CREDITS} target="_blank" rel="noopener">All credits</a>
   </p>
+  {#if figure}
+    <FigureChoice {figure} {onfigure} />
+  {/if}
   <Help />
 </Sheet>
 

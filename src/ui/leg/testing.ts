@@ -3,7 +3,9 @@ import {
   DELAY,
   FULL_TURN,
   liftAt,
+  nodAt,
   rippleOf,
+  rollAt,
   strengthAt,
   TURN,
   waveOf,
@@ -11,7 +13,8 @@ import {
 } from './dance.ts';
 import { TURN_BEATS } from './dancer.ts';
 import type { Figure } from './figure.ts';
-import { CABLES, PARTS, PIECE, POINT, REACHES, STYLE, type Scene } from './scene.ts';
+import type { Cable } from './lay.ts';
+import { CABLES, PARTS, PIECE, POINT, REACHES, SKIN, STYLE, type Scene } from './scene.ts';
 import type { Ears } from './sounds.ts';
 
 /** The page above the buttons, and how high the handle of the pad is in it. */
@@ -64,6 +67,7 @@ export function danceAt(beats: number, id = 'toccata'): Movement {
   return {
     turn: TURN * Math.sin((FULL_TURN * beats) / TURN_BEATS),
     lift: liftAt(place),
+    ...{ nod: nodAt(place), slowNod: nodAt({ ...place, beat: beats / 2 }), roll: rollAt(place) },
     live: rippleOf(waveOf(id), beats, (along) =>
       strengthAt({ ...place, beat: beats - DELAY * along }),
     ),
@@ -79,7 +83,7 @@ export interface Mark {
   readonly style: number;
 }
 
-/** Everything that can be seen of a scene. */
+/** Everything that is drawn of a scene, also where the skin of a leg in front hides it. */
 export function marksOf({ box, points, styles, pieces }: Scene): Mark[] {
   const marks: Mark[] = [];
   const add = (x: number, y: number, half: number, style: number) => {
@@ -92,6 +96,7 @@ export function marksOf({ box, points, styles, pieces }: Scene): Mark[] {
       number,
       number,
     ];
+    if (kind === SKIN) continue;
     const at = (point: number, k: number) => points[(first + point) * POINT + k]!;
     if (kind < PARTS.jack) {
       for (const point of [1, 2])
@@ -123,13 +128,27 @@ export const extentOf = (values: readonly number[]) => ({
 /** The points of one cable, from the thigh to the toes. */
 export function pointsOf({ points, pieces }: Scene, style: number) {
   const of = [];
-  for (let i = 0; i < pieces.length; i += PIECE) {
-    if (pieces[i + 1] !== style) continue;
-    const at = (pieces[i]! + 1) * POINT;
+  // Where one layer of the scene goes over into the next, a few pieces of a cable are drawn in both.
+  const its = new Set<number>();
+  for (let i = 0; i < pieces.length; i += PIECE) if (pieces[i + 1] === style) its.add(pieces[i]!);
+  for (const piece of its) {
+    const at = (piece + 1) * POINT;
     of.push({ x: points[at]!, y: points[at + 1]!, half: points[at + 2]!, along: points[at + 3]! });
   }
   return of;
 }
+/** The cables of each leg, as they were laid. */
+export const laidIn = (figure: Figure) => figure['limbs'].map(({ cables }) => cables);
+/** The strong ones of a leg. */
+export const strongIn = (cables: readonly Cable[]) =>
+  cables.filter(({ spec }) => spec.kind === 'strong');
+/** Where a point of a cable is now, counted from the first that can be seen. */
+export const placeIn = ({ points }: Scene, { first }: Cable, i: number) => ({
+  x: points[(first + i) * POINT]!,
+  y: points[(first + i) * POINT + 1]!,
+  half: points[(first + i) * POINT + 2]!,
+});
+
 /** The styles of the strong cables, and of the two that draw the outline: the front one and the one behind. */
 export function strongOf({ styles }: Scene): number[] {
   const all = Array.from({ length: styles.length / STYLE }, (_, i) => i);
@@ -140,6 +159,17 @@ export const outlineOf = (scene: Scene) =>
     .sort((a, b) => scene.styles[b * STYLE + 1]! - scene.styles[a * STYLE + 1]!)
     .slice(0, 2)
     .sort((a, b) => pointsOf(scene, a)[0]!.x - pointsOf(scene, b)[0]!.x);
+
+/** The grips of the toes, the big one of each foot first. A leg in front of another comes before that. */
+export function toesOf({ points, styles, pieces }: Scene) {
+  const toes = [];
+  for (let i = pieces.length - PIECE; i >= 0; i -= PIECE)
+    if (styles[pieces[i + 1]! * STYLE] === PARTS.grip) {
+      const at = pieces[i]! * POINT;
+      toes.push({ x: points[at]!, y: points[at + 1]!, half: points[at + 4]! });
+    }
+  return toes;
+}
 
 /** Whether a cable has a gap, as in a mix. */
 export const isBroken = ({ styles }: Scene, style: number) =>
@@ -162,6 +192,21 @@ export function sharpestOf(line: readonly { readonly x: number; readonly y: numb
     return (((Math.abs(Math.atan2(x * v - y * u, x * u + y * v)) * 180) / Math.PI) * 8) / long;
   });
   return extentOf(turns).to;
+}
+
+/** How far a point is from the middle of a line, against half the width of the line there. */
+export function covered(
+  { x, y }: { readonly x: number; readonly y: number },
+  line: readonly { readonly x: number; readonly y: number; readonly half: number }[],
+): number {
+  const shares = line.slice(1).map((to, i) => {
+    const from = line[i]!;
+    const [downX, downY] = [to.x - from.x, to.y - from.y];
+    const along = ((x - from.x) * downX + (y - from.y) * downY) / (downX ** 2 + downY ** 2 || 1);
+    const share = Math.min(1, Math.max(0, along));
+    return Math.hypot(x - from.x - share * downX, y - from.y - share * downY) / from.half;
+  });
+  return extentOf(shares).from;
 }
 
 /** Lets a figure dance for so long, and looks at it after each picture. */

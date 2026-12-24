@@ -130,7 +130,7 @@ export class Placer {
   place(cable: Cable, timeS: number): void {
     const { body, sounds, handover, points } = this;
     const { middleX, middleY, frontX, frontY, sideX, sideY, frontEdge, backEdge } = body;
-    const { spec, id, rows, along, halves, angles, outs, across, holds, nearest } = cable;
+    const { spec, id, rows, along, halves, tapers, angles, outs, across, holds, nearest } = cable;
     const { live, next } = sounds;
     const { scale } = body.stand;
     const { kind } = spec;
@@ -198,7 +198,7 @@ export class Placer {
         const open = partWay(level, 1, SPLITS * split) - level;
         wide += split * (cable.half - halves[i]!) + halves[i]! * opens * open;
       }
-      points[at + 2] = isHair ? wide : wide * handover.widthAt(id, along[i]!);
+      points[at + 2] = isHair ? wide : wide * tapers[i]! * handover.widthAt(id, along[i]!);
       points[at + 3] = along[i]!;
     }
     // Its ends lie between two rows. The last goes first, as there may be only two.

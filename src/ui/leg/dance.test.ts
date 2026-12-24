@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { liftAt, rippleOf, strengthAt, waveOf } from './dance.ts';
+import { liftAt, nodAt, rollAt, rippleOf, strengthAt, waveOf } from './dance.ts';
 
 const inFour = (beat: number) => ({ beat, beatsPerBar: 4 });
 /** Every 200th of a beat over two bars, also before the first beat of the song. */
@@ -48,6 +48,31 @@ describe('the wave', () => {
   it('is always the same for one song, and another for the next', () => {
     expect(waveOf('toccata')).toEqual(waveOf('toccata'));
     expect(waveOf('toccata')).not.toEqual(waveOf('saints'));
+  });
+});
+
+describe('a foot that hangs in the air', () => {
+  const nods = moments.map((beat) => nodAt(inFour(beat)));
+
+  it('is down on every beat, and has come up the furthest halfway to a new bar', () => {
+    for (const beat of [0, 1, 2, 3, 4]) expect(nodAt(inFour(beat))).toBeCloseTo(0);
+    expect(nodAt(inFour(3.5))).toBeCloseTo(1);
+    expect(nodAt(inFour(1.5))).toBeGreaterThan(0.4);
+    expect(nodAt(inFour(1.5))).toBeLessThan(0.8);
+  });
+
+  it('goes up and down softly, without a stop at the floor', () => {
+    const steps = nods.slice(1).map((nod, i) => nod - nods[i]!);
+    const changes = steps.slice(1).map((step, i) => Math.abs(step - steps[i]!));
+    const each = moments[1]! - moments[0]!;
+    expect(Math.max(...steps.map(Math.abs)) / each).toBeLessThan(3.2);
+    expect(Math.max(...changes) / each ** 2).toBeLessThan(21);
+  });
+
+  it('swings to both sides once in a bar, and is in the middle when that begins', () => {
+    expect(rollAt(inFour(0))).toBeCloseTo(0);
+    expect(rollAt(inFour(1))).toBeCloseTo(1);
+    expect(rollAt(inFour(3))).toBeCloseTo(-1);
   });
 });
 

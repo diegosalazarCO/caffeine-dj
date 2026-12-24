@@ -6,6 +6,7 @@ import {
   advance,
   button,
   calls,
+  drawAnyway,
   fingers,
   LAYOUT_PROBLEMS,
   middleOf,
@@ -333,16 +334,6 @@ test.describe('the leg behind the page', () => {
       };
     })()`) as Promise<Ink>;
   const ink = async (page: Page) => inkIn(page, await legOnly(page));
-  /** The page leaves the leg out where no graphics chip draws it, as in most browsers for tests. Here nobody says so. */
-  const drawAnyway = (page: Page) =>
-    page.addInitScript(`const open = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function (kind, wishes) {
-        return open.call(this, kind, { ...wishes, failIfMajorPerformanceCaveat: false });
-      };
-      const ask = WebGL2RenderingContext.prototype.getExtension;
-      WebGL2RenderingContext.prototype.getExtension = function (name) {
-        return name === 'WEBGL_debug_renderer_info' ? null : ask.call(this, name);
-      };`);
   test.beforeEach(async ({ page }) => {
     test.slow();
     await drawAnyway(page);
@@ -473,10 +464,52 @@ test.describe('the leg behind the page', () => {
     expect(await moves(page)).toBe(false);
   });
 
+  test('can be another figure, which moves as well and fits the page', async ({ page }) => {
+    await start(page);
+    const oneLeg = await ink(page);
+    await button(page, 'Moods').tap();
+    const choice = page.getByRole('group', { name: 'Figure' });
+    await expect(choice.getByRole('radio', { name: 'One leg' })).toBeChecked();
+    await choice.getByText('Crossed legs').tap();
+    await expect(choice.getByRole('radio', { name: 'Crossed legs' })).toBeChecked();
+    await button(page, 'Close').tap();
+    expect(await moves(page)).toBe(true);
+    const crossed = await ink(page);
+    // It is as wide as the phone, and so not as high as the one leg.
+    expect(crossed.width).toBeGreaterThan(0.85 * page.viewportSize()!.width);
+    expect(crossed.y).toBeGreaterThan(oneLeg.y + 40);
+    const buttons = (await page.locator('.controls').first().boundingBox())!;
+    expect(crossed.x).toBeGreaterThan(0);
+    expect(crossed.x + crossed.width).toBeLessThan(page.viewportSize()!.width);
+    expect(crossed.y + crossed.height).toBeLessThan(buttons.y);
+  });
+
+  test('leaves the words of the pad a place: beside the one leg, and below the crossed ones', async ({
+    page,
+  }) => {
+    /** How far the last line of the words is above the lower edge of the pad. */
+    const gap = async (figure: string) => {
+      await start(page, `?figure=${figure}`);
+      const words = page.getByText('Let go, and it is back to normal.');
+      const [line, pad] = [words, page.getByRole('slider')].map((one) => one.boundingBox());
+      const [{ y, height }, edge] = [(await line)!, (await pad)!];
+      return edge.y + edge.height - (y + height);
+    };
+    expect(await gap('one')).toBeGreaterThan(60);
+    const below = await gap('crossed');
+    expect(below).toBeGreaterThanOrEqual(0);
+    expect(below).toBeLessThan(24);
+  });
+
   test('is left out where the browser cannot draw it', async ({ page }) => {
     await page.addInitScript('HTMLCanvasElement.prototype.getContext = () => null');
     await start(page);
     await expect(page.locator('.figure canvas')).toBeHidden();
+    await button(page, 'Moods').tap();
+    await expect(page.getByRole('link', { name: 'All credits' })).toBeVisible();
+    // Nobody can choose what does not show.
+    await expect(page.getByRole('group', { name: 'Figure' })).toHaveCount(0);
+    await button(page, 'Close').tap();
     await advance(page, 10);
     await expect(button(page, 'Mix Next')).toBeEnabled();
   });
@@ -512,13 +545,17 @@ test.describe('the leg behind the page', () => {
     expect(touched).toBe(false);
   });
 
-  for (const [width, height] of [
-    [390, 844],
-    [1440, 900],
+  for (const [width, height, figure] of [
+    [390, 844, 'one'],
+    [1440, 900, 'one'],
+    [390, 844, 'crossed'],
+    [1440, 900, 'crossed'],
   ] as const)
-    test(`lets every word in front of it be read, at ${width}x${height}`, async ({ page }) => {
+    test(`lets every word in front of it be read, at ${width}x${height} (${figure})`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height });
-      await start(page);
+      await start(page, `?figure=${figure}`);
       const { x, y, width: across, height: down } = await ink(page);
       const leg = JSON.stringify({ left: x, right: x + across, bottom: y + down });
       // Words have a fade or a ground of their own, and the wires and plugs a rim.
@@ -646,18 +683,28 @@ for (const [width, height] of [
       expect(await middleOf(pad(page, 'Chill'))).toEqual(before);
     });
 
-for (const [width, height] of [
-  [375, 553],
-  [667, 375],
-  [640, 360],
-  [667, 331],
-  [568, 320],
+/** A figure that is there and does not move. A browser for tests would need long to draw it again and again. */
+async function standStill(page: Page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await drawAnyway(page);
+}
+
+for (const [width, height, figure] of [
+  [375, 553, 'one'],
+  [667, 375, 'one'],
+  [640, 360, 'one'],
+  [667, 331, 'one'],
+  [568, 320, 'one'],
+  [375, 553, 'crossed'],
+  [667, 375, 'crossed'],
+  [568, 320, 'crossed'],
 ] as const)
-  test(`the words of the pad lie on nothing in the low room at ${width}x${height}`, async ({
+  test(`the words of the pad lie on nothing in the low room at ${width}x${height} (${figure})`, async ({
     page,
   }) => {
+    if (figure === 'crossed') await standStill(page);
     await page.setViewportSize({ width, height });
-    await start(page);
+    await start(page, `?figure=${figure}`);
     await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
     // In the lowest two there is no room beside the cable.
     if (height < 340) return;
@@ -673,12 +720,17 @@ for (const [width, height] of [
   [820, 1180],
   [1440, 900],
 ] as const)
-  for (const library of ['famous', 'long'])
-    test(`everything has its place at ${width}x${height} with ${library} titles`, async ({
+  for (const [library, figure] of [
+    ['famous', 'one'],
+    ['long', 'one'],
+    ['long', 'crossed'],
+  ] as const)
+    test(`everything has its place at ${width}x${height} with ${library} titles (${figure})`, async ({
       page,
     }) => {
+      if (figure === 'crossed') await standStill(page);
       await page.setViewportSize({ width, height });
-      await start(page, `?library=${library}`);
+      await start(page, `?library=${library}&figure=${figure}`);
       const pad = page.getByRole('slider');
       await expect.poll(() => page.evaluate(LAYOUT_PROBLEMS)).toEqual([]);
       const before = await pad.boundingBox();

@@ -4,13 +4,13 @@ import type { Size } from '../lib/pad.ts';
 import { skinAt, type Body } from './body.ts';
 import { bowsOf, type Bow } from './bows.ts';
 import { keysOf, type Spec } from './cables.ts';
-import { TURN } from './dance.ts';
+import type { Steps } from './design.ts';
 import { finenessOf, type Cable } from './lay.ts';
 import { POINT, REACHES } from './scene.ts';
 import { PLACES, rowAt } from './shape.ts';
 import { RUN_S, type Ears, type Sounds } from './sounds.ts';
 import { WORDS } from './stand.ts';
-import { NODES, Pendulum, Spring, STEP_S, stepsIn, type Pull } from './swing.ts';
+import { NODES, Pendulum, Spring, STEP_S, stepsIn, type Pull, type Side } from './swing.ts';
 
 /** In centimetres a second a second: a little less than on earth, so that they swing in time with music. */
 const GRAVITY = 760;
@@ -40,23 +40,33 @@ export const plugHigh = (plug: keyof typeof PLUG_HIGH, scale: number) =>
 /** The kick stretches a coil by up to this part of its length. It swings back so often in a second. */
 const [STRETCH, STRETCH_HZ, STRETCH_CALM] = [0.22, 1.8, 0.35];
 
+/** The way across a leg goes from the left to the right, as the eye sees it. */
+const sideOf = (across: number): Side => (across > 50 ? 1 : -1);
+
 /**
  * How long each cable may hang in this room, in pixels, so that it stays in it and out of the corner with the words
  * however it swings: 0 if there is no room. The body is left as it was asked last.
  */
-export function roomFor(spec: Spec, body: Body, room: Size & { readonly handle: number }): number {
+export function roomFor(
+  spec: Spec,
+  body: Body,
+  furthest: Steps['furthest'],
+  room: Size & { readonly handle: number },
+  sparesWords: boolean,
+): number {
   const { scale } = body.stand;
   const [place, across] = keysOf(spec.way).at(-1)!;
   const row = rowAt(place / 100);
-  const edge = across > 50 ? body.backEdge : body.frontEdge;
+  const edge = sideOf(across) === 1 ? body.backEdge : body.frontEdge;
   const plug = REACHES.usb * plugHigh('usb', scale) + MARGIN + MOVES * scale;
   let long = spec.hangs! * scale;
   const keys = new Float64Array(body.toes.length);
-  for (const turn of [-TURN, 0, TURN]) {
-    body.bend({ turn, lift: 0, give: 0, keys });
+  for (const bent of furthest) {
+    body.bend({ ...bent, keys });
     const [x, y] = skinAt(body, row, edge[row]!);
     long = Math.min(long, x - plug, room.width - x - plug, room.height - y - plug);
-    const mayReachWords = x + long + plug > room.width / 2 && y < room.handle + WORDS.to;
+    const mayReachWords =
+      sparesWords && x + long + plug > room.width / 2 && y < room.handle + WORDS.to;
     if (mayReachWords) long = Math.min(long, room.handle + MARGIN - y - plug);
   }
   return long < SHORTEST * scale ? 0 : long;
@@ -85,7 +95,7 @@ export class Hanging {
     this.body = body;
     this.points = points;
     this.bows = bowsOf(cable.spec, long, body.stand.scale);
-    this.chain = new Pendulum(long);
+    this.chain = new Pendulum(long, sideOf(keysOf(cable.spec.way).at(-1)![1]));
     this.throws = THROWN * partWay(THROWN_ON_PHONE, 1, smoothStep(PHONE, MAC, body.stand.scale));
     this.row = cable.rows.at(-1)!;
     this.pull = {

@@ -24,6 +24,7 @@ it('finds what was chosen on the next visit', () => {
     wish: { moods: [MOOD], leftOut: ['For the kids'] },
     leaving: 'cooldown',
     preset: 'glitch',
+    figure: 'crossed',
   } as const;
   createSettings().save(choices);
   expect(createSettings().load()).toEqual(choices);

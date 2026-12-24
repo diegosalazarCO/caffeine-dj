@@ -6,9 +6,7 @@ import { Figure } from './figure.ts';
 import { layCables } from './lay.ts';
 import { PARTS, PIECE, POINT, REACHES, STYLE, type Scene } from './scene.ts';
 import { standIn } from './stand.ts';
-import { danceAt, extentOf, MAC, outlineOf, PHONE, play, pointsOf, Strikes } from './testing.ts';
-
-type Line = readonly { readonly x: number; readonly y: number; readonly half: number }[];
+import { covered, danceAt, MAC, outlineOf, PHONE, play, pointsOf, Strikes } from './testing.ts';
 
 /** A dance in which the leg turns all the way to both sides, with a wave and a strike twice a second. */
 const TURNS_S = 6;
@@ -18,18 +16,6 @@ const movementAt = (nowS: number) => ({
 });
 const watch = (figure: Figure, look: () => void) =>
   play(figure, new Strikes(0.5), TURNS_S, look, { movementAt });
-
-/** How far a point is from the middle of a line, against half the width of the line there. */
-function covered({ x, y }: { x: number; y: number }, line: Line): number {
-  const shares = line.slice(1).map((to, i) => {
-    const from = line[i]!;
-    const [downX, downY] = [to.x - from.x, to.y - from.y];
-    const along = ((x - from.x) * downX + (y - from.y) * downY) / (downX ** 2 + downY ** 2 || 1);
-    const share = Math.min(1, Math.max(0, along));
-    return Math.hypot(x - from.x - share * downX, y - from.y - share * downY) / from.half;
-  });
-  return extentOf(shares).from;
-}
 
 const cablesIn = ({ styles }: Scene) =>
   styles.filter((kind, i) => i % STYLE === 0 && kind < PARTS.jack).length;
