@@ -113,7 +113,7 @@ export function listen(file: string, options: ListenOptions = {}): Report {
   };
 }
 
-export function drawSpectrogram(file: string, png: string, options: ListenOptions = {}): void {
+function drawSpectrogram(file: string, png: string, options: ListenOptions = {}): void {
   const graph =
     '[0:a:0]asplit[a][b];[a]showwavespic=s=1600x200:split_channels=0,format=rgb24[wave];' +
     '[b]showspectrumpic=s=1600x600:legend=0:scale=log:fscale=log:stop=16000,format=rgb24[spec];' +

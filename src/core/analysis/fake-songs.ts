@@ -1,5 +1,5 @@
 // Made-up songs whose every beat, bar, chord and section is known. Only tests import this.
-import { seededRandom } from '../fake-tracks.ts';
+import { seededRandom } from '../lib/random.ts';
 import type { BeatsPerBar } from '../track.ts';
 import { ANALYSIS_RATE as RATE } from './hearing.ts';
 

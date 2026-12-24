@@ -6,7 +6,7 @@ import { CHOSEN_SET, MOODS, sortByMood, type Mood } from '../core/mood.ts';
 import type { Mix } from '../core/plan.ts';
 import type { Track } from '../core/ports.ts';
 import type { TrackAnalysis } from '../core/track.ts';
-import type { Preset } from '../core/transition.ts';
+import type { Preset } from '../core/style.ts';
 import { DEMO_MOODS, DEMO_OPTIONS } from './demo.ts';
 import { Session } from './session.ts';
 

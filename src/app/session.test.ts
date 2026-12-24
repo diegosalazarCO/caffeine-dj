@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeMixer } from '../core/fake-mixer.ts';
-import { seededRandom, SOUNDS, steadyTrack } from '../core/fake-tracks.ts';
+import { SOUNDS, steadyTrack } from '../core/fake-tracks.ts';
+import { seededRandom } from '../core/lib/random.ts';
 import {
   SoundNotStarted,
   SourceUnreachable,

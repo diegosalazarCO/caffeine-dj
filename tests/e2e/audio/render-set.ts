@@ -9,7 +9,7 @@ import { listen } from '../../../scripts/listen.ts';
 import { decodeWav } from '../../../shared/wav.ts';
 import { DEMO_OPTIONS } from '../../../src/app/demo.ts';
 import { gainToDb } from '../../../src/core/lib/decibels.ts';
-import type { Preset } from '../../../src/core/transition.ts';
+import type { Preset } from '../../../src/core/style.ts';
 import { peakOf } from './measure.ts';
 import { openHarness } from './open-harness.ts';
 

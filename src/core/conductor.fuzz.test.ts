@@ -9,7 +9,8 @@ import {
 import type { SoundCommand } from './conductor/state.ts';
 import type { DeckId } from './deck.ts';
 import { bandPlaysAlone, FakeMixer } from './fake-mixer.ts';
-import { playedTrack, seededRandom, SOUNDS, steadyTrack } from './fake-tracks.ts';
+import { playedTrack, SOUNDS, steadyTrack } from './fake-tracks.ts';
+import { seededRandom } from './lib/random.ts';
 import { indexOfValue } from './lib/series.ts';
 import type { Mix, PlanStyle } from './plan.ts';
 import type { Cues, TrackAnalysis } from './track.ts';

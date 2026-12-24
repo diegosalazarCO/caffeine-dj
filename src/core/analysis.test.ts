@@ -8,7 +8,8 @@ import {
   type FakeSong,
   type Style,
 } from './analysis/fake-songs.ts';
-import { playedTrack, seededRandom } from './fake-tracks.ts';
+import { playedTrack } from './fake-tracks.ts';
+import { seededRandom } from './lib/random.ts';
 import { sourceAtBeat } from './grid.ts';
 import { quantile } from './lib/stats.ts';
 import { hasClearBeat, type BeatGrid } from './track.ts';

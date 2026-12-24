@@ -1,6 +1,7 @@
 // Whole sets, played by the real Session through the real mixer.
 import { listen } from '../../../scripts/listen.ts';
-import { playedTrack, seededRandom, SOUNDS } from '../../../src/core/fake-tracks.ts';
+import { playedTrack, SOUNDS } from '../../../src/core/fake-tracks.ts';
+import { seededRandom } from '../../../src/core/lib/random.ts';
 import { gainToDb, powerToDb } from '../../../src/core/lib/decibels.ts';
 import type { Mix } from '../../../src/core/plan.ts';
 import { expect, RATE, report, steady, test, track, type Lab } from './lab.ts';

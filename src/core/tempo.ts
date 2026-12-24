@@ -1,7 +1,7 @@
 /** Widest pitch-locked stretch the PRD allows on the next track (section 2.3). */
 export const MAX_STRETCH = 0.1;
 /** Largest tempo change per bar while a track returns to its own speed. */
-export const GLIDE_PER_BAR = 0.005;
+const GLIDE_PER_BAR = 0.005;
 
 /** Beats of the next track heard per beat of the live one. */
 export type BeatRatio = 0.5 | 1 | 2;

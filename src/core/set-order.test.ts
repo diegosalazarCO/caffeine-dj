@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { seededRandom, steadyTrack } from './fake-tracks.ts';
+import { steadyTrack } from './fake-tracks.ts';
+import { seededRandom } from './lib/random.ts';
 import type { Genre } from './genre.ts';
 import type { TrackProfile } from './profile.ts';
 import { chooseNext, mixesWell, type Choice } from './set-order.ts';

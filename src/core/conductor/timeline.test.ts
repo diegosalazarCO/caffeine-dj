@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Deck } from '../deck.ts';
-import { playedTrack, seededRandom } from '../fake-tracks.ts';
+import { playedTrack } from '../fake-tracks.ts';
+import { seededRandom } from '../lib/random.ts';
 import { initialState, memory, type Holding } from './state.ts';
 import { nextBeatLine } from './timeline.ts';
 

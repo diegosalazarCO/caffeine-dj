@@ -19,7 +19,8 @@ import {
   type TrackSource,
 } from '../core/ports.ts';
 import { profileOf } from '../core/profile.ts';
-import type { LoadedTrack, Preset } from '../core/transition.ts';
+import type { LoadedTrack } from '../core/transition.ts';
+import type { Preset } from '../core/style.ts';
 import type { Wish } from '../core/wish.ts';
 import { Decks } from './decks.ts';
 import { Library } from './library.ts';

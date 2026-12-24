@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
+import { playedTrack, steadyTrack } from './fake-tracks.ts';
+import { seededRandom } from './lib/random.ts';
 import { averageBpm, beatAtSource, landingBar, sourceAtBeat, wholeBars } from './grid.ts';
 
 describe('a steady grid', () => {

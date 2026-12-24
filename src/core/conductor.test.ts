@@ -9,7 +9,8 @@ import {
 } from './conductor.ts';
 import type { Leaving } from './deck.ts';
 import { FakeMixer } from './fake-mixer.ts';
-import { playedTrack, seededRandom, SOUNDS, steadyTrack } from './fake-tracks.ts';
+import { playedTrack, SOUNDS, steadyTrack } from './fake-tracks.ts';
+import { seededRandom } from './lib/random.ts';
 import type { Preset } from './style.ts';
 import type { TrackAnalysis } from './track.ts';
 

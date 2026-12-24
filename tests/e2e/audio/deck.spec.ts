@@ -1,5 +1,6 @@
 import { sourceAt, timeOfBeat, type Deck, type Segment } from '../../../src/core/deck.ts';
-import { playedTrack, seededRandom } from '../../../src/core/fake-tracks.ts';
+import { playedTrack } from '../../../src/core/fake-tracks.ts';
+import { seededRandom } from '../../../src/core/lib/random.ts';
 import { sourceAtBeat } from '../../../src/core/grid.ts';
 import { gainToDb } from '../../../src/core/lib/decibels.ts';
 import { planMix } from '../../../src/core/transition.ts';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seededRandom } from '../../core/fake-tracks.ts';
+import { seededRandom } from '../../core/lib/random.ts';
 import { beatNow, lookAgain, type BeatClock } from './beat-clock.ts';
 
 /** Looks at a song ten times a second, a little early or late, and says how far off the clock ever is. */

@@ -7,7 +7,7 @@ import type { SoundCommand } from '../../../src/core/conductor/state.ts';
 import type { DeckId } from '../../../src/core/deck.ts';
 import type { Mixer, Track } from '../../../src/core/ports.ts';
 import type { TrackAnalysis } from '../../../src/core/track.ts';
-import type { Preset } from '../../../src/core/transition.ts';
+import type { Preset } from '../../../src/core/style.ts';
 import { decksMade } from './made-nodes.ts';
 import { perform, type Music } from './tracks.ts';
 

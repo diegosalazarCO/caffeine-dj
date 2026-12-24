@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seededRandom } from '../fake-tracks.ts';
+import { seededRandom } from './random.ts';
 import { PowerSpectrum } from './fft.ts';
 
 /** The definition, one bin at a time. */

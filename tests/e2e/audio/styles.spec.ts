@@ -1,6 +1,7 @@
 // The echo of a deck: the handovers that are made of it, and the touches inside a song.
 import { listen } from '../../../scripts/listen.ts';
-import { playedTrack, seededRandom } from '../../../src/core/fake-tracks.ts';
+import { playedTrack } from '../../../src/core/fake-tracks.ts';
+import { seededRandom } from '../../../src/core/lib/random.ts';
 import { sourceAtBeat } from '../../../src/core/grid.ts';
 import { gainToDb } from '../../../src/core/lib/decibels.ts';
 import { tasteFor, type Preset } from '../../../src/core/style.ts';

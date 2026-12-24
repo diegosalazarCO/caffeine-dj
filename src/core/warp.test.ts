@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Deck, Segment } from './deck.ts';
-import { playedTrack, seededRandom, steadyTrack } from './fake-tracks.ts';
+import { playedTrack, steadyTrack } from './fake-tracks.ts';
+import { seededRandom } from './lib/random.ts';
 import type { TrackAnalysis } from './track.ts';
 import { warpOnto } from './warp.ts';
 

@@ -42,8 +42,6 @@ import { matchTempo } from './tempo.ts';
 import { hasClearBeat, type BeatGrid, type BeatsPerBar, type TrackAnalysis } from './track.ts';
 import { warpOnto } from './warp.ts';
 
-export type { Preset };
-
 /** A track that is decoded and waiting on a deck. */
 export interface LoadedTrack {
   readonly deck: DeckId;

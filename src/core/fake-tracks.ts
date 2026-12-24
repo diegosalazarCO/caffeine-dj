@@ -2,8 +2,6 @@
 import { profileOf, type TrackProfile } from './profile.ts';
 import type { Sound, TrackAnalysis } from './track.ts';
 
-export { seededRandom } from './lib/random.ts';
-
 type Options = Partial<Omit<TrackAnalysis, 'grid'>> &
   Partial<TrackAnalysis['grid']> & { bars?: number };
 

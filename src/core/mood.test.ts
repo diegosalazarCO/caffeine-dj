@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { seededRandom, soundTrack } from './fake-tracks.ts';
+import { soundTrack } from './fake-tracks.ts';
+import { seededRandom } from './lib/random.ts';
 import { CHOSEN_SET, MOODS, sortByMood, type Mood } from './mood.ts';
 import type { TrackProfile } from './profile.ts';
 import type { Sound } from './track.ts';

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MusicFacts } from '../src/core/analysis.ts';
-import { playedTrack, seededRandom, steadyTrack } from '../src/core/fake-tracks.ts';
+import { playedTrack, steadyTrack } from '../src/core/fake-tracks.ts';
+import { seededRandom } from '../src/core/lib/random.ts';
 import { sourceAtBeat } from '../src/core/grid.ts';
 import type { BeatGrid } from '../src/core/track.ts';
 import { calibrate, keyVerdict, scoreFacts, tally, type Truth } from './analyser-metrics.ts';

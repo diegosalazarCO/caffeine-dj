@@ -29,7 +29,7 @@ const share = (values: readonly (boolean | null)[]) => {
   return roundTo((100 * known.filter(Boolean).length) / known.length, 1);
 };
 
-export function scoreSets(sets: readonly PlayedSet[]) {
+function scoreSets(sets: readonly PlayedSet[]) {
   const mixes = sets.flatMap((set) => set.mixes);
   const together = mixes.filter(({ mix }) => mix.plan.beatMatched);
   const styles = Object.entries(Object.groupBy(mixes, ({ mix }) => mix.plan.style));

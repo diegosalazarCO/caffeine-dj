@@ -1,7 +1,8 @@
 // As many songs as the owner wants to have, and what a phone has to do with them.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FakeMixer } from '../core/fake-mixer.ts';
-import { seededRandom, steadyTrack } from '../core/fake-tracks.ts';
+import { steadyTrack } from '../core/fake-tracks.ts';
+import { seededRandom } from '../core/lib/random.ts';
 import { MOODS } from '../core/mood.ts';
 import type { Crate, Track } from '../core/ports.ts';
 import { profileOf } from '../core/profile.ts';

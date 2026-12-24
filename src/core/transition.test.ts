@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Deck, DeckId } from './deck.ts';
-import { playedTrack, seededRandom, SOUNDS, steadyTrack } from './fake-tracks.ts';
+import { playedTrack, SOUNDS, steadyTrack } from './fake-tracks.ts';
+import { seededRandom } from './lib/random.ts';
 import { sourceAtBeat } from './grid.ts';
 import { laneAt } from './plan.ts';
 import { tasteFor, type Preset, type Taste } from './style.ts';

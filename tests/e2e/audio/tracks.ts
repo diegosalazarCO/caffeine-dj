@@ -1,6 +1,6 @@
 // Synthetic music whose every beat is known, so a test can say exactly when a kick should sound.
 import { sourceAtBeat } from '../../../src/core/grid.ts';
-import { seededRandom } from '../../../src/core/fake-tracks.ts';
+import { seededRandom } from '../../../src/core/lib/random.ts';
 import type { TrackAnalysis } from '../../../src/core/track.ts';
 
 export interface Music {

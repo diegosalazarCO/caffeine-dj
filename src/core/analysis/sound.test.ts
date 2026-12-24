@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ANALYSIS_RATE } from '../analysis.ts';
-import { seededRandom } from '../fake-tracks.ts';
+import { seededRandom } from '../lib/random.ts';
 import { describeSound, energyOf } from './sound.ts';
 
 const SECOND = ANALYSIS_RATE;
