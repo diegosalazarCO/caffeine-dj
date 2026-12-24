@@ -1,7 +1,6 @@
+import { LOW_MID_HZ, MID_HIGH_HZ } from '../core/plan.ts';
+import type { Band } from '../core/track.ts';
 import { NO_RESONANCE_DB } from './filters.ts';
-
-const LOW_MID_HZ = 250;
-const MID_HIGH_HZ = 2500;
 
 export interface Isolator {
   input: AudioNode;
@@ -11,7 +10,7 @@ export interface Isolator {
   mid: AudioParam;
   high: AudioParam;
   /** Each band as it comes in, whatever its gain is. */
-  bands: Readonly<Record<'low' | 'mid' | 'high', AudioNode>>;
+  bands: Readonly<Record<Band, AudioNode>>;
 }
 
 /**

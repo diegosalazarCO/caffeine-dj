@@ -102,6 +102,9 @@ export interface DeckStart {
   readonly segments: readonly Segment[];
 }
 
+/** Where the bands of the isolator meet. */
+export const LOW_MID_HZ = 250;
+export const MID_HIGH_HZ = 2500;
 /** An isolator band at or below this many dB is closed completely: gain 0. */
 export const KILL_DB = -60;
 /** The high-pass at rest. */
