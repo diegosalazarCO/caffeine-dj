@@ -1,9 +1,9 @@
 // The shape of a cable that hangs from the leg, besides its swing: a soft curve, as it is a little stiff, and for one
 // of them the coil of an old telephone cord.
-import { partWay, smoothStep } from '../../core/lib/share.ts';
+import { partWay } from '../../core/lib/share.ts';
 import type { Spec } from './cables.ts';
 import { FULL_TURN } from './dance.ts';
-import { finenessOf } from './lay.ts';
+import { coilAt, finenessOf } from './lay.ts';
 
 /** One point of a hanging cable: how far down it is, from 0 to 1, and how far beside its middle line and along it. */
 export interface Bow {
@@ -21,9 +21,6 @@ const COIL = { turns: 10.5, points: 8, from: 0.27, to: 0.76 };
 const COIL_RADIUS = { across: 4.4, along: 0.7 };
 /** The smooth line through its points makes it smaller by this. */
 const CUTS_CORNERS = (2 + Math.cos(FULL_TURN / COIL.points)) / 3;
-/** It grows out of the straight cable in so many turns, and back into it. */
-const GROWS = 3;
-
 /**
  * How far a cable curves at a place, as a share of the most. The heavy plug pulls the lower half straight, so that the
  * curve is widest above the middle.
@@ -40,13 +37,8 @@ export function bowsOf({ curve = 0, coiled }: Spec, long: number, scale: number)
   const coil = Array.from({ length: turns * points + 1 }, (_, i): Bow => {
     const turned = i / points;
     const down = partWay(from, to, turned / turns);
-    const loop = radius * smoothStep(0, GROWS, Math.min(turned, turns - turned));
-    const angle = FULL_TURN * turned;
-    return {
-      down,
-      beside: wide * curveAt(down) + loop * Math.sin(angle),
-      along: -COIL_RADIUS.along * loop * Math.cos(angle),
-    };
+    const { beside, along } = coilAt(turned, turns, radius, COIL_RADIUS.along);
+    return { down, beside: wide * curveAt(down) + beside, along };
   });
   const straight = (a: number, b: number) =>
     [1, 2, 3].map((third) => plain(partWay(a, b, third / 4)));

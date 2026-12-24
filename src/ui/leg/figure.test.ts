@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { rippleOf, STILL, TURN, waveOf, type Movement } from './dance.ts';
-import type { Design } from './design.ts';
 import { Figure } from './figure.ts';
 import { FIGURES } from './figures.ts';
+import { HAND } from './hand.ts';
 import { ONE_LEG } from './one-leg.ts';
 import { CABLES, PARTS, PIECE, POINT, STYLE, type Scene } from './scene.ts';
 import {
@@ -15,6 +15,7 @@ import {
   marksOf,
   PHONE,
   play,
+  posed,
   ROOMS,
   SILENCE,
   Strikes,
@@ -22,16 +23,6 @@ import {
   toesOf,
 } from './testing.ts';
 
-/** A figure that has gone at once to one movement, without a sound. */
-function posed(
-  room: (typeof ROOMS)[number],
-  movement: Partial<Movement>,
-  design: Design = ONE_LEG,
-): Figure {
-  const figure = new Figure(room, design);
-  figure.move({ ...STILL, energy: 1, ...movement }, SILENCE, 0);
-  return figure;
-}
 /** As far to one side, and as far up, as a figure ever goes: those that turn and tap, and those that move their feet. */
 const FURTHEST: readonly Partial<Movement>[] = [-1, 0, 1].flatMap((side) =>
   [0, 1].map((up) => ({ turn: side * TURN, roll: side, lift: up, nod: up, slowNod: up })),
@@ -78,8 +69,10 @@ describe.each(EVERYWHERE)('$label on $on', ({ room, design }) => {
     const marks = marksOf(posed(room, {}, design).scene);
     const [across, up] = [extentOf(marks.map(({ x }) => x)), extentOf(marks.map(({ y }) => y))];
     // At rest it is not as wide, as the lower leg on top swings out to the right and needs room there.
-    const isWide = !design.sparesWords && across.to - across.from > 0.8 * room.width;
-    if (!isWide) expect(up.to - up.from).toBeGreaterThan(0.87 * room.height);
+    const isWide = design !== ONE_LEG && across.to - across.from > 0.8 * room.width;
+    // The hand makes room for the names of the songs on an upright page.
+    const high = design === HAND && room.height > room.width ? 0.62 : 0.87;
+    if (!isWide) expect(up.to - up.from).toBeGreaterThan(high * room.height);
     expect(Math.abs((across.from + across.to) / 2 - room.width / 2)).toBeLessThan(
       0.08 * room.width,
     );

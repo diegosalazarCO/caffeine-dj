@@ -1,15 +1,15 @@
 // Puts the points of each cable where they are now: on the skin of the leg, pushed by the waves and by the sound.
 import { partWay, smoothStep } from '../../core/lib/share.ts';
-import type { Body } from './body.ts';
 import type { Kind } from './cables.ts';
 import { FULL_TURN } from './dance.ts';
 import { Corners } from './corners.ts';
 import type { Handover } from './handover.ts';
-import { BEND, type Cable } from './lay.ts';
+import { BEND, curl, type Cable } from './lay.ts';
 import { keepIn, type Walls } from './room.ts';
 import { POINT } from './scene.ts';
-import { ANKLE, PLACES, ROWS, TOES } from './shape.ts';
-import type { Sounds } from './sounds.ts';
+import { ANKLE, PLACES, ROWS } from './shape.ts';
+import type { Skin } from './skin.ts';
+import type { Song, Sounds } from './sounds.ts';
 
 /** How much wider each kind becomes in the middle of the strongest sound. */
 const OPENS: Record<Kind, number> = {
@@ -51,6 +51,8 @@ const WAVES: Record<Kind, number> = {
 const [WITH_EDGE, ITS_OWN] = [0.1, 0.8];
 /** The softness of the turn at which a cable slips under the outline. */
 const SLIPS = 0.25;
+/** The loops of a cable become wider by this part in the strongest sound. */
+const LOOPS_OPEN = 0.7;
 /** A cable goes into its toe with this part of its way as a straight start and end. */
 const [LEAVES, ENTERS] = [0.4, 0.42];
 /** How far it goes into the grip, in centimetres, and how far beside the middle it may, in heights. */
@@ -62,7 +64,7 @@ const [PULLED, PULLED_OVER] = [1.5, 9.5];
 const [PULLED_AT, SOFTLY] = [5, 12];
 
 export class Placer {
-  private readonly body: Body;
+  private readonly body: Skin;
   private readonly sounds: Sounds;
   private readonly handover: Handover;
   private readonly walls: Walls;
@@ -77,7 +79,7 @@ export class Placer {
   private cosNext = 1;
   private sinNext = 0;
 
-  constructor(body: Body, sounds: Sounds, handover: Handover, walls: Walls, points: Float32Array) {
+  constructor(body: Skin, sounds: Sounds, handover: Handover, walls: Walls, points: Float32Array) {
     this.body = body;
     this.sounds = sounds;
     this.handover = handover;
@@ -131,8 +133,10 @@ export class Placer {
     const { body, sounds, handover, points } = this;
     const { middleX, middleY, frontX, frontY, sideX, sideY, frontEdge, backEdge } = body;
     const { spec, id, rows, along, halves, tapers, angles, outs, across, holds, nearest } = cable;
+    const { between: beyond, loops } = cable;
     const { live, next } = sounds;
-    const { scale } = body.stand;
+    const { size } = body.shape;
+    const scale = body.stand.scale * size;
     const { lively } = body.shape;
     const { kind } = spec;
     const isHair = kind === 'hair';
@@ -185,7 +189,7 @@ export class Placer {
       }
       if (pulled) {
         const far = (along[i]! - pulledAt) / (PULLED_OVER * scale);
-        depth += PULLED * pulled * Math.exp(-far * far) * centimetre;
+        depth += PULLED * size * pulled * Math.exp(-far * far) * centimetre;
       }
 
       const toFront = depth * Math.cos(angle);
@@ -193,6 +197,7 @@ export class Placer {
       const at = (cable.first + i) * POINT;
       points[at] = middleX[row]! + frontX[row]! * toFront + sideX[row]! * toSide;
       points[at + 1] = middleY[row]! + frontY[row]! * toFront + sideY[row]! * toSide;
+      if (beyond) this.goOn(at, row + 1, toFront, toSide, beyond[i]!);
       let wide = halves[i]! * (1 + opens * (isHair ? soft : level));
       if (kind === 'strong') {
         const split = smoothStep(SPLITS_FROM, SPLITS_TO, level);
@@ -205,16 +210,32 @@ export class Placer {
     // Its ends lie between two rows. The last goes first, as there may be only two.
     this.shift(cable.first + last, cable.first + last - 1, 1 - cable.ends);
     this.shift(cable.first, cable.first + 1, cable.begins);
+    if (loops) {
+      const levels = (song: Song, i: number) => song.levels[voice + rows[i]!]!;
+      const crossedAt = (i: number) => handover.crossedAt(id, along[i]!);
+      curl(points, cable.first, loops, (i) =>
+        partWay(1, 1 + LOOPS_OPEN, soon(partWay(levels(live, i), levels(next, i), crossedAt(i)))),
+      );
+    }
     const stiff = isHair ? smoothStep(0, 0.3, highest) : 1;
     if (stiff > 0) this.corners.cut(cable, stiff);
     if (spec.toe !== undefined) this.enter(cable, spec.toe, spec.into ?? 0);
     keepIn(points, cable.first, cable.count, 0.7 * pulled * cable.plug, this.walls);
   }
 
+  /** For a point between two rows: goes on by a share of the way to the same place on the next row. */
+  private goOn(at: number, row: number, toFront: number, toSide: number, share: number): void {
+    const { points, body } = this;
+    const x = body.middleX[row]! + body.frontX[row]! * toFront + body.sideX[row]! * toSide;
+    const y = body.middleY[row]! + body.frontY[row]! * toFront + body.sideY[row]! * toSide;
+    points[at] = partWay(points[at]!, x, share);
+    points[at + 1] = partWay(points[at + 1]!, y, share);
+  }
+
   /** How much a cable stands off the leg where it goes over to the next song, from 0 to 1. */
   private pulled({ id, long }: Cable): number {
     const head = this.handover.heads[id]!;
-    const softly = SOFTLY * this.body.stand.scale;
+    const softly = SOFTLY * this.body.stand.scale * this.body.shape.size;
     return smoothStep(0, softly, head) * (1 - smoothStep(long - softly, long, head));
   }
 
@@ -229,7 +250,7 @@ export class Placer {
   private enter(cable: Cable, which: number, into: number): void {
     const { body, points } = this;
     const toe = body.toes[which]!;
-    const beside = into * BESIDE * TOES[which]!.size;
+    const beside = into * BESIDE * body.shape.tips[which]!.size;
     const from = (cable.first + cable.rows.length - 1) * POINT;
     const x = points[from]!;
     const y = points[from + 1]!;

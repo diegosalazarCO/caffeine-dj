@@ -1,13 +1,13 @@
 // The cables that leave the leg and hang from it, each with a plug as a weight that the kick throws.
 import { partWay, smoothStep } from '../../core/lib/share.ts';
 import type { Size } from '../lib/pad.ts';
-import { skinAt, type Body } from './body.ts';
 import { bowsOf, type Bow } from './bows.ts';
 import { keysOf, type Spec } from './cables.ts';
 import type { Steps } from './design.ts';
 import { finenessOf, type Cable } from './lay.ts';
 import { POINT, REACHES } from './scene.ts';
 import { PLACES, rowAt } from './shape.ts';
+import { skinAt, type Skin } from './skin.ts';
 import { RUN_S, type Ears, type Sounds } from './sounds.ts';
 import { WORDS } from './stand.ts';
 import { NODES, Pendulum, Spring, STEP_S, stepsIn, type Pull, type Side } from './swing.ts';
@@ -31,11 +31,14 @@ const MOVES = 2.2;
 /** Between a plug and the edge of the room or the words, in pixels. */
 const MARGIN = 4;
 /** Heights of the plugs, in pixels on a Mac. */
-const PLUG_HIGH = { jack: 5.6, usb: 9.6, pins: 6.6, bead: 9 };
+const PLUG_HIGH = { jack: 5.6, usb: 9.6, pins: 6.6, bead: 9, fray: 5, knob: 28, cuff: 9 };
 /** No plug is smaller than this, in pixels. */
 const LEAST_PLUG = 3.6;
-export const plugHigh = (plug: keyof typeof PLUG_HIGH, scale: number) =>
-  Math.max(LEAST_PLUG, PLUG_HIGH[plug] * finenessOf(scale));
+type Sits = keyof typeof PLUG_HIGH;
+export const isPlug = (part: string): part is Sits => part in PLUG_HIGH;
+/** `size` is how much larger this one is than others of its kind. */
+export const plugHigh = (plug: Sits, scale: number, size = 1) =>
+  Math.max(LEAST_PLUG, PLUG_HIGH[plug] * finenessOf(scale) * size);
 
 /** The kick stretches a coil by up to this part of its length. It swings back so often in a second. */
 const [STRETCH, STRETCH_HZ, STRETCH_CALM] = [0.22, 1.8, 0.35];
@@ -49,7 +52,7 @@ const sideOf = (across: number): Side => (across > 50 ? 1 : -1);
  */
 export function roomFor(
   spec: Spec,
-  body: Body,
+  body: Skin,
   furthest: Steps['furthest'],
   room: Size & { readonly handle: number },
   sparesWords: boolean,
@@ -58,7 +61,7 @@ export function roomFor(
   const [place, across] = keysOf(spec.way).at(-1)!;
   const row = rowAt(place / 100);
   const edge = sideOf(across) === 1 ? body.backEdge : body.frontEdge;
-  const plug = REACHES.usb * plugHigh('usb', scale) + MARGIN + MOVES * scale;
+  const plug = REACHES.usb * plugHigh('usb', scale, spec.size) + MARGIN + MOVES * scale;
   let long = spec.hangs! * scale;
   const keys = new Float64Array(body.toes.length);
   for (const bent of furthest) {
@@ -80,7 +83,7 @@ const SHORTEST_S = 0.002;
 
 export class Hanging {
   readonly cable: Cable;
-  private readonly body: Body;
+  private readonly body: Skin;
   private readonly points: Float32Array;
   private readonly bows: readonly Bow[];
   private readonly chain: Pendulum;
@@ -90,7 +93,7 @@ export class Hanging {
   private readonly throws: number;
   private waitedS = 0;
 
-  constructor(cable: Cable, long: number, body: Body, points: Float32Array) {
+  constructor(cable: Cable, long: number, body: Skin, points: Float32Array) {
     this.cable = cable;
     this.body = body;
     this.points = points;

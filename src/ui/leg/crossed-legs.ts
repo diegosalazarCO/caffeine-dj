@@ -6,7 +6,6 @@
 // the hip on the right, and its way across begins at the upper edge of the thigh and the left edge of the shin.
 import { braid, cable, group, middle, rope, strong, type Spec } from './cables.ts';
 import type { Design, Steps } from './design.ts';
-import { CROSSING, SITTING } from './shape.ts';
 import { seatFor } from './sit.ts';
 
 /** Fine lines side by side that shade a hollow, each with a way of its own. The first one is the widest. */
@@ -369,24 +368,24 @@ const stepsOf = (nod: 'nod' | 'slowNod', { up, sway, aside, kick, bass }: Foot):
 const TOP_STEPS = stepsOf('nod', { up: 17, sway: -3.6, aside: 4, kick: 130, bass: 4.5 });
 const LOW_STEPS = stepsOf('slowNod', { up: 11, sway: 1.5, aside: -2.5, kick: 90, bass: 3 });
 export const CROSSED_LEGS: Design = {
-  legs: [
+  limbs: [
     {
-      ...{ shape: CROSSING, cables: TOP_LEG, outline: [SHIN, OVER] },
+      ...{ cables: TOP_LEG, outline: [SHIN, OVER] },
       throws: [{ side: 1, edge: OVER, lines: OFF_THE_KNEE }],
       steps: TOP_STEPS,
     },
     {
-      ...{ shape: SITTING, cables: LOW_LEG, outline: [INNER, OUTER] },
+      ...{ cables: LOW_LEG, outline: [INNER, OUTER] },
       throws: [{ side: -1, edge: INNER, lines: OFF_THE_SHIN }],
       steps: LOW_STEPS,
     },
   ],
   // The lower knee lies in front of the hip on the left, and behind the other knee.
   layers: [
-    { leg: 0, to: 0.45 },
-    { leg: 1, from: 0.0, hasSkin: true },
-    { leg: 0, from: 0.45, hasSkin: true },
+    { limb: 0, to: 0.45 },
+    { limb: 1, from: 0.0, hasSkin: true },
+    { limb: 0, from: 0.45, hasSkin: true },
   ],
-  standIn: seatFor([TOP_STEPS.furthest, LOW_STEPS.furthest]),
+  bodiesIn: seatFor([TOP_STEPS.furthest, LOW_STEPS.furthest]),
   sparesWords: false,
 };

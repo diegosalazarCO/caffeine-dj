@@ -1,11 +1,11 @@
 // Fine lines that only a real hit in a loud passage throws off the outline: the kick in front, the snare and the hats
 // behind. Each hit is one long wave that runs down the leg, so its lines are smooth whatever the sound was like.
 import { partWay, smoothStep } from '../../core/lib/share.ts';
-import type { Body } from './body.ts';
 import type { Cable } from './lay.ts';
 import { keepIn, type Walls } from './room.ts';
 import { POINT } from './scene.ts';
 import { PLACES } from './shape.ts';
+import type { Skin } from './skin.ts';
 import { RUN_S, type Ears, type Sounds } from './sounds.ts';
 import { stepsIn } from './swing.ts';
 
@@ -34,7 +34,7 @@ const [BEGINS, ENDS] = [0.3, 0.3];
 
 /** One side of the leg. Its lines lie on the same rows of the skin as the cable of the outline there. */
 export class Rings {
-  private readonly body: Body;
+  private readonly body: Skin;
   private readonly points: Float32Array;
   private readonly walls: Walls;
   readonly edge: Cable;
@@ -60,7 +60,7 @@ export class Rings {
     side: 1 | -1,
     edge: Cable,
     lines: readonly Cable[],
-    body: Body,
+    body: Skin,
     points: Float32Array,
     walls: Walls,
   ) {

@@ -1,10 +1,11 @@
 // Where two crossed legs sit in a room, and from where they are seen.
 import type { Point } from '../lib/pad.ts';
-import { Body, type Pose, type Stand, type View } from './body.ts';
+import { Body, type Pose, type View } from './body.ts';
 import type { Steps } from './design.ts';
 import type { Room } from './room.ts';
 import { CROSSING, RAD, SITTING } from './shape.ts';
-import { MARGIN, outlineOf } from './stand.ts';
+import type { Skin } from './skin.ts';
+import { countedFrom, MARGIN, outlineOf } from './stand.ts';
 
 /** How far a strong wave throws the free ends up, and the hip on the left out, in centimetres. On the right are toes. */
 const WAVES = { up: 0.8, left: 1 };
@@ -61,27 +62,30 @@ function seen({ thigh, shin, side, ...pose }: Sits): { pose: Pose; view: View } 
     view: [forward[0], up[0], inward[0], -forward[1], -up[1], -inward[1]],
   };
 }
-const SEEN = POSES.map((pose) => ({ ...seen(pose), at: pose.knee }));
+const SEEN = POSES.map((pose, leg) => ({
+  ...{ ...seen(pose), at: pose.knee, shape: leg ? SITTING : CROSSING },
+}));
 
 /** How two legs sit in any room, when the music may bend each of them so far. */
 export function seatFor(furthest: readonly [Steps['furthest'], Steps['furthest']]) {
-  const points = SEEN.flatMap(({ pose, view, at }, leg) => {
-    const body = new Body({ ...at, scale: 1, lean: 0, pose, view }, leg ? SITTING : CROSSING);
+  const points = SEEN.flatMap(({ pose, view, at, shape }, leg) => {
+    const body = new Body({ ...at, scale: 1, lean: 0, pose, view }, shape);
     return outlineOf(body, TOP, furthest[leg]!);
   });
   const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
   const [left, right] = [Math.min(...xs) - WAVES.left, Math.max(...xs)];
   const [top, bottom] = [Math.min(...ys) - WAVES.up, Math.max(...ys)];
   /** They are as large as the room allows, and in the middle of it. They are never squeezed. */
-  return (room: Room): Stand[] => {
+  return (room: Room, corner?: Point): Skin[] => {
     const scale = Math.min(
       (room.width - 2 * MARGIN.beside) / (right - left),
       (room.height - MARGIN.above - MARGIN.under) / (bottom - top),
     );
     const x = room.width / 2 - ((left + right) / 2) * scale;
     const y = room.height - MARGIN.under - bottom * scale;
-    return SEEN.map(({ pose, view, at }) => ({
-      ...{ x: x + at.x * scale, y: y + at.y * scale, scale, lean: 0, pose, view },
-    }));
+    return SEEN.map(({ pose, view, at, shape }) => {
+      const stand = { x: x + at.x * scale, y: y + at.y * scale, scale, lean: 0, pose, view };
+      return new Body(countedFrom(corner, stand), shape);
+    });
   };
 }

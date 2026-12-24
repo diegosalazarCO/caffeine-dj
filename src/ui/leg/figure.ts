@@ -1,5 +1,5 @@
-// The figure behind the player: a woman's leg and foot made of audio cables, or two of them, which dance to the beat and
-// play what they hear. It keeps all points in one list of numbers, and moves them for each picture.
+// The figure behind the player: a leg, two of them or a hand, made of audio cables, which dance to the beat and play what
+// they hear. It keeps all points in one list of numbers, and moves them for each picture.
 import type { Movement } from './dance.ts';
 import type { Design, Layer } from './design.ts';
 import { Handover } from './handover.ts';
@@ -37,13 +37,14 @@ export class Figure {
   private rests = true;
 
   constructor(room: Room, design: Design = ONE_LEG, way = 1) {
-    const { legs, layers } = design;
-    const stands = design.standIn(room);
-    const box = boxOf(legs, stands, room);
+    const { limbs, layers } = design;
+    const inRoom = design.bodiesIn(room);
+    const box = boxOf(limbs, inRoom, room);
+    const bodies = design.bodiesIn(room, box);
     const laid: Laid[] = [];
     const count = { cables: 0, points: 0, parts: 0 };
-    for (const [i, leg] of legs.entries()) {
-      const one = layLimb(leg, stands[i]!, room, box, count, design.sparesWords);
+    for (const [i, limb] of limbs.entries()) {
+      const one = layLimb(limb, bodies[i]!, inRoom[i]!, room, count, design.sparesWords);
       laid.push(one);
       const last = one.cables.at(-1)!;
       count.cables += one.cables.length;
@@ -58,7 +59,7 @@ export class Figure {
     const styles = new Float32Array((skin + (rows.some((many) => many) ? 1 : 0)) * STYLE);
     if (skin * STYLE < styles.length) styles[skin * STYLE] = SKIN;
 
-    const lastTurn = Math.max(...legs.flatMap(({ cables }) => cables.map(({ turn = 0 }) => turn)));
+    const lastTurn = Math.max(...limbs.flatMap(({ cables }) => cables.map(({ turn = 0 }) => turn)));
     this.handover = new Handover(
       laid.flatMap(({ cables }) =>
         cables.map(({ spec, id, long, plug }) => ({
@@ -77,10 +78,10 @@ export class Figure {
       part += one.parts.length;
       return limb;
     });
-    this.skins = layers.flatMap(({ leg, from = 0 }, i) => {
+    this.skins = layers.flatMap(({ limb, from = 0 }, i) => {
       if (!rows[i]) return [];
       point += rows[i]!;
-      return [{ limb: this.limbs[leg]!, row: firstRow(from), point: point - rows[i]! }];
+      return [{ limb: this.limbs[limb]!, row: firstRow(from), point: point - rows[i]! }];
     });
     this.scene = { box, points, styles, pieces: this.piecesOf(layers, skin) };
     this.reveal = new Reveal(this.limbs, this.scene);
@@ -121,20 +122,20 @@ export class Figure {
   private piecesOf(layers: readonly Layer[], skin: number): Uint16Array {
     const pieces: number[] = [];
     const skins = [...this.skins];
-    for (const { leg, from = 0, to = 1, hasSkin } of layers) {
+    for (const { limb, from = 0, to = 1, hasSkin } of layers) {
       if (hasSkin) {
         const { row, point } = skins.shift()!;
         for (let i = 0; row + i < ROWS - 1 && PLACES[row + i]! < to; i++)
           pieces.push(point + i, skin);
       }
-      addLimb(pieces, this.limbs[leg]!, from, to);
+      addLimb(pieces, this.limbs[limb]!, from, to);
     }
     if (pieces.length / PIECE > 65535) throw new RangeError('Too many pieces for one figure');
     return new Uint16Array(pieces);
   }
 }
 
-/** The pieces of a leg from one place to another. What runs down a cable belongs to where that cable ends. */
+/** The pieces of a limb from one place to another. What runs down a cable belongs to where that cable ends. */
 function addLimb(pieces: number[], limb: Limb, from: number, to: number): void {
   const { cables, plugs } = limb;
   const isIn = (place: number, start: number) => place >= start && (place < to || to === 1);

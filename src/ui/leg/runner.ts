@@ -1,10 +1,10 @@
 // In a mix the end of the new cable runs down the leg: a large plug, and before it a socket at the end of the old cable,
 // which goes before the plug until the plug arrives in what always sits at the end of that cable.
 import { partWay, smoothStep } from '../../core/lib/share.ts';
-import type { Toe } from './body.ts';
 import type { Handover } from './handover.ts';
 import type { Cable } from './lay.ts';
 import { POINT, REACHES } from './scene.ts';
+import type { Toe } from './skin.ts';
 
 /** Behind its point the plug has a soft sleeve of this length, in heights. The new cable comes in at its end. */
 const SLEEVE = 0.75;
