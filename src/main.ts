@@ -77,5 +77,6 @@ function openStudio(status: StudioStatus) {
     () => session.refresh().catch(console.error),
     () => performance.now() / 1000,
   );
+  studio.subscribe(({ offline }) => offline && session.lose());
   return { session, studio };
 }

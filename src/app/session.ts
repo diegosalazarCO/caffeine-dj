@@ -88,6 +88,8 @@ export class Session {
   private state: ConductorState;
   /** No song that fits the wish will play, so the set goes on with others. */
   private isMakingDo = false;
+  /** From the first song on, also while the library is away and nothing plays. */
+  private isUnderWay = false;
   /** On the way to a song that fits the new mood. */
   private isTurning = false;
   /** The latest song to be played or mixed in is one that the listener asked for. */
@@ -95,6 +97,8 @@ export class Session {
   private listed: readonly Track[] = [];
   private paused = false;
   private offline = false;
+  /** A wish came while the library was away, and the song that was ready stayed. */
+  private isHeldBack = false;
   private retryAtS = Infinity;
   private relistAtS = Infinity;
   /** The latest listing that has begun, and the one that waits for it. */
@@ -175,6 +179,12 @@ export class Session {
       return listing;
     });
     return this.nextListing;
+  }
+
+  /** The library does not answer. The next listing that arrives says that it is back. */
+  lose() {
+    this.offline = true;
+    this.notify();
   }
 
   /** The next song is chosen anew. The live one goes on, unless the set turns at once. */
@@ -283,6 +293,8 @@ export class Session {
   private send(happening: Happening) {
     const [state, commands] = step(this.state, { ...happening, now: this.ports.mixer.nowS() });
     this.state = state;
+    if ('live' in state) this.isUnderWay = true;
+    else if (state.phase === 'IDLE') this.isUnderWay = false;
     for (const command of commands) this.obey(command);
     this.notify();
   }
@@ -309,6 +321,7 @@ export class Session {
         return;
       case 'play':
       case 'mix':
+        this.isHeldBack = false;
         this.isAsked = this.upcoming?.tapped ?? false;
         if (this.isAsked) this.isTurning = false;
         this.upcoming = null;
@@ -334,7 +347,12 @@ export class Session {
     // Without its playlists, the section has been turned off. After another name for one, its songs are in other files.
     const isTurnedOff = wasOn && !this.library.section?.on;
     if (isTurnedOff) this.queue.update(this.library.fitting, (track) => this.library.find(track));
-    this.offerSongs(isTurnedOff);
+    const { upcoming, isHeldBack } = this;
+    this.isHeldBack = false;
+    const isOutdated = isHeldBack && upcoming !== null && !this.library.fits(upcoming.track);
+    this.offerSongs(isTurnedOff || isOutdated);
+    // What was tapped in the meantime comes first now.
+    if (isHeldBack && !isOutdated) this.changeQueue(() => {});
   }
 
   /**
@@ -345,7 +363,7 @@ export class Session {
     const { fitting, keepsOrder } = this.library;
     const find = (track: Track) => this.library.find(track);
     const wasMakingDo = this.isMakingDo;
-    this.isMakingDo = !this.canPlay && 'live' in this.state;
+    this.isMakingDo = !this.canPlay && this.isUnderWay;
     const isOtherChoice = isNewWish || wasMakingDo || !this.queue.songs.length;
     if (isOtherChoice && !this.isMakingDo)
       return this.changeQueue(() => this.queue.open(fitting, keepsOrder));
@@ -360,12 +378,14 @@ export class Session {
   /** Changes what comes next, and replaces a track that was loaded from the crate for its place. */
   private changeQueue(change: () => void) {
     const { upcoming, state } = this;
-    // The first track of a set is already on its way.
-    const canReplace = state.phase === 'CRUISING' || state.phase === 'HOLD_LOOP';
+    const isOnAir = state.phase === 'CRUISING' || state.phase === 'HOLD_LOOP';
+    // The first track of a set is already on its way, unless nobody can fetch it now.
+    const canReplace = isOnAir || (this.offline && state.phase === 'ANALYZING');
     // A song that is there is worth more than another one that nobody can fetch.
-    const isPrecious = this.offline && canReplace && state.next.status === 'ready';
+    const isPrecious = this.offline && isOnAir && state.next.status === 'ready';
     // A tapped track stays first in line.
     const replaces = canReplace && !upcoming?.tapped && !isPrecious;
+    if (isPrecious && !upcoming?.tapped) this.isHeldBack = true;
     if (replaces && upcoming) this.queue.putBack(upcoming);
     if (replaces) this.upcoming = null;
     change();
@@ -422,7 +442,7 @@ export class Session {
    * take no part come last.
    */
   private makeDo(): Turn | null {
-    if (!('live' in this.state)) return null;
+    if (!this.isUnderWay) return null;
     this.isMakingDo = true;
     for (const songs of [this.library.takingPart, this.library.versions]) {
       this.queue.open(songs, this.library.isInOrder);

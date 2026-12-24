@@ -72,6 +72,8 @@ function respond(state: ConductorState, event: ConductorEvent): Step {
         return [{ ...memory(state), phase: 'IDLE', reason: 'noSound' }, []];
       if (event.type === 'nothingLeft')
         return [{ ...memory(state), phase: 'IDLE', reason: 'starved' }, []];
+      if (event.type === 'queueChanged')
+        return [state, [{ type: 'evictNext' }, { type: 'loadNext' }]];
       if (event.type !== 'loadFailed') return [state, []];
       if (state.failedLoads + 1 >= MAX_FAILED_LOADS)
         return [{ ...memory(state), phase: 'IDLE', reason: 'error' }, []];

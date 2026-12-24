@@ -648,21 +648,85 @@ describe('a song that does not come', () => {
   });
 });
 
-it('keeps a song that is ready while no other one can be fetched, and plays the tapped one after it', async () => {
-  const songs = [at(120), at(121), at(122), at(123)];
-  const { session, list, read, start } = await studio([crate('x', ...songs)]);
-  await start();
-  const { next } = session.view();
-  expect(next).toMatchObject({ ready: true });
-  for (const answer of [list, read]) answer.mockRejectedValue(new SourceUnreachable('asleep'));
-  await session.refresh();
-  const tapped = songs.find(
-    ({ id }) => id !== next!.track.id && id !== session.view().live!.track.id,
-  )!;
-  session.queueNext(tapped);
-  await settle();
-  expect(session.view().next).toEqual(next);
-  expect(session.view().tracks[2]!.id).toBe(tapped.id);
+describe('a wish while the Mac is away', () => {
+  const crates = [
+    crate('x', at(120), at(121), at(122), at(123)),
+    crate('y', at(124), at(125), at(126)),
+  ];
+  const lost = async () => {
+    throw new SourceUnreachable('asleep');
+  };
+  const isFrom = (index: number, id: string) =>
+    crates[index]!.tracks.some((song) => song.id === id);
+
+  async function away() {
+    const set = await studio(crates);
+    await set.start();
+    const { session, list, read } = set;
+    const { live, next } = session.view();
+    expect(next).toMatchObject({ ready: true });
+    const answer = read.getMockImplementation()!;
+    list.mockImplementation(lost);
+    read.mockImplementation(lost);
+    // The page knows it before the next listing would.
+    session.lose();
+    const wakeUp = async () => {
+      read.mockImplementation(answer);
+      await set.refresh(...crates);
+    };
+    const tapped = crates[0]!.tracks.find(
+      ({ id }) => ![live!.track.id, next!.track.id].includes(id),
+    )!;
+    return { ...set, next: next!, tapped, wakeUp };
+  }
+
+  it('keeps the song that is ready, and puts the tapped one in its place once the Mac is back', async () => {
+    const { session, next, tapped, wakeUp } = await away();
+    session.queueNext(tapped);
+    await settle();
+    expect(session.view().next).toEqual(next);
+    expect(session.view().tracks[2]!.id).toBe(tapped.id);
+    await wakeUp();
+    expect(session.view().next).toMatchObject({ track: { id: tapped.id }, ready: true });
+  });
+
+  it('replaces a song that does not fit it any more once the Mac is back', async () => {
+    const { session, next, wakeUp } = await away();
+    const [stays, goes] = isFrom(0, next.track.id) ? [1, 0] : [0, 1];
+    session.setWish({ leftOut: [crates[goes]!.id] });
+    await settle();
+    expect(session.view().next).toEqual(next);
+    await wakeUp();
+    expect(isFrom(stays, session.view().next!.track.id)).toBe(true);
+  });
+
+  it('counts for the first song after a silence, also when an older one is still on its way', async () => {
+    const { session, read, reads, wait, wakeUp } = await away();
+    await wait(400);
+    expect(session.view()).toMatchObject({ phase: 'ANALYZING', live: null });
+    let arrive = () => {};
+    read.mockImplementation(async (id) => {
+      await new Promise<void>((resolve) => (arrive = resolve));
+      return { audio: new ArrayBuffer(4), analysis: analyses.get(id)! };
+    });
+    await wait(6);
+    const [stays, goes] = isFrom(0, reads().at(-1)!) ? [1, 0] : [0, 1];
+    session.setWish({ leftOut: [crates[goes]!.id] });
+    arrive();
+    await wakeUp();
+    await wait(6);
+    expect(isFrom(stays, session.view().live!.track.id)).toBe(true);
+  });
+
+  it('does not end the set when nothing fits it', async () => {
+    const { session, wait, wakeUp } = await away();
+    session.setWish({ leftOut: crates.map(({ id }) => id) });
+    await wait(400);
+    expect(session.view().phase).toBe('ANALYZING');
+    await wakeUp();
+    await wait(6);
+    expect(session.view().phase).toBe('CRUISING');
+  });
 });
 
 describe('a set that turns at once', () => {
