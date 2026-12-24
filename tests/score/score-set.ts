@@ -36,10 +36,10 @@ function scoreSets(sets: readonly PlayedSet[]) {
   const hours = sets.reduce((sum, set) => sum + set.hours, 0);
   const both = (of: (song: TrackAnalysis) => number | undefined) => (mix: PlayedMix) =>
     Math.abs((of(mix.from.analysis) ?? NaN) - (of(mix.to.analysis) ?? NaN));
-  const spread = (values: readonly number[]) => ({
-    mean: roundTo(mean(values), 3),
-    worst: roundTo(quantile(values, 0.95), 3),
-  });
+  const spread = (values: readonly number[]) =>
+    values.length === 0
+      ? {}
+      : { mean: roundTo(mean(values), 3), worst: roundTo(quantile(values, 0.95), 3) };
   const changesGenre = ({ from, to }: PlayedMix) => genreOf(from.analysis) !== genreOf(to.analysis);
   /** Of the mixes into a song with a moment to lead to, by kind. */
   const byKind = (test: (landing: number, mix: PlayedMix, opensAt: number) => boolean) =>
@@ -71,6 +71,7 @@ function scoreSets(sets: readonly PlayedSet[]) {
     dropsBuried: byKind(
       (landing, { entryBar }, opensAt) => landing > entryBar - 0.1 && landing < opensAt - 0.1,
     ),
+    dipExpectedLu: spread(mixes.flatMap(({ dipLu }) => (dipLu === undefined ? [] : -dipLu))),
     clashingKeysTogether: share(
       together.map(({ from, to }) => keysClash(from.analysis.key, to.analysis.key)),
     ),

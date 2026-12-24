@@ -12,9 +12,12 @@ import { audioInput, ffmpeg, filterLog, type Excerpt } from '../../shared/ffmpeg
 import { loudnessFilter } from '../../shared/loudness.ts';
 import { decodeWav, encodeWav } from '../../shared/wav.ts';
 import { STUDIO_OPTIONS } from '../../src/app/studio.ts';
+import type { SoundCommand } from '../../src/core/conductor/state.ts';
+import type { Deck } from '../../src/core/deck.ts';
+import { dipOf } from '../../src/core/foresight.ts';
 import { PHRASE_BARS, sourceAtBeat } from '../../src/core/grid.ts';
 import { mean, quantile, roundTo } from '../../src/core/lib/stats.ts';
-import type { Mix, PlanStyle } from '../../src/core/plan.ts';
+import type { DeckStart, Mix, PlanStyle } from '../../src/core/plan.ts';
 import type { Cues, TrackAnalysis } from '../../src/core/track.ts';
 import { openHarness, type OpenHarness } from '../e2e/audio/open-harness.ts';
 import type { SetOptions } from '../e2e/audio/set.ts';
@@ -41,6 +44,8 @@ export interface MixScore {
   readonly lengthS: number;
   /** The quietest 3 seconds, against the quieter of the two songs. */
   readonly dipLu: number;
+  /** What the DJ expected the dip to be when it chose the style. */
+  readonly expectedLu?: number;
   /**
    * How far the mix falls under the louder of the two songs, had each played alone at that moment. Unlike the dip it does
    * not blame the mix for a quiet place in a song. Only where both play together.
@@ -56,7 +61,7 @@ export interface MixScore {
 
 /** The song from a bar on, as a file of its own would be analysed. */
 function cutAt(analysis: TrackAnalysis, bar: number, cutS: number): TrackAnalysis {
-  const { grid, cues = {}, musicEndS } = analysis;
+  const { grid, cues = {}, musicEndS, levels } = analysis;
   const beat = bar * grid.beatsPerBar;
   const later = (at: number) => at - bar;
   const { liftBars, clearUntilBar, ...single } = cues;
@@ -69,6 +74,13 @@ function cutAt(analysis: TrackAnalysis, bar: number, cutS: number): TrackAnalysi
   };
   return {
     ...{ ...analysis, musicEndS: musicEndS - cutS, cues: moved },
+    ...(levels && {
+      levels: {
+        low: levels.low.slice(bar),
+        mid: levels.mid.slice(bar),
+        high: levels.high.slice(bar),
+      },
+    }),
     grid: {
       ...{ ...grid, firstDownbeatS: sourceAtBeat(grid, beat) - cutS },
       ...(grid.beatsS && { beatsS: grid.beatsS.slice(beat).map((atS) => atS - cutS) }),
@@ -141,6 +153,8 @@ const drumsOf = ({ flam }: MixScore) =>
 /** 0 is perfect in each of them. */
 const FAULTS: Readonly<Record<string, (score: MixScore) => number | undefined>> = {
   'dip LU': ({ dipLu }) => -dipLu,
+  'dip not expected LU': ({ dipLu, expectedLu }) =>
+    expectedLu === undefined ? undefined : Math.abs(dipLu - expectedLu),
   'hole LU': ({ holeLu }) => holeLu && -holeLu,
   'bump LU': ({ bumpLu }) => bumpLu,
   'step LU': ({ stepLu }) => Math.abs(stepLu),
@@ -200,6 +214,19 @@ async function choosePairs(songs: readonly Song[], count: number): Promise<Pair[
   return pairs;
 }
 
+/** What the DJ thought that its first mix would be like. */
+function expectedDip(commands: readonly SoundCommand[], live: TrackAnalysis, next: TrackAnalysis) {
+  const start = commands.find(({ type }) => type === 'play');
+  const command = commands.find(({ type }) => type === 'mix');
+  if (start?.type !== 'play' || command?.type !== 'mix') return undefined;
+  const deckOf = ({ deck, segments }: DeckStart, analysis: TrackAnalysis): Deck => ({
+    ...{ id: deck, analysis, entryBar: 0 },
+    segments: [segments[0]!, ...segments.slice(1)],
+  });
+  const { mix } = command;
+  return dipOf(mix, deckOf(start.start, live), deckOf(mix.incoming, next));
+}
+
 interface Render extends Omit<Pair, 'from' | 'to'> {
   readonly first: Song;
   readonly second: Song;
@@ -244,7 +271,11 @@ async function renderPair(
   const wav = decodeWav(readFileSync(raw));
   const file = join(out, `${name}-${command.mix.plan.style}.wav`);
   writeFileSync(file, encodeWav(wav.slice(0, 2), RATE));
-  return scoreMix(name, file, command.mix, raw, wav);
+  const expectedLu = expectedDip(commands, live, second.analysis);
+  return {
+    ...scoreMix(name, file, command.mix, raw, wav),
+    ...(expectedLu !== undefined && { expectedLu: roundTo(expectedLu, 1) }),
+  };
 }
 
 async function main(

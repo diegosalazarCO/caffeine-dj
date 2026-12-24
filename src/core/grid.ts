@@ -41,7 +41,7 @@ export function averageBpm(grid: BeatGrid, fromBeat: number, toBeat: number): nu
 }
 
 /** Complete bars of music after the first downbeat. */
-export function wholeBars({ grid, musicEndS }: TrackAnalysis): number {
+export function wholeBars({ grid, musicEndS }: Pick<TrackAnalysis, 'grid' | 'musicEndS'>): number {
   // The tolerance keeps a last bar that ends exactly with the music.
   return Math.max(0, Math.floor(beatAtSource(grid, musicEndS) / grid.beatsPerBar + 1e-9));
 }

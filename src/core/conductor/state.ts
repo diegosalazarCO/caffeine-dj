@@ -1,6 +1,6 @@
 import type { Deck, DeckId, Leaving, Segment } from '../deck.ts';
 import type { DeckStart, Lanes, Mix } from '../plan.ts';
-import type { Habits, Preset } from '../style.ts';
+import type { Habits, Preset, Taste } from '../style.ts';
 import type { Touch, TouchStyle } from '../touches.ts';
 import type { LoadedTrack } from '../transition.ts';
 
@@ -16,7 +16,19 @@ const LONGEST_SILENCE_S = 30 * 60;
 export const COMMIT_BARS = 4;
 
 export type NextTrack =
-  { readonly status: 'loading' } | ({ readonly status: 'ready' } & LoadedTrack);
+  | { readonly status: 'loading' }
+  | ({ readonly status: 'ready'; readonly decision?: Decision } & LoadedTrack);
+
+/**
+ * How the live track will leave for this one. It is made when the first moment for a mix is near, and kept, because it
+ * takes too long to ask all the time.
+ */
+export interface Decision extends Pick<Memory, 'preset' | 'leaving'> {
+  /** Where the mix begins. */
+  readonly bar: number;
+  readonly maxBars: 8 | 16;
+  readonly taste: Taste;
+}
 
 /** A build roll that is sounding, or about to. */
 export interface RunningBuild {

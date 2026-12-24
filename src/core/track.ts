@@ -10,7 +10,15 @@ export interface TrackAnalysis {
   readonly samplePeakDb: number;
   readonly cues?: Cues;
   readonly sound?: Sound;
+  readonly levels?: BarLevels;
 }
+
+/**
+ * How loud every bar is from bar 0 on, in the three bands of a deck's isolator: whole dB against the loudness of the whole
+ * song. The bands add up to what a loudness meter hears. Left out when nobody can be sure of the bars.
+ */
+export type BarLevels = Readonly<Record<Band, readonly number[]>>;
+export type Band = 'low' | 'mid' | 'high';
 
 /** What a song is like, from 0 to 1. `mood.ts` makes moods of it. */
 export interface Sound {

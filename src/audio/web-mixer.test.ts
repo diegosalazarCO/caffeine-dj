@@ -74,7 +74,7 @@ it('repeats in time with our own band while that leads from one tempo to another
     { deck: 'B', analysis: songLike('house', 100) },
     {
       line: { bar: 8, timeS: timeOfBar(live, 8) },
-      taste: { mixes: ['bridge'], cut: 'brakeCut', fade: 'safeFade' },
+      taste: { mixes: ['bridge'], reserve: [], cut: 'brakeCut', fade: 'safeFade' },
       maxBars: 8,
     },
   );

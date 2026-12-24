@@ -19,8 +19,10 @@ export interface Habits {
 
 /** What to do with a pair of songs. */
 export interface Taste {
-  /** Best first. The first one for which there is room is played. */
+  /** Best first. The first one for which there is room is played, unless the music would sink in it. */
   readonly mixes: readonly MixStyle[];
+  /** Only for when there is no room for any of those: what does not suit the pair, and the style of the last mix. */
+  readonly reserve: readonly MixStyle[];
   /** When there is no room for any. */
   readonly cut: CutStyle;
   /** When there is no beat to trust. */
@@ -77,8 +79,8 @@ export function tasteFor(
   live: TrackAnalysis,
   next: TrackAnalysis,
 ): Taste {
-  if (preset === 'echo') return { mixes: [preset], cut: 'echoCut', fade: 'echoFade' };
-  if (preset !== 'auto') return { mixes: [preset], cut: 'brakeCut', fade: 'safeFade' };
+  if (preset === 'echo') return { mixes: [preset], reserve: [], cut: 'echoCut', fade: 'echoFade' };
+  if (preset !== 'auto') return { mixes: [preset], reserve: [], cut: 'brakeCut', fade: 'safeFade' };
   const pair: Pair = {
     clash: keysClash(live.key, next.key),
     drops: landingBar(next) !== undefined,
@@ -89,15 +91,16 @@ export function tasteFor(
   const styles = (Object.keys(FIT) as MixStyle[]).filter(
     (style) => style !== 'bridge' || !played.includes('bridge'),
   );
+  const chanceOf = (style: MixStyle) => FIT[style](pair) * freshness(style, played);
   const random = seededRandom(seed);
-  const draw = <Style extends PlanStyle>(
-    styles: readonly Style[],
-    fit: (style: Style) => number = () => 1,
-  ) => drawnInTurn(styles, (style) => fit(style) * freshness(style, played), random);
+  const drawn = drawnInTurn(styles, chanceOf, random);
+  const draw = <Style extends PlanStyle>(styles: readonly Style[]) =>
+    drawnInTurn(styles, (style) => freshness(style, played), random)[0]!;
   return {
-    mixes: draw(styles, (style) => FIT[style](pair)),
-    cut: draw(CUTS)[0]!,
-    fade: draw(FADES)[0]!,
+    mixes: drawn.filter((style) => chanceOf(style) > 0),
+    reserve: drawn.filter((style) => chanceOf(style) === 0),
+    cut: draw(CUTS),
+    fade: draw(FADES),
   };
 }
 

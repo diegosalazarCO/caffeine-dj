@@ -8,13 +8,27 @@ import {
   type BarLine,
   type Deck,
 } from '../deck.ts';
-import { PHRASE_BARS, wholeBars } from '../grid.ts';
-import { tasteFor } from '../style.ts';
+import { LINE_BARS, PHRASE_BARS, wholeBars } from '../grid.ts';
+import type { MixStyle } from '../plan.ts';
+import { tasteFor, type Taste } from '../style.ts';
 import { glideHome } from '../tempo.ts';
-import { automaticMixBars, bridgeHandover, handover, hasRoomFor } from '../transition.ts';
+import {
+  automaticMixBars,
+  bridgeHandover,
+  chooseMix,
+  handover,
+  type LoadedTrack,
+} from '../transition.ts';
 import { startHold } from './hold.ts';
 import { lockMix } from './lock.ts';
-import { COMMIT_BARS, LEAD_S, MIN_LEAD_S, type Cruising, type Step } from './state.ts';
+import {
+  COMMIT_BARS,
+  LEAD_S,
+  MIN_LEAD_S,
+  type Cruising,
+  type Decision,
+  type Step,
+} from './state.ts';
 import { touchUp } from './touch.ts';
 
 /** With this long to go before the mix and no next track, the last phrase starts to repeat. */
@@ -58,33 +72,68 @@ function mixOnSchedule(state: Cruising, nowS: number): Step | null {
   const { live, next, maxSoloBars, leaving } = state;
   if (next.status !== 'ready') return null;
   const taste = tasteFor(state, live.analysis, next.analysis);
-  const limits = { leaving, maxSoloBars };
-  const moments = taste.mixes.map((style) => {
-    const maxBars = automaticMixBars(style, live.analysis, next.analysis);
-    const bar =
-      style === 'bridge'
-        ? finalBar(live, { ...limits, ...bridgeHandover(live) })
-        : automaticBar(live, maxBars, maxSoloBars);
-    return { style, maxBars, bar };
-  });
-  // Whether two songs fit takes too long to ask all the time.
-  if (moments.every(({ bar }) => nowS < timeOfBar(live, bar - COMMIT_BARS))) return null;
-  for (const { style, maxBars, bar } of moments) {
-    const due = dueLine(state, bar, nowS);
-    const line = due ?? { bar, timeS: timeOfBar(live, bar) };
-    if (!hasRoomFor(live, next, { line, maxBars }, style)) continue;
-    // Its time will come, even if that of another one is now.
-    if (!due) return null;
-    return lockMix(state, next, { line, maxBars, taste: { ...taste, mixes: [style] } });
+  const decision =
+    next.decision && holds(next.decision, state, nowS)
+      ? next.decision
+      : decide(state, next, taste, nowS);
+  if (decision) {
+    const line = dueLine(state, decision.bar, nowS);
+    if (line)
+      return lockMix(state, next, { line, maxBars: decision.maxBars, taste: decision.taste });
+    return decision === next.decision ? null : [{ ...state, next: { ...next, decision } }, []];
   }
 
   // Nothing has to fit under the next track, so this one may play on.
-  const lastBar = finalBar(live, { ...limits, ...handover(live, next, taste) });
+  const lastBar = finalBar(live, { leaving, maxSoloBars, ...handover(live, next, taste) });
   const lastLine = dueLine(state, lastBar, nowS);
   if (!lastLine) return null;
   // The music is over, because the page was frozen. Anything is better than silence.
   const drop = lastLine.bar >= wholeBars(live.analysis);
   return lockMix(state, next, { line: lastLine, maxBars: 8, taste, drop });
+}
+
+/** Not when the listener has changed their mind, or the moment was missed. */
+function holds({ preset, leaving, bar }: Decision, state: Cruising, nowS: number): boolean {
+  const { live } = state;
+  const isMissed = timeOfBar(live, bar) < earliestLineS(state, nowS);
+  return preset === state.preset && leaving === state.leaving && !isMissed;
+}
+
+/** Chooses the style and the moment. Null while all moments are far, and when there is no room for any style yet. */
+function decide(state: Cruising, next: LoadedTrack, taste: Taste, nowS: number): Decision | null {
+  const { live, maxSoloBars, preset, leaving } = state;
+  const momentOf = (style: MixStyle) => {
+    const maxBars = automaticMixBars(style, live.analysis, next.analysis);
+    const bar =
+      style === 'bridge'
+        ? finalBar(live, { leaving, maxSoloBars, ...bridgeHandover(live) })
+        : automaticBar(live, maxBars, maxSoloBars);
+    return { style, maxBars, bar };
+  };
+  // Where the music would sink, it may help to begin a line earlier or later. A style that the listener chose keeps its
+  // moment, however that sounds.
+  const canTell = preset === 'auto' && live.analysis.levels && next.analysis.levels;
+  const shifts = canTell ? [0, -LINE_BARS, LINE_BARS] : [0];
+  const isFar = (style: MixStyle) =>
+    nowS < timeOfBar(live, momentOf(style).bar + Math.min(...shifts) - COMMIT_BARS);
+  // Whether two songs fit takes too long to ask all the time.
+  if ([...taste.mixes, ...taste.reserve].every(isFar)) return null;
+
+  const lineAt = (bar: number) => dueLine(state, bar, nowS) ?? { bar, timeS: timeOfBar(live, bar) };
+  const choose = (styles: readonly MixStyle[]) => {
+    const moments = styles.map(momentOf);
+    const rounds = shifts.map((shift) =>
+      moments
+        // The track should stand alone for a phrase.
+        .filter(({ bar }) => !shift || bar + shift >= live.entryBar + PHRASE_BARS)
+        .map(({ bar, ...moment }) => ({ ...moment, line: lineAt(bar + shift) })),
+    );
+    return chooseMix(live, next, rounds);
+  };
+  const choice = choose(taste.mixes) ?? choose(taste.reserve);
+  if (!choice) return null;
+  const { style, maxBars, line } = choice;
+  return { preset, leaving, bar: line.bar, maxBars, taste: { ...taste, mixes: [style] } };
 }
 
 /** A planned bar once it is close enough to send its mix, or the first good line after a missed one. */

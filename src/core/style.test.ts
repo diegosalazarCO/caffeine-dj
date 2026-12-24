@@ -30,11 +30,11 @@ describe('on auto', () => {
     expect(blend).toBeGreaterThan(0.05);
   });
 
-  it('keeps every style in reserve, and at the end the last one and what does not suit the songs', () => {
+  it('keeps the last style and what does not suit the songs for when nothing else has room', () => {
     for (let seed = 0; seed < 50; seed++) {
-      const { mixes } = tasteFor({ preset: 'auto', seed, played: ['relay'] }, plain, plain);
-      expect(mixes.toSorted()).toEqual(['blend', 'bridge', 'echo', 'glitch', 'relay', 'sweep']);
-      expect(mixes.slice(-2)).toContain('relay');
+      const taste = tasteFor({ preset: 'auto', seed, played: ['relay'] }, plain, plain);
+      expect(taste.mixes.toSorted()).toEqual(['blend', 'echo', 'glitch', 'sweep']);
+      expect(taste.reserve.toSorted()).toEqual(['bridge', 'relay']);
     }
   });
 
@@ -47,8 +47,8 @@ describe('on auto', () => {
     // Nobody knows what the other one is.
     expect(shares(rock, plain).bridge).toBe(0);
     for (const played of [['bridge'], ['echo', 'bridge']] as const) {
-      const { mixes } = tasteFor({ preset: 'auto', seed: 1, played }, rock!, house!);
-      expect(mixes).not.toContain('bridge');
+      const { mixes, reserve } = tasteFor({ preset: 'auto', seed: 1, played }, rock!, house!);
+      expect([...mixes, ...reserve]).not.toContain('bridge');
     }
   });
 
@@ -74,6 +74,11 @@ describe('on auto', () => {
 it('does what the listener chose', () => {
   const taste = (preset: Habits['preset']) =>
     tasteFor({ preset, seed: 5, played: [preset as PlanStyle] }, plain, plain);
-  expect(taste('sweep')).toEqual({ mixes: ['sweep'], cut: 'brakeCut', fade: 'safeFade' });
-  expect(taste('echo')).toEqual({ mixes: ['echo'], cut: 'echoCut', fade: 'echoFade' });
+  expect(taste('sweep')).toEqual({
+    mixes: ['sweep'],
+    reserve: [],
+    cut: 'brakeCut',
+    fade: 'safeFade',
+  });
+  expect(taste('echo')).toMatchObject({ mixes: ['echo'], cut: 'echoCut', fade: 'echoFade' });
 });

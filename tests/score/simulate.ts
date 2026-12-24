@@ -6,6 +6,7 @@ import { Session, type SessionOptions } from '../../src/app/session.ts';
 import type { SoundCommand } from '../../src/core/conductor/state.ts';
 import { beatAt, sourceAt, type Deck, type DeckId, type Segment } from '../../src/core/deck.ts';
 import { FakeMixer } from '../../src/core/fake-mixer.ts';
+import { dipOf } from '../../src/core/foresight.ts';
 import { seededRandom } from '../../src/core/lib/random.ts';
 import type { Mix, PlanStyle } from '../../src/core/plan.ts';
 import type { Crate } from '../../src/core/ports.ts';
@@ -41,6 +42,8 @@ export interface PlayedMix {
   readonly unheardS: number;
   /** How long the first song played alone. */
   readonly aloneS: number;
+  /** How far the music sinks, as the DJ expects. Unknown in a bridge, a cut or a fade. */
+  readonly dipLu: number | undefined;
   /** With these the DJ takes the same decision again. */
   readonly seed: number;
   readonly played: readonly PlanStyle[];
@@ -154,6 +157,7 @@ export async function playSet(
       arrivalS: sourceAt(deck, mix.endS),
       unheardS: live.song.analysis.musicEndS - sourceAt(live.deck, goneS),
       aloneS: mix.startS - live.aloneFromS,
+      dipLu: dipOf(mix, live.deck, deck),
       seed: seed + mixes.length,
       played: mixes
         .slice(-2)

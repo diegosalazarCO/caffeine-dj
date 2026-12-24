@@ -1,5 +1,6 @@
 // The one analyser, for the Mac and the scripts, so that a track has the same beat everywhere.
 import { attackCurve } from './analysis/attacks.ts';
+import { barLevels } from './analysis/bar-levels.ts';
 import type { Senses } from './analysis/bars.ts';
 import { findCues, firstLine, MIX_BARS } from './analysis/cues.ts';
 import { hearHarmony } from './analysis/harmony.ts';
@@ -9,7 +10,7 @@ import { findOnsets } from './analysis/onsets.ts';
 import { findRhythm, type Rhythm } from './analysis/rhythm.ts';
 import { asShare } from './lib/share.ts';
 import { roundTo } from './lib/stats.ts';
-import type { BeatGrid, Cues, TrackAnalysis } from './track.ts';
+import { hasClearBeat, type BeatGrid, type Cues, type TrackAnalysis } from './track.ts';
 
 /** Raise it when results change, of this or of `describeSound`, so that stored ones are thrown away. */
 export const ANALYSER_VERSION = 5;
@@ -41,7 +42,9 @@ export function analyseMusic(mono: Float32Array): MusicFacts {
   if (!found) return { musicEndS, ...(key && { key }), grid: NO_BEAT };
   const rhythm = fromBar(firstLine(barsOf(found), senses), found);
   const cues = findCues(barsOf(rhythm), senses, (from, to) => clearnessOf(rhythm, from, to));
-  return { musicEndS, ...(key && { key }), grid: gridOf(rhythm, cues), cues };
+  const grid = gridOf(rhythm, cues);
+  const levels = hasClearBeat({ grid }) && barLevels(mono, { grid, musicEndS });
+  return { musicEndS, ...(key && { key }), grid, cues, ...(levels && { levels }) };
 }
 
 const barsOf = ({ beatsS, beatsPerBar }: Rhythm) =>
