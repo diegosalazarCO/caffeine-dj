@@ -80,10 +80,10 @@ export function nextLine(deck: Deck, notBeforeS: number, everyBars: number): Bar
 export function automaticBar(deck: Deck, mixBars: 8 | 16, maxSoloBars: number): number {
   const last = lineBefore(clearBars(deck.analysis) - mixBars);
   const bar = Math.min(last, soloLimit(deck, maxSoloBars), mixOutCue(deck, mixBars));
-  // The track should stand alone for a phrase. A shorter mix can start later.
-  if (bar < deck.entryBar + PHRASE_BARS && mixBars === 16)
-    return automaticBar(deck, 8, maxSoloBars);
-  return Math.max(0, bar);
+  if (mixBars === 8) return Math.max(0, bar);
+  // A shorter mix can start later. The track should stand alone for a phrase, and not lose minutes to one shaky break.
+  const short = automaticBar(deck, 8, maxSoloBars);
+  return bar < deck.entryBar + PHRASE_BARS || short - bar > 3 * PHRASE_BARS ? short : bar;
 }
 
 /**

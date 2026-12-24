@@ -8,7 +8,7 @@ import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { STUDIO_OPTIONS } from '../../src/app/studio.ts';
 import { genreOf } from '../../src/core/genre.ts';
-import { landingBar, LINE_BARS } from '../../src/core/grid.ts';
+import { landingBar, lineBefore } from '../../src/core/grid.ts';
 import { keysClash } from '../../src/core/key.ts';
 import { mean, quantile, roundTo } from '../../src/core/lib/stats.ts';
 import { trimDb } from '../../src/core/loudness.ts';
@@ -23,7 +23,7 @@ const KINDS: Record<string, { styles: PlanStyle[]; opensAt: 'middleBar' | 'arriv
   bridges: { styles: ['bridge'], opensAt: 'arrivalBar' },
 };
 
-const isOnLine = (bar: number) => Math.round(bar) % LINE_BARS === 0;
+const isOnLine = (bar: number) => Math.abs(bar - lineBefore(bar + 0.1)) < 0.1;
 const share = (values: readonly (boolean | null)[]) => {
   const known = values.filter((value) => value !== null);
   return roundTo((100 * known.filter(Boolean).length) / known.length, 1);

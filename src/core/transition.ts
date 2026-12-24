@@ -159,6 +159,8 @@ function planOverlap(
     const { beatRatio } = match;
     const barsTogether = bars * beatRatio;
     const entryBar = entryBarFor(next.analysis, style, barsTogether);
+    // The old treble leaves a relay after a quarter of it, so the next song has to be there.
+    if (style === 'relay' && -entryBar > barsTogether / 4) continue;
     // Room for this mix, a phrase alone and an 8 or 16 bar mix out again.
     const barsNeeded = barsTogether + PHRASE_BARS + bars;
     if (wholeBars(next.analysis) - entryBar < barsNeeded) continue;

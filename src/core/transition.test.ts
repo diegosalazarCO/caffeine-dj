@@ -137,6 +137,13 @@ describe('the next track', () => {
     expect(arriving.entryBar).toBe(entryBar + bars);
   });
 
+  it('is there when the treble of the live one leaves a relay, however early its drop is', () => {
+    const next = steadyTrack(160, { cues: { mixInBar: 4, dropBar: 4 } });
+    const { mix } = mixInto(steadyTrack(80), next, { preset: 'relay' });
+    const quarterS = (mix.endS - mix.startS) / 4;
+    expect(mix.incoming.segments[0]!.atS).toBeLessThanOrEqual(mix.startS + quarterS);
+  });
+
   it('starts at its drop and at its own speed after a brake', () => {
     const { mix } = mixInto(steadyTrack(120), steadyTrack(100, { cues }));
     expect(mix.endS).toBe(mix.startS + 2);

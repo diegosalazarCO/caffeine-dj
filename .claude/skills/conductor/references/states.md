@@ -58,9 +58,10 @@ At 124 BPM a beat is 0.484 s, a bar 1.935 s, 4 bars 7.74 s, 8 bars 15.48 s and 1
 - `masterBpm` is the live track's BPM times its current rate, never a separate variable.
 - `T1 = T0 + N * 240 / masterBpm`. The next track covers `N * k` of its own bars in that time.
 - Automatic T0 bar: `min(cue, floor((clearBars - N) / 4) * 4)`, capped by `maxSoloBars` after entry. `clearBars` is
-  `wholeBars`, or `clearUntilBar` if that comes first. The cue is `mixOutBar` for 16 bars and `outroBar - 8` for 8. A song
-  without an `outroBar`, as all of the demo, has `mixOutBar` for both. Ignore a cue less than 8 bars after entry: a track that
-  came in at its drop may already be past it.
+  `wholeBars`, or `clearUntilBar` if that comes first and the beat is sure. The cue is `mixOutBar` for 16 bars and
+  `outroBar - 8` for 8. A song that a mix of 8 bars could leave more than 24 bars later gets the short mix: one shaky
+  passage can push `mixOutBar` back by minutes. A song without an `outroBar`, as all of the demo, has `mixOutBar` for
+  both. Ignore a cue less than 8 bars after entry: a track that came in at its drop may already be past it.
 - **A pair that cannot overlap** needs no room for a mix, so the live track plays on (`finalBar` in `deck.ts`). It
   leaves on its last bar, or 4 to 6 s before its end for a fade. With `leaving: 'cooldown'` it leaves at its
   `mixOutBar`, where the song has cooled down. `maxSoloBars` and Mix Next still make it leave earlier.
@@ -140,7 +141,9 @@ of its beats, and `src/audio` places every lane point with it.
   the song that comes starts once the old one has faded away. If nothing is on its way then, it asks the queue once more and
   says `nothingLeft` when that is empty, so that the set ends in `IDLE` where Start works. After a miss the
   session also asks for the list of songs. If that came after two misses in a row, the third is the song's fault, and it is
-  skipped like a broken file. While the Mac is away no list comes, so the song keeps its place. The demo never blames a
+  skipped like a broken file. While the Mac is away no list comes, so the song keeps its place. A wish
+  or a tap leaves a ready song on its deck then (`StudioWatch` tells the session with `lose()`), and the listing after it
+  makes up for that. The demo never blames a
   song, because its list can come out of the browser's cache. A listing that failed is retried the same way. In the studio
   `StudioWatch` has a clock of its own and calls `refresh` when the Mac is back. It also does so while the Mac adds or
   analyses songs, but after a listing that took t seconds it waits 50 t, and 5 s at least, because thousands of songs

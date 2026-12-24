@@ -1,4 +1,4 @@
-import type { BeatGrid, TrackAnalysis } from './track.ts';
+import { hasClearBeat, type BeatGrid, type TrackAnalysis } from './track.ts';
 
 /** Phrase positions, loops and plans are all counted in these. A bar has `grid.beatsPerBar` beats. */
 export const PHRASE_BARS = 8;
@@ -48,7 +48,8 @@ export function wholeBars({ grid, musicEndS }: TrackAnalysis): number {
 
 /** Complete bars before the beat becomes a guess, which it never does in most songs. */
 export function clearBars(track: TrackAnalysis): number {
-  return Math.min(wholeBars(track), track.cues?.clearUntilBar ?? Infinity);
+  const clear = hasClearBeat(track) ? track.cues?.clearUntilBar : undefined;
+  return Math.min(wholeBars(track), clear ?? Infinity);
 }
 
 /** The last line up to a bar. */

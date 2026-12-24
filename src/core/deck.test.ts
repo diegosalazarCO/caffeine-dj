@@ -67,6 +67,12 @@ describe('automaticBar', () => {
     expect(automaticBar(at(36, {}, 12), 16, Infinity)).toBe(20);
   });
 
+  it('settles for a shorter mix rather than lose minutes to one shaky passage', () => {
+    const cues = { mixOutBar: 76, outroBar: 120 };
+    expect(automaticBar(at(128, cues), 16, Infinity)).toBe(112);
+    expect(automaticBar(at(128, { ...cues, mixOutBar: 88 }), 16, Infinity)).toBe(88);
+  });
+
   it('settles for a shorter mix rather than none', () => {
     expect(automaticBar(at(30, {}, 10), 16, Infinity)).toBe(20);
   });
