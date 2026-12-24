@@ -135,6 +135,11 @@
     target instanceof Element && target.closest(selector) !== null;
   const isText = (target: EventTarget | null) => isIn(target, 'input:not([type=radio])');
   const isControl = (target: EventTarget | null) => isIn(target, 'button, input');
+  /** A key that is held presses once, or it would take a part out and bring it back many times in a second. */
+  const isPress = ({ key, target }: KeyboardEvent) =>
+    key === 'Enter'
+      ? isIn(target, 'button')
+      : key.startsWith('Arrow') && isIn(target, '[type=radio]');
 
   /** A click leaves the focus where it was, as in Safari, or Space would press that button again. */
   function onmousedown(event: MouseEvent) {
@@ -144,6 +149,7 @@
 
   function onkeydown(event: KeyboardEvent) {
     if (isText(event.target)) return;
+    if (event.repeat && isPress(event)) event.preventDefault();
     if (event.key === ' ') {
       // It presses the button that has the focus, but not one that got it while Space was down.
       if (isControl(event.target) && !event.repeat) return;
@@ -436,6 +442,24 @@
   @media (min-width: 700px) and (min-height: 600px) {
     .board {
       --gap: 8px;
+    }
+  }
+  /*
+   * The same in Safari, whose bars take some of the height. The tempo moves in between the names, so that the words about
+   * the pads still have a line above them.
+   */
+  @media (max-height: 374px) {
+    .live header {
+      grid-row: 2;
+      justify-content: center;
+      height: 24px;
+    }
+    .live h1 {
+      display: none;
+    }
+    .board {
+      --pads: 8;
+      --high: 44px;
     }
   }
   @media (min-width: 900px) and (min-height: 700px) and (min-aspect-ratio: 1) {

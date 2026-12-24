@@ -58,6 +58,7 @@
     {:else if chosen}
       <button
         class="crates"
+        aria-haspopup="dialog"
         aria-label={['Moods', ...chosen.map(({ label }) => label)].join(', ')}
         onclick={oncrates}
       >
@@ -69,7 +70,7 @@
         </span>
       </button>
     {:else}
-      <button class="crates" onclick={oncrates}>Songs</button>
+      <button class="crates" aria-haspopup="dialog" onclick={oncrates}>Songs</button>
     {/if}
   </div>
 

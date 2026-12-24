@@ -65,6 +65,8 @@
     grid-auto-rows: 1fr;
     gap: calc(2.5 * var(--gap));
     height: 100%;
+    /* It never scrolls, and two thumbs that slip apart would make the page larger. */
+    touch-action: none;
   }
   .group {
     display: grid;

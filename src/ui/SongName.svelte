@@ -9,7 +9,7 @@
     label: string;
     /** The next song, on the right. */
     incoming?: boolean;
-    /** One line on a phone. */
+    /** One line on a phone and in a low window. */
     compact?: boolean;
   }
   const { track, label, incoming = false, compact = false }: Props = $props();
@@ -121,10 +121,6 @@
     }
   }
   @media (max-width: 699px) {
-    .compact :is(h2, h2.long) {
-      -webkit-line-clamp: 1;
-      line-clamp: 1;
-    }
     .compact .label {
       margin-bottom: 0;
     }
@@ -160,6 +156,12 @@
     }
     .artist {
       margin-top: 10px;
+    }
+  }
+  @media (max-width: 699px), (min-width: 700px) and (min-height: 600px) and (max-height: 799px) {
+    .compact :is(h2, h2.long) {
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
     }
   }
 </style>

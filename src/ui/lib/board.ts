@@ -164,21 +164,22 @@ export const MORE_LOOK: PadLook = {
 };
 
 /** What a loop says for itself, where the pad of its layer has other words. */
-const WHY: Partial<Record<LayerView['state'], string>> = { coming: 'coming', none: 'not now' };
+const WHY: Partial<Record<LayerView['state'], string>> = {
+  ...{ in: 'playing', coming: 'coming', none: 'not now' },
+};
 
-/** One loop in the grid of the sheet, where its layer stands beside it. Only a guest needs the name of its style. */
+/** One loop in the grid of the sheet, where its layer stands beside it. Of the silent ones, a guest names its style. */
 export function loopLook(
   { layer }: HandRow,
   { style, song, state }: HandRow['loops'][number],
   here: StyleId | null,
 ): PadLook {
   const look = lookOf({ state, style, inBeats: null });
-  const isSilent = state === 'in' || state === 'out';
   const guest = style === here ? '' : STYLE[style].name;
   return {
     ...look,
     name: song,
-    word: isSilent ? guest : (WHY[state] ?? look.word),
+    word: state === 'out' ? guest : (WHY[state] ?? look.word),
     ground: state === 'none' ? 'blank' : 'pale',
     tile: STYLE_TILES[style],
     lit: state === 'in' || state === 'leaving' ? 1 : 0,

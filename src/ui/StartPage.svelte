@@ -42,6 +42,11 @@
     letter-spacing: -0.035em;
     text-wrap: balance;
   }
+  @media (orientation: landscape) and (max-height: 374px) {
+    .promise {
+      font-size: 28px;
+    }
+  }
   .note {
     min-height: 1.25em;
     margin-top: 1.25em;

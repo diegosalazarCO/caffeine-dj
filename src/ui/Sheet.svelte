@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
+  import { focusOn, OPENER } from './lib/focus.ts';
 
   interface Props {
     label: string;
@@ -12,17 +13,24 @@
   const { label, page, header, children, onclose }: Props = $props();
 
   let sheet: HTMLElement;
+  const isLost = () => document.activeElement === document.body;
   onMount(() => {
-    const opener = document.activeElement;
+    const opener = document.activeElement as HTMLElement;
     sheet.focus();
-    return () => opener instanceof HTMLElement && opener.focus();
+    // What had the focus may be gone: another page is open, a row moved up, or a style went with its parts.
+    const watch = new MutationObserver(() => isLost() && sheet.focus());
+    watch.observe(sheet, { childList: true, subtree: true });
+    return () => {
+      watch.disconnect();
+      if (!isLost()) return;
+      // Where the other DJ plays now, that button is gone.
+      if (opener.isConnected) opener.focus();
+      else focusOn(OPENER);
+    };
   });
 
   $effect(() => {
-    if (!page) return;
-    // What had the focus may have been on the page before.
-    if (!sheet.contains(document.activeElement)) sheet.focus();
-    sheet.scrollTop = 0;
+    if (page) sheet.scrollTop = 0;
   });
 </script>
 

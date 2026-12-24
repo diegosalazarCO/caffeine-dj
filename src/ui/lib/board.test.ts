@@ -118,8 +118,19 @@ it('shows a loop with its song, and names the style only of a guest', () => {
     spoken: 'Voice, Velvet Compass, Metal, silent',
   });
   expect(loopLook(row, loop, 'metal').word).toBe('');
-  expect(loopLook(row, { ...loop, state: 'in' }, 'metal').lit).toBe(1);
   expect(loopLook(row, { ...loop, state: 'none' }, 'metal')).toMatchObject({
     ...{ word: 'not now', canPress: false },
   });
+});
+
+it('says in a word which loop plays, also of a guest, and never by colour alone', () => {
+  const row = { layer: 'voice', loops: [] } as const;
+  const states = ['in', 'coming', 'leaving', 'loading', 'out', 'none'] as const;
+  const wordsIn = (here: StyleId) =>
+    states.map((state) => {
+      const loop = { sound: 'a', style: 'metal', song: 'Velvet Compass', state } as const;
+      return loopLook(row, loop, here).word;
+    });
+  expect(wordsIn('metal')).toEqual(['playing', 'coming', 'out', 'loading', '', 'not now']);
+  expect(wordsIn('rock')).toEqual(['playing', 'coming', 'out', 'loading', 'Metal', 'not now']);
 });

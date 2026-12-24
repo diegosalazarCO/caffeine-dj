@@ -47,7 +47,8 @@
     display: grid;
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
-    grid-auto-rows: 52px;
+    /* Room for a word above a song of two lines. */
+    grid-auto-rows: 56px;
     gap: 6px;
   }
 </style>
