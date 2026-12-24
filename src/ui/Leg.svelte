@@ -4,14 +4,17 @@
   import { devicePixelRatio } from 'svelte/reactivity/window';
   import type { Sounding } from '../app/session.ts';
   import type { SessionView } from '../app/view.ts';
+  import { Change } from './leg/change.ts';
+  import { Cue } from './leg/cue.ts';
   import { Dancer } from './leg/dancer.ts';
-  import type { Design } from './leg/design.ts';
   import { Figure } from './leg/figure.ts';
+  import { designOf, figureAfter, type ChosenFigure, type FigureName } from './leg/figures.ts';
   import { Hearing } from './leg/hearing.ts';
   import { createPainter, type Painter } from './leg/painter.ts';
 
   interface Props {
-    design: Design;
+    /** The figure that stays, or `auto`. */
+    chosen: ChosenFigure;
     view: SessionView;
     /** There is sound to move to. */
     audible: boolean;
@@ -19,10 +22,20 @@
     pad: number;
     /** What is heard at this moment. */
     hear: () => Sounding;
+    /** The figure that is there now. */
+    shown: FigureName;
     /** This browser can draw a figure. Without WebGL2 there is none, and the page is whole without it. */
     drawn: boolean;
   }
-  let { design, view, audible, pad, hear, drawn = $bindable() }: Props = $props();
+  let {
+    chosen,
+    view,
+    audible,
+    pad,
+    hear,
+    shown = $bindable(),
+    drawn = $bindable(),
+  }: Props = $props();
 
   /** Until the page has been laid out, it has no size. No screen is smaller than this. */
   const SMALLEST = 100;
@@ -42,14 +55,17 @@
   const calm = $derived(prefersReducedMotion.current);
   const perPixel = $derived(Math.min(MOST_PER_PIXEL, devicePixelRatio.current ?? 1));
 
+  // svelte-ignore state_referenced_locally
+  const change = new Change<FigureName>(shown, performance.now());
   const figure = $derived.by(() => {
     // Whoever asks for less movement gets a new leg, which stands still, and dances with another one after that.
-    void calm;
     if (Math.min(width, height) < SMALLEST) return null;
-    return new Figure({ width, height, handle: height - pad / 2 }, design);
+    const room = { width, height, handle: height - pad / 2 };
+    return new Figure(room, designOf(shown), calm ? 1 : change.way);
   });
   let dancer = new Dancer();
   const hearing = new Hearing();
+  const cue = new Cue();
   let lagS: number | null = null;
 
   $effect(() => {
@@ -82,18 +98,30 @@
     // While the sound stands still, so do the beats, and the clocks would learn from that.
     if (audible) dancer.look(view, performance.now());
   });
+  // On its own, as it must not run again for the same view.
+  $effect(() => cue.look(view, performance.now()));
+  $effect(() => {
+    // Behind a hidden page nobody would see it come.
+    const how = { audible, mayChange: chosen === 'auto' && !calm && !hidden };
+    const next = figureAfter(change.shown);
+    cue.direct(change, next, view, how, performance.now(), 1000 * (lagS ?? 0));
+  });
   $effect(() => {
     if (!painter || !figure) return;
+    const nowMs = performance.now();
     if (calm) {
       dancer = new Dancer();
+      change.put(chosen === 'auto' ? change.shown : chosen, nowMs);
+      shown = change.shown;
       return;
     }
-    dancer.setAwake(audible, performance.now());
+    if (chosen !== 'auto') change.choose(chosen, nowMs);
+    dancer.setAwake(audible, nowMs);
     if (hidden) return;
     return dance(figure, painter);
   });
 
-  /** Asks for frames until the leg has come to rest. */
+  /** Asks for frames until the figure is there and has come to rest. */
   function dance(figure: Figure, painter: Painter): () => void {
     let frame = 0;
     let lastMs = performance.now();
@@ -103,11 +131,14 @@
       const heard = hear();
       lagS = lagS === null ? heard.lagS : lagS + (heard.lagS - lagS) * Math.min(1, passedS / LAG_S);
       hearing.listen(heard.live, heard.next, lagS, passedS);
-      figure.move(dancer.movementAt(nowMs, lagS * 1000), hearing, passedS);
+      change.step(nowMs);
+      figure.move(dancer.movementAt(nowMs, lagS * 1000), hearing, passedS, change.way);
       painter.paint();
+      // Then the next one is made, and goes on from here.
+      shown = change.shown;
       frame = isDancing() ? requestAnimationFrame(draw) : 0;
     };
-    const isDancing = () => dancer.moving || !figure.atRest;
+    const isDancing = () => dancer.moving || !figure.atRest || change.runs;
     if (isDancing()) frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
   }

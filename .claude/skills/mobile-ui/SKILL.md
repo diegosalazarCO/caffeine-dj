@@ -37,9 +37,9 @@ only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.
 
 ## The figure
 
-`Leg.svelte` holds its canvas and the loop of frames, and it takes no touches. There are two figures to choose from
-(`figures.ts`): one leg that stands, and two crossed legs that sit. Each is a `Design` for the same machine. The work is
-in `src/ui/leg/`:
+`Leg.svelte` holds its canvas and the loop of frames, and it takes no touches. There are two figures (`figures.ts`): one leg
+that stands, and two crossed legs that sit. Each is a `Design` for the same machine. The DJ changes them, or the listener
+chooses one that stays. The work is in `src/ui/leg/`:
 
 | Files                                                                    | Hold                                                                                                                       |
 | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
@@ -49,6 +49,7 @@ in `src/ui/leg/`:
 | `shape.ts`, `body.ts`, `stand.ts`, `sit.ts`, `room.ts`, `corners.ts`     | The body in centimetres, the camera, and where it stands or sits in a room                                                 |
 | `cables.ts`, `lay.ts`, `place.ts`, `aside.ts`, `ties.ts`, `rings.ts`     | The drawing: which cable goes where, and what moves it                                                                     |
 | `plugs.ts`, `hang.ts`, `bows.ts`, `swing.ts`, `handover.ts`, `runner.ts` | Plugs and toes, cables that hang and swing, and the plugs that run down the leg in a mix                                   |
+| `cue.ts`, `change.ts`, `reveal.ts`                                       | When the DJ sends in another figure, how far the change has come, and how it looks                                         |
 | `limb.ts`, `figure.ts`                                                   | One leg with all that is on it, and all legs together: a `Scene` of plain numbers, moved for each frame                    |
 | `scene.ts`                                                               | What the figure hands to the painter                                                                                       |
 | `painter.ts`, `shaders.ts`, `wire-shapes.ts`, `plug-shapes.ts`           | WebGL2: the scene as pixels, in one call. The page never waits for the shaders, and a lost context is made again           |
@@ -60,7 +61,17 @@ in `src/ui/leg/`:
   that sit have little of both, as the owner wants the movement in legs and feet.
 - A way is a share between the two edges that the eye sees. So after a change of the slices, look at every line there: where the
   edges jump from one row to the next, the lines get kinks.
-- They are painted in three layers: the hip on the left, the leg below, the knee on top. A layer with `hasSkin` hides what is
+- `chosen` is what the listener wants, `auto` included, and `shown` the figure that is there. It follows about half a second after a
+  tap, when the old one has gone, and the new one is whole 0.7 seconds after that. On `auto`, `chosen` names no figure at all. So
+  whatever depends on the drawing, such as the place of the words, goes by `shown`.
+- A change is a `way` from 0 to 2 that `Figure.move` takes: nothing yet, all of it at 1, gone at 2. `Reveal` only takes away
+  width, after everything has its place, so at 1 a figure is the same to the last bit as one that never changed. Whatever is new
+  on a leg has to write its width for each picture, or it would become thinner with each one. The skin is never taken away: once
+  it came with its two edges, and until the later one was there, the lines behind the knee showed through it.
+- To try another rule for the moment, change `cueIn` and play simulated nights with it, as `tests/score/simulate.ts` does. Do it
+  with a lag of 0.2 seconds too, as wireless headphones have: the DJ plans many of its mixes on the very beat of a change, and
+  that beat is heard after the plan is known. Once `Cue` took the change back then, with the figure almost gone.
+- The crossed legs are painted in three layers: the hip on the left, the leg below, the knee on top. A layer with `hasSkin` hides what is
   behind it. Its edge is that of the two cables in `outline`, so these must run along 0 and 100 across.
 - Where the hip meets the thigh, and in the hollow of the knee, the skin of a leg that sits folds. There a key that is off by
   2 percent can fold a line back on itself, at rest or only when it is loud. A test looks for that. A line that swings has

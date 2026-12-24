@@ -7,7 +7,7 @@ import {
   type DeckId,
   type Leaving,
 } from '../core/deck.ts';
-import { averageBpm } from '../core/grid.ts';
+import { averageBpm, liftBarsOf } from '../core/grid.ts';
 import { indexOfValue, valueAtIndex } from '../core/lib/series.ts';
 import { asShare } from '../core/lib/share.ts';
 import type { Mood } from '../core/mood.ts';
@@ -106,6 +106,11 @@ export interface DeckView {
   /** How fast that beat goes. Null where the beat is. */
   readonly bpm: number | null;
   readonly beatsPerBar: BeatsPerBar;
+  /**
+   * The bars on which the song gets clearly fuller, as at a chorus, in order. Bar `n` begins with beat
+   * `n * beatsPerBar`. Empty while nobody has looked, and when we do not trust our own guess.
+   */
+  readonly liftBars: readonly number[];
   /** Zero until the track has been analysed. */
   readonly lengthS: number;
   /** The part of this track that is mixed, once the mix is settled. */
@@ -163,6 +168,8 @@ export function describeSession(
   };
 }
 
+const NO_BARS: readonly number[] = [];
+
 function deckView(track: Track, deck: Deck, mix: Mix | null, nowS: number): DeckView {
   const lengthS = deck.analysis.musicEndS;
   const inFile = (timeS: number) => Math.min(lengthS, Math.max(0, sourceAt(deck, timeS)));
@@ -176,6 +183,7 @@ function deckView(track: Track, deck: Deck, mix: Mix | null, nowS: number): Deck
     beat,
     bpm,
     beatsPerBar: deck.analysis.grid.beatsPerBar,
+    liftBars: beat === null ? NO_BARS : liftBarsOf(deck.analysis),
     lengthS,
     mixWindow: mix && { fromS: inFile(Math.max(mix.startS, startS)), toS: inFile(mix.endS) },
   };
@@ -209,7 +217,7 @@ function waiting(track: Track, state: ConductorState): DeckView {
   const ready = 'next' in state && state.next.status === 'ready' ? state.next : null;
   const lengthS = ready?.analysis.musicEndS ?? track.profile?.musicEndS ?? 0;
   const beatsPerBar = (ready?.analysis ?? track.profile)?.grid.beatsPerBar ?? 4;
-  const ahead = { positionS: 0, beat: null, bpm: null, mixWindow: null };
+  const ahead = { positionS: 0, beat: null, bpm: null, liftBars: NO_BARS, mixWindow: null };
   return { ...ahead, track, ready: ready !== null, beatsPerBar, lengthS };
 }
 

@@ -63,6 +63,11 @@ export function usableCue(track: TrackAnalysis, name: 'mixInBar' | 'dropBar'): n
   return bar !== undefined && wholeBars(track) - bar >= 2 * PHRASE_BARS ? bar : undefined;
 }
 
+/** Every bar on which a song gets clearly fuller, in order. The cues of the demo were set by ear, and name only its best one. */
+export function liftBarsOf({ cues }: Pick<TrackAnalysis, 'cues'>): readonly number[] {
+  return cues?.liftBars ?? (cues?.dropBar === undefined ? [] : [cues.dropBar]);
+}
+
 /**
  * The moment of a song that a mix should lead to: its drop, or an earlier lift when the drop comes late. A late drop
  * still counts when nothing before it is full.

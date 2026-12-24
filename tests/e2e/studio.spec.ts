@@ -124,7 +124,7 @@ test('remembers the figure behind the player when the page is opened again', asy
     return page.getByRole('group', { name: 'Figure' });
   };
   const first = await chooseFrom();
-  await expect(first.getByRole('radio', { name: 'One leg' })).toBeChecked();
+  await expect(first.getByRole('radio', { name: 'Auto' })).toBeChecked();
   await first.getByText('Crossed legs').click();
   await expect((await chooseFrom()).getByRole('radio', { name: 'Crossed legs' })).toBeChecked();
 });

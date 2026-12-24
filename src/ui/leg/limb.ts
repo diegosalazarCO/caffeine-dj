@@ -108,7 +108,7 @@ export class Limb {
   private readonly shared: Shared;
   private readonly hanging: readonly Hanging[];
   private readonly placer: Placer;
-  private readonly outline: readonly [front: Cable, back: Cable];
+  readonly outline: readonly [front: Cable, back: Cable];
   private readonly aside: Aside;
   private readonly ties: Ties;
   private readonly rings: readonly Rings[];
@@ -117,7 +117,7 @@ export class Limb {
   private kick = 0;
   private readonly keys: readonly Spring[];
   /** For each toe the strong cable that goes into it. With that one the toe goes over to the next song. */
-  private readonly toeCables: readonly Cable[];
+  readonly toeCables: readonly Cable[];
   /** How strong the voice of each toe is, and how far that has pressed it down. */
   private readonly heard = new Float64Array(TOES.length);
   private readonly played = new Float64Array(TOES.length);

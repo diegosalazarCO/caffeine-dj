@@ -501,7 +501,24 @@ describe('the view', () => {
     const { session, start } = await studio([song('a', drone)]);
     await start();
     expect(session.view().bpm).toBeNull();
-    expect(session.view().live).toMatchObject({ beat: null, bpm: null, beatsPerBar: 4 });
+    expect(session.view().live).toMatchObject({
+      ...{ beat: null, bpm: null, beatsPerBar: 4 },
+      liftBars: [],
+    });
+  });
+
+  it('tells where the song gets fuller, once it is loaded and unless its beat is a guess', async () => {
+    const cues = { dropBar: 16, liftBars: [8, 16] };
+    const lifting = steadyTrack(120, { bars: 40, cues });
+    const drone = steadyTrack(120, { bars: 40, cues, confidence: 0 });
+    for (const [track, liftBars] of [
+      [lifting, [8, 16]],
+      [drone, []],
+    ] as const) {
+      const { session, start } = await studio([song('a', track), song('b', lifting)]);
+      await start();
+      expect(session.view().live!.liftBars).toEqual(liftBars);
+    }
   });
 
   it('counts the beats that are heard, for what moves with them', async () => {

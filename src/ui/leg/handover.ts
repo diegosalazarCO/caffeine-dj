@@ -14,6 +14,10 @@ const REST_S = 0.8;
 /** Where the plug of a cable is that has not gone over yet, and of one that has. */
 const [WAITS, DONE] = [-1, Infinity];
 
+/** How much of a front that runs down a cable has passed a place on it, from 0 to 1. All in pixels along the cable. */
+export const passed = (head: number, along: number, soft = SOFT) =>
+  1 - smoothStep(head - soft, head, along);
+
 /** Where a cable goes over: 0 is the first of all, 1 the last. */
 interface Turn {
   readonly order: number;
@@ -79,7 +83,7 @@ export class Handover {
   crossedAt(cable: number, along: number): number {
     const head = this.heads[cable]!;
     if (head === WAITS) return 0;
-    return head === DONE ? 1 : 1 - smoothStep(head - SOFT, head, along);
+    return head === DONE ? 1 : passed(head, along);
   }
 
   /** How wide a cable is at a place, against its usual width. */

@@ -3,15 +3,15 @@
   import Choices from './Choices.svelte';
   import FigureChoice from './FigureChoice.svelte';
   import Help from './Help.svelte';
-  import type { FigureName } from './leg/figures.ts';
+  import type { ChosenFigure } from './leg/figures.ts';
   import Setting from './Setting.svelte';
 
   interface Props {
     leaving: Leaving;
     onleaving: (leaving: Leaving) => void;
     /** Null where none can be drawn. */
-    figure: FigureName | null;
-    onfigure: (figure: FigureName) => void;
+    figure: ChosenFigure | null;
+    onfigure: (figure: ChosenFigure) => void;
   }
   const { leaving, onleaving, figure, onfigure }: Props = $props();
 </script>

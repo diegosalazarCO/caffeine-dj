@@ -11,7 +11,7 @@
   import Controls from './Controls.svelte';
   import Crates from './Crates.svelte';
   import { Downloads } from './lib/downloads.svelte.ts';
-  import { figureNamed } from './leg/figures.ts';
+  import { chosenFigure, designOf, FIGURES, type FigureName } from './leg/figures.ts';
   import Leg from './Leg.svelte';
   import { keyCommand } from './lib/keys.ts';
   import { HANDOVER, motion } from './lib/motion.ts';
@@ -31,7 +31,7 @@
     interrupted: Readable<boolean>;
     /** The Mac that holds the owner's music. Null in the demo. */
     studio: Pick<StudioWatch, 'subscribe' | 'download'> | null;
-    /** The name of the figure that was chosen, if any was. */
+    /** The name of the figure that was chosen, or `auto`. */
     figure: Writable<string | undefined>;
   }
   const { session, interrupted, studio, figure }: Props = $props();
@@ -78,7 +78,10 @@
     return () => clearTimeout(timer);
   });
 
-  const shown = $derived(figureNamed($figure));
+  const chosen = $derived(chosenFigure($figure));
+  /** The figure that is there now. On `auto` the DJ changes it. */
+  // svelte-ignore state_referenced_locally
+  let shown = $state<FigureName>(chosen === 'auto' ? FIGURES[0].name : chosen);
   let drawn = $state(false);
 
   const wish = (change: Partial<Wish>) => session.setWish(change);
@@ -184,11 +187,12 @@
     <!-- The start page does not cover the header, where the figure would show too early. -->
     <div class="figure" in:fade={motion(HANDOVER)}>
       <Leg
-        design={shown.design}
+        {chosen}
         {view}
         {audible}
         pad={padHeight}
         hear={() => session.hear()}
+        bind:shown
         bind:drawn
       />
     </div>
@@ -211,7 +215,7 @@
         enabled={audible}
         advice={mac && lost ? adviceFor(mac.status.maySync) : null}
         keep={keepsEffect}
-        hintsBelow={drawn && !shown.design.sparesWords}
+        hintsBelow={drawn && !designOf(shown).sparesWords}
         onmove={(x, y) => session.movePad(x, y)}
         onrelease={() => session.releasePad()}
       />
@@ -249,7 +253,7 @@
             onwish={wish}
             onsearch={(text) => session.search(text)}
             onleaving={(leaving) => session.setLeaving(leaving)}
-            figure={drawn ? shown.name : null}
+            figure={drawn ? chosen : null}
             onfigure={(name) => ($figure = name)}
             onclose={() => (showsCrates = false)}
           />
@@ -260,7 +264,7 @@
             onqueue={queue}
             hasPads={!roomy.current}
             onwish={wish}
-            figure={drawn ? shown.name : null}
+            figure={drawn ? chosen : null}
             onfigure={(name) => ($figure = name)}
             onclose={() => (showsCrates = false)}
           />

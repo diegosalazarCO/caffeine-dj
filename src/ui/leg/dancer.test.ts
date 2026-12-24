@@ -13,6 +13,7 @@ const deck = (id: string, beat: number | null, facts: Partial<DeckView> = {}): D
   beat,
   bpm: beat === null ? null : 60_000 / BEAT_MS,
   beatsPerBar: 4,
+  liftBars: [],
   lengthS: 200,
   mixWindow: null,
   ...facts,

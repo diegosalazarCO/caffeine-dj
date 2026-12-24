@@ -341,6 +341,8 @@ test.describe('the leg behind the page', () => {
       const next = window.requestAnimationFrame;
       window.requestAnimationFrame = (draw) => { window.drawn++; return next(draw); }`);
   });
+  /** Without a graphics chip two pictures may take longer than the usual five seconds, if the computer is busy. */
+  const patient = expect.configure({ timeout: 15_000 });
   /** Whether it looks different after a while. When it does not, nobody may ask for a frame either. */
   const moves = async (page: Page) => {
     const look = async () => [await legOnly(page), await page.evaluate('drawn')] as const;
@@ -355,11 +357,11 @@ test.describe('the leg behind the page', () => {
     await start(page);
     expect(await moves(page)).toBe(true);
     await button(page, 'Pause').tap();
-    await expect.poll(() => moves(page)).toBe(false);
+    await patient.poll(() => moves(page)).toBe(false);
     await button(page, 'Play').tap();
     expect(await moves(page)).toBe(true);
     await page.evaluate('stage.interrupt()');
-    await expect.poll(() => moves(page)).toBe(false);
+    await patient.poll(() => moves(page)).toBe(false);
   });
 
   test('costs nothing while nobody sees the page', async ({ page }) => {
@@ -378,11 +380,11 @@ test.describe('the leg behind the page', () => {
     await start(page);
     expect(await moves(page)).toBe(false);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await expect.poll(() => moves(page)).toBe(true);
+    await patient.poll(() => moves(page)).toBe(true);
     // Whoever allows movement during a pause sees none until the music goes on.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await button(page, 'Pause').tap();
-    await expect.poll(() => moves(page)).toBe(false);
+    await patient.poll(() => moves(page)).toBe(false);
     const still = await legOnly(page);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     expect(await moves(page)).toBe(false);
@@ -452,7 +454,7 @@ test.describe('the leg behind the page', () => {
       };`);
     await start(page);
     await button(page, 'Pause').tap();
-    await expect.poll(() => moves(page)).toBe(false);
+    await patient.poll(() => moves(page)).toBe(false);
     const before = await legOnly(page);
     await page.evaluate(`window.graphics = document.querySelector('.figure canvas')
       .getContext('webgl2').getExtension('WEBGL_lose_context');
@@ -469,19 +471,70 @@ test.describe('the leg behind the page', () => {
     const oneLeg = await ink(page);
     await button(page, 'Moods').tap();
     const choice = page.getByRole('group', { name: 'Figure' });
-    await expect(choice.getByRole('radio', { name: 'One leg' })).toBeChecked();
+    await expect(choice.getByRole('radio', { name: 'Auto' })).toBeChecked();
     await choice.getByText('Crossed legs').tap();
     await expect(choice.getByRole('radio', { name: 'Crossed legs' })).toBeChecked();
     await button(page, 'Close').tap();
+    // The one leg goes first. The other figure is as wide as the phone when its foot swings out, and so not as high.
+    await patient
+      .poll(async () => (await ink(page)).width)
+      .toBeGreaterThan(0.75 * page.viewportSize()!.width);
     expect(await moves(page)).toBe(true);
     const crossed = await ink(page);
-    // It is as wide as the phone when its foot swings out, and so not as high as the one leg.
-    expect(crossed.width).toBeGreaterThan(0.75 * page.viewportSize()!.width);
     expect(crossed.y).toBeGreaterThan(oneLeg.y + 40);
     const buttons = (await page.locator('.controls').first().boundingBox())!;
     expect(crossed.x).toBeGreaterThan(0);
     expect(crossed.x + crossed.width).toBeLessThan(page.viewportSize()!.width);
     expect(crossed.y + crossed.height).toBeLessThan(buttons.y);
+  });
+
+  test('is changed by the DJ while a song plays, until a listener chooses one', async ({
+    page,
+  }) => {
+    await page.clock.install({ time: 0 });
+    await page.goto(address);
+    // From here on time passes only when the test says so.
+    await page.clock.pauseAt(10_000);
+    await button(page, 'Start Set').click();
+    await advance(page, 1);
+    /** The figure has been there for long, and the song is in the last bar before its next group of eight. */
+    const lastBar = async () => {
+      await page.clock.fastForward(81_000);
+      await page.evaluate(`(async () => {
+        const bar = () => stage.view().live.beat / 4;
+        while (bar() % 8 > 7) await stage.advance(0.2);
+        while (bar() % 8 < 7.1) await stage.advance(0.2);
+      })()`);
+      await page.clock.fastForward(100);
+      expect(await page.evaluate('stage.view().phase')).toBe('CRUISING');
+    };
+    /** The figure goes until the bar is over, the next one is made, and comes. */
+    const barIsOver = async () => {
+      for (const ms of [2500, 1000]) await page.clock.fastForward(ms);
+    };
+    const nextGroup = async () => {
+      await lastBar();
+      await barIsOver();
+    };
+    /** The words of the pad stand lower in front of the crossed legs. */
+    const words = page.locator('.corner');
+    await expect(words).not.toHaveClass(/low/);
+    // The beat it was to come on is not heard now, so it stays.
+    await lastBar();
+    await button(page, 'Pause').click();
+    await barIsOver();
+    await expect(words).not.toHaveClass(/low/);
+    await button(page, 'Play').click();
+    await nextGroup();
+    await expect(words).toHaveClass(/low/);
+    expect((await ink(page)).width).toBeGreaterThan(0.75 * page.viewportSize()!.width);
+
+    await button(page, 'Moods').click();
+    const choice = page.getByRole('group', { name: 'Figure' });
+    await expect(choice.getByRole('radio', { name: 'Auto' })).toBeChecked();
+    await choice.getByText('Crossed legs').click();
+    await nextGroup();
+    await expect(words).toHaveClass(/low/);
   });
 
   test('leaves the words of the pad a place: beside the one leg, and below the crossed ones', async ({

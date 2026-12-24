@@ -5,7 +5,7 @@
   import type { Track } from '../core/ports.ts';
   import FigureChoice from './FigureChoice.svelte';
   import Help from './Help.svelte';
-  import type { FigureName } from './leg/figures.ts';
+  import type { ChosenFigure } from './leg/figures.ts';
   import MoodPads from './MoodPads.svelte';
   import Sheet from './Sheet.svelte';
   import SongList from './SongList.svelte';
@@ -18,8 +18,8 @@
     onwish: (change: Partial<Wish>) => void;
     onqueue: (track: Track) => void;
     /** Null where none can be drawn. */
-    figure: FigureName | null;
-    onfigure: (figure: FigureName) => void;
+    figure: ChosenFigure | null;
+    onfigure: (figure: ChosenFigure) => void;
     onclose: () => void;
   }
   const { view, queued, hasPads, onwish, onqueue, figure, onfigure, onclose }: Props = $props();

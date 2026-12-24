@@ -1,14 +1,25 @@
-// The figures that a listener can choose from.
+// The figures that the DJ changes between, and that a listener can choose from.
 import { CROSSED_LEGS } from './crossed-legs.ts';
 import { ONE_LEG } from './one-leg.ts';
 
-/** The first one is there until somebody chooses. */
+/** The page begins with the first one, and the DJ takes them in this order. */
 export const FIGURES = [
   { name: 'one', label: 'One leg', design: ONE_LEG },
   { name: 'crossed', label: 'Crossed legs', design: CROSSED_LEGS },
 ] as const;
 export type FigureName = (typeof FIGURES)[number]['name'];
 
-/** A name may come from another version of the app, and that figure may be gone. */
-export const figureNamed = (name: string | undefined) =>
-  FIGURES.find((figure) => figure.name === name) ?? FIGURES[0];
+/** One figure that stays, or `auto`: the DJ changes them. */
+export type ChosenFigure = FigureName | 'auto';
+
+const indexOf = (name: string | undefined) => FIGURES.findIndex((figure) => figure.name === name);
+
+export const designOf = (name: FigureName) => FIGURES[indexOf(name)]!.design;
+
+/** The one that the DJ sends in after this one. */
+export const figureAfter = (name: FigureName): FigureName =>
+  FIGURES[(indexOf(name) + 1) % FIGURES.length]!.name;
+
+/** What was chosen, if anything was. A name may come from another version of the app, and that figure may be gone. */
+export const chosenFigure = (name: string | undefined): ChosenFigure =>
+  FIGURES[indexOf(name)]?.name ?? 'auto';

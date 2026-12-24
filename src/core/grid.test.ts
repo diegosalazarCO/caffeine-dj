@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { playedTrack, steadyTrack } from './fake-tracks.ts';
 import { seededRandom } from './lib/random.ts';
-import { averageBpm, beatAtSource, landingBar, sourceAtBeat, wholeBars } from './grid.ts';
+import {
+  averageBpm,
+  beatAtSource,
+  landingBar,
+  liftBarsOf,
+  sourceAtBeat,
+  wholeBars,
+} from './grid.ts';
 
 describe('a steady grid', () => {
   const { grid } = steadyTrack(120, { firstDownbeatS: 1.5 });
@@ -12,6 +19,13 @@ describe('a steady grid', () => {
     expect(beatAtSource(grid, 3.75)).toBe(4.5);
     expect(beatAtSource(grid, 0.5)).toBe(-2);
   });
+});
+
+it('knows where a song gets fuller, if only by its best moment', () => {
+  expect(liftBarsOf({ cues: { dropBar: 24, liftBars: [8, 24] } })).toEqual([8, 24]);
+  expect(liftBarsOf({ cues: { dropBar: 24 } })).toEqual([24]);
+  expect(liftBarsOf({ cues: {} })).toEqual([]);
+  expect(liftBarsOf({})).toEqual([]);
 });
 
 describe('a grid with a beat map', () => {

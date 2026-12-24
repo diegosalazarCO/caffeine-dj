@@ -7,6 +7,7 @@ import { chance } from './lay.ts';
 import { layLimb, Limb, type Laid } from './limb.ts';
 import { ONE_LEG } from './one-leg.ts';
 import type { Part } from './plugs.ts';
+import { Reveal } from './reveal.ts';
 import { boxOf, wallsOf, type Room } from './room.ts';
 import { PIECE, POINT, SKIN, STYLE, type Scene } from './scene.ts';
 import { PLACES, ROWS } from './shape.ts';
@@ -28,11 +29,14 @@ export class Figure {
   private readonly skins: readonly Skin[];
   private readonly sounds = new Sounds();
   private readonly handover: Handover;
+  private readonly reveal: Reveal;
+  /** How much of it is there: at 0 nothing yet, at 1 all of it, and at 2 all of it has gone again. */
+  private way: number;
   /** How long it has danced, in seconds. */
   private timeS = 0;
   private rests = true;
 
-  constructor(room: Room, design: Design = ONE_LEG) {
+  constructor(room: Room, design: Design = ONE_LEG, way = 1) {
     const { legs, layers } = design;
     const stands = design.standIn(room);
     const box = boxOf(legs, stands, room);
@@ -79,6 +83,8 @@ export class Figure {
       return [{ limb: this.limbs[leg]!, row: firstRow(from), point: point - rows[i]! }];
     });
     this.scene = { box, points, styles, pieces: this.piecesOf(layers, skin) };
+    this.reveal = new Reveal(this.limbs, this.scene);
+    this.way = way;
     this.writeSkins();
   }
 
@@ -87,9 +93,11 @@ export class Figure {
     return this.rests;
   }
 
-  move(movement: Movement, hearing: Ears, dtS: number): void {
+  /** `way` is how much of it is there, as another figure may be on its way. */
+  move(movement: Movement, hearing: Ears, dtS: number, way = 1): void {
     const { energy, mixed, mix } = movement;
-    if (this.rests && energy === 0) return;
+    if (this.rests && energy === 0 && way === this.way) return;
+    this.way = way;
     const passedS = Math.max(0, dtS);
     this.timeS += passedS;
     this.handover.step(mixed, passedS, mix);
@@ -102,6 +110,8 @@ export class Figure {
   private writeSkins(): void {
     for (const { limb, row, point } of this.skins)
       limb.writeSkin(this.scene.points, point * POINT, row);
+    // Last, as all widths are written anew for each picture.
+    if (this.way !== 1) this.reveal.hide(this.way);
   }
 
   /**

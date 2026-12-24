@@ -111,8 +111,20 @@ the leg that stands on the ball of its foot, with thinner lines, and suggested t
 - **Both figures are the same machine.** A figure is a `Design`: its legs, the cables on them, how they stand and how they
   dance. What a leg hears, how its cables open and how a mix goes over is the same code. New is only that one leg can lie in
   front of another: its skin is painted in the colour of the page and hides what is behind it.
-- **The listener chooses the figure**, in the settings of the studio, which remembers it, and below the songs of the demo.
-  The first leg is there until somebody does. Where no figure can be drawn, there is nothing to choose.
+- **The DJ changes the figure.** On 2026-12-24 the owner asked that the animations change by themselves, "not necessarily when
+  changing a song", left the moment to us, and wanted the menu to stay. It works like the lights of a stage: the change comes
+  on the first beat of a chorus or a drop, where the DJ also touches the sound, and at the earliest after 45 seconds. A figure
+  that has been there for 80 seconds need not wait for one: the next group of eight bars will do, unless a chorus is less than
+  16 bars away. In a mix the figure stays, as its cables show the mix. If one is asked for, or the music pauses, while the figure
+  is on its way out for the DJ, it comes back and the change waits for the next such moment. In simulated nights on the owner's library that makes 40
+  changes an hour, one about every 90 seconds, and more than a third of them on a chorus. In the demo it is a quarter, as most of
+  its drops are in a mix.
+- **A change runs down the leg like the sound.** In the last bar the figure runs out through its toes, from the hip on. On the
+  beat the next one is drawn from the hip to the toes. For a tenth of a second between them there is nothing, and the next one is
+  made then, so that a slow phone does not stumble where somebody can see it.
+- **The listener can choose the figure**, in the settings of the studio, which remembers it, and below the songs of the demo.
+  Then it stays. `Auto` gives it back to the DJ, and is what a new listener has. Whoever asked for less movement sees no change
+  that they did not choose. Where no figure can be drawn, there is nothing to choose.
 - **Not corrected:** the slowing down in a brake cut, where its dance goes on at full speed for that one bar.
 
 ## Latina

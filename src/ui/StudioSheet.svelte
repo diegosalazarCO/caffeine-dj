@@ -5,7 +5,7 @@
   import type { Leaving } from '../core/deck.ts';
   import type { Track } from '../core/ports.ts';
   import Choices from './Choices.svelte';
-  import type { FigureName } from './leg/figures.ts';
+  import type { ChosenFigure } from './leg/figures.ts';
   import type { Downloads } from './lib/downloads.svelte.ts';
   import { songs } from './lib/words.ts';
   import MoodPads from './MoodPads.svelte';
@@ -26,8 +26,8 @@
     onqueue: (track: Track) => void;
     onleaving: (leaving: Leaving) => void;
     /** Null where none can be drawn. */
-    figure: FigureName | null;
-    onfigure: (figure: FigureName) => void;
+    figure: ChosenFigure | null;
+    onfigure: (figure: ChosenFigure) => void;
     onclose: () => void;
   }
   const props: Props = $props();

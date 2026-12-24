@@ -1,5 +1,5 @@
 import { automaticBar, timeOfBar, timeOfBeat } from '../deck.ts';
-import { PHRASE_BARS } from '../grid.ts';
+import { liftBarsOf, PHRASE_BARS } from '../grid.ts';
 import { seededRandom } from '../lib/random.ts';
 import { chooseTouch } from '../touches.ts';
 import { hasClearBeat } from '../track.ts';
@@ -20,10 +20,8 @@ export function touchUp(state: Cruising, nowS: number): Step | null {
   if (preset !== 'auto' || build || mixRequested || !hasClearBeat(analysis)) return null;
   const from = Math.max(entryBar + PHRASE_BARS, touched ? touched.bar + REST_BARS : 0);
   const to = automaticBar(live, 16, maxSoloBars) - PHRASE_BARS;
-  const { liftBars, dropBar } = analysis.cues ?? {};
-  // The cues of the demo were set by ear, and name only its best moment.
-  const lifts = liftBars ?? (dropBar === undefined ? [] : [dropBar]);
-  const bar = lifts.find((lift) => lift >= from && lift <= to && timeOfBar(live, lift) > nowS);
+  const isInTime = (lift: number) => lift >= from && lift <= to && timeOfBar(live, lift) > nowS;
+  const bar = liftBarsOf(analysis).find(isInTime);
   if (bar === undefined) return null;
 
   const { beatsPerBar } = analysis.grid;
