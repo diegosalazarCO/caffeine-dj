@@ -50,8 +50,7 @@ async function studio(crates: Crate[], options?: SessionOptions) {
     analysis: analyses.get(id)!,
   }));
   const list = vi.fn(async (): Promise<Crate[]> => []);
-  const analyser = { analyse: () => Promise.reject(new Error('the Mac has it all')) };
-  const session = new Session({ mixer, source: { crates: list, read }, analyser }, options);
+  const session = new Session({ mixer, source: { crates: list, read } }, options);
   /** Every answer of the Mac is a new copy. */
   const refresh = async (...now: Crate[]) => {
     list.mockResolvedValue(JSON.parse(JSON.stringify(now)));
@@ -297,6 +296,19 @@ describe('the wish', () => {
     expect(session.view()).toMatchObject({ songs: 0, next: { track: { id: '106' }, ready: true } });
   });
 
+  it('can start again when the library was empty for so long that the music ran out', async () => {
+    const { session, refresh, wait, start } = await studio([crate('x', at(100))]);
+    await start();
+    await refresh(crate('x'));
+    await wait(300);
+    expect(session.view()).toMatchObject({ phase: 'IDLE', canStart: false });
+    await refresh(crate('x', at(100)));
+    expect(session.view()).toMatchObject({
+      canStart: true,
+      message: 'The next track never arrived',
+    });
+  });
+
   it('can start with the one song that fits, also when it was the last one to play', async () => {
     const { session, list, read, wait, start } = await studio(
       [crate('x', at(100)), crate('y', at(102))],
@@ -304,7 +316,7 @@ describe('the wish', () => {
     );
     await start();
     for (const answer of [list, read]) answer.mockRejectedValue(new SourceUnreachable('asleep'));
-    await wait(400);
+    await wait(400 + 1800);
     expect(session.view().phase).toBe('IDLE');
     session.setWish({ leftOut: [] });
     session.setWish({ leftOut: ['y'] });
@@ -511,8 +523,7 @@ describe('the section', () => {
     const before = await studio(all);
     toggle(before);
     const ports = { mixer: new FakeMixer(), source: { crates: before.list, read: before.read } };
-    const analyser = { analyse: () => Promise.reject(new Error('the Mac has it all')) };
-    const session = new Session({ ...ports, analyser }, before.session.choices);
+    const session = new Session(ports, before.session.choices);
     expect(session.view().section).toEqual({ on: true, songs: 0 });
     await session.refresh();
     expect(session.view()).toMatchObject({ songs: 3, section: { on: true, songs: 3 } });

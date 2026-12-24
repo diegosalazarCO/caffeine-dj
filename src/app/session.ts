@@ -16,13 +16,12 @@ import {
   type Crate,
   type Mixer,
   type Track,
-  type TrackAnalyser,
   type TrackSource,
 } from '../core/ports.ts';
 import { profileOf } from '../core/profile.ts';
-import type { TrackAnalysis } from '../core/track.ts';
 import type { LoadedTrack, Preset } from '../core/transition.ts';
 import type { Wish } from '../core/wish.ts';
+import { Decks } from './decks.ts';
 import { Library } from './library.ts';
 import { Queue, type Turn } from './queue.ts';
 import { searchSongs } from './search.ts';
@@ -31,7 +30,6 @@ import { describeSession, WRONG_BROWSER, type SessionView } from './view.ts';
 export interface SessionPorts {
   readonly mixer: Mixer;
   readonly source: TrackSource;
-  readonly analyser: TrackAnalyser;
 }
 
 export interface SessionOptions extends SetOptions {
@@ -64,7 +62,6 @@ export interface Sounding {
 /** What the listener chose, in the form in which the next session takes it. */
 export type Choices = Pick<SessionOptions, 'wish' | 'leaving' | 'preset'>;
 
-const DECKS: readonly DeckId[] = ['A', 'B'];
 /** A list that somebody can still read. */
 const MOST_LISTED = 50;
 /** How often an unreachable library is tried again. */
@@ -83,13 +80,10 @@ export class Session {
   private readonly library: Library;
   private readonly queue: Queue;
   private readonly listeners = new Set<(view: SessionView) => void>();
-  /** For files that come without one. */
-  private readonly analyses = new Map<string, TrackAnalysis>();
   private readonly problems = new Map<string, string>();
   /** How often the library answered after a song had not come, by track id. */
   private readonly answers = new Map<string, number>();
-  /** What each deck holds, and which load put it there. */
-  private readonly decks = new Map<DeckId, { readonly track: Track; readonly load: number }>();
+  private readonly decks: Decks;
   private state: ConductorState;
   /** No song that fits the wish will play, so the set goes on with others. */
   private isMakingDo = false;
@@ -109,8 +103,6 @@ export class Session {
   private load = 0;
   /** The next track, as long as it can still be replaced. */
   private upcoming: Turn | null = null;
-  /** Decks are filled and freed strictly in turn, so there are never three tracks in memory. */
-  private deckWork: Promise<unknown> = Promise.resolve();
 
   constructor(
     ports: SessionPorts,
@@ -123,6 +115,7 @@ export class Session {
     }: SessionOptions = {},
   ) {
     this.ports = ports;
+    this.decks = new Decks(ports.mixer);
     this.library = new Library(wish);
     this.queue = new Queue(random);
     this.nothingPlays = nothingPlays;
@@ -156,7 +149,7 @@ export class Session {
         canPlay: this.canPlay,
         nothingPlays: this.nothingPlays,
         upcoming: this.upcoming?.track ?? null,
-        trackOn: (deck) => this.decks.get(deck)?.track,
+        trackOn: (deck) => this.decks.trackOn(deck),
         crates: this.library.crates,
         wish: this.library.wish,
         moods: this.library.counts,
@@ -212,6 +205,7 @@ export class Session {
   /** Has to be called inside the listener's tap, which is what unlocks the sound. */
   start() {
     if (!this.view().canStart) return;
+    this.paused = false;
     void this.ports.mixer.resume();
     this.send({ type: 'start' });
   }
@@ -261,7 +255,7 @@ export class Session {
     const { state } = this;
     const { mixer } = this.ports;
     const heardOf = (deck: DeckId): Heard | null => {
-      const track = this.decks.get(deck)?.track;
+      const track = this.decks.trackOn(deck);
       return track ? { id: `${deck} ${track.id}`, powers: mixer.hear(deck) } : null;
     };
     return {
@@ -278,7 +272,7 @@ export class Session {
     if (state.phase !== 'CRUISING' && state.phase !== 'HOLD_LOOP') return;
     // A mix asked for now would come when Build is let go, even if the mood is let go before that.
     if (state.build && !state.build.released) return;
-    const live = this.decks.get(state.live.id)?.track;
+    const live = this.decks.trackOn(state.live.id);
     if (live && this.library.fits(live)) this.isTurning = false;
     // Without a song that fits, the set makes do with others, and there is nothing to hurry to.
     else if (!upcoming || !this.library.fits(upcoming.track)) return;
@@ -305,10 +299,13 @@ export class Session {
       case 'evictNext':
         return this.evictNext();
       case 'release':
-        return void this.freeDeck(command.deck).then(() => this.send({ type: 'deckReleased' }));
+        return void this.decks.free(command.deck).then(() => this.send({ type: 'deckReleased' }));
       case 'stop':
-        void this.inTurn(() => this.ports.mixer.fadeOut(command.deck));
-        return void this.freeDeck(command.deck);
+        void this.decks.fadeOut(command.deck);
+        void this.decks.free(command.deck);
+        // The set goes on with the song that is on its way. With none it asks once more, or it would wait in vain.
+        if (!this.upcoming && this.retryAtS === Infinity) void this.loadNext();
+        return;
       case 'play':
       case 'mix':
         this.isAsked = this.upcoming?.tapped ?? false;
@@ -377,7 +374,7 @@ export class Session {
     this.retryAtS = Infinity;
     if (this.upcoming) this.queue.putBack(this.upcoming);
     this.upcoming = null;
-    void this.freeLoad(dropped);
+    void this.decks.freeLoad(dropped);
   }
 
   private async loadNext() {
@@ -386,10 +383,12 @@ export class Session {
     const turn = this.queue.take() ?? this.makeDo();
     this.upcoming = turn;
     const result = turn ? await this.fetch(turn.track, load) : new Error('Nothing left to play');
+    // The song that ran out may still fade away, and nothing is in time with it.
+    if (this.state.phase === 'ANALYZING') await this.decks.settled();
     if (load !== this.load) return;
     if (!(result instanceof Error)) return this.send({ type: 'loaded', ...result });
 
-    await this.freeLoad(load);
+    await this.decks.freeLoad(load);
     if (load !== this.load) return;
     // Not `turn`: it may have been tapped while it loaded.
     const { upcoming } = this;
@@ -411,8 +410,7 @@ export class Session {
       this.problems.set(upcoming.track.id, result.message);
       this.queue.markFailed(upcoming);
     }
-    // With nothing left, asking again in the middle of a set would never end.
-    if (upcoming || this.state.phase === 'ANALYZING') this.send({ type: 'loadFailed' });
+    this.send({ type: upcoming ? 'loadFailed' : 'nothingLeft' });
   }
 
   /**
@@ -446,18 +444,14 @@ export class Session {
     else this.answers.delete(id);
   }
 
-  /** Download, decode, analyse. Returns the reason when it does not work. */
+  /** Download and decode. Returns the reason when it does not work. */
   private async fetch(track: Track, load: number): Promise<LoadedTrack | Error> {
     try {
-      const file = await this.ports.source.read(track.id);
+      const { audio, analysis } = await this.ports.source.read(track.id);
       this.offline = false;
       this.answers.delete(track.id);
-      const known = file.analysis ?? this.analyses.get(track.id);
-      const { deck, mono } = await this.fillDeck(track, load, file.audio, !known);
-      const analysis = known ?? (mono && (await this.ports.analyser.analyse(mono)));
-      if (!analysis) throw new Error('This file could not be analysed');
+      const deck = await this.decks.fill(track, audio, load, () => load === this.load);
       if (!track.profile) {
-        this.analyses.set(track.id, analysis);
         this.library.learn(track, profileOf(analysis));
         this.offerSongs();
       }
@@ -469,45 +463,12 @@ export class Session {
     }
   }
 
-  private fillDeck(track: Track, load: number, file: ArrayBuffer, wantsMono: boolean) {
-    return this.inTurn(async () => {
-      if (load !== this.load) throw new Error('No longer wanted');
-      const deck = DECKS.find((id) => !this.decks.has(id));
-      if (!deck) throw new Error('Both decks are in use');
-      this.decks.set(deck, { track, load });
-      return { deck, mono: await this.ports.mixer.load(deck, file, wantsMono) };
-    });
-  }
-
-  /** Frees the deck that a load has filled, if it got that far. */
-  private freeLoad(load: number) {
-    return this.inTurn(async () => {
-      for (const [deck, held] of this.decks) if (held.load === load) await this.empty(deck);
-    });
-  }
-
-  private freeDeck(deck: DeckId) {
-    return this.inTurn(() => this.empty(deck));
-  }
-
-  private async empty(deck: DeckId) {
-    await this.ports.mixer.unload(deck);
-    this.decks.delete(deck);
-  }
-
-  private inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const done = this.deckWork.then(work);
-    this.deckWork = done.catch(() => {});
-    return done;
-  }
-
   /** The same array for as long as nothing in it changes, so that nobody draws it again. */
   private listTracks(): readonly Track[] {
     if (this.library.isInOrder) return this.library.sorted;
     const { state, listed } = this;
-    const live = 'live' in state ? this.decks.get(state.live.id)?.track : undefined;
-    const next =
-      'arriving' in state ? this.decks.get(state.arriving.id)?.track : this.upcoming?.track;
+    const live = 'live' in state ? this.decks.trackOn(state.live.id) : undefined;
+    const next = 'arriving' in state ? this.decks.trackOn(state.arriving.id) : this.upcoming?.track;
     // With few songs, the live one can come again.
     const files = new Map<string, Track>();
     for (const track of [live, next, ...this.queue.coming])

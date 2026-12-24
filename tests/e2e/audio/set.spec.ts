@@ -282,23 +282,20 @@ test('the echo keeps the tempo that is heard, before and after a mix', async ({ 
   expect(after.length).toBeGreaterThan(6);
 });
 
-test('analyses an unknown track, and skips a broken file with a plain message', async ({
-  lab,
-}, info) => {
-  const { analysis: _, ...unknown } = track('unknown', steady(124));
-  const { music: __, ...broken } = track('broken', steady(126));
+test('skips a broken file with a plain message', async ({ lab }, info) => {
+  const { music: _, ...broken } = track('broken', steady(126));
   const set = await lab.set('files', {
     // The page itself is not a song.
-    tracks: [unknown, { ...broken, url: 'harness.html' }, track('128', steady(128))],
+    tracks: [
+      track('124', steady(124)),
+      { ...broken, url: 'harness.html' },
+      track('128', steady(128)),
+    ],
     ...{ durationS: 22, maxSoloBars: 8, preset: 'sweep' },
   });
-  report(info, { analysed: set.analysed, problems: set.problems, mixes: set.mixes });
+  report(info, { problems: set.problems, mixes: set.mixes });
   expect(set.problems).toEqual({ broken: 'This file will not play' });
-  expect(set.mixes.map(({ from, to }) => [from, to])).toEqual([['unknown', '128']]);
-  const [mono] = set.analysed;
-  expect(mono!.sampleRate).toBe(22_050);
-  expect(mono!.seconds).toBeCloseTo(unknown.music.analysis.musicEndS + 0.1, 3);
-  expect(mono!.peak).toBeGreaterThan(0.5);
+  expect(set.mixes.map(({ from, to }) => [from, to])).toEqual([['124', '128']]);
 });
 
 test('leads from rock to house with a band of its own, on every beat and without a hole', async ({

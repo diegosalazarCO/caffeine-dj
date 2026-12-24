@@ -5,7 +5,7 @@ import { WebMixer } from '../../../src/audio/web-mixer.ts';
 import type { SetOptions as DjOptions } from '../../../src/core/conductor.ts';
 import type { SoundCommand } from '../../../src/core/conductor/state.ts';
 import type { DeckId } from '../../../src/core/deck.ts';
-import type { Mixer, MonoAudio, Track } from '../../../src/core/ports.ts';
+import type { Mixer, Track } from '../../../src/core/ports.ts';
 import type { TrackAnalysis } from '../../../src/core/track.ts';
 import type { Preset } from '../../../src/core/transition.ts';
 import { decksMade } from './made-nodes.ts';
@@ -20,8 +20,7 @@ export interface SetTrack {
   readonly id: string;
   readonly title: string;
   readonly artist?: string;
-  /** Missing to let the session ask the analyser. */
-  readonly analysis?: TrackAnalysis;
+  readonly analysis: TrackAnalysis;
   readonly music?: Music;
   readonly url?: string;
   /** The library does not answer before this moment. */
@@ -64,7 +63,6 @@ export interface SetReport {
   readonly heard: readonly { readonly atS: number; readonly A: number; readonly B: number }[];
   /** Why tracks were skipped, by id. */
   readonly problems: Readonly<Record<string, string>>;
-  readonly analysed: readonly { sampleRate: number; seconds: number; peak: number }[];
   readonly renderS: number;
 }
 
@@ -92,9 +90,9 @@ class Watched implements Mixer {
   hear = (deck: DeckId) => this.mixer.hear(deck);
   lagS = () => this.mixer.lagS();
 
-  load(deck: DeckId, file: ArrayBuffer, wantsMono: boolean): Promise<MonoAudio | null> {
+  load(deck: DeckId, file: ArrayBuffer): Promise<void> {
     this.onDeck.set(deck, file);
-    return this.watch(this.mixer.load(deck, file, wantsMono));
+    return this.watch(this.mixer.load(deck, file));
   }
 
   run(command: SoundCommand): void {
@@ -151,9 +149,7 @@ export async function openSession(
   { tracks, maxSoloBars, leaving, seed, played, preset = 'blend' }: Omit<SetOptions, 'durationS'>,
 ) {
   const mixer = new Watched(new WebMixer(ctx, playback));
-  const analysed: { sampleRate: number; seconds: number; peak: number }[] = [];
   const late: { atS: number; arrive: () => void }[] = [];
-  let latest: SetTrack | undefined;
   const crate = { id: 'set', name: 'Set', keepOrder: true, tracks: tracks as readonly Track[] };
   const session = new Session(
     {
@@ -161,20 +157,13 @@ export async function openSession(
       source: {
         crates: async () => [crate],
         read: async (id) => {
-          const track = (latest = tracks.find((other) => other.id === id)!);
+          const track = tracks.find((other) => other.id === id)!;
           const { arrivesAtS = 0 } = track;
           if (mixer.nowS() < arrivesAtS)
             await new Promise<void>((arrive) => late.push({ atS: arrivesAtS, arrive }));
           const file = await mixer.watch(read(track));
           mixer.titles.set(file, track.title);
-          return { audio: file, ...(track.analysis && { analysis: track.analysis }) };
-        },
-      },
-      analyser: {
-        analyse: async ({ samples, sampleRate }) => {
-          const peak = samples.reduce((max, x) => Math.max(max, Math.abs(x)), 0);
-          analysed.push({ sampleRate, seconds: samples.length / sampleRate, peak });
-          return latest!.music!.analysis;
+          return { audio: file, analysis: track.analysis };
         },
       },
     },
@@ -185,7 +174,7 @@ export async function openSession(
   const deliver = () => {
     for (const file of late.splice(0)) file.atS <= mixer.nowS() ? file.arrive() : late.push(file);
   };
-  return { session, mixer, analysed, deliver };
+  return { session, mixer, deliver };
 }
 
 function obey(session: Session, gesture: Gesture): void {
@@ -212,7 +201,7 @@ export async function renderSet(
   const startedAt = performance.now();
   const ctx = new OfflineAudioContext(bareDecks ? 4 : 2, Math.round(durationS * RATE), RATE);
   const silent = { start: async () => {}, pause: async () => {} };
-  const { session, mixer, analysed, deliver } = await openSession(ctx, silent, options);
+  const { session, mixer, deliver } = await openSession(ctx, silent, options);
   const before = decksMade().length;
   // The decks are built before the clock starts, as on a page that waits for its first track.
   await mixer.resume();
@@ -253,7 +242,6 @@ export async function renderSet(
       commands: mixer.commands,
       heard,
       problems: Object.fromEntries(session.view().problems),
-      analysed,
       renderS: (performance.now() - startedAt) / 1000,
     },
   };

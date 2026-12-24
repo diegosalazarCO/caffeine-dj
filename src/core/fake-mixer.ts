@@ -3,7 +3,7 @@
 import type { SoundCommand } from './conductor/state.ts';
 import { sourceAt, type DeckId, type Segment } from './deck.ts';
 import { laneAt, type Mix } from './plan.ts';
-import type { Mixer, MonoAudio } from './ports.ts';
+import type { Mixer } from './ports.ts';
 
 /** What `signalsmith-stretch` was measured to need. */
 const DECK_LEAD_S = 0.2;
@@ -41,13 +41,12 @@ export class FakeMixer implements Mixer {
 
   async pause() {}
 
-  async load(deck: DeckId, file: ArrayBuffer, wantsMono: boolean): Promise<MonoAudio | null> {
+  async load(deck: DeckId, file: ArrayBuffer) {
     if (this.loaded.has(deck)) throw new Error(`deck ${deck} still holds a track`);
     this.loaded.add(deck);
     this.peakLoaded = Math.max(this.peakLoaded, this.loaded.size);
     await null;
     if (this.brokenFiles.has(file)) throw new Error('This file will not play');
-    return wantsMono ? { samples: new Float32Array(file), sampleRate: 22050 } : null;
   }
 
   async unload(deck: DeckId) {

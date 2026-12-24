@@ -55,14 +55,13 @@ const source = {
     return { audio, analysis: analysisOf(profile?.grid.bpm ?? 120) };
   },
 };
-const analyser = { analyse: () => Promise.reject(new Error('Every song here is analysed')) };
 
 const leftOut = wants.get('leftout')?.split(',') ?? [];
 const options = {
   ...(studio ? { maxSoloBars: 32, nothingPlays: WRONG_SONGS } : DEMO_OPTIONS),
   wish: { moods: [], leftOut },
 };
-const session = new Session({ mixer, source, analyser }, options);
+const session = new Session({ mixer, source }, options);
 (mixer as Mixer).movePad = (x, y) => void calls.push(['movePad', x, y]);
 mixer.pause = async () => void calls.push(['pause']);
 mixer.resume = async () => {

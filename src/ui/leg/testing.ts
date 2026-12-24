@@ -30,6 +30,10 @@ export const ROOMS = [
   { on: 'a very wide screen', width: 3440, height: 1216, handle: 848 },
 ] as const;
 export const [PHONE, MAC] = [ROOMS[0], ROOMS[9]];
+/** Where the plugs of a mix have the least room beside the words. */
+export const TIGHT_ROOMS = [ROOMS[3], ROOMS[4]];
+/** Where a mix comes closest to the left and the right edge and the bottom of what is painted, one after the other. */
+export const EDGE_ROOMS = [ROOMS[6], ROOMS[3], ROOMS[11]];
 
 export const SILENCE: Ears = { level: () => 0, thrill: () => 0 };
 

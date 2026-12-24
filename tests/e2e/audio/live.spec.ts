@@ -80,7 +80,7 @@ test('replaces a deck that breaks, and goes on at the right place', async ({
   });
   const file = await keep(info, 'broken', channels);
   const { silences } = listen(file, { from: 0.6 });
-  const [turn] = turnsOf(commands, [TRACKS[0]!.analysis!], zeroS + 9);
+  const [turn] = turnsOf(commands, [TRACKS[0]!.analysis], zeroS + 9);
   const kicks = kicksOf(turn!, zeroS + 6).map((kick) => ({
     ...kick,
     heardS: kick.heardS - zeroS + CHAIN_S,

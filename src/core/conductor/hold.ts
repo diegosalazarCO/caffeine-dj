@@ -11,10 +11,10 @@ import { PHRASE_BARS, sourceAtBeat } from '../grid.ts';
 import { cutBuild } from './cut-build.ts';
 import { lockMix } from './lock.ts';
 import {
+  awaitSong,
   COMMIT_BARS,
   EFFECT_LEAD_S,
   LEAD_S,
-  memory,
   MIN_LEAD_S,
   playing,
   type Cruising,
@@ -22,7 +22,7 @@ import {
   type Step,
 } from './state.ts';
 
-/** After this much of the same phrase the set ends rather than repeat itself for ever. */
+/** After this much of the same phrase the music stops rather than repeat itself for ever. */
 const MAX_LOOP_BARS = 64;
 
 /** Repeats the last phrase before `endBar`, so that a late track never leaves silence. */
@@ -73,10 +73,8 @@ export function hold(looping: Holding, nowS: number): Step {
   }
   if (loop.jumps * bars <= MAX_LOOP_BARS) return [state, []];
   const [, endBuild] = cutBuild(state.build, nowS + EFFECT_LEAD_S);
-  return [
-    { ...memory(state), phase: 'IDLE', reason: 'starved' },
-    [...endBuild, { type: 'evictNext' }, { type: 'stop', deck: live.id }],
-  ];
+  // The next track is still wanted, and begins as soon as it is there.
+  return [awaitSong(state, nowS), [...endBuild, { type: 'stop', deck: live.id }]];
 }
 
 function followLoop(state: Holding, nowS: number): Holding {

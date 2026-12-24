@@ -23,7 +23,7 @@ it('takes the next file after one that broke every player', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const gaveUp = vi.spyOn(console, 'error').mockImplementation(() => {});
   const deck = await SoundDeck.create({ currentTime: 0 } as BaseAudioContext);
-  await deck.load(new ArrayBuffer(4), false);
+  await deck.load(new ArrayBuffer(4));
   for (let broken = 1; broken <= 4; broken++) {
     players.at(-1)!.fail();
     if (broken <= 3) await vi.waitFor(() => expect(players).toHaveLength(broken + 1));
@@ -31,7 +31,7 @@ it('takes the next file after one that broke every player', async () => {
   }
   expect(gaveUp).toHaveBeenCalledOnce();
 
-  await deck.load(new ArrayBuffer(4), false);
+  await deck.load(new ArrayBuffer(4));
   expect(players).toHaveLength(5);
   expect(players.at(-1)!.load).toHaveBeenCalledOnce();
 });

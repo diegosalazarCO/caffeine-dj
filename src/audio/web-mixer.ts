@@ -1,7 +1,7 @@
 import type { SoundCommand } from '../core/conductor/state.ts';
 import type { DeckId, Segment } from '../core/deck.ts';
 import type { DeckStart, Mix } from '../core/plan.ts';
-import { SoundNotStarted, SourceUnreachable, type Mixer, type MonoAudio } from '../core/ports.ts';
+import { SoundNotStarted, SourceUnreachable, type Mixer } from '../core/ports.ts';
 import { clockReaches, clockRuns } from './clock.ts';
 import { createEngine, loadWorklets, type Engine } from './engine.ts';
 
@@ -57,9 +57,9 @@ export class WebMixer implements Mixer {
     if (this.paused) await this.playback.pause();
   }
 
-  async load(deck: DeckId, file: ArrayBuffer, wantsMono: boolean): Promise<MonoAudio | null> {
+  async load(deck: DeckId, file: ArrayBuffer): Promise<void> {
     const { decks } = await (this.building ??= this.build());
-    return decks[deck].load(file, wantsMono);
+    await decks[deck].load(file);
   }
 
   async unload(deck: DeckId): Promise<void> {

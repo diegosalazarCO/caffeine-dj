@@ -51,15 +51,15 @@ it('says that the sound is to blame, not the file, and tries again with the next
   const { requests, worklet } = flakyWorklet();
   const mixer = new WebMixer(contextWith(worklet), playback);
   await mixer.resume();
-  await expect(mixer.load('A', file, false)).rejects.toThrow(SourceUnreachable);
+  await expect(mixer.load('A', file)).rejects.toThrow(SourceUnreachable);
   const before = requests.length;
-  await expect(mixer.load('A', file, false)).rejects.toThrow(SourceUnreachable);
+  await expect(mixer.load('A', file)).rejects.toThrow(SourceUnreachable);
   expect(requests.length).toBe(before + 1);
 
   const insecure = new WebMixer(contextWith(), playback);
   await insecure.resume();
   for (let tries = 0; tries < 2; tries++)
-    await expect(insecure.load('A', file, false)).rejects.toThrow(SoundNotStarted);
+    await expect(insecure.load('A', file)).rejects.toThrow(SoundNotStarted);
 });
 
 it('repeats in time with our own band while that leads from one tempo to another', () => {

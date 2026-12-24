@@ -10,6 +10,8 @@ export const LEAD_S = 0.5;
 export const MIN_LEAD_S = 0.2;
 /** Least warning an effect needs. */
 export const EFFECT_LEAD_S = 0.05;
+/** Music that begins by itself after a longer silence would only startle somebody. */
+const LONGEST_SILENCE_S = 30 * 60;
 /** A mix is sent this long before it starts, and Mix Next waits for a line of this many bars. */
 export const COMMIT_BARS = 4;
 
@@ -47,9 +49,12 @@ export interface Idle extends Memory {
   readonly reason: 'new' | 'starved' | 'error' | 'noSound';
 }
 
+/** Silent until a song is there: at the start, and when the next one is so late that the music ran out. */
 export interface Analyzing extends Memory {
   readonly phase: 'ANALYZING';
   readonly failedLoads: number;
+  /** From here on nobody expects music any more. */
+  readonly untilS: number;
 }
 
 export interface Cruising extends Playing {
@@ -85,6 +90,8 @@ export type Happening =
   | { readonly type: 'tick' }
   | ({ readonly type: 'loaded' } & LoadedTrack)
   | { readonly type: 'loadFailed' }
+  /** There is no song to load. */
+  | { readonly type: 'nothingLeft' }
   | { readonly type: 'soundFailed' }
   | { readonly type: 'deckReleased' }
   | { readonly type: 'queueChanged' }
@@ -166,6 +173,11 @@ export function initialState({
 export function memory(state: Memory): Memory {
   const { preset, seed, played, maxSoloBars, leaving, lastTouch } = state;
   return { preset, seed, played, maxSoloBars, leaving, lastTouch };
+}
+
+export function awaitSong(state: Memory, nowS: number): Analyzing {
+  const untilS = nowS + LONGEST_SILENCE_S;
+  return { ...memory(state), phase: 'ANALYZING', failedLoads: 0, untilS };
 }
 
 /** What carries over between two phases in which music plays. */

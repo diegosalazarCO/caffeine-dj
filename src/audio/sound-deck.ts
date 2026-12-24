@@ -1,8 +1,7 @@
 import type { Segment } from '../core/deck.ts';
-import type { MonoAudio } from '../core/ports.ts';
 import { clockReaches } from './clock.ts';
 import { DeckStrip } from './deck-strip.ts';
-import { decode, monoCopy } from './decode.ts';
+import { decode } from './decode.ts';
 import { StretchDeck, type Loop } from './stretch-deck.ts';
 
 /** A new player needs 0.4 s before its first beat, and a set starts 0.2 s after its first track is in. */
@@ -41,18 +40,16 @@ export class SoundDeck {
   }
 
   /** Resolves once the track can start. */
-  async load(file: ArrayBuffer, wantsMono: boolean): Promise<MonoAudio | null> {
+  async load(file: ArrayBuffer): Promise<void> {
     // Decoding takes the bytes away, so the copy comes first.
     const copy = new Blob([file]);
     const track = await decode(this.ctx, file);
-    const mono = wantsMono ? await monoCopy(track) : null;
     // A file that no player survived says nothing about this one.
     await this.repaired.catch(() => this.startAfresh());
     this.repairs = 0;
     this.file = copy;
     await this.player.load(track);
     await clockReaches(this.ctx, this.restedAtS);
-    return mono;
   }
 
   /** Stops at once and frees the track. */
