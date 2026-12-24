@@ -1,4 +1,4 @@
-// The one analyser, for the browser, the Mac and the scripts, so that a track has the same beat everywhere.
+// The one analyser, for the Mac and the scripts, so that a track has the same beat everywhere.
 import { attackCurve } from './analysis/attacks.ts';
 import type { Senses } from './analysis/bars.ts';
 import { findCues, firstLine, MIX_BARS } from './analysis/cues.ts';

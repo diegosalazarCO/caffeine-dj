@@ -403,7 +403,7 @@ describe('the sound', () => {
     const plays = () => mixer.commands.filter(({ type }) => type === 'play').length;
     await start();
     // The other song is ready just when this one runs out.
-    await wait(180);
+    await wait(196);
     decoded();
     await settle();
     expect(fadeOut).toHaveBeenCalledExactlyOnceWith('A');

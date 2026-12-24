@@ -23,14 +23,7 @@ const KINDS: Record<string, { styles: PlanStyle[]; opensAt: 'middleBar' | 'arriv
   bridges: { styles: ['bridge'], opensAt: 'arrivalBar' },
 };
 
-/**
- * Whether a bar begins a group of four, as the song itself is built. Its cues lie on those groups, which an older analyser
- * did not count from bar 0. Null where nobody knows.
- */
-function isOnLine({ cues = {} }: TrackAnalysis, bar: number): boolean | null {
-  const cue = cues.liftBars?.[0] ?? cues.dropBar ?? cues.mixInBar ?? cues.mixOutBar;
-  return cue === undefined ? null : (Math.round(bar) - cue) % LINE_BARS === 0;
-}
+const isOnLine = (bar: number) => Math.round(bar) % LINE_BARS === 0;
 const share = (values: readonly (boolean | null)[]) => {
   const known = values.filter((value) => value !== null);
   return roundTo((100 * known.filter(Boolean).length) / known.length, 1);
@@ -71,9 +64,9 @@ export function scoreSets(sets: readonly PlayedSet[]) {
     leavesOnOwnFourBarLine: share(
       mixes
         .filter(({ from }) => hasClearBeat(from.analysis))
-        .map(({ from, leaveBar }) => isOnLine(from.analysis, leaveBar)),
+        .map(({ leaveBar }) => isOnLine(leaveBar)),
     ),
-    entersOnOwnFourBarLine: share(together.map((mix) => isOnLine(mix.to.analysis, mix.entryBar))),
+    entersOnOwnFourBarLine: share(together.map(({ entryBar }) => isOnLine(entryBar))),
     opensOnTheDrop: byKind((landing, _, opensAt) => Math.abs(landing - opensAt) < 0.1),
     dropsBuried: byKind(
       (landing, { entryBar }, opensAt) => landing > entryBar - 0.1 && landing < opensAt - 0.1,
