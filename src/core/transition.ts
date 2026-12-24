@@ -8,6 +8,7 @@ import {
   type Handover,
   type Segment,
 } from './deck.ts';
+import { dipOf } from './foresight.ts';
 import { genreOf, type Genre } from './genre.ts';
 import {
   averageBpm,
@@ -78,6 +79,9 @@ const FADES: Readonly<Record<FadeStyle, Plan>> = { safeFade, echoFade, sinkFade 
 const isLong = (preset: Preset | MixStyle) =>
   preset === 'auto' || preset === 'blend' || preset === 'relay';
 
+/** Where the music would sink further than this, the DJ looks for something else. */
+const DEEPEST_LU = -2;
+
 /** Longest automatic mix for this pair. Clashing keys turn sour in a long one. */
 export function automaticMixBars(
   preset: Preset | MixStyle,
@@ -92,19 +96,47 @@ export function planMix(live: Deck, next: LoadedTrack, request: MixRequest): Pla
   const { line, taste } = request;
   if (request.drop) return planCut(live, next, line, dropCut);
   if (!bothHaveBeats(live, next)) return planFade(live, next, line, FADES[taste.fade]);
-  for (const style of taste.mixes) {
-    const planned = planStyle(live, next, request, style);
-    if (planned) return planned;
-  }
-  return planCut(live, next, line, CUTS[taste.cut](live.analysis.grid.beatsPerBar));
-}
-
-/** Whether a mix in this style can begin on this line. */
-export function hasRoomFor(live: Deck, next: LoadedTrack, request: Room, style: MixStyle): boolean {
-  return bothHaveBeats(live, next) && planStyle(live, next, request, style) !== null;
+  const inTurn = (styles: readonly MixStyle[]) => styles.map((style) => ({ ...request, style }));
+  const choice =
+    chooseMix(live, next, [inTurn(taste.mixes)]) ?? chooseMix(live, next, [inTurn(taste.reserve)]);
+  return (
+    choice?.planned ?? planCut(live, next, line, CUTS[taste.cut](live.analysis.grid.beatsPerBar))
+  );
 }
 
 type Room = Pick<MixRequest, 'line' | 'maxBars'>;
+/** A mix that the DJ thinks about. */
+export interface Option extends Room {
+  readonly style: MixStyle;
+}
+
+/**
+ * The first option for which there is room and in which the music does not sink, or the one in which it sinks least. Null
+ * when there is no room for any. The options come in rounds, best first, and the next round is only for when the music
+ * would sink in all of the last one.
+ */
+export function chooseMix(
+  live: Deck,
+  next: LoadedTrack,
+  rounds: readonly (readonly Option[])[],
+): (Option & { readonly planned: PlannedMix }) | null {
+  if (!bothHaveBeats(live, next)) return null;
+  let least = null;
+  let leastDipLu = -Infinity;
+  for (const options of rounds) {
+    for (const option of options) {
+      const planned = planStyle(live, next, option, option.style);
+      if (!planned) continue;
+      // Our band is as loud as a song. Of songs that nobody has measured bar by bar, only the best is expected.
+      const dipLu = dipOf(planned.mix, live, planned.arriving) ?? 0;
+      if (dipLu >= DEEPEST_LU) return { ...option, planned };
+      // Even one of which nothing can be said is better than a cut.
+      if (!least || dipLu > leastDipLu) [least, leastDipLu] = [{ ...option, planned }, dipLu];
+    }
+    if (!least) return null;
+  }
+  return least;
+}
 
 function planStyle(live: Deck, next: LoadedTrack, request: Room, style: MixStyle) {
   return style === 'bridge'

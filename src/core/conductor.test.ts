@@ -102,6 +102,15 @@ describe('an automatic mix', () => {
     expect(mixes[0]!.plan.beats).toBe(32);
     expect(mixes[0]!.startS).toBeCloseTo(240.2, 9);
   });
+
+  it('is of another style when the listener asks for that after the DJ has decided', () => {
+    const next = steadyTrack(126, { cues: { dropBar: 16 } });
+    const styleOf = (seed: number, script: Script = []) =>
+      play(at120, { next, untilS: 250, preset: 'auto', seed, script }).mixes[0]!.plan.style;
+    // Decided at 216 s, when a blend would have to be sent, and sent at 232 s.
+    const seed = [0, 1, 2, 3, 4, 5, 6, 7].find((seed) => styleOf(seed) === 'sweep')!;
+    expect(styleOf(seed, [[225, { type: 'setPreset', preset: 'echo' }]])).toBe('echo');
+  });
 });
 
 describe('a song that cannot overlap the next one', () => {

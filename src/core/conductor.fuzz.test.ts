@@ -13,7 +13,7 @@ import { playedTrack, SOUNDS, steadyTrack } from './fake-tracks.ts';
 import { seededRandom } from './lib/random.ts';
 import { indexOfValue } from './lib/series.ts';
 import type { Mix, PlanStyle } from './plan.ts';
-import type { Cues, TrackAnalysis } from './track.ts';
+import type { BarLevels, Cues, TrackAnalysis } from './track.ts';
 
 /** About 80 mixes each. Raise it to 1000 for a while after changing the conductor. */
 const SETS = 100;
@@ -292,19 +292,21 @@ class RandomSet {
     const bpm = this.chance(0.6) ? this.between(118, 134) : this.between(70, 178);
     const lengthS = this.chance(0.12) ? this.between(5, 60) : this.between(90, 420);
     const beatsPerBar = this.chance(0.1) ? 3 : 4;
+    const bars = (lengthS * bpm) / 60 / beatsPerBar;
     const options = {
-      bars: (lengthS * bpm) / 60 / beatsPerBar,
+      bars,
       beatsPerBar,
       firstDownbeatS: this.between(0, 1.5),
       confidence: this.chance(0.1) ? 0.2 : 0.9,
       feel: this.chance(0.1) ? 'triplet' : 'straight',
       sound: this.chance(0.9) ? Object.values(SOUNDS)[Math.floor(3 * this.random())] : undefined,
       cues: this.chance(0.5) ? this.cues() : {},
+      ...(this.chance(0.7) && { levels: this.levels(bars) }),
     } as const;
     if (this.chance(0.7)) return steadyTrack(bpm, options as Parameters<typeof steadyTrack>[1]);
     return playedTrack(bpm, this.random, {
       ...(options as Parameters<typeof steadyTrack>[1]),
-      bars: Math.ceil(options.bars),
+      bars: Math.ceil(bars),
       looseS: 0.003,
     });
   }
@@ -316,6 +318,15 @@ class RandomSet {
       ...(this.chance(0.5) && { mixOutBar: 60, outroBar: 76 }),
       ...(this.chance(0.5) && { clearUntilBar: 78 }),
     };
+  }
+
+  /** Every line is of another loudness, so many mixes would sink where they usually begin. */
+  private levels(bars: number): BarLevels {
+    const lines = Array.from({ length: Math.ceil(bars / 4) }, () =>
+      Math.round(this.between(-20, 0)),
+    );
+    const every = lines.flatMap((db) => [db, db, db, db]);
+    return { low: every, mid: every, high: every };
   }
 
   private chance(share: number) {

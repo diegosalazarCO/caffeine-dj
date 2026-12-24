@@ -130,7 +130,11 @@ test('follows two drummers beat by beat through 129 speeds queued in advance', a
   const { mix, arriving } = planMix(
     { ...live, segments: [{ atS: LEAD_S, sourceS: 0.4, rate: 1 }] },
     { deck: 'B', analysis: next },
-    { line, taste: { mixes: ['blend'], cut: 'brakeCut', fade: 'safeFade' }, maxBars: 16 },
+    {
+      line,
+      taste: { mixes: ['blend'], reserve: [], cut: 'brakeCut', fade: 'safeFade' },
+      maxBars: 16,
+    },
   );
   const { segments } = mix.incoming;
   expect(mix.plan.beatMatched).toBe(true);
