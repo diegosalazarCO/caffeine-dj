@@ -111,6 +111,22 @@ describe('1,000 taps on layers at any moment', () => {
     expect(early.length).toBeLessThan(0.05 * outs.length);
   });
 
+  it('leave silence only where nothing else sounded, and for 4 bars at most', () => {
+    const isRest = (after: JamState, at: Beat) => {
+      const phrase = phraseAt(after, at);
+      return phrase.ending === 'stop' && at >= phrase.from + phrase.beats - 2;
+    };
+    for (const { beat, before, layer, after, heard } of outs) {
+      const { [layer]: _, ...others } = lineAt(before, beat).stack;
+      const wasLast = Object.keys(others).length === 0;
+      for (let at = beat; at < beat + 128; at++) {
+        if (Object.keys(soundsAt(heard, at)).length > 0 || isRest(after, at)) continue;
+        expect(wasLast).toBe(true);
+        expect(at).toBeLessThan(beat + 16);
+      }
+    }
+  });
+
   it('bring in drums, shakers, bass and band every time, and a riff or a voice where one fits', () => {
     const missing = ins.filter(({ from, bar }) => from > bar + 24);
     expect(missing.filter(({ layer }) => layer !== 'riff' && layer !== 'voice')).toEqual([]);
@@ -262,6 +278,47 @@ describe('taking out one layer after the other', () => {
       expect(layersAt(back)).toEqual(['drums']);
     },
   );
+});
+
+describe('taking out the bass while only a voice sounds with it, which soon has to rest', () => {
+  const layersAt = (state: JamState, beat: Beat) =>
+    Object.keys(lineAt(state, beat).stack).toSorted();
+
+  /** Nothing in the nights that never come to this. */
+  function almostEmptied(seed: number): readonly FakeEvening[] {
+    const evening = new FakeEvening({ pack, seed, nights: [] });
+    evening.start();
+    while (evening.nowS < 300 && !lineAt(evening.state, momentOf(evening).beat).stack.voice)
+      evening.goOn(1, 1);
+    for (const layer of ['drums', 'shakers', 'band'] as const)
+      if (isIn(evening.state, layer, momentOf(evening).beat))
+        evening.happens({ type: 'tap', tap: { type: 'layer', layer } });
+    // A riff that is silent cannot be tapped away while a voice sings, so it was tapped away before.
+    const { beat: until } = momentOf(evening);
+    const out = { layer: 'riff', sound: null, until: until + 128 } as const;
+    evening.state = { ...evening.state, holds: [...evening.state.holds, out] };
+    for (let i = 0; i < 80; i++) {
+      const { beat } = momentOf(evening);
+      const { lines } = evening.state;
+      const following = lines.find(({ from }) => from > beat);
+      const isIt = layersAt(evening.state, beat).join() === 'bass,voice';
+      if (isIt && following && layersAt(evening.state, following.from).join() === 'bass')
+        return [evening];
+      evening.goOn(0.5, 0.5);
+    }
+    return [];
+  }
+
+  it('brings something else in when the voice ends', () => {
+    const evenings = Array.from({ length: 60 }, (_, seed) => almostEmptied(seed)).flat();
+    expect(evenings.length).toBeGreaterThan(3);
+    for (const evening of evenings) {
+      const { beat } = momentOf(evening);
+      evening.happens({ type: 'tap', tap: { type: 'layer', layer: 'bass' } });
+      const { state } = evening;
+      for (let at = beat; at < state.writtenTo; at++) expect(layersAt(state, at)).not.toEqual([]);
+    }
+  });
 });
 
 /** Some loops are not decoded, although the Mac has them. */

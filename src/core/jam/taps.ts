@@ -159,8 +159,8 @@ function answer(ask: Ask): Outcome {
 /** It sounds, or it was tapped already and is still on its way. */
 export function isIn({ holds, lines }: JamState, layer: PadLayer, beat: Beat): boolean {
   if (lineAt({ lines }, beat).stack[layer]) return true;
-  const mine = holds.find((hold) => hold.layer === layer && hold.until > beat)?.sound;
-  return mine ? lines.some(({ from, stack }) => from > beat && stack[layer] === mine) : false;
+  const mine = holds.find((hold) => hold.layer === layer && hold.until > beat);
+  return mine ? lines.some(({ from, stack }) => from > beat && isKept(mine, stack)) : false;
 }
 
 const without = (stack: Stack, layer: PadLayer): Stack => {
@@ -176,14 +176,16 @@ const sceneAt = (state: JamState, beat: Beat, loops: Loops) =>
     loops,
   );
 
-/** The same line without one layer, and never without any sound, unless all of them were taken out. */
-const leaving =
-  (state: JamState, layer: PadLayer, loops: Loops) =>
-  (line: Line): Line => {
+/** The lines without one layer. Where it was the last one at the tap itself, nothing is left, and later something is. */
+function leaving(state: JamState, layer: PadLayer, loops: Loops): (line: Line) => Line {
+  let before: Stack = {};
+  return (line) => {
     const rest = without(line.stack, layer);
     const scene = sceneAt(state, line.from, loops);
-    return { ...line, stack: settle(scene, rest, line.bed, line.from, rest) };
+    before = settle(scene, rest, line.bed, line.from, isSilent(rest) ? before : rest);
+    return { ...line, stack: before };
   };
+}
 
 function takeOut({ state: before, loops, moment: { beat } }: Ask, layer: PadLayer): JamState {
   const others = before.holds.filter((hold) => hold.layer !== layer);
@@ -293,8 +295,14 @@ function choose(
   return { state: putIn(ask, entry, untilOf(entry.from)) };
 }
 
+/** Without its voice, unless that is all that sounds. */
+function hushed(line: Line): Line {
+  const rest = without(line.stack, 'voice');
+  return isSilent(rest) ? line : { ...line, stack: rest };
+}
+
 function putIn(
-  { state: before, tap, loops, moment }: Ask,
+  { state: before, tap, moment }: Ask,
   { layer, sound, from, bed }: Entry,
   until: Beat,
 ): JamState {
@@ -311,9 +319,7 @@ function putIn(
     asked: [...cut.asked.filter((each) => each.layer !== layer), { tap, layer, from }],
     // The last words are over before a riff begins.
     lines:
-      layer === 'riff' && from > moment.beat
-        ? changeFrom(cut, moment.beat, leaving({ ...cut, holds: others }, 'voice', loops))
-        : cut.lines,
+      layer === 'riff' && from > moment.beat ? changeFrom(cut, moment.beat, hushed) : cut.lines,
   };
   const come = (line: Line): Line => {
     let stack = rival ? without(line.stack, rival) : line.stack;
@@ -466,10 +472,7 @@ function shifted(state: JamState): JamState {
 // ===== Styles =====
 
 /** The one that the DJ goes to next, as long as it is not on the way. */
-export function plannedAt(
-  { chapters, next }: JamState,
-  now: Beat,
-): Pick<NextChapter, 'style' | 'hand'> {
+function plannedAt({ chapters, next }: JamState, now: Beat): Pick<NextChapter, 'style' | 'hand'> {
   return chapters.find(({ turn, number }) => number > 0 && turn[0] > now) ?? next;
 }
 
@@ -477,7 +480,7 @@ const isTurn = ({ turn: [from, to] }: { turn: readonly [Beat, Beat] }, now: Beat
   from <= now && now < to;
 
 /** The DJ is on the way from one style into the next. */
-export const isTurning = ({ chapters }: JamState, now: Beat): boolean =>
+const isTurning = ({ chapters }: JamState, now: Beat): boolean =>
   chapters.some((chapter) => isTurn(chapter, now));
 
 /** Whether this style is on its way already, by a tap or by the DJ. */

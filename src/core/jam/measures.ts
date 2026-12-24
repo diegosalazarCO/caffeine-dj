@@ -151,7 +151,7 @@ const changesBetween = (a: Stack, b: Stack): number => {
 const layersOf = (stack: Stack): readonly PadLayer[] => PAD_LAYERS.filter((layer) => stack[layer]);
 
 /** Bars from each change of the stack to the next one, and at the end those that nothing changed any more. */
-export function distances(bars: readonly Bar[]): readonly number[] {
+function distances(bars: readonly Bar[]): readonly number[] {
   const all: number[] = [];
   let last = 0;
   for (let i = 1; i < bars.length; i++)
@@ -268,13 +268,13 @@ export function brokenRules(pack: Pack, night: Night): readonly string[] {
 }
 
 /** For how many bars each stack goes on, with the last one. */
-export function stillness(bars: readonly Bar[]): readonly number[] {
+function stillness(bars: readonly Bar[]): readonly number[] {
   const all = distances(bars);
   return [...all, bars.length - all.reduce((sum, length) => sum + length, 0)];
 }
 
 /** Beats without any sound, but for the two before a drop. */
-export function silences({ bars, heard }: Pick<Night, 'bars' | 'heard'>): readonly string[] {
+function silences({ bars, heard }: Pick<Night, 'bars' | 'heard'>): readonly string[] {
   return bars.flatMap(({ beat, phrase }) =>
     [0, 1, 2, 3].flatMap((i) => {
       const toEnd = phrase.from + phrase.beats - beat - i;
