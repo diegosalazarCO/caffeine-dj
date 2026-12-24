@@ -1,4 +1,5 @@
 // Whether two drummers play together, heard in the sound itself and not in what the analyser says about it.
+import { roundTo } from '../../src/core/lib/stats.ts';
 import type { Mix } from '../../src/core/plan.ts';
 
 const HOP_S = 0.002;
@@ -29,15 +30,23 @@ function attacks(samples: Float32Array, rate: number, fromS: number, toS: number
   return blurred.map((value) => value - average);
 }
 
-/**
- * How late the second song is against the first, up to half a beat, where their strokes agree best, and how well they agree
- * there, from 0 to 1. Without drums in one of them the number is small and the lateness means nothing.
- */
+export interface Flam {
+  /** How late the second song is where their strokes agree best, up to a quarter of a beat. */
+  readonly ms: number;
+  /** How well they agree there, from 0 to 1. Without drums in one of them it is small, and `ms` means nothing. */
+  readonly peak: number;
+  /**
+   * They agree better still about half a beat away. That is a grid on the wrong half of the beat, or only an off-beat
+   * hi-hat against the kick of the other song: the sound alone does not tell.
+   */
+  readonly halfBeatPeak?: number;
+}
+
 export function flamOf(
   decks: readonly [Float32Array, Float32Array],
   rate: number,
   { startS, endS, beatTimesS }: Mix,
-): { ms: number; peak: number } | null {
+): Flam | null {
   const [a, b] = decks.map((samples) => attacks(samples, rate, startS, endS)) as [
     Float64Array,
     Float64Array,
@@ -46,13 +55,18 @@ export function flamOf(
   if (!norm) return null;
   const beatS = (endS - startS) / (beatTimesS.length - 1);
   const reach = Math.round(beatS / 2 / HOP_S);
-  let best = { ms: 0, peak: -1 };
+  let near = { ms: 0, peak: -1 };
+  let far = -1;
   for (let lag = -reach; lag <= reach; lag++) {
     let sum = 0;
     for (let i = Math.max(0, -lag); i < Math.min(a.length, a.length - lag); i++)
       sum += a[i]! * b[i + lag]!;
     const peak = sum / norm;
-    if (peak > best.peak) best = { ms: lag * HOP_S * 1000, peak };
+    if (Math.abs(lag) > reach / 2) far = Math.max(far, peak);
+    else if (peak > near.peak) near = { ms: lag * HOP_S * 1000, peak };
   }
-  return { ms: Math.round(best.ms), peak: Math.round(best.peak * 100) / 100 };
+  return {
+    ...{ ms: Math.round(near.ms), peak: roundTo(near.peak, 2) },
+    ...(far > near.peak && { halfBeatPeak: roundTo(far, 2) }),
+  };
 }
