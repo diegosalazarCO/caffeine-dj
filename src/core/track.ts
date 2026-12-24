@@ -45,6 +45,11 @@ export interface BeatGrid {
    * the tempo is steady.
    */
   readonly beatsS?: readonly number[];
+  /**
+   * With a beat map: a machine keeps the time all the same, but the song leaves its grid somewhere, such as at an edit
+   * that took out a part of a beat. Left out when people play.
+   */
+  readonly byMachine?: true;
   readonly beatsPerBar: BeatsPerBar;
   readonly feel: Feel;
 }

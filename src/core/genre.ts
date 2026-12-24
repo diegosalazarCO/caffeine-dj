@@ -37,7 +37,7 @@ const FAST_BPM = 155;
 /** Null while nobody knows what the song sounds like. */
 export function genreOf({ sound, grid }: Pick<TrackAnalysis, 'sound' | 'grid'>): Genre | null {
   if (!sound) return null;
-  const song = [...NUMBERS.map((name) => sound[name]), grid.beatsS ? 1 : 0];
+  const song = [...NUMBERS.map((name) => sound[name]), grid.beatsS && !grid.byMachine ? 1 : 0];
   const farFrom = (genre: keyof typeof AVERAGES) =>
     song.reduce((sum, value, i) => sum + ((value - AVERAGES[genre][i]!) / SPREAD[i]!) ** 2, 0);
   const genres = Object.keys(AVERAGES) as (keyof typeof AVERAGES)[];

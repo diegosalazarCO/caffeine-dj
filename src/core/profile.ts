@@ -6,14 +6,14 @@ export interface TrackProfile extends Pick<
   TrackAnalysis,
   'musicEndS' | 'key' | 'integratedLufs' | 'sound'
 > {
-  readonly grid: Omit<BeatGrid, 'beatsS'>;
+  readonly grid: Omit<BeatGrid, 'beatsS' | 'byMachine'>;
   /** Worked out here, because it takes the beat map. Left out while nobody knows what the song sounds like. */
   readonly genre?: Genre;
 }
 
 export function profileOf(analysis: TrackAnalysis): TrackProfile {
   const { musicEndS, integratedLufs, key, sound } = analysis;
-  const { beatsS: _, ...grid } = analysis.grid;
+  const { beatsS: _, byMachine: __, ...grid } = analysis.grid;
   const genre = genreOf(analysis);
   return {
     ...{ musicEndS, integratedLufs, grid },

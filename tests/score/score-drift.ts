@@ -62,7 +62,7 @@ function chooseSongs(library: readonly Song[], count: number, seed: number): Dri
   const random = seededRandom(seed);
   const shuffled = drawnInTurn(library, () => 1, random);
   const tempos = shuffled
-    .map(({ analysis }) => analysis.grid.beatsS ?? [])
+    .map(({ analysis: { grid } }) => (grid.byMachine ? [] : (grid.beatsS ?? [])))
     .filter(({ length }) => length > FEWEST_BEATS)
     .map(tempoOf);
   const machines = shuffled.filter(

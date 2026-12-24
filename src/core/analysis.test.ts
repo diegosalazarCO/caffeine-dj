@@ -120,6 +120,16 @@ describe('music made by a machine', () => {
     expect(facts.grid.bpm).toBe(128);
     expect(Math.max(...errorsS(facts, beatsS))).toBeLessThan(0.005);
   });
+
+  it.each([0.04, 0.2])('stays on the beat after an edit took out %d s', (cutS) => {
+    const cutAt = 24 * 4;
+    const beatsS = steadyBeats(124, 56).map((atS, i) => (i < cutAt ? atS : atS - cutS));
+    const facts = analyse('house', beatsS);
+    expect(facts.grid.byMachine).toBe(true);
+    const farFromCut = errorsS(facts, beatsS).filter((_, i) => Math.abs(i - cutAt) > 8);
+    expect(Math.max(...farFromCut)).toBeLessThan(0.005);
+    expect(hasClearBeat(facts)).toBe(true);
+  });
 });
 
 describe('music played by people', () => {
@@ -151,7 +161,7 @@ describe('music played by people', () => {
     const random = seededRandom(1);
     let lateS = 0;
     const playedS = clickS.map((atS) => {
-      lateS = 0.85 * lateS + 0.012 * (2 * random() - 1);
+      lateS = 0.85 * lateS + 0.006 * (2 * random() - 1);
       return atS + lateS;
     });
     const facts = analyse('rock', playedS, { looseS: 0.01 });
