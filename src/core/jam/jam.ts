@@ -1,88 +1,15 @@
-import type { Pack, PadLayer, SoundId, StyleId } from './loops.ts';
+// The DJ that plays loops in layers: a pure function from what happens to what is to be heard. It decides alone which
+// style comes next and how, and a tap of the listener always wins.
+import { SAMPLE_RATE, STYLE, type Pack, type SoundId, type StyleId } from './loops.ts';
+import { canOpen, beginChapter, dealAll, writeUpTo } from './chapters.ts';
+import { gesturesFrom, scoreFrom, writeClips } from './course.ts';
+import { openingOf, soundsOf } from './hand.ts';
+import { diceOf, openingStyle } from './journey.ts';
 import type { Night } from './ports.ts';
-import type { Beat, Clip, Gesture, Score, Stretch } from './score.ts';
+import { beatOf, type Beat, type Score } from './score.ts';
+import type { JamState, NextChapter, Tap } from './state.ts';
 
-export type PhraseKind = 'open' | 'groove' | 'sing' | 'thin' | 'break' | 'peak' | 'turn' | 'hinge';
-/** What the last beats of a phrase do. */
-export type Ending = 'none' | 'gap' | 'stop' | 'stutter' | 'throw';
-/** How a chapter begins. `now` is for a tap. */
-export type Way = 'open' | 'carry' | 'guest' | 'drop' | 'cut' | 'hinge' | 'now';
-
-/** What sounds in each layer. */
-export type Stack = Readonly<Partial<Record<PadLayer, SoundId>>>;
-
-export interface Phrase {
-  readonly kind: PhraseKind;
-  readonly from: Beat;
-  /** 32, or 8 for the hinge between two rooms. */
-  readonly beats: number;
-  /** Two halves of 4 bars, or only one in a hinge. */
-  readonly halves: readonly Stack[];
-  readonly ending: Ending;
-}
-
-/** The loops out of which one chapter is made, so that things come back and the chapter has a face. */
-export interface Hand {
-  /** `Loop.bed` of two bands with their basses. */
-  readonly beds: readonly [string, string];
-  readonly drums: readonly SoundId[];
-  readonly shakers: readonly SoundId[];
-  readonly riffs: readonly SoundId[];
-  /** One is a guest from another style of the room, where one fits. */
-  readonly voices: readonly SoundId[];
-}
-
-/** One style, from the first beat that is its own. */
-export interface Chapter {
-  /** Counted from 0. */
-  readonly number: number;
-  readonly style: StyleId;
-  readonly way: Way;
-  readonly from: Beat;
-  /**
-   * From where to where the screen shows both styles as one mix. The old one is live up to its end. It lies before `from`
-   * in a drop, a cut and a hinge, and after it otherwise.
-   */
-  readonly turn: readonly [Beat, Beat];
-  readonly hand: Hand;
-  readonly phrases: readonly Phrase[];
-  /** The listener asked for it. */
-  readonly tapped: boolean;
-}
-
-/** The listener decided this. The DJ works around it until then. */
-export interface Hold {
-  readonly layer: PadLayer;
-  /** Null: the layer stays out. */
-  readonly sound: SoundId | null;
-  readonly until: Beat;
-}
-
-export interface JamState {
-  readonly pack: Pack;
-  readonly seed: number;
-  readonly nights: readonly Night[];
-  /** Taps so far. They are part of the seed of each draw, so that the same taps give the same night. */
-  readonly taps: number;
-  readonly tempo: readonly Stretch[];
-  /** All of tonight, the last one still open. Empty before the start. */
-  readonly chapters: readonly Chapter[];
-  /** Known from the first beat of a chapter on. */
-  readonly next: { readonly style: StyleId; readonly from: Beat; readonly hand: Hand } | null;
-  readonly holds: readonly Hold[];
-  /** All that has been written down and is not over. */
-  readonly clips: readonly Clip[];
-  readonly gestures: readonly Gesture[];
-  /** Everything up to here has been sent. */
-  readonly writtenTo: Beat;
-}
-
-export type Tap =
-  | { readonly type: 'style'; readonly style: StyleId }
-  | { readonly type: 'layer'; readonly layer: PadLayer }
-  /** One of the hand, from the grid in the sheet. */
-  | { readonly type: 'loop'; readonly sound: SoundId }
-  | { readonly type: 'guest' | 'drop' | 'next' };
+export type * from './state.ts';
 
 type Happening =
   /** Style null: the DJ chooses. `atFrame` is the first downbeat. */
@@ -100,35 +27,137 @@ export type JamEvent = Happening & {
 
 export interface JamOptions {
   readonly pack: Pack;
-  /** Another one for each evening. The same seed, nights and events give the same evening. */
+  /** Another whole number for each evening. The same seed, nights and events give the same evening. */
   readonly seed: number;
   /** The latest first. */
   readonly nights: readonly Night[];
 }
 
-export function newJam(options: JamOptions): JamState {
-  return notWritten(options);
+/** Less is not enough time for the player to get ready. */
+const NOTICE_FRAMES = 0.12 * SAMPLE_RATE;
+/** So much is always written down, in case a locked phone is slow to ask again. */
+const AHEAD_BEATS = 48;
+
+/** Nothing plays yet, but it is known what will open. */
+export function newJam({ pack, seed, nights }: JamOptions): JamState {
+  if (!Number.isInteger(seed)) throw new Error('the seed of a night is a whole number');
+  const empty = { taps: 0, tempo: [], chapters: [], holds: [], waiting: [], lines: [], clips: [] };
+  const known = { ...empty, pack, seed, nights, gestures: [], writtenTo: 0 };
+  const places = dealAll(known, new Set(pack.loops.keys()));
+  return { ...known, places, next: opening({ ...known, places }, null) };
+}
+
+/** Null: the DJ's own choice, which is always the same tonight. */
+function opening(
+  { places, nights, seed }: Pick<JamState, 'places' | 'nights' | 'seed'>,
+  picked: StyleId | null,
+): NextChapter {
+  const styles = [...places.keys()];
+  const own = openingStyle({ styles, nights }, diceOf(seed, 1))!;
+  const style = picked && places.has(picked) ? picked : own;
+  return { style, from: 0, hand: places.get(style)!, way: 'open', tapped: style === picked };
 }
 
 /**
  * Pure. Answers with a score whenever what is to be heard has changed, or when less than 12 bars of it are left. A
  * score starts at least 0.12 s after `nowFrame`.
+ *
+ * `start` answers with null as long as the opening is not decoded: `wantsOf` then names it, and it has to be asked again.
+ * A tap on a style before the start only chooses what `wantsOf` names.
  */
 export function stepJam(state: JamState, event: JamEvent): readonly [JamState, Score | null] {
-  return notWritten(state, event);
+  if (!state.chapters.length) return stepBeforeStart(state, event);
+  const beat = Math.ceil(beatOf(state.tempo, event.nowFrame + NOTICE_FRAMES));
+  const written = writeUpTo(state, event, beat + AHEAD_BEATS, beat);
+  return sent(state, written, beat, event.nowFrame);
 }
+
+function stepBeforeStart(state: JamState, event: JamEvent): readonly [JamState, Score | null] {
+  if (event.type === 'tick') return [state, null];
+  if (event.type === 'tap') {
+    const { tap } = event;
+    return [tap.type === 'style' ? { ...state, next: opening(state, tap.style) } : state, null];
+  }
+  const chosen = opening(state, event.style);
+  // The Mac can have gone since the hands were dealt.
+  const isThere = canOpen(state, chosen.hand, event.atHand);
+  const places = isThere ? state.places : dealAll(state, event.atHand);
+  if (!places.size) return [state, null];
+  const next = isThere ? chosen : opening({ ...state, places }, event.style);
+  const waiting = { ...state, places, next };
+  if (!canOpen(state, next.hand, event.ready)) return [waiting, null];
+  const frame = Math.max(event.atFrame, Math.ceil(event.nowFrame + NOTICE_FRAMES));
+  const tempo = [{ beat: 0, frame, room: STYLE[next.style].room }];
+  const begun = beginChapter({ ...waiting, tempo }, event, 'open');
+  return sent(state, writeUpTo(begun, event, AHEAD_BEATS, 0), 0, event.nowFrame);
+}
+
+/** What the player has to know, if anything is new. */
+function sent(
+  before: JamState,
+  state: JamState,
+  from: Beat,
+  nowFrame: number,
+): readonly [JamState, Score | null] {
+  const gestures = gesturesFrom(state, from);
+  const isNew = gestures.some((gesture) => !state.gestures.includes(gesture));
+  if (state === before && !isNew) return [state, null];
+  const now = beatOf(state.tempo, nowFrame);
+  const next = {
+    ...state,
+    gestures,
+    holds: state.holds.filter(({ until }) => until > now),
+    clips: writeClips(state, from).filter(({ to }) => to === null || to > now),
+  };
+  return [next, scoreFrom(next, from)];
+}
+
+// ===== What has to be there =====
 
 /** Everything that should be decoded, the most urgent first: what sounds, the next 16 bars, the hand, the next opening. */
 export function wantsOf(state: JamState, nowFrame: number): readonly SoundId[] {
-  return notWritten(state, nowFrame);
+  const { pack, chapters, next, clips, waiting, tempo } = state;
+  if (!chapters.length) return soundsOf(pack, next.hand);
+  const now = beatOf(tempo, nowFrame);
+  const written = clips
+    .filter(({ to }) => to === null || to > now)
+    .toSorted((a, b) => a.from - b.from)
+    .map(({ sound }) => sound);
+  const [last, ...older] = chapters.toReversed();
+  // The one that still plays while the next one is written already. Only a tap can ask for the rest of its hand.
+  const live = older.slice(0, 1).filter(() => last!.from > now);
+  const rooms = [last!.style, next.style].map((style) => STYLE[style].room);
+  const effects = [...pack.effects.values()].filter(({ room }) => rooms.includes(room));
+  return unique([
+    ...written,
+    ...waiting.flatMap(({ sounds }) => sounds),
+    ...soundsOf(pack, last!.hand),
+    ...openingOf(pack, next.hand),
+    ...effects.toSorted((a) => (a.room === rooms[0] ? -1 : 1)).map(({ id }) => id),
+    ...live.flatMap(({ hand }) => soundsOf(pack, hand)),
+  ]);
 }
 
 /** What should be held as a file, the most urgent first: `wantsOf`, the next hand, and an opening for each style. */
 export function keepsOf(state: JamState, nowFrame: number): readonly SoundId[] {
-  return notWritten(state, nowFrame);
+  const { pack, next, places } = state;
+  return unique([
+    ...wantsOf(state, nowFrame),
+    ...soundsOf(pack, next.hand),
+    ...[...places.values()].flatMap((hand) => openingOf(pack, hand)),
+  ]);
 }
 
-/** Until the DJ is there, the others can already build against the signatures. */
-function notWritten(..._given: readonly unknown[]): never {
-  throw new Error('not written yet');
+const unique = <T>(all: readonly T[]): readonly T[] => [...new Set(all)];
+
+/** What this evening leaves for the next ones: what was heard up to now. */
+export function nightOf({ seed, chapters, lines, tempo }: JamState, nowFrame: number): Night {
+  if (!chapters.length) return { seed, route: [], sounds: [] };
+  const now = beatOf(tempo, nowFrame);
+  const heard = lines.filter(({ from }) => from <= now);
+  return {
+    seed,
+    route: chapters.filter(({ from }) => from <= now).map(({ style }) => style),
+    sounds: unique(heard.flatMap(({ stack }) => Object.values(stack))),
+  };
 }
