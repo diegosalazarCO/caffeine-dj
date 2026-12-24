@@ -286,7 +286,8 @@ const isNear = (at: Beat | null, { beat }: Now) => at !== null && at - beat <= N
 /** What the listener asked for is announced from the tap on: between two tempos it can take 7 bars. */
 const isAnnounced = (now: Now, clip: Clip | null): clip is Clip =>
   clip !== null &&
-  (isNear(clip.from, now) || now.state.asked.some(({ layer }) => layer === clip.layer));
+  (isNear(clip.from, now) ||
+    now.state.asked.some(({ layer, from }) => layer === clip.layer && from > now.beat));
 
 function holdOn({ state, beat }: Now, layer: PadLayer) {
   return state.holds.find((hold) => hold.layer === layer && hold.until > beat);
@@ -383,7 +384,8 @@ function placeOf(state: JamState, style: StyleId, beat: Beat): Omit<PlaceView, '
 function guestOf(state: JamState, beat: Beat): GuestView | null {
   const styleOf = (sound: SoundId | null | undefined) => state.pack.loops.get(sound ?? '')?.style;
   const isGuestTap = ({ tap }: { readonly tap: Tap }) => tap.type === 'guest';
-  const asked = state.asked.find(isGuestTap);
+  // The DJ remembers a tap for a while after it is heard.
+  const asked = state.asked.find((each) => isGuestTap(each) && each.from > beat);
   const called = styleOf(state.holds.find(({ layer }) => layer === asked?.layer)?.sound);
   if (asked && called)
     return { style: called, state: 'coming', inBeats: wholeOf(asked.from - beat) };

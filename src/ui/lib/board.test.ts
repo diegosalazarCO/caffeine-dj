@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JamView, LayerView, PadState, PlaceView } from '../../app/jam-view.ts';
-import { PAD_LAYERS, STYLES, type PadLayer } from '../../core/jam/loops.ts';
+import { PAD_LAYERS, STYLES, type PadLayer, type StyleId } from '../../core/jam/loops.ts';
 import { asleep, dropLook, guestLook, layerLook, loopLook, placeLook } from './board.ts';
 import { STYLE_TILES } from './styles.ts';
 

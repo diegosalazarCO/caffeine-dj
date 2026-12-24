@@ -174,6 +174,10 @@ function answer(ask: Ask): Outcome {
 
 // ===== Single layers =====
 
+/** It was tapped in and is not heard yet. What the listener holds can also be silent for longer, as in a change of tempo. */
+const isAsked = ({ asked }: JamState, layer: PadLayer, beat: Beat): boolean =>
+  asked.some((each) => each.layer === layer && each.from > beat);
+
 /** What sounds in a layer, or was tapped and is still on its way. */
 function soundIn(state: JamState, layer: PadLayer, beat: Beat): SoundId | undefined {
   const { holds, lines } = state;
@@ -182,6 +186,7 @@ function soundIn(state: JamState, layer: PadLayer, beat: Beat): SoundId | undefi
   // It rests before a line. After that it is back, or it was heard for the last time.
   if (lineAt(state, beat).stack[layer])
     return lineAt(state, endOf(phraseAt(state, beat))).stack[layer];
+  if (!isAsked(state, layer, beat)) return undefined;
   const mine = holds.find((hold) => hold.layer === layer && hold.until > beat);
   return mine && lines.find(({ from, stack }) => from > beat && isKept(mine, stack))?.stack[layer];
 }
@@ -254,9 +259,13 @@ function openFrom({ state, moment: { now, beat, bar } }: Ask, layer: PadLayer): 
   const wish = isBeat(layer) && isFirstBeat ? beat : bar;
   const phrase = phraseAt(state, wish);
   const from = phrase.kind === 'hinge' ? endOf(phrase) : wish;
-  if (isBeat(layer)) return from;
-  const tempo = state.tempo.findLast((each) => each.beat <= from && each.beat > 0);
-  return tempo ? Math.max(from, tempo.beat + ECHO_BEATS) : from;
+  return isBeat(layer) ? from : Math.max(from, echoEndAt(state, from));
+}
+
+/** When the echo of the tempo before is gone, as heard from this beat. */
+function echoEndAt({ tempo }: JamState, beat: Beat): Beat {
+  const last = tempo.findLast((each) => each.beat <= beat && each.beat > 0);
+  return last ? last.beat + ECHO_BEATS : 0;
 }
 
 /** Where this loop can come in, if it can, over the bed that sounds there or over this one. */
@@ -266,8 +275,12 @@ function entryOf(ask: Ask, sound: SoundId, otherBed?: string): Entry | null {
   const { layer, room, enters } = pack.loops.get(sound)!;
   const isPart = layer === 'bass' || layer === 'band';
   const start = openFrom(ask, layer);
-  const last = start + (layer === 'voice' || layer === 'riff' ? LEAD_WAIT_BEATS : 0);
+  const wait = layer === 'voice' || layer === 'riff' ? LEAD_WAIT_BEATS : 0;
+  // Where the tempo changes meanwhile, it waits for the end of that echo too.
+  const isTurn = state.tempo.some(({ beat }) => beat > start && beat <= start + wait);
+  const last = start + wait + (isTurn ? ECHO_BEATS : 0);
   for (let from = start; from <= last; from += BAR_BEATS) {
+    if (!isBeat(layer) && from < echoEndAt(state, from)) continue;
     const line = lineAt(state, from);
     const bed = otherBed ?? line.bed;
     const bar = ((from - line.anchor) / BAR_BEATS) % (LOOP_BEATS / BAR_BEATS);
@@ -418,9 +431,10 @@ function putLoop(ask: Ask, sound: SoundId): Outcome {
   const loop = state.pack.loops.get(sound);
   if (!loop) return { state };
   const { layer } = loop;
-  const now = soundIn(state, layer, moment.beat);
-  const isOnItsWay = now !== undefined && state.holds.some((hold) => hold.sound === sound);
-  if (now === sound || isOnItsWay) return { state: isLate ? state : takeOut(ask, layer) };
+  const isOnItsWay =
+    isAsked(state, layer, moment.beat) && state.holds.some((hold) => hold.sound === sound);
+  if (isOnItsWay || soundIn(state, layer, moment.beat) === sound)
+    return { state: isLate ? state : takeOut(ask, layer) };
   return choose(ask, entriesOf(ask, sound));
 }
 

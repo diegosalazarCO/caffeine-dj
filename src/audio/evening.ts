@@ -170,25 +170,32 @@ export class Evening {
     return [...this.missing].filter((name) => !before.has(name)).length;
   }
 
-  /** What has begun stays as it is. One that comes too late would jump, so it is left out. */
-  private gesture({ tempo, gestures }: Score, nowFrame: number): void {
-    const isAhead = ({ beatTimesS: [startS] }: Pick<Pending, 'beatTimesS'>) =>
-      startS! * SAMPLE_RATE >= nowFrame + LEAD_FRAMES;
+  /** What begins before the line of the score stays as it is. One that comes too late would jump, so it is left out. */
+  private gesture({ from, tempo, gestures }: Score, nowFrame: number): void {
+    const soonFrame = nowFrame + LEAD_FRAMES;
+    // In seconds, or a gesture right on the line can lie before it by a rounding.
+    const openS = Math.max(soonFrame, frameOf(tempo, from)) / SAMPLE_RATE;
+    const isOpen = ({ beatTimesS: [startS] }: Pick<Pending, 'beatTimesS'>) => startS! >= openS;
     const wanted = gestures
       .map(({ at, beats, lanes }) => {
         const frames = Array.from({ length: beats + 1 }, (_, i) => frameOf(tempo, at + i));
         return { lanes, beatTimesS: frames.map((frame) => frame / SAMPLE_RATE) };
       })
-      .filter(isAhead)
+      .filter(isOpen)
       .toSorted((a, b) => a.beatTimesS[0]! - b.beatTimesS[0]!);
-    this.pending = this.pending.filter(isAhead);
-    const sent = this.pending.map(({ lanes, beatTimesS }) => ({ lanes, beatTimesS }));
+    this.pending = this.pending.filter(
+      ({ beatTimesS: [startS] }) => startS! * SAMPLE_RATE >= soonFrame,
+    );
+    const sent = this.pending
+      .filter(isOpen)
+      .map(({ lanes, beatTimesS }) => ({ lanes, beatTimesS }));
     if (isSame(sent, wanted)) return;
-    this.takeBack(() => true);
-    this.pending = wanted.map(({ lanes, beatTimesS }) => ({
+    this.takeBack(isOpen);
+    const told = wanted.map(({ lanes, beatTimesS }) => ({
       ...{ lanes, beatTimesS },
       takeBack: this.strip.follow(lanes, beatTimesS, ECHO_S),
     }));
+    this.pending = [...this.pending, ...told];
   }
 
   /** All that begin from some time on. */

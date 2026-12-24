@@ -93,9 +93,12 @@ const RESTS: Readonly<Partial<Record<Ending, readonly PadLayer[]>>> = {
 const REST_BEATS = 2;
 
 /** What is left of a stack in the last beats of a phrase. */
-function restOf(holds: JamState['holds'], phrase: Phrase, stack: Stack): Stack {
-  const at = endOf(phrase) - REST_BEATS;
-  // What the listener put in does not rest.
+function restOf({ holds: all, asked }: JamState, phrase: Phrase, stack: Stack): Stack {
+  const end = endOf(phrase);
+  const at = end - REST_BEATS;
+  // What the listener put in does not rest, once it is in.
+  const isDue = (layer: PadLayer) => asked.some((each) => each.layer === layer && each.from >= end);
+  const holds = all.filter(({ layer }) => !isDue(layer));
   const isResting = (layer: PadLayer) =>
     RESTS[phrase.ending]?.includes(layer) && !heldIn(holds, layer, at, stack);
   const others = Object.fromEntries(
@@ -112,7 +115,7 @@ function restOf(holds: JamState['holds'], phrase: Phrase, stack: Stack): Stack {
 export function soundingAt(state: JamState, beat: Beat): Stack {
   const { stack } = lineAt(state, beat);
   const phrase = phraseAt(state, beat);
-  return beat < endOf(phrase) - REST_BEATS ? stack : restOf(state.holds, phrase, stack);
+  return beat < endOf(phrase) - REST_BEATS ? stack : restOf(state, phrase, stack);
 }
 
 interface Piece extends Omit<Line, 'bed'> {
@@ -127,7 +130,7 @@ export function tailOf({ lines }: JamState): Line {
 }
 
 function piecesFrom(state: JamState, start: Beat): readonly Piece[] {
-  const { lines, holds, writtenTo } = state;
+  const { lines, writtenTo } = state;
   const rests = phrasesOf(state).filter(
     (phrase) => endOf(phrase) > start && RESTS[phrase.ending] !== undefined,
   );
@@ -140,7 +143,7 @@ function piecesFrom(state: JamState, start: Beat): readonly Piece[] {
     const middle = Math.max(from, restFrom);
     return [
       ...(from < middle ? [{ ...line, from, to: middle }] : []),
-      { ...line, from: middle, to, stack: restOf(holds, rest, line.stack) },
+      { ...line, from: middle, to, stack: restOf(state, rest, line.stack) },
     ];
   });
   return [...written, { ...tailOf(state), from: Math.max(start, writtenTo), to: null }];

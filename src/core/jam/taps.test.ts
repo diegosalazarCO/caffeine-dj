@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../lib/random.ts';
 import { isSame } from '../lib/same.ts';
 import { isKept } from './arrange.ts';
-import { chapterAt, lineAt, phraseAt, phrasesOf } from './course.ts';
+import { chapterAt, lineAt, phraseAt, phrasesOf, soundingAt } from './course.ts';
 import { anyTap, FakeEvening } from './fake-evening.ts';
 import { fakePack } from './fake-pack.ts';
 import { bedOf, fitsOver, openingOf } from './hand.ts';
@@ -12,7 +12,7 @@ import { wantsOf, type JamState, type Tap } from './jam.ts';
 import type { Random } from './journey.ts';
 import { PAD_LAYERS, SAMPLE_RATE, STYLE, STYLES, type PadLayer } from './loops.ts';
 import { heardAt, heardIn, newKeysOverEcho, nightFrom, type Heard } from './measures.ts';
-import { beatOf, type Beat } from './score.ts';
+import { beatOf, frameOf, type Beat } from './score.ts';
 import { isComing, isIn } from './taps.ts';
 
 const pack = fakePack();
@@ -63,6 +63,12 @@ function firstBeat(from: Beat, isSo: (beat: Beat) => boolean): Beat {
   for (let beat = from; beat < from + 400; beat++) if (isSo(beat)) return beat;
   return Infinity;
 }
+
+/** Lets time go by until a tap counts from this beat on. */
+const goUpTo = (evening: FakeEvening, beat: Beat) =>
+  evening.goOn(
+    (frameOf(evening.state.tempo, beat - 0.5) - NOTICE_FRAMES) / SAMPLE_RATE - evening.nowS,
+  );
 
 const soundsAt = (heard: Heard, beat: Beat): Readonly<Record<string, string>> =>
   Object.fromEntries(
@@ -212,6 +218,86 @@ describe('a layer that was tapped in, and another tap before it is heard', () =>
     }
     expect(pairs).toBeGreaterThan(150);
     expect(late).toEqual([]);
+  });
+});
+
+describe('a tap in the two beats of rest before a line', () => {
+  const evenings = (seed: number) =>
+    Array.from({ length: 20 }, (_, i) => {
+      const evening = new FakeEvening({ pack, seed: seed + i, nights: [] });
+      evening.start();
+      return evening;
+    });
+  /** What the lines have before and after such a rest, at each of its beats. */
+  const inRests = (ending: 'gap' | 'stop', seed: number) =>
+    evenings(seed).flatMap((evening) => {
+      const found = [];
+      for (let end = 0; evening.nowS < 1500;) {
+        const soonest = Math.max(end, momentOf(evening).beat + 2);
+        const rest = phrasesOf(evening.state).find(
+          (phrase) => phrase.ending === ending && phrase.from + phrase.beats > soonest,
+        );
+        if (!rest) {
+          evening.goOn(10);
+          continue;
+        }
+        end = rest.from + rest.beats;
+        for (const at of [end - 2, end - 1]) {
+          goUpTo(evening, at);
+          const [before, after] = [at, end].map((beat) => lineAt(evening.state, beat).stack);
+          found.push({ ...momentOf(evening), end, before: before!, after: after! });
+        }
+      }
+      return found;
+    });
+
+  it('takes out a layer that would come back', () => {
+    let count = 0;
+    for (const { evening, beat, end, before, after } of inRests('gap', 500))
+      for (const layer of ['drums', 'shakers'] as const) {
+        const other = evening.fork();
+        if (!before[layer] || !after[layer] || layer in soundingAt(other.state, beat)) continue;
+        other.happens({ type: 'tap', tap: { type: 'layer', layer } });
+        expect(other.state.holds).toContainEqual(expect.objectContaining({ layer, sound: null }));
+        expect(other.state.clips.some((clip) => clip.layer === layer && clip.from >= end)).toBe(
+          false,
+        );
+        count++;
+      }
+    expect(count).toBeGreaterThan(20);
+  });
+
+  it('brings a riff in on the line and not into the silence before it', () => {
+    let count = 0;
+    for (const { evening, beat, end, before, after } of inRests('stop', 600)) {
+      const sound = before.riff;
+      if (!sound || after.riff) continue;
+      evening.happens({ type: 'tap', tap: { type: 'loop', sound } });
+      if (!evening.state.asked.some(({ layer }) => layer === 'riff')) continue;
+      const riffs = evening.state.clips.filter(({ layer, to }) => layer === 'riff' && to! > beat);
+      for (const { from } of riffs) expect(from).toBeGreaterThanOrEqual(end);
+      count++;
+    }
+    expect(count).toBeGreaterThan(5);
+  });
+});
+
+describe('a tap while the next chapter is written already', () => {
+  it('leaves the hands of all styles as they are, so that no other files are fetched', () => {
+    const openings = ({ places }: JamState) =>
+      [...places].map(([style, hand]) => [style, openingOf(pack, hand)]);
+    let count = 0;
+    for (const { evening, now, beat } of moments(300, 60000, seededRandom(6))) {
+      const { state } = evening;
+      if (state.chapters.at(-1)!.from <= beat || state.chapters.at(-1)!.turn[0] <= now) continue;
+      for (const layer of PAD_LAYERS) {
+        const other = evening.fork();
+        other.happens({ type: 'tap', tap: { type: 'layer', layer } });
+        expect(openings(other.state)).toEqual(openings(state));
+        count++;
+      }
+    }
+    expect(count).toBeGreaterThan(100);
   });
 });
 
@@ -568,6 +654,37 @@ describe('200 taps on Guest at any moment', () => {
     const goodbyes = tries.filter(({ wasHere }) => wasHere);
     expect(goodbyes.length).toBeGreaterThan(10);
     for (const { beat, isHere } of goodbyes) expect(isHere(beat)).toBe(false);
+  });
+});
+
+describe('Guest, tapped one bar before the tempo changes', () => {
+  it('comes after the echo of the old key', () => {
+    let [count, answered] = [0, 0];
+    for (let seed = 1; seed <= 30; seed++) {
+      const evening = new FakeEvening({ pack, seed, nights: [] });
+      evening.start();
+      while (evening.nowS < 1500) {
+        const { bar: soonest } = momentOf(evening);
+        const hinge = phrasesOf(evening.state).find(
+          ({ kind, from }) => kind === 'hinge' && from - 4 > soonest,
+        );
+        if (!hinge) {
+          evening.goOn(10);
+          continue;
+        }
+        goUpTo(evening, hinge.from - 4);
+        const { bar } = momentOf(evening);
+        const other = evening.fork();
+        other.happens({ type: 'tap', tap: { type: 'guest' } });
+        count++;
+        const from = other.state.asked.find(({ tap }) => tap.type === 'guest')?.from;
+        if (from === undefined) continue;
+        answered++;
+        expect(from === bar || from >= hinge.from + hinge.beats + 8, `${bar}: ${from}`).toBe(true);
+      }
+    }
+    expect(count).toBeGreaterThan(40);
+    expect(answered).toBeGreaterThan(0.8 * count);
   });
 });
 

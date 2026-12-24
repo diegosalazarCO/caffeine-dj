@@ -130,6 +130,32 @@ it('schedules nothing for a score that it has already, whatever its line', async
   expect(rig.report.late).toBe(0);
 });
 
+it('leaves a gesture alone that is over when the next score begins, however late that was sent', async () => {
+  const { rig, at } = openRig();
+  await rig.load(loop('a'), fileOf(loop('a')));
+  const lanes = { hpf: [[0, 200, 'linear']] } as const;
+  const clips = [clip('band', 'a')];
+  rig.play(score(clips, 0, [{ at: 7, beats: 1, lanes }]));
+  at(6.85);
+  rig.play(score(clips, 8));
+  // The first one opens the fader.
+  expect(strips[0]!.moves).toHaveLength(2);
+});
+
+it('takes back a gesture right on the line of the next score', async () => {
+  const { rig, at } = openRig();
+  await rig.load(loop('a'), fileOf(loop('a')));
+  const lanes = { hpf: [[0, 200, 'linear']] } as const;
+  const clips = [clip('band', 'a')];
+  for (let beat = 4; beat < 24; beat++) {
+    rig.play(score(clips, beat - 1, [{ at: beat, beats: 1, lanes }]));
+    expect(strips[0]!.moves).toHaveLength(2);
+    at(beat - 1);
+    rig.play(score(clips, beat));
+    expect(strips[0]!.moves).toHaveLength(1);
+  }
+});
+
 it('takes back what has not begun, and puts it in order again', async () => {
   const { rig, at } = openRig();
   await rig.load(loop('a'), fileOf(loop('a')));

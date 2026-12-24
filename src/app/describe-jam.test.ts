@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { chapterAt, phrasesOf } from '../core/jam/course.ts';
 import { anyTap, FakeEvening } from '../core/jam/fake-evening.ts';
 import { fakePack } from '../core/jam/fake-pack.ts';
+import { bedOf } from '../core/jam/hand.ts';
 import type {
   Chapter,
   Hand,
@@ -11,7 +13,7 @@ import type {
   Tap,
 } from '../core/jam/jam.ts';
 import { STYLES, type Loop, type PadLayer, type SoundId, type StyleId } from '../core/jam/loops.ts';
-import { frameOf, type Beat, type Clip, type Stretch } from '../core/jam/score.ts';
+import { beatOf, frameOf, type Beat, type Clip, type Stretch } from '../core/jam/score.ts';
 import { seededRandom } from '../core/lib/random.ts';
 import { describeBeforeStart, describeJam, describeJamMoment } from './describe-jam.ts';
 import type { JamView } from './jam-view.ts';
@@ -432,6 +434,75 @@ describe('a tap at any moment of an evening', () => {
       }
     expect(count.guest).toBeGreaterThan(100);
     expect(count.drop).toBeGreaterThan(100);
+  });
+
+  it('counts a guest in, and then says that it is there', () => {
+    let count = 0;
+    for (const evening of moments(60)) {
+      if (viewOf(evening).guest) continue;
+      evening.happens({ type: 'tap', tap: { type: 'guest' } });
+      const from = evening.state.asked.find(({ tap }) => tap.type === 'guest')?.from;
+      if (from === undefined) continue;
+      const { tempo } = evening.state;
+      while (beatOf(tempo, evening.nowFrame) < from + 6) {
+        const guest = viewOf(evening).guest!;
+        if (guest.state === 'coming') expect(guest.inBeats).toBeGreaterThan(0);
+        expect(guest.state).toBe(beatOf(tempo, evening.nowFrame) < from ? 'coming' : 'in');
+        evening.goOn(0.25, 0.25);
+      }
+      count++;
+    }
+    expect(count).toBeGreaterThan(30);
+  });
+
+  it('brings a bass back whose bed has gone, where its loop looks silent', () => {
+    let count = 0;
+    for (const evening of moments(200)) {
+      const { beds } = chapterAt(evening.state, beatOf(evening.state.tempo, evening.nowFrame)).hand;
+      const [mine, other] = beds.map((bed) => bedOf(pack, bed));
+      const stateOf = (sound: SoundId) =>
+        viewOf(evening)
+          .hand.flatMap(({ loops }) => loops)
+          .find((loop) => loop.sound === sound)?.state;
+      const isTapped = (sound: SoundId) => {
+        if (stateOf(sound) !== 'out') return false;
+        evening.happens({ type: 'tap', tap: { type: 'loop', sound } });
+        evening.goOn(4, 1);
+        return stateOf(sound) === 'in';
+      };
+      // The band of the other bed brings its own bass along.
+      if (!isTapped(mine!.bass) || !isTapped(other!.band) || stateOf(mine!.bass) !== 'out')
+        continue;
+      expect(isAnswered(evening, { type: 'loop', sound: mine!.bass })).toBe(true);
+      count++;
+    }
+    expect(count).toBeGreaterThan(5);
+  });
+
+  it('brings a held bass back that is silent in a change of tempo, where its pad says so', () => {
+    let count = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const evening = new FakeEvening({ pack, seed, nights: [] });
+      evening.start();
+      const beat = () => beatOf(evening.state.tempo, evening.nowFrame);
+      const tap = (name: PadLayer) =>
+        evening.happens({ type: 'tap', tap: { type: 'layer', layer: name } });
+      const isSilent = (name: PadLayer) =>
+        ['out', 'none'].includes(viewOf(evening).layers.find((view) => view.layer === name)!.state);
+      const hinge = () =>
+        phrasesOf(evening.state).find(({ kind, from }) => kind === 'hinge' && from > beat());
+      while (evening.nowS < 900 && !hinge()) evening.goOn(1, 1);
+      if (!hinge()) continue;
+      const { from } = hinge()!;
+      if (!isSilent('bass')) tap('bass');
+      tap('bass');
+      if (!isSilent('band')) tap('band');
+      while (beat() < from + 0.5) evening.goOn(0.25, 0.25);
+      if (viewOf(evening).layers.find((view) => view.layer === 'bass')!.state !== 'out') continue;
+      expect(isAnswered(evening, { type: 'layer', layer: 'bass' })).toBe(true);
+      count++;
+    }
+    expect(count).toBeGreaterThan(3);
   });
 
   it('never finds a loop twice in the grid, also with few loops at hand', () => {
