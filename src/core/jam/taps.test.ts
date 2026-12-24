@@ -101,9 +101,14 @@ describe('1,000 taps on layers at any moment', () => {
 
   it('silence a layer on the next beat, for 32 bars', () => {
     const early = outs.filter(({ beat, from }) => from < beat + 128);
-    // The drums come back after 4 bars where nothing else is left.
+    // The drums come back after 4 bars where nothing else is left, or when a voice that was left alone has to rest.
     for (const { layer, beat, from, heard } of early) {
       expect(layer).toBe('drums');
+      if (Object.keys(soundsAt(heard, beat)).join() === 'voice') {
+        expect(Object.keys(soundsAt(heard, from - 1))).toEqual(['voice']);
+        expect(soundsAt(heard, from).voice).toBeUndefined();
+        continue;
+      }
       expect(from).toBeGreaterThan(beat + 12);
       expect(from).toBeLessThanOrEqual(beat + 16);
       expect(soundsAt(heard, beat)).toEqual({});
@@ -422,16 +427,18 @@ describe('200 taps on Drop at any moment', () => {
   });
   const usual = tries.filter(({ isBetween }) => !isBetween);
 
-  it('leave the band alone from the next bar line on, for 4 to 7 bars', () => {
+  it('leave the band and a riff from the next bar line on, for 4 to 7 bars', () => {
     expect(usual.length).toBeGreaterThan(100);
     for (const { bar, heard, after, before } of usual) {
       const drop = phraseAt(after, bar);
       expect(drop).toMatchObject({ kind: 'break', from: bar, ending: 'stop' });
       expect([16, 20, 24, 28]).toContain(drop.beats);
       for (let at = bar; at < bar + drop.beats - 2; at++) {
-        const { band, shakers, fx: _, ...others } = soundsAt(heard, at);
+        const { band, shakers, riff, fx: _, ...others } = soundsAt(heard, at);
         expect(others).toEqual({});
         expect(band ?? shakers).toBeDefined();
+        // Every hand has a riff for each of its bands.
+        if (band) expect(riff).toBeDefined();
         if (lineAt(before, bar - 1).stack.band) expect(band).toBeDefined();
       }
     }

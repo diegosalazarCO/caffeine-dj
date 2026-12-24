@@ -2,11 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { FakeEvening, PlayedEvening } from './fake-evening.ts';
 import { fakePack } from './fake-pack.ts';
 import { openingOf } from './hand.ts';
-import { keepsOf, newJam, nightOf, stepJam, wantsOf, type JamOptions } from './jam.ts';
+import { carries } from './arrange.ts';
+import {
+  keepsOf,
+  newJam,
+  nightOf,
+  stepJam,
+  wantsOf,
+  type JamOptions,
+  type JamState,
+} from './jam.ts';
 import { seededRandom } from '../lib/random.ts';
 import { bytesOf, PAD_LAYERS, STYLE, STYLES } from './loops.ts';
 import { MOST_DECODED_BYTES } from './ports.ts';
-import { beatOf } from './score.ts';
+import { beatOf, type Clip } from './score.ts';
 
 const pack = fakePack();
 
@@ -167,12 +176,12 @@ describe('breaks and changes of tempo', () => {
       evening.happens({ type: 'tap', tap: { type: 'style', style } });
     }
     const now = beatOf(evening.state.tempo, evening.nowFrame);
-    const effects = new Map(
+    const effects = new Set<string>(
       evening.scores
         .flatMap(({ clips }) => clips)
         .flatMap(({ sound, from }) => {
           const effect = pack.effects.get(sound);
-          return effect ? [[`${effect.kind} ${effect.room} ${from}`, true] as const] : [];
+          return effect ? [`${effect.kind} ${effect.room} ${from}`] : [];
         }),
     );
     const heard = evening.state.chapters.filter(({ from }) => from < now);
@@ -207,6 +216,53 @@ describe('breaks and changes of tempo', () => {
     expect(hinges.length).toBeGreaterThan(8);
     const without = hinges.filter(({ from, style }) => !has(`hit ${STYLE[style].room} ${from}`));
     expect(without).toEqual([]);
+  });
+
+  it('never leave a band alone, however slowly the loops come', async () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const evening = await begin(seed);
+      evening.loadS = 1.5;
+      for (const endS = evening.nowS + 1500; evening.nowS < endS;) {
+        evening.goOn(1, 1);
+        await evening.fetch();
+      }
+      const { chapters } = evening.state;
+      const phrases = chapters.flatMap((chapter) => chapter.phrases);
+      const alone = phrases
+        .filter(({ kind }) => kind !== 'open' && kind !== 'hinge')
+        .filter(({ halves }) => !halves.every(carries));
+      expect(alone).toEqual([]);
+      expect(phrases.filter(({ kind }) => kind === 'break').length).toBeGreaterThan(5);
+    }
+  });
+
+  it('get a rise that is decoded only after its bars are written', () => {
+    const atHand = new Set(pack.loops.keys());
+    const everything = new Set([...atHand, ...pack.effects.keys()]);
+    let nowS = 0;
+    const happens = (state: JamState, type: 'start' | 'tick', ready: ReadonlySet<string>) =>
+      stepJam(state, {
+        ...(type === 'start' ? { type, style: null, atFrame: 9600 } : { type }),
+        ...{ nowFrame: nowS * 48_000, ready, atHand },
+      });
+    let [state] = happens(newJam({ pack, seed: 3, nights: [] }), 'start', atHand);
+    const planned = () => {
+      const soon = beatOf(state.tempo, nowS * 48_000) + 1;
+      const phrases = state.chapters.flatMap((chapter) => chapter.phrases);
+      return phrases.find(({ kind, from }) => kind === 'break' && from > soon);
+    };
+    while (!planned()) {
+      nowS++;
+      [state] = happens(state, 'tick', atHand);
+    }
+    const isEffect = ({ layer }: Clip) => layer === 'fx';
+    expect(state.clips.filter(isEffect)).toEqual([]);
+    const [after] = happens(state, 'tick', everything);
+    const { from, beats } = planned()!;
+    const rise = after.clips.filter(isEffect).find(({ to }) => to === from + beats);
+    expect(pack.effects.get(rise!.sound)).toMatchObject({ kind: 'rise', beats: 8 });
+    const isLoop = (clip: Clip) => !isEffect(clip);
+    expect(after.clips.filter(isLoop)).toEqual(state.clips.filter(isLoop));
   });
 
   it('let the bass go with the filter and not with the drums', async () => {

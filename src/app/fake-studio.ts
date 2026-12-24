@@ -53,7 +53,8 @@ class Alarms {
 /** Takes as long to fade a song out as the real one. */
 export class FadingMixer extends FakeMixer {
   readonly alarms = new Alarms(() => this.timeS);
-  isPaused = false;
+  /** The clock of a page stands still until the first tap. */
+  isPaused = true;
   /** How often sound was asked for inside a tap. */
   resumes = 0;
 
@@ -127,6 +128,8 @@ export async function fakeStudio({
     isAwake,
     /** So long a song is on its way. */
     songS: 0,
+    /** Every song that was asked for. */
+    reads: [] as string[],
     /** Songs whose file does not play. */
     broken: new Set<string>(),
     crates: [
@@ -137,13 +140,19 @@ export async function fakeStudio({
   const expectAwake = () => {
     if (!mac.isAwake) throw new SourceUnreachable('The Mac sleeps');
   };
+  let latest = 0;
   const source = {
     async crates() {
       expectAwake();
       return mac.crates;
     },
+    /** As the real one, it hangs up on the song before. */
     async read(id: string): Promise<TrackFile> {
+      const call = ++latest;
+      mac.reads.push(id);
       if (mac.songS) await mixer.alarms.after(mac.songS);
+      else await null;
+      if (call !== latest) throw new SourceUnreachable('Another song was asked for');
       expectAwake();
       if (mac.broken.has(id)) throw new Error('This file is missing');
       return { audio: new ArrayBuffer(4), analysis: analyses.get(id)! };

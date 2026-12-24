@@ -43,7 +43,8 @@ export interface RackOptions {
     readonly releaseAtS: number;
     readonly neutralAtS: number;
   };
-  readonly beatS?: number;
+  /** What the echo is told, in this order: how long a beat is, and from when on. */
+  readonly beats?: readonly (readonly [beatS: number, atS: number])[];
 }
 
 /** The tracks of `public/demo-manifest.json`, with addresses relative to the manifest. */
@@ -160,7 +161,7 @@ const harness = {
   },
 
   /** The master rack alone, with the pad used once. */
-  async rack({ source, gain = 1, durationS, pad, beatS }: RackOptions): Promise<Samples[]> {
+  async rack({ source, gain = 1, durationS, pad, beats = [] }: RackOptions): Promise<Samples[]> {
     const ctx = offline(durationS);
     await loadWorklets(ctx);
     const rack = new MasterRack(ctx);
@@ -168,7 +169,7 @@ const harness = {
     const level = new GainNode(ctx, { gain });
     level.connect(rack.input);
     play(ctx, source, level);
-    if (beatS) rack.pad.setBeat(beatS, 0);
+    for (const beat of beats) rack.pad.setBeat(...beat);
     if (pad) {
       during(ctx, pad.atS, () => rack.pad.move(pad.x, pad.y, ctx.currentTime));
       during(ctx, pad.releaseAtS, () => rack.pad.release(ctx.currentTime, pad.neutralAtS));

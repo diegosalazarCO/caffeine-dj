@@ -184,15 +184,16 @@ export class Evening {
     this.gestures = [...this.gestures, ...fresh].filter(({ at, beats }) => at + beats > from);
   }
 
-  /** The echo of the pad follows the room. It takes nothing back either, so it is told only what is near. */
+  /** The echo of the pad follows the room. Each change takes back all later ones, so they are told again, in order. */
   private keepPace({ from, tempo }: Score, nowFrame: number): void {
     const soonFrame = frameOf(tempo, from + GESTURES_AHEAD_BEATS);
     // Where it was told of a change that will not come, it has to be told again.
     const lines = new Set([...tempo.map(({ frame }) => frame), ...this.paces.keys()]);
-    for (const frame of lines) {
+    for (const frame of [...lines].sort((a, b) => a - b)) {
       const { room } = tempo.findLast((stretch) => stretch.frame <= frame) ?? tempo[0]!;
       const isPast = frame < nowFrame && this.paces.size > 0;
       if (isPast || frame > soonFrame || this.paces.get(frame) === room) continue;
+      for (const told of this.paces.keys()) if (told > frame) this.paces.delete(told);
       this.paces.set(frame, room);
       this.pad.setBeat(ROOMS[room].beatFrames / SAMPLE_RATE, frame / SAMPLE_RATE);
     }

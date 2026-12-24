@@ -108,7 +108,6 @@ export function addPhrase(
       ...state.lines,
       ...linesOf(scene, draft, anchors ?? { anchor: from, beatAnchor: from }),
     ],
-    clips: [...state.clips, ...effectsOf(state, scene, phrase)],
     writtenTo: from + beats,
   };
 }
@@ -137,21 +136,42 @@ function linesOf(scene: Scene, { bed, beats, steps }: Draft, anchors: Anchors): 
 }
 
 /**
+ * The rises and hits from here on, as far as they are decoded. After a tap on another tempo its own ones come only once
+ * the first bars are written, so whoever has none is looked at again each time.
+ */
+export function withEffects(state: JamState, { ready }: Loops, beat: Beat): JamState {
+  const isThere = (clip: Clip) =>
+    state.clips.some(({ layer, from }) => layer === 'fx' && from === clip.from);
+  const missing = state.chapters
+    .slice(-LAST_CHAPTERS)
+    .flatMap((chapter) => chapter.phrases.flatMap((phrase) => effectOf(state, phrase, ready)))
+    .filter((clip) => clip.from >= beat && !isThere(clip));
+  return missing.length ? { ...state, clips: [...state.clips, ...missing] } : state;
+}
+/** No more than these reach into what is still to come. */
+const LAST_CHAPTERS = 3;
+
+/**
  * The rise before a drop ends where the hit begins, over the two beats in which the band rests. Between two tempos they do
  * the same, as nothing else goes on there.
  */
-function effectsOf(state: JamState, scene: Scene, { kind, from, beats }: Phrase): readonly Clip[] {
-  const { pack, room, ready } = scene;
-  const chapter = state.chapters.at(-1)!;
+function effectOf(
+  state: JamState,
+  { kind, from, beats }: Phrase,
+  ready: ReadonlySet<SoundId>,
+): readonly Clip[] {
   const isRise = kind === 'break' || kind === 'hinge';
-  const isHit = kind === 'peak' || (chapter.way === 'hinge' && chapter.from === from);
-  if (!isRise && !isHit) return [];
+  const isNewTempo = state.chapters.some(
+    (chapter) => chapter.way === 'hinge' && chapter.from === from,
+  );
+  if (!isRise && kind !== 'peak' && !isNewTempo) return [];
+  const room = roomAt(state, from);
   const fits = ({ id, kind: its, ...effect }: Effect) =>
     its === (isRise ? 'rise' : 'hit') &&
     effect.room === room &&
     effect.beats <= beats &&
     ready.has(id);
-  const options = [...pack.effects.values()].filter(fits);
+  const options = [...state.pack.effects.values()].filter(fits);
   const effect = draw(options, () => 1, diceFor(state, 'effect', from));
   if (!effect) return [];
   const start = isRise ? from + beats - effect.beats : from;

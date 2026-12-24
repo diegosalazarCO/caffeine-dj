@@ -37,6 +37,8 @@ export interface PlaceView {
    * the one that was picked. `none`: the pack has too little of it.
    */
   readonly state: 'here' | 'coming' | 'next' | 'away' | 'loading' | 'none';
+  /** The listener asked for it, and it is not there yet. */
+  readonly mine: boolean;
 }
 
 /** The loops of this chapter in one layer, for the grid in the sheet. */
@@ -50,6 +52,12 @@ export interface HandRow {
   }[];
 }
 
+/** For the owner to read out after an evening with the phone. */
+export interface JamReport extends PlayerReport {
+  /** The longest time in which the phone did not let the DJ look. A locked one does so about once a second. */
+  readonly longestWaitS: number;
+}
+
 export interface JamView {
   /** In the order of `LAYERS`. */
   readonly layers: readonly LayerView[];
@@ -61,5 +69,5 @@ export interface JamView {
   readonly dropInBars: number | null;
   /** Empty before the start. */
   readonly hand: readonly HandRow[];
-  readonly report: PlayerReport;
+  readonly report: JamReport;
 }

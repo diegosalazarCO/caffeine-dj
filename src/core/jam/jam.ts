@@ -1,7 +1,7 @@
 // The DJ that plays loops in layers: a pure function from what happens to what is to be heard. It decides alone which
 // style comes next and how, and a tap of the listener always wins.
 import { BAR_BEATS, SAMPLE_RATE, STYLE, type Pack, type SoundId, type StyleId } from './loops.ts';
-import { canOpen, beginChapter, dealAll, writeAhead } from './chapters.ts';
+import { canOpen, beginChapter, dealAll, withEffects, writeAhead } from './chapters.ts';
 import { chapterAt, gesturesFrom, scoreFrom, writeClips } from './course.ts';
 import { openingOf, soundsOf } from './hand.ts';
 import { diceOf, openingStyle } from './journey.ts';
@@ -85,7 +85,8 @@ export function stepJam(state: JamState, event: JamEvent): readonly [JamState, S
   };
   const written = writeAhead(state, event, beat);
   const tapped = event.type === 'tap' ? withTap(written, event.tap, event, moment) : written;
-  return sent(state, withLate(tapped, event, moment), beat, event.nowFrame);
+  const all = withEffects(withLate(tapped, event, moment), event, beat);
+  return sent(state, all, beat, event.nowFrame);
 }
 
 function stepBeforeStart(state: JamState, event: JamEvent): readonly [JamState, Score | null] {
@@ -105,7 +106,7 @@ function stepBeforeStart(state: JamState, event: JamEvent): readonly [JamState, 
   const frame = Math.max(event.atFrame, Math.ceil(event.nowFrame + NOTICE_FRAMES));
   const tempo = [{ beat: 0, frame, room: STYLE[next.style].room }];
   const begun = beginChapter({ ...waiting, tempo }, event, 'open');
-  return sent(state, writeAhead(begun, event, 0), 0, event.nowFrame);
+  return sent(state, withEffects(writeAhead(begun, event, 0), event, 0), 0, event.nowFrame);
 }
 
 /** What the player has to know, if anything is new. */

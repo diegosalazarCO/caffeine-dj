@@ -13,12 +13,11 @@ import {
   type SoundId,
   type StyleId,
 } from '../core/jam/loops.ts';
-import type { PlayerReport } from '../core/jam/ports.ts';
 import { beatOf, frameOf, type Beat, type Clip } from '../core/jam/score.ts';
 import { asShare } from '../core/lib/share.ts';
 import type { PlanStyle } from '../core/plan.ts';
 import type { Track } from '../core/ports.ts';
-import type { HandRow, JamView, LayerView, PadState, PlaceView } from './jam-view.ts';
+import type { HandRow, JamReport, JamView, LayerView, PadState, PlaceView } from './jam-view.ts';
 import { DOING, type DeckView, type SessionView } from './view.ts';
 
 /** A pad counts down from here, and a change of style is announced this long before. */
@@ -88,7 +87,7 @@ export function stylesHeard(state: JamState, nowFrame: number) {
 /** What the pads show from the start on. */
 export function describeJam(
   state: JamState,
-  { ready, report }: { readonly ready: ReadonlySet<SoundId>; readonly report: PlayerReport },
+  { ready, report }: { readonly ready: ReadonlySet<SoundId>; readonly report: JamReport },
   nowFrame: number,
 ): JamView {
   const beat = beatOf(state.tempo, nowFrame);
@@ -98,7 +97,7 @@ export function describeJam(
   const drop = dropAt(state, beat);
   return {
     layers: PAD_LAYERS.map((layer) => layerView(now, layer)),
-    places: STYLES.map((style) => ({ style, state: placeOf(state, style, beat) })),
+    places: STYLES.map((style) => ({ style, ...placeOf(state, style, beat) })),
     guest: guestOf(state, [live.style, coming?.style], beat),
     dropInBars: drop === null ? null : barsIn(drop - beat),
     hand: PAD_LAYERS.map((layer) => handRow(now, layer)),
@@ -110,7 +109,7 @@ export function describeJam(
 export function describeBeforeStart(
   pack: Pack,
   picked: StyleId | null,
-  report: PlayerReport,
+  report: JamReport,
 ): JamView {
   const placeOf = (style: StyleId): PlaceView['state'] =>
     !pack.styles.includes(style) ? 'none' : style === picked ? 'coming' : 'away';
@@ -119,7 +118,7 @@ export function describeBeforeStart(
       ...{ layer, state: 'out', style: null, song: null },
       ...{ inBeats: null, mine: false },
     })),
-    places: STYLES.map((style) => ({ style, state: placeOf(style) })),
+    places: STYLES.map((style) => ({ style, state: placeOf(style), mine: style === picked })),
     ...{ guest: null, dropInBars: null, hand: [], report },
   };
 }
@@ -345,16 +344,20 @@ function handRow(now: Now, layer: PadLayer): HandRow {
   };
 }
 
-function placeOf(state: JamState, style: StyleId, beat: Beat): PlaceView['state'] {
-  if (!state.pack.styles.includes(style)) return 'none';
+function placeOf(state: JamState, style: StyleId, beat: Beat): Omit<PlaceView, 'style'> {
+  const is = (what: PlaceView['state'], mine = false) => ({ state: what, mine });
+  if (!state.pack.styles.includes(style)) return is('none');
   const isAwaited = state.waiting.some(({ tap }) => tap.type === 'style' && tap.style === style);
-  if (isAwaited) return 'loading';
+  if (isAwaited) return is('loading', true);
   const { live, coming } = onStage(state, beat);
-  if (coming?.style === style)
-    return coming.tapped || beat >= coming.turn[0] - NEAR_BEATS ? 'coming' : 'next';
-  if (live.style === style) return 'here';
-  if (coming || state.next.style !== style) return 'away';
-  return state.next.tapped ? 'coming' : 'next';
+  if (coming?.style === style) {
+    const isNear = beat >= coming.turn[0] - NEAR_BEATS;
+    return is(coming.tapped || isNear ? 'coming' : 'next', coming.tapped);
+  }
+  if (live.style === style) return is('here');
+  if (coming || state.next.style !== style) return is('away');
+  const { tapped } = state.next;
+  return is(tapped ? 'coming' : 'next', tapped);
 }
 
 function guestOf(

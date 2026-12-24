@@ -232,11 +232,10 @@ describe('the end of an evening', () => {
     player.play({ ...score([clip('band', band!)]), tempo: later });
     expect(player.heardAt(frame(3))).toEqual({});
     expect(player.heardAt(62 * 48_000)).toEqual({ band: band!.id });
-    expect(player.report.longestWaitS).toBe(0);
   });
 });
 
-it('shares the clock of a mixer, and tells the longest wait between two scores', () => {
+it('shares the clock of a mixer', () => {
   const mixer = { timeS: 0, nowS: () => mixer.timeS };
   player = new FakePlayer(mixer);
   for (const [atS, from] of [
@@ -249,6 +248,6 @@ it('shares the clock of a mixer, and tells the longest wait between two scores',
     player.play(score([], from));
   }
   expect(player.nowFrame()).toBe(192_000);
-  expect(player.report).toEqual({ late: 0, longestWaitS: 2.75, bytes: 0 });
+  expect(player.report).toEqual({ late: 0, bytes: 0 });
   expect(player.scores).toHaveLength(4);
 });

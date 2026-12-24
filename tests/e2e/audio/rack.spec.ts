@@ -68,7 +68,7 @@ test.describe('the pad', () => {
     const resting = await lab.rack({
       source: MUSIC,
       durationS: 5,
-      beatS: BEAT_S,
+      beats: [[BEAT_S, 0]],
       pad: { x: -0.07, y: 0.08, atS: 1, releaseAtS: 3, neutralAtS: 3.1 },
     });
     expect(peakOf([difference(resting[0]!, still[0]!)])).toBe(0);
@@ -100,7 +100,11 @@ test.describe('the pad', () => {
     const [heard] = await lab.rack({
       source,
       durationS: 7.8,
-      beatS: BEAT_S,
+      // First the end of a mix that is given up before it comes.
+      beats: [
+        [0.3, 2],
+        [BEAT_S, 0],
+      ],
       pad: { x: 0, y: 1, atS: 0.5, releaseAtS, neutralAtS },
     });
     /** The strongest attack around a beat, and how late it is. */
@@ -153,7 +157,7 @@ test.describe('the pad', () => {
         [3.4, 3.62],
       ] as const) {
         const pad = { x, y, atS: 1, releaseAtS, neutralAtS };
-        const [played] = await lab.rack({ source: MUSIC, durationS: 5, beatS: BEAT_S, pad });
+        const [played] = await lab.rack({ source: MUSIC, durationS: 5, beats: [[BEAT_S, 0]], pad });
         const effect = difference(played!, untouched!);
         const jump = largestJump(seconds(effect, neutralAtS - 0.02, 5));
         const leftOver = peakOf([seconds(effect, neutralAtS + 0.1, 5)]);

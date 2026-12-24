@@ -11,7 +11,10 @@ const layer = (state: PadState, more: Partial<LayerView> = {}): LayerView => ({
 const silent = (one: PadLayer) => layer('out', { layer: one, style: null, song: null });
 const jam = (more: Partial<JamView> = {}): JamView => ({
   layers: PAD_LAYERS.map(silent),
-  places: STYLES.map((style) => ({ style, state: style === 'rock' ? 'here' : 'away' })),
+  places: STYLES.map((style) => ({
+    ...{ style, state: style === 'rock' ? 'here' : 'away' },
+    mine: false,
+  })),
   ...{ guest: null, dropInBars: null, hand: [] },
   report: { late: 0, longestWaitS: 0, bytes: 0 },
   ...more,
@@ -63,14 +66,19 @@ it('tells the styles apart: here, next, on its way, and all the others', () => {
     'loading',
     'none',
   ];
-  const looks = states.map((state) => placeLook({ style: 'metal', state }));
+  const looks = states.map((state) => placeLook({ style: 'metal', state, mine: false }));
   expect(looks.map(({ word }) => word)).toEqual([
     ...['playing', 'coming', 'next', '', 'loading', 'none'],
   ]);
   expect(looks.map(({ lit }) => lit)).toEqual([1, 1, 0, 0, 0, 0]);
-  expect(looks.map(({ plugged }) => plugged)).toEqual([false, true, false, false, false, false]);
-  expect(looks.map(({ outlined }) => outlined)).toEqual([false, false, true, false, false, false]);
+  expect(looks.map(({ outlined }) => outlined)).toEqual([false, true, true, false, false, false]);
   expect(looks.map(({ canPress }) => canPress)).toEqual([true, true, true, true, true, false]);
+});
+
+it('puts a plug only into the style that the listener asked for', () => {
+  const looks = [true, false].map((mine) => placeLook({ style: 'metal', state: 'coming', mine }));
+  expect(looks.map(({ plugged }) => plugged)).toEqual([true, false]);
+  expect(looks.map(({ outlined }) => outlined)).toEqual([false, true]);
 });
 
 describe('the guest', () => {

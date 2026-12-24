@@ -28,8 +28,6 @@ export class LoopRig implements LoopPlayer {
   /** Not connected, so that they cost a phone nothing while the other DJ plays. */
   private readonly restingStrips: DeckStrip[] = [];
   private late = 0;
-  private longestWaitFrames = 0;
-  private lastScoreFrame: number | null = null;
 
   constructor(ctx: BaseAudioContext, engine: () => Promise<Engine>) {
     this.ctx = ctx;
@@ -45,7 +43,7 @@ export class LoopRig implements LoopPlayer {
     const bytes = all
       .flatMap((held) => [...held.values()])
       .reduce((sum, one) => sum + bytesHeld(one), 0);
-    return { late: this.late, longestWaitS: this.longestWaitFrames / SAMPLE_RATE, bytes };
+    return { late: this.late, bytes };
   }
 
   load(sound: Sound, file: ArrayBuffer): Promise<void> {
@@ -66,11 +64,6 @@ export class LoopRig implements LoopPlayer {
     const nowFrame = this.nowFrame();
     this.evening ??= this.begin(frameOf(score.tempo, score.from), nowFrame);
     this.late += this.evening?.play(score, this.held, nowFrame) ?? score.clips.length;
-    this.longestWaitFrames = Math.max(
-      this.longestWaitFrames,
-      nowFrame - (this.lastScoreFrame ?? nowFrame),
-    );
-    this.lastScoreFrame = nowFrame;
   }
 
   leave(atFrame: number): Promise<void> {
@@ -103,7 +96,7 @@ export class LoopRig implements LoopPlayer {
     if (!this.engine || !strip) return null;
     const { drummer, rack } = this.engine;
     for (const { evening } of this.farewells) evening.giveWay(lineFrame, nowFrame);
-    [this.late, this.longestWaitFrames, this.lastScoreFrame] = [0, 0, null];
+    this.late = 0;
     strip.output.connect(drummer.output);
     return new Evening(this.ctx, strip, rack.pad);
   }

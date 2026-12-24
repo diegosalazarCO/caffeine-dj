@@ -2,6 +2,7 @@
 // monotonous, and whether they are smooth. For the tests and for `score-jam`. The app never imports this. None of it says
 // that something sounds good.
 import { mean, quantile, roundTo } from '../lib/stats.ts';
+import { carries } from './arrange.ts';
 import { FakeEvening } from './fake-evening.ts';
 import { nightOf, type Chapter, type Phrase, type Stack } from './jam.ts';
 import {
@@ -259,6 +260,10 @@ export function brokenRules(pack: Pack, night: Night): readonly string[] {
   if (Math.min(...rests, 8) < 8) broken.push('a voice without a rest');
   const still = Math.max(...stillness(bars));
   if (still > 16) broken.push(`the same loops for ${still} bars`);
+  // The first bars have no drums on purpose, and two tempos have a rule of their own.
+  const isOwn = ({ kind }: Phrase) => kind === 'open' || kind === 'hinge';
+  for (const { stack, phrase, beat } of bars)
+    if (!isOwn(phrase) && !carries(stack)) broken.push(`too little at beat ${beat}`);
   for (const [i, { ending, from }] of phrases.entries())
     if (ending !== 'none' && phrases[i - 1]?.ending === ending)
       broken.push(`${ending} twice at beat ${from}`);

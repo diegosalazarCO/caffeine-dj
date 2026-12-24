@@ -108,7 +108,7 @@ const WHERE: Readonly<Record<PlaceView['state'], string>> = {
   ...{ loading: 'loading', away: '', none: 'none' },
 };
 
-export function placeLook({ style, state }: PlaceView): PadLook {
+export function placeLook({ style, state, mine }: PlaceView): PadLook {
   const tile = STYLE_TILES[style];
   const word = WHERE[state];
   const isThere = state === 'here' || state === 'coming';
@@ -116,8 +116,8 @@ export function placeLook({ style, state }: PlaceView): PadLook {
     ...{ ...PLAIN, name: tile.label, word, tile, spoken: said(tile.label, word) },
     ground: state === 'none' ? 'blank' : 'pale',
     lit: isThere ? 1 : 0,
-    plugged: state === 'coming',
-    outlined: state === 'next',
+    plugged: state === 'coming' && mine,
+    outlined: state === 'next' || (state === 'coming' && !mine),
     waits: state === 'loading',
     canPress: state !== 'none',
   };

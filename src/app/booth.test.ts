@@ -180,7 +180,7 @@ describe('an evening of the live Remixer', () => {
 
   it('is not silent and not busy with the screen when the phone sleeps for an hour', async () => {
     const studio = await playing();
-    const { mixer, booth, player } = studio;
+    const { mixer, booth, player, shown } = studio;
     mixer.timeS += 3600;
     // The band has played on.
     expect(layersOf(studio).length).toBeGreaterThan(0);
@@ -188,7 +188,9 @@ describe('an evening of the live Remixer', () => {
     await settle();
     expect(studio.shown.view.phase).not.toBe('IDLE');
     await bandGoesOn(studio, 60);
-    expect(player.report.longestWaitS).toBeGreaterThan(3600);
+    const { longestWaitS } = shown.view.jam!.report;
+    expect(longestWaitS).toBeGreaterThanOrEqual(3600);
+    expect(longestWaitS).toBeLessThan(3601);
     expect(player.peakBytes).toBeLessThanOrEqual(MOST_DECODED_BYTES);
   });
 });
@@ -365,16 +367,31 @@ describe('a Mac that goes away', () => {
 
   it('before the loops are known keeps the choice, and finds them when it is back', async () => {
     const studio = await fakeStudio({ isAwake: false });
-    const { shown } = studio;
+    const { shown, booth } = studio;
     expect(shown.view).toMatchObject({ jam: null, offline: true, canStart: false });
     expect(shown.view.wish.remixer).toEqual({ on: true, chosen: [] });
     expect(studio.booth.choices.wish!.remixer).toEqual({ on: true, chosen: [] });
     studio.setAwake(true);
-    await studio.wait(6);
+    // The clock of the sound stands still, so whoever shows the page asks again.
+    await booth.refresh();
+    await settle();
     expect(shown.view).toMatchObject({ offline: false, canStart: true });
     expect(shown.view.jam).not.toBeNull();
     await studio.start();
     await studio.until(() => layersOf(studio).length > 0);
+  });
+
+  it('for the loops alone says so too, or nobody would ask again', async () => {
+    const studio = await fakeStudio({ isAwake: false });
+    const { shown, mac, loops, booth } = studio;
+    mac.isAwake = true;
+    await booth.refresh();
+    await settle();
+    expect(shown.view).toMatchObject({ offline: true, canStart: false, message: LOST });
+    loops.isAwake = true;
+    await booth.refresh();
+    await settle();
+    expect(shown.view).toMatchObject({ offline: false, canStart: true, message: null });
   });
 
   it('while the other DJ is on the way, changes nothing until it is back', async () => {
@@ -437,6 +454,40 @@ describe('loops that the Mac has only later', () => {
     await booth.refresh();
     await studio.wait(5);
     expect(studio.shown.view.phase).not.toBe('IDLE');
+  });
+});
+
+describe('loops that are gone from the Mac', () => {
+  it('play on, and then the songs come one after the other', async () => {
+    for (const seconds of [0, 20]) {
+      const studio = await playing({}, seconds);
+      const { booth, loops, mixer, shown } = studio;
+      loops.shelf = null;
+      await booth.refresh();
+      await bandGoesOn(studio, 10);
+      await studio.choose(false);
+      await studio.until(() => studio.heard().songs.length > 0, 20);
+      const { found, look } = listenTo(studio);
+      await studio.wait(300, look, 0.5);
+      expect(found).toMatchObject({ silences: [], loops: 0 });
+      expect(shown.view).toMatchObject({
+        jam: null,
+        phase: expect.not.stringMatching('ANALYZING'),
+      });
+      expect(shown.view.message ?? '').not.toMatch(/Loading|Lost/);
+      expect(mixer.loaded.size).toBe(2);
+    }
+  });
+
+  it('while the first ones come, do not hold back the songs either', async () => {
+    const studio = await fakeStudio({ isSlow: true });
+    await studio.start();
+    await studio.wait(1);
+    studio.loops.shelf = null;
+    await studio.booth.refresh();
+    await studio.choose(false);
+    await studio.wait(20);
+    expect(studio.mixer.loaded.size).toBe(2);
   });
 });
 
@@ -668,6 +719,43 @@ describe('a change of DJ', () => {
     studio.setAwake(true);
     await studio.wait(15, look);
     expect(found).toMatchObject({ silences: [], songs: 1, loops: 0 });
+  });
+
+  it('begins although loops were missing or the sound did not work earlier', async () => {
+    const lack = ({ loops, booth }: FakeStudio) => {
+      const ids = [...fakePack().loops.keys()].filter((id) => !booth['shelf'].holds(id));
+      for (const id of ids.filter((_, i) => i % 4 === 0)) loops.missing.add(id);
+    };
+    const silence = ({ booth }: FakeStudio) => (booth['shelf'].hasNoSound = true);
+    for (const spoil of [lack, silence]) {
+      const studio = await playing();
+      const shelf = studio.booth['shelf'];
+      spoil(studio);
+      await studio.wait(120, () => {}, 0.5);
+      expect(shelf.brokenCount > 2 || shelf.hasNoSound).toBe(true);
+      await studio.choose(false);
+      await studio.wait(20);
+      const { found, look } = listenTo(studio);
+      await studio.choose(true);
+      await studio.wait(20, look);
+      expect(found, spoil.name).toMatchObject({ silences: [], songs: 0 });
+      expect(found.loops).toBeGreaterThan(0);
+    }
+  });
+
+  it('back and forth within the first song does not cost the next one its first song', async () => {
+    const studio = await playing();
+    await studio.choose(false);
+    await studio.until(() => studio.held.isWaiting, 10);
+    await studio.choose(true);
+    await studio.until(() => layersOf(studio).length > 0 && !studio.heard().songs.length, 20);
+    await studio.wait(20);
+    expect(studio.held.isWaiting).toBe(false);
+    studio.mac.reads.length = 0;
+    await studio.choose(false);
+    const look = () => expect(studio.shown.view.offline).toBe(false);
+    expect(await studio.until(() => studio.heard().songs.length > 0, 20, look)).toBeLessThan(3);
+    expect(studio.mac.reads.length).toBeLessThanOrEqual(2);
   });
 
   it('begins with the loops it has, although another style is tapped while the song fades', async () => {

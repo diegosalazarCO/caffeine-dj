@@ -41,8 +41,6 @@ export class FakePlayer implements LoopPlayer {
   private readonly held = new Map<SoundId, { readonly sound: Sound; isReady: boolean }>();
   private readonly emptied = new WeakSet<ArrayBuffer>();
   private evening = NOTHING;
-  private lastScoreFrame: number | null = null;
-  private longestWaitFrames = 0;
   private leaving: { readonly goneFrame: number; readonly resolve: () => void } | null = null;
   /** The next score is the first of another evening. */
   private hasLeft = false;
@@ -73,7 +71,7 @@ export class FakePlayer implements LoopPlayer {
   get report(): PlayerReport {
     let bytes = 0;
     for (const { sound } of this.held.values()) bytes += bytesOf(sound);
-    return { late: 0, longestWaitS: this.longestWaitFrames / SAMPLE_RATE, bytes };
+    return { late: 0, bytes };
   }
 
   async load(sound: Sound, file: ArrayBuffer) {
@@ -110,9 +108,6 @@ export class FakePlayer implements LoopPlayer {
     expectOneInEachLayer(score.clips);
     expectSameGestures(score, evening.gestures);
 
-    if (this.hasLeft || this.lastScoreFrame === null) this.longestWaitFrames = 0;
-    else this.longestWaitFrames = Math.max(this.longestWaitFrames, now - this.lastScoreFrame);
-    this.lastScoreFrame = now;
     this.hasLeft = false;
     this.scores.push(score);
     const { tempo, clips, gestures } = evening;

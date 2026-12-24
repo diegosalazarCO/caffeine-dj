@@ -303,6 +303,12 @@ describe('the pads of the styles', () => {
     expect(states(planned, 192)).toMatchObject({ rock: 'away', metal: 'here', cumbia: 'next' });
     const tapped = jam({ chapters: [opening, { ...coming, tapped: true }] });
     expect(states(tapped, 100).metal).toBe('coming');
+    const isMine = (state: JamState) =>
+      pads(state, 150)
+        .places.filter(({ mine }) => mine)
+        .map(({ style }) => style);
+    expect(isMine(planned)).toEqual([]);
+    expect(isMine(tapped)).toEqual(['metal']);
   });
 
   it('say which one waits for its first loops', () => {

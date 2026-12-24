@@ -1,4 +1,4 @@
-import type { PlayerReport } from '../../core/jam/ports.ts';
+import type { JamReport } from '../../app/jam-view.ts';
 
 /** `5,012` */
 export function grouped(count: number): string {
@@ -18,7 +18,7 @@ export const parts = (count: number): string =>
 export const styles = (count: number): string => `${count} ${count === 1 ? 'style' : 'styles'}`;
 
 /** For the owner to read out after a night with the phone. */
-export function nightReport({ late, longestWaitS, bytes }: PlayerReport): string {
+export function nightReport({ late, longestWaitS, bytes }: JamReport): string {
   return `Late ${late}, longest wait ${longestWaitS.toFixed(1)} s, ${Math.round(bytes / 1e6)} MB`;
 }
 

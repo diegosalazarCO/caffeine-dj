@@ -14,7 +14,7 @@ export interface Echo {
   readonly send: AudioParam;
   readonly wet: AudioParam;
   readonly feedback: AudioParam;
-  /** Repeats after `beatS` seconds from `atS` on. */
+  /** Repeats after `beatS` seconds from `atS` on. Takes back what was said for later, as that may be of a mix that was given up. */
   setBeat(beatS: number, atS: number): void;
 }
 
@@ -36,6 +36,7 @@ export function createEcho(ctx: BaseAudioContext): Echo {
     send: send.gain,
     wet: wet.gain,
     feedback,
-    setBeat: (beatS, atS) => void everyS.setTargetAtTime(beatS, atS, RETIME_S),
+    setBeat: (beatS, atS) =>
+      void everyS.cancelScheduledValues(atS).setTargetAtTime(beatS, atS, RETIME_S),
   };
 }

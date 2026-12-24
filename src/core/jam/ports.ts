@@ -11,8 +11,6 @@ export const MOST_DECODED_BYTES = 115_000_000;
 export interface PlayerReport {
   /** Sounds that began after their time. */
   readonly late: number;
-  /** The longest time between two scores. */
-  readonly longestWaitS: number;
   /** Decoded sounds that are held. */
   readonly bytes: number;
 }

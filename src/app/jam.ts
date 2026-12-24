@@ -30,7 +30,7 @@ import {
   stylesHeard,
   type JamMoment,
 } from './describe-jam.ts';
-import type { JamView } from './jam-view.ts';
+import type { JamReport, JamView } from './jam-view.ts';
 import type { Shelf } from './shelf.ts';
 
 /** Least notice for the first score, and for the end. */
@@ -84,6 +84,9 @@ export class Jam {
   /** What the choice of the opening was made of. */
   private plannedFrom: readonly unknown[] = [];
   private build: RunningBuild | null = null;
+  /** When the DJ looked last, and the longest it ever had to wait for that. */
+  private lookedFrame: number | null = null;
+  private longestWaitFrames = 0;
   /** The phrase in which the night book was written last. */
   private notedAt: Beat | null = null;
 
@@ -183,7 +186,8 @@ export class Jam {
 
   pads(): JamView {
     const { player, shelf, pack } = this.parts;
-    const { report } = player;
+    const longestWaitS = this.longestWaitFrames / SAMPLE_RATE;
+    const report: JamReport = { ...player.report, longestWaitS };
     if (this.phase !== 'playing') return describeBeforeStart(pack, this.picked, report);
     return describeJam(this.state, { ready: shelf.ready, report }, player.nowFrame());
   }
@@ -229,6 +233,9 @@ export class Jam {
       player.play(score);
     }
     if (this.phase !== 'playing') return false;
+    const waited = nowFrame - (this.lookedFrame ?? nowFrame);
+    this.longestWaitFrames = Math.max(this.longestWaitFrames, waited);
+    this.lookedFrame = nowFrame;
     this.fitBuild();
     this.note(nowFrame);
     this.tend(state.clips.map(({ sound }) => sound));

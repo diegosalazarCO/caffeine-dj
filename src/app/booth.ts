@@ -39,6 +39,12 @@ export class HeldSource implements TrackSource {
     this.hold(Infinity);
   }
 
+  /** Nobody wants the song any more that waits. Else it would come in the way of the next one that is let through. */
+  forget() {
+    this.waiting?.giveUp();
+    this.waiting = null;
+  }
+
   /** Somebody wants a song and does not get it. */
   get isWaiting(): boolean {
     return this.waiting !== null;
@@ -51,8 +57,7 @@ export class HeldSource implements TrackSource {
   /** While nothing is held, the promise is that of the source itself, so nobody can tell the difference. */
   read(trackId: string): Promise<TrackFile> {
     // Only the latest call matters.
-    this.waiting?.giveUp();
-    this.waiting = null;
+    this.forget();
     if (this.left > 0) return this.pass(trackId);
     return new Promise<void>((go, reject) => {
       const giveUp = () => reject(new SourceUnreachable('Another song is wanted'));
@@ -267,7 +272,11 @@ export class Booth implements Runner, Board {
     const wish = this.shownWish(songs.wish);
     // Until the Mac has said whether it has loops, nobody can tell what a start would play.
     if (!this.pack && wish === songs.wish) return songs;
-    if (!this.pack) return { ...songs, wish, canStart: false, message: songs.message ?? LOADING };
+    if (!this.pack) {
+      const offline = songs.offline || this.shelf.isAway;
+      const message = songs.message ?? (offline ? LOST : LOADING);
+      return { ...songs, wish, offline, message, canStart: false };
+    }
     const { jam } = this;
     if (!this.remixes) {
       if (!jam) return { ...songs, wish };
@@ -376,7 +385,16 @@ export class Booth implements Runner, Board {
   private direct() {
     const { session, held } = this.parts;
     this.takePack();
-    if (!this.pack) return;
+    if (this.pack) this.bringTheChosen();
+    // Also when the loops are gone from the Mac while the first song waits for them to end.
+    const isRoom = !this.isLive && !this.jam && !this.isRinging && this.shelf.isEmpty;
+    if (isRoom) held.release();
+    // The first song did not play, so another one may come in its place.
+    else if (held.isWaiting && session.view().phase === 'ANALYZING') held.hold(1);
+  }
+
+  private bringTheChosen() {
+    const { session } = this;
     if (this.trouble && this.nowS() >= this.trouble.untilS) this.trouble = null;
     if (this.remixes) this.jam ??= this.newJam();
     const { paused } = session.view();
@@ -386,10 +404,12 @@ export class Booth implements Runner, Board {
     const { mayDecode } = this.shelf;
     this.shelf.mayDecode = session.songsHeld < 2 && !this.isRinging;
     if (this.shelf.mayDecode && !mayDecode) this.shelf.work();
-    const isRoom = !this.remixes && !this.jam && !this.isRinging && this.shelf.isEmpty;
-    if (isRoom) held.release();
-    // The first song did not play, so another one may come in its place.
-    else if (held.isWaiting && session.view().phase === 'ANALYZING') held.hold(1);
+  }
+
+  private async leaveSongs(): Promise<void> {
+    const gone = this.session.leave();
+    this.parts.held.forget();
+    await gone;
   }
 
   private bringLoops(jam: Jam) {
@@ -397,7 +417,7 @@ export class Booth implements Runner, Board {
     const { phase, live } = session.view();
     if (jam.phase === 'playing') {
       // They changed their mind before the first song was there.
-      if (phase !== 'IDLE') void session.leave();
+      if (phase !== 'IDLE') void this.leaveSongs();
       this.isHandingOver = false;
       return;
     }
@@ -407,7 +427,9 @@ export class Booth implements Runner, Board {
       session.holdBuild(false);
       if (live && !session.canLeave) return;
       this.fadeFromS = live ? this.nowS() : null;
-      void session.leave().then(() => this.act());
+      // What went wrong earlier says nothing about these loops, and nobody could tap again before the music stops.
+      this.shelf.forgive();
+      void this.leaveSongs().then(() => this.act());
       this.open(jam);
     }
     if (jam.phase === 'opening') this.begin(jam);

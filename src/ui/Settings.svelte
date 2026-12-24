@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Leaving } from '../core/deck.ts';
-  import type { PlayerReport } from '../core/jam/ports.ts';
+  import type { JamReport } from '../app/jam-view.ts';
   import Choices from './Choices.svelte';
   import FigureChoice from './FigureChoice.svelte';
   import Help from './Help.svelte';
@@ -15,7 +15,7 @@
     figure: ChosenFigure | null;
     onfigure: (figure: ChosenFigure) => void;
     /** How the live Remixer is doing on this phone. Null while the other DJ plays. */
-    report: PlayerReport | null;
+    report: JamReport | null;
   }
   const { leaving, onleaving, figure, onfigure, report }: Props = $props();
 </script>

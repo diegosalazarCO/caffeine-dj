@@ -120,7 +120,6 @@ it('schedules nothing for a score that it has already, whatever its line', async
   expect(strips[0]!.followed).toBe(followed);
   expect(setBeat).toHaveBeenCalledOnce();
   expect(rig.report.late).toBe(0);
-  expect(rig.report.longestWaitS).toBeCloseTo(1 + (3 * BEAT) / SAMPLE_RATE, 4);
 });
 
 it('counts once what is not there or comes too late, and plays it as soon as it can', async () => {
@@ -187,7 +186,7 @@ it('lets the next evening begin while the last one still rings', async () => {
   await rig.load(loop('b'), fileOf(loop('b')));
   rig.play(score([clip('band', 'a', 9), clip('drums', 'b', 9)], 9));
   // The new evening has nothing of the old one.
-  expect(rig.report).toMatchObject({ late: 1, longestWaitS: 0 });
+  expect(rig.report).toMatchObject({ late: 1 });
   expect(sources).toHaveLength(2);
   expect(strips.map(({ isConnected }) => isConnected)).toEqual([true, true]);
   clock.arrive();
@@ -202,4 +201,34 @@ it('has nothing to say goodbye to before the first score', async () => {
   rig.play(score([clip('band', 'a')]));
   expect(rig.report.late).toBe(1);
   expect(strips).toEqual([]);
+});
+
+it('tells the echo each tempo once, and again where a change comes earlier or not at all', async () => {
+  const { rig, at } = openRig();
+  await rig.load(loop('a'), fileOf(loop('a')));
+  const first = { beat: 0, frame: SAMPLE_RATE, room: 'fast' } as const;
+  const change = (beat: number) =>
+    ({ beat, frame: SAMPLE_RATE + beat * BEAT, room: 'slow' }) as const;
+  const play = (from: number, tempo: Score['tempo']) => {
+    setBeat.mockClear();
+    rig.play({ ...score([clip('band', 'a')], from), tempo });
+    return setBeat.mock.calls.map(([beatS, atS]) => [
+      beatS === BEAT / SAMPLE_RATE ? 'fast' : 'slow',
+      Math.round((atS * SAMPLE_RATE - SAMPLE_RATE) / BEAT),
+    ]);
+  };
+  const [fast, slow] = ['fast', 'slow'];
+  expect(play(0, [first])).toEqual([[fast, 0]]);
+  at(2);
+  expect(play(3, [first, change(8)])).toEqual([[slow, 8]]);
+  expect(play(3, [first, change(8)])).toEqual([]);
+  // Earlier: what was told for later is taken back with it, so that is told again.
+  expect(play(3, [first, change(6)])).toEqual([
+    [slow, 6],
+    [slow, 8],
+  ]);
+  expect(play(3, [first])).toEqual([
+    [fast, 6],
+    [fast, 8],
+  ]);
 });

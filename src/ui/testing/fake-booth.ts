@@ -268,7 +268,11 @@ export class FakeBooth implements Runner, Board {
       ![live, next].some((one) => one?.style === visitor.style);
     return {
       layers,
-      places: STYLES.map((style) => ({ style, state: this.placeOf(style, live, next) })),
+      places: STYLES.map((style) => {
+        const state = this.placeOf(style, live, next);
+        const isAsked = this.phase !== 'playing' || this.isTapped || state === 'loading';
+        return { style, state, mine: isAsked && (state === 'coming' || state === 'loading') };
+      }),
       guest: isGuest
         ? { style: visitor.style, barsLeft: Math.ceil((leaves - this.beat) / BAR_BEATS) }
         : null,
