@@ -1,5 +1,4 @@
 // The one analyser, for the Mac and the scripts, so that a track has the same beat everywhere.
-import { attackCurve } from './analysis/attacks.ts';
 import { barLevels } from './analysis/bar-levels.ts';
 import type { Senses } from './analysis/bars.ts';
 import { findCues, firstLine, MIX_BARS } from './analysis/cues.ts';
@@ -38,7 +37,7 @@ export function analyseMusic(mono: Float32Array): MusicFacts {
   const musicEndS = endOfMusic(heard, mono.length / ANALYSIS_RATE);
   const senses: Senses = { heard, onsets: findOnsets(heard), harmony: hearHarmony(mono) };
   const key = findKey(senses.harmony);
-  const found = findRhythm(senses, attackCurve(mono), musicEndS);
+  const found = findRhythm(senses, mono, musicEndS);
   if (!found) return { musicEndS, ...(key && { key }), grid: NO_BEAT };
   const rhythm = fromBar(firstLine(barsOf(found), senses), found);
   const cues = findCues(barsOf(rhythm), senses, (from, to) => clearnessOf(rhythm, from, to));
@@ -74,12 +73,12 @@ function confidenceOf(rhythm: Rhythm, { mixInBar = 0, mixOutBar }: Cues): number
 }
 
 function gridOf(rhythm: Rhythm, cues: Cues): BeatGrid {
-  const { beatsS, fixed, beatsPerBar, feel } = rhythm;
+  const { beatsS, fixed, slips, beatsPerBar, feel } = rhythm;
   // The first beat can fall a hair before the file.
   const firstDownbeatS = Math.max(0, beatsS[0]!);
   const rest = { confidence: confidenceOf(rhythm, cues), beatsPerBar, feel };
-  if (fixed) return { bpm: fixed.bpm, firstDownbeatS, ...rest };
+  if (fixed && !slips) return { bpm: fixed.bpm, firstDownbeatS, ...rest };
   const map = beatsS.map((atS) => roundTo(Math.max(0, atS), 3));
   const bpm = (60 * (map.length - 1)) / (map.at(-1)! - map[0]!);
-  return { bpm, firstDownbeatS: map[0]!, ...rest, beatsS: map };
+  return { bpm, firstDownbeatS: map[0]!, ...rest, beatsS: map, ...(slips && { byMachine: true }) };
 }

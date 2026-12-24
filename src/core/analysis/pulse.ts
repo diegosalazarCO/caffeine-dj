@@ -13,6 +13,8 @@ export interface Pulse {
   readonly beatsS: readonly number[];
   /** Left out when the tempo wanders. */
   readonly fixed?: FixedTempo;
+  /** The tempo is fixed, but the song leaves its grid somewhere, so only a map can follow. */
+  readonly slips?: true;
 }
 
 /** Beats around each beat that help to place it. */
@@ -24,7 +26,7 @@ const PHRASE = 24;
 const SPEEDS = 300;
 const SPEED_STEP = 0.00004;
 /** Music starts on its first beat as a rule, and encoders put it a hair before the file. */
-const BEFORE_FILE_S = 0.005;
+export const BEFORE_FILE_S = 0.005;
 
 /** Finds the rough beats at some tempo, in seconds. */
 export type BeatTracker = (bpmAt: (atS: number) => number) => number[];
@@ -52,9 +54,11 @@ function usualTempo(beatsS: readonly number[]): (atS: number) => number {
 }
 
 /** The pulse on the other side of every beat. */
-export function offBeatsOf({ beatsS, fixed }: Pulse, attacks: Float32Array, endS: number): Pulse {
-  if (fixed) return steadyPulse({ ...fixed, beatS: fixed.beatS + 30 / fixed.bpm }, endS);
+export function offBeatsOf(pulse: Pulse, attacks: Float32Array, endS: number): Pulse {
+  const { beatsS, fixed, slips } = pulse;
+  if (fixed && !slips) return steadyPulse({ ...fixed, beatS: fixed.beatS + 30 / fixed.bpm }, endS);
   const between = beatsS.slice(1).map((atS, i) => (beatsS[i]! + atS) / 2);
+  if (slips) return { ...pulse, beatsS: between };
   return { beatsS: extend(settle(attacks, between), endS) };
 }
 

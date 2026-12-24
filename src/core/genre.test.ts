@@ -16,8 +16,11 @@ it('tells cumbia from reggaeton by who keeps the beat, people or a machine', () 
     ...{ heavy: 0.32, mellow: 0.55, soulful: 0.83, indie: 0.45 },
   };
   expect(genreOf(steadyTrack(95, { sound }))).toBe('urban');
+  const played = steadyTrack(95, { sound, beatsS: [0, 0.63] });
   // A phone gets no beat map, but it gets the answer.
-  expect(profileOf(steadyTrack(95, { sound, beatsS: [0, 0.63] })).genre).toBe('cumbia');
+  expect(profileOf(played).genre).toBe('cumbia');
+  // A machine with a cut in it needs a map too.
+  expect(genreOf({ sound, grid: { ...played.grid, byMachine: true } })).toBe('urban');
 });
 
 it('does not guess about a song that nobody has listened to', () => {

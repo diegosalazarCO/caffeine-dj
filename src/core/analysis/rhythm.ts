@@ -2,17 +2,16 @@
 import { movingMean } from '../lib/signal.ts';
 import { mean } from '../lib/stats.ts';
 import type { BeatsPerBar, Feel } from '../track.ts';
+import { attackCurve, strokeCurve } from './attacks.ts';
 import { findBars, halfBeatsOf, metreOf, repetition, type HalfBeats, type Senses } from './bars.ts';
 import { trackBeats } from './beats.ts';
 import { frameAt, startOfMusic } from './hearing.ts';
-import { findPulse, offBeatsOf, type BeatTracker, type FixedTempo, type Pulse } from './pulse.ts';
+import { findPulse, offBeatsOf, type BeatTracker, type Pulse } from './pulse.ts';
+import { ontoStrokes } from './slips.ts';
 import { tempoCurves } from './tempo.ts';
 
-export interface Rhythm {
-  /** All beats from the first downbeat on. */
-  readonly beatsS: readonly number[];
-  /** Left out when the tempo wanders. */
-  readonly fixed?: FixedTempo;
+/** The pulse from the first downbeat on. */
+export interface Rhythm extends Pulse {
   readonly beatsPerBar: BeatsPerBar;
   readonly feel: Feel;
   /** 0 to 1. At 0.5 a grid is more often right than wrong. That of a map holds for its clear parts. */
@@ -32,12 +31,16 @@ const ALMOST_NOTHING = 0.02;
 const AROUND = 8;
 
 /** Null where there is not enough music to tell. */
-export function findRhythm(senses: Senses, attacks: Float32Array, endS: number): Rhythm | null {
+export function findRhythm(senses: Senses, mono: Float32Array, endS: number): Rhythm | null {
+  const attacks = attackCurve(mono);
   const reading = bestReading(senses, attacks, endS);
   if (!reading) return null;
-  const { half, support, beatsPerBar } = reading;
+  const { support, beatsPerBar } = reading;
+  const placed = ontoStrokes(reading.pulse, strokeCurve(mono, attacks));
+  // Beats that moved can show other bars.
+  const half = placed === reading.pulse ? reading.half : halfBeatsOf(placed.beatsS, senses);
   const { offset, onBeat } = findBars(half, beatsPerBar, startOfMusic(senses.heard));
-  const pulse = offset % 2 ? offBeatsOf(reading.pulse, attacks, endS) : reading.pulse;
+  const pulse = offset % 2 ? offBeatsOf(placed, attacks, endS) : placed;
   const oneS = half.timesS[offset]!;
   const one = pulse.beatsS.findIndex((atS, i) => nearer(oneS, atS, pulse.beatsS[i + 1]));
   const beatsS = pulse.beatsS.slice(one % beatsPerBar);

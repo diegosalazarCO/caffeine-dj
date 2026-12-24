@@ -41,8 +41,8 @@ export function beatErrors(file: string, track: TrackAnalysis, windowS = 30): Be
   });
 }
 
-/** For every millisecond, how much louder it gets there. Peaks exactly on a click. */
-function energyRise(samples: Float32Array): Float64Array {
+/** For every millisecond of sound at 48 kHz, how much louder it gets there. Peaks exactly on a click. */
+export function energyRise(samples: Float32Array): Float64Array {
   // The difference between neighbours is mostly treble, where attacks are sharp and basslines are not.
   const energyUpTo = new Float64Array(Math.floor(samples.length / HOP) + 1);
   for (let ms = 1; ms < energyUpTo.length; ms++) {
