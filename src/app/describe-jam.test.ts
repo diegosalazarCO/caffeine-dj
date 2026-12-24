@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakePack } from '../core/jam/fake-pack.ts';
-import type { Chapter, Hand, JamState, Phrase, PhraseKind } from '../core/jam/jam.ts';
+import type { Chapter, Hand, JamState, NextChapter, Phrase, PhraseKind } from '../core/jam/jam.ts';
 import { STYLES, type Loop, type PadLayer, type SoundId, type StyleId } from '../core/jam/loops.ts';
 import { frameOf, type Beat, type Clip, type Stretch } from '../core/jam/score.ts';
 import { describeBeforeStart, describeJam, describeJamMoment } from './describe-jam.ts';
@@ -57,10 +57,19 @@ const band = (hand: Hand, from: Beat, to: Beat | null = null): Clip[] => [
 /** The first beat is heard after one second, in the fast room. */
 const FAST: readonly Stretch[] = [{ beat: 0, frame: 48_000, room: 'fast' }];
 const opening = chapter({ style: 'rock', hand: rock });
+const upNext = (style: StyleId, hand: Hand, from: Beat): NextChapter => ({
+  ...{ style, hand, from, way: null, tapped: false },
+});
 const jam = (change: Partial<JamState> = {}): JamState => ({
   ...{ pack, seed: 1, nights: [], taps: 0, tempo: FAST, holds: [], gestures: [], writtenTo: 64 },
   chapters: [opening],
-  next: { style: 'metal', from: 160, hand: metal },
+  next: upNext('metal', metal, 160),
+  places: new Map<StyleId, Hand>([
+    ['rock', rock],
+    ['metal', metal],
+    ['cumbia', cumbia],
+  ]),
+  ...{ waiting: [], lines: [] },
   clips: band(rock, 0),
   ...change,
 });
@@ -136,7 +145,7 @@ describe('a change of style', () => {
   const carry = chapter({
     ...{ number: 1, style: 'metal', hand: metal, way: 'carry', from: 160, turn: [160, 192] },
   });
-  const changing = jam({ chapters: [opening, carry], next: { ...jam().next!, from: 400 } });
+  const changing = jam({ chapters: [opening, carry], next: upNext('rock', rock, 400) });
 
   it('is announced 4 bars before', () => {
     expect(moment(changing, 143)).toMatchObject({ phase: 'CRUISING', message: null, mix: null });
@@ -188,7 +197,11 @@ describe('a change of style', () => {
     const hinge = chapter({
       ...{ number: 1, style: 'cumbia', hand: cumbia, way: 'hinge', from: 160, turn: [152, 160] },
     });
-    const state = jam({ chapters: [opening, hinge], tempo: [...FAST, slow], next: null });
+    const state = jam({
+      chapters: [opening, hinge],
+      tempo: [...FAST, slow],
+      next: upNext('rock', rock, 400),
+    });
     expect(moment(state, 156)).toMatchObject({
       ...{ phase: 'TRANSITIONING', locked: false, bpm: expect.closeTo(138.889, 3) },
       next: { beat: -4, positionS: 0 },
@@ -196,9 +209,7 @@ describe('a change of style', () => {
     const view = moment(state, 170);
     expect(view).toMatchObject({ phase: 'CRUISING', bpm: expect.closeTo(104.167, 3) });
     expect(view.live).toMatchObject({ beat: 10, positionS: expect.closeTo(5.76, 6) });
-    // Nobody has planned anything after it.
-    expect(view.next).toBeNull();
-    expect(view.canMixNext).toBe(false);
+    expect(view.next!.track.id).toBe('jam-2');
   });
 });
 
@@ -240,19 +251,16 @@ describe('the pads of the layers', () => {
   });
 
   it('show what the listener holds, and what is still on its way', () => {
-    const [, other] = rock.drums;
     const state = jam({
-      holds: [
-        { layer: 'bass', sound: null, until: 100 },
-        { layer: 'voice', sound: voice, until: 64 },
-      ],
+      holds: [{ layer: 'bass', sound: null, until: 100 }],
+      waiting: [{ tap: { type: 'loop', sound: voice }, sounds: [voice] }],
       clips: band(rock, 0).filter((each) => each.layer !== 'bass'),
     });
-    const ready = new Set([...everything].filter((id) => id !== voice && id !== other));
+    const ready = new Set([...everything].filter((id) => id !== voice));
     expect(layer(state, 40, 'bass')).toMatchObject({ state: 'out', mine: true });
-    expect(layer(state, 40, 'voice', ready)).toMatchObject({
-      ...{ state: 'loading', mine: true, style: 'rock' },
-    });
+    expect(layer(state, 40, 'voice', ready)).toMatchObject({ state: 'loading', style: 'rock' });
+    const tapped = jam({ waiting: [{ tap: { type: 'layer', layer: 'riff' }, sounds: [voice] }] });
+    expect(layer(tapped, 8, 'riff', ready).state).toBe('loading');
     expect(layer(state, 101, 'bass').mine).toBe(false);
   });
 
@@ -288,13 +296,19 @@ describe('the pads of the styles', () => {
     const coming = chapter({
       ...{ number: 1, style: 'metal', hand: metal, way: 'carry', from: 160, turn: [160, 192] },
     });
-    const planned = jam({ chapters: [opening, coming], next: null });
+    const planned = jam({ chapters: [opening, coming], next: upNext('cumbia', cumbia, 400) });
     expect(states(planned, 100).metal).toBe('next');
     expect(states(planned, 150).metal).toBe('coming');
     expect(states(planned, 170)).toMatchObject({ rock: 'here', metal: 'coming' });
-    expect(states(planned, 192)).toMatchObject({ rock: 'away', metal: 'here' });
+    expect(states(planned, 192)).toMatchObject({ rock: 'away', metal: 'here', cumbia: 'next' });
     const tapped = jam({ chapters: [opening, { ...coming, tapped: true }] });
     expect(states(tapped, 100).metal).toBe('coming');
+  });
+
+  it('say which one waits for its first loops', () => {
+    const tap = { type: 'style', style: 'cumbia' } as const;
+    const state = jam({ waiting: [{ tap, sounds: cumbia.drums }] });
+    expect(states(state, 8)).toMatchObject({ cumbia: 'loading', metal: 'next' });
   });
 
   it('say which one the pack has too little of', () => {

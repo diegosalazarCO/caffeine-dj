@@ -7,6 +7,7 @@ import {
   type Happening,
   type SetOptions,
 } from '../core/conductor.ts';
+import { canFade } from '../core/conductor/leave.ts';
 import { memory } from '../core/conductor/state.ts';
 import type { DeckId, Leaving } from '../core/deck.ts';
 import { PHRASE_BARS, wholeBars } from '../core/grid.ts';
@@ -279,12 +280,12 @@ export class Session {
   }
 
   /**
-   * False while nobody could take over without a gap: a song that is being unpacked cannot be stopped, and neither can our
-   * own band.
+   * False while nobody could take over without a gap: a song that is being unpacked cannot be stopped, and neither can the
+   * end of a mix that comes in a moment.
    */
   get canLeave(): boolean {
     const { state } = this;
-    if ('mix' in state) return !state.mix.plan.drums;
+    if ('mix' in state) return canFade(state.mix, this.ports.mixer.nowS());
     return !('next' in state && state.next.status === 'loading' && this.songsHeld === 2);
   }
 

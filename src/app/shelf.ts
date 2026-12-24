@@ -36,6 +36,7 @@ export class Shelf {
   isAway = false;
   private readonly player: LoopPlayer;
   private readonly source: LoopSource;
+  private readonly onDecoded: () => void;
   private sounds: ReadonlyMap<SoundId, Sound> = new Map();
   private needs: Needs = { keeps: [], wants: [], played: [] };
   /** The oldest first, as in `decoded`. */
@@ -60,9 +61,11 @@ export class Shelf {
   private readySounds: ReadonlySet<SoundId> | null = null;
   private atHandSounds: ReadonlySet<SoundId> | null = null;
 
-  constructor(player: LoopPlayer, source: LoopSource) {
+  /** `onDecoded` is called after each loop, for whoever cannot wait for the next tick. */
+  constructor(player: LoopPlayer, source: LoopSource, onDecoded: () => void = () => {}) {
     this.player = player;
     this.source = source;
+    this.onDecoded = onDecoded;
   }
 
   /** From now on these are the loops there are. Files of another pack can stay, as their ids say what is in them. */
@@ -254,6 +257,7 @@ export class Shelf {
     this.decoding.delete(id);
     this.forget();
     this.work();
+    this.onDecoded();
   }
 
   private playing(): readonly SoundId[] {
