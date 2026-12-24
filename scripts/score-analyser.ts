@@ -42,38 +42,51 @@ function analyseFile(file: string): Answer {
   }
 }
 
-/** Answers in the order of the songs, `jobs` of them at a time. */
-export async function scoreSongs(
-  truths: readonly Truth[],
-  jobs: number,
+/** Answers in the order of the questions, from `jobs` workers that run `program` and answer each message with one. */
+export async function askWorkers<Question, Answer>(
+  { program, name, jobs }: { program: string; name: string; jobs: number },
+  questions: readonly Question[],
   onProgress = (_done: number) => {},
-): Promise<Result[]> {
-  const results: Result[] = [];
+): Promise<Answer[]> {
+  const answers: Answer[] = [];
   let next = 0;
   let done = 0;
   const work = () =>
     new Promise<void>((resolve, reject) => {
-      const worker = new Worker(new URL(import.meta.url), { workerData: WORKER });
+      const worker = new Worker(new URL(program), { workerData: name });
       let index: number;
       const proceed = () => {
         index = next++;
-        if (index < truths.length) worker.postMessage(truths[index]!.file);
+        if (index < questions.length) worker.postMessage(questions[index]);
         else void worker.terminate().then(() => resolve());
       };
       worker.on('error', reject);
       worker.on('message', (answer: Answer) => {
-        const truth = truths[index]!;
-        results[index] =
-          'failure' in answer
-            ? { truth, ...answer }
-            : { truth, ...answer, score: scoreFacts(truth, answer.facts, answer.durationS) };
+        answers[index] = answer;
         onProgress(++done);
         proceed();
       });
       proceed();
     });
-  await Promise.all(Array.from({ length: Math.min(jobs, truths.length) }, work));
-  return results;
+  await Promise.all(Array.from({ length: Math.min(jobs, questions.length) }, work));
+  return answers;
+}
+
+export async function scoreSongs(
+  truths: readonly Truth[],
+  jobs: number,
+  onProgress?: (done: number) => void,
+): Promise<Result[]> {
+  const answers = await askWorkers<string, Answer>(
+    { program: import.meta.url, name: WORKER, jobs },
+    truths.map(({ file }) => file),
+    onProgress,
+  );
+  return answers.map((answer, i) => {
+    const truth = truths[i]!;
+    if ('failure' in answer) return { truth, ...answer };
+    return { truth, ...answer, score: scoreFacts(truth, answer.facts, answer.durationS) };
+  });
 }
 
 function printTable(rows: readonly (readonly string[])[]): void {

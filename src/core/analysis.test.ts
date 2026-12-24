@@ -169,6 +169,15 @@ describe('music played by people', () => {
     expect(confidenceWith([0.5, 1.5, 2.5, 3.5])).toBeLessThan(0.8 * confidenceWith([0, 1, 2, 3]));
   });
 
+  it('trusts a band that ends its song without drums, and leaves before nobody can be sure', () => {
+    const drummer = { wander: 0.015, looseS: 0.005, bars: 64 };
+    const beatsS = playedTrack(118, seededRandom(3), drummer).grid.beatsS!;
+    const sections = [{ bars: 52 }, { bars: 12, drums: false, bass: false, chords: false }];
+    const facts = analyse('pop', beatsS, { sections });
+    expect(hasClearBeat(facts)).toBe(true);
+    expect(facts.cues).toEqual({ mixInBar: 0, mixOutBar: 32, outroBar: 52, clearUntilBar: 48 });
+  });
+
   it('follows a band into a faster second half', () => {
     const slow = steadyBeats(100, 12);
     const beatsS = [...slow, ...steadyBeats(108, 12, { from: slow.at(-1)! }).slice(1)];
@@ -217,16 +226,21 @@ describe('everything else', () => {
     expect(analyseMusic(mono.map((sample) => gain * sample))).toEqual(analyseMusic(mono));
   });
 
-  const beatsS = steadyBeats(130, 40, { from: 0.3 });
+  const beatsS = steadyBeats(130, 42, { from: 0.3 });
   const sections = [
-    { bars: 8, drums: false, bass: false, gain: 0.5 },
+    { bars: 2 + 8, drums: false, bass: false, gain: 0.5 },
     { bars: 24 },
     { bars: 8, drums: false, bass: false, gain: 0.3 },
   ];
   const facts = analyse('house', beatsS, { sections, chords: [0, 3, 4, 0], silenceAfterS: 5 });
 
+  it('counts from the first bar that begins a group of four', () => {
+    expect(facts.grid.firstDownbeatS).toBeCloseTo(beatsS[2 * 4]!, 2);
+  });
+
   it('marks where the beat comes in, the drop, and where to leave before the end thins out', () => {
-    expect(facts.cues).toEqual({ mixInBar: 8, dropBar: 8, liftBars: [8], mixOutBar: 24 });
+    const cues = { mixInBar: 8, dropBar: 8, liftBars: [8], mixOutBar: 24, outroBar: 32 };
+    expect(facts.cues).toEqual(cues);
   });
 
   it('ends the music before the silence', () => {

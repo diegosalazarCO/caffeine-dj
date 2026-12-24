@@ -134,16 +134,6 @@ function fitLine(points: readonly Point[]): { at0: number; slope: number } {
   return { at0: (wy - slope * wx) / (w || 1), slope };
 }
 
-/** How far eight beats get from the usual tempo around them, at the worst place. In beats. */
-export function longestSlide(beatsS: readonly number[]): number {
-  const bpmAt = usualTempo(beatsS);
-  const slides = beatsS.slice(8).map((atS, i) => {
-    const beats = ((atS - beatsS[i]!) * bpmAt(beatsS[i + 4]!)) / 60;
-    return Math.abs(beats - 8);
-  });
-  return Math.max(0, ...slides);
-}
-
 /** The fixed tempo that the most beats agree on. */
 function fixedTempoOf(beatsS: readonly number[]): FixedTempo {
   let { beat, beatS } = commonClock(beatsS);

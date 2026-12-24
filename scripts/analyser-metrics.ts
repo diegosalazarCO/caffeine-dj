@@ -65,12 +65,10 @@ export function scoreFacts(truth: Truth, facts: MusicFacts, durationS: number): 
   const { beatsS, downbeatsS, camelot, musicEndS } = truth;
   const tempo = tempoVerdict(truth, facts);
   const errorsS = beatsS && tempo && beatErrors(beatsS, grid, tempo);
-  const closeS = BEAT_TOLERANCE_S + (truth.toleranceS ?? 0);
-  const hits = errorsS?.filter((errorS) => errorS <= closeS).length ?? 0;
   const octave = tempo === 'exact' || tempo === 'half' || tempo === 'double';
   return {
     ...(!truth.beatless && {
-      usable: octave && (!errorsS || hits >= HIT_SHARE * errorsS.length),
+      usable: octave && (!errorsS || areHit(errorsS, truth.toleranceS)),
     }),
     confidence: grid.confidence,
     problems: findProblems(facts, durationS),
@@ -100,8 +98,14 @@ function tempoVerdict({ bpm, beatsS }: Truth, { grid }: MusicFacts): TempoVerdic
   return (match?.[0] as TempoVerdict | undefined) ?? 'wrong';
 }
 
+/** Whether a grid that is so far from some true beats can be mixed on there. */
+export function areHit(errorsS: readonly number[], toleranceS = 0): boolean {
+  const hits = errorsS.filter((errorS) => errorS <= BEAT_TOLERANCE_S + toleranceS);
+  return hits.length >= HIT_SHARE * errorsS.length;
+}
+
 /** A grid in half time has only every second beat, and is held to the middle between two as well. */
-function beatErrors(
+export function beatErrors(
   beatsS: readonly number[],
   grid: MusicFacts['grid'],
   tempo: TempoVerdict,

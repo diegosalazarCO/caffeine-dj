@@ -1,17 +1,11 @@
 // Puts the pulse together: its tempo, its beats, its bars, and how far to trust them.
-import { mean, quantile, roundTo } from '../lib/stats.ts';
+import { movingMean } from '../lib/signal.ts';
+import { mean } from '../lib/stats.ts';
 import type { BeatsPerBar, Feel } from '../track.ts';
 import { findBars, halfBeatsOf, metreOf, repetition, type HalfBeats, type Senses } from './bars.ts';
 import { trackBeats } from './beats.ts';
 import { frameAt, startOfMusic } from './hearing.ts';
-import {
-  findPulse,
-  longestSlide,
-  offBeatsOf,
-  type BeatTracker,
-  type FixedTempo,
-  type Pulse,
-} from './pulse.ts';
+import { findPulse, offBeatsOf, type BeatTracker, type FixedTempo, type Pulse } from './pulse.ts';
 import { tempoCurves } from './tempo.ts';
 
 export interface Rhythm {
@@ -21,14 +15,21 @@ export interface Rhythm {
   readonly fixed?: FixedTempo;
   readonly beatsPerBar: BeatsPerBar;
   readonly feel: Feel;
-  /** 0 to 1. At 0.5 a grid is more often right than wrong. */
+  /** 0 to 1. At 0.5 a grid is more often right than wrong. That of a map holds for its clear parts. */
   readonly confidence: number;
+  /**
+   * For a map: the share of the beats around each one on which something starts. In a break or an ending without
+   * drums a map only guesses, and can slip by half a beat.
+   */
+  readonly clear?: readonly number[];
 }
 
 /** Fewer beats than this are no evidence. */
 const FEWEST_BEATS = 16;
 /** Strokes as soft as this say nothing. */
 const ALMOST_NOTHING = 0.02;
+/** Beats before and after that say how clear a beat is. */
+const AROUND = 8;
 
 /** Null where there is not enough music to tell. */
 export function findRhythm(senses: Senses, attacks: Float32Array, endS: number): Rhythm | null {
@@ -40,16 +41,14 @@ export function findRhythm(senses: Senses, attacks: Float32Array, endS: number):
   const oneS = half.timesS[offset]!;
   const one = pulse.beatsS.findIndex((atS, i) => nearer(oneS, atS, pulse.beatsS[i + 1]));
   const beatsS = pulse.beatsS.slice(one % beatsPerBar);
+  const hits = hitsOf(beatsS, senses);
   return {
     ...pulse,
     beatsS,
     beatsPerBar,
     feel: feelOf(beatsS, senses),
-    confidence: roundTo(
-      confidenceOf(support, shareOfHits(beatsS, senses), onBeat) *
-        (pulse.fixed ? 1 : consistency(beatsS, senses)),
-      3,
-    ),
+    confidence: confidenceOf(support, mean(hits), onBeat),
+    ...(!pulse.fixed && { clear: [...movingMean(hits, AROUND)] }),
   };
 }
 
@@ -115,28 +114,13 @@ function strongest(beatsS: readonly number[], senses: Senses, places: readonly n
   return Math.max(...places.map((place) => mean(strokesAt(beatsS, senses, place))));
 }
 
-/**
- * A map can slip by half a beat for a while, often in a break. It slides there faster than people change
- * their tempo, or sounds start between its beats, unlike in the rest of the song. From 0 to 1.
- */
-function consistency(beatsS: readonly number[], senses: Senses): number {
-  const stretches: number[] = [];
-  for (let from = 0; from === 0 || from + 8 < beatsS.length; from += 16)
-    stretches.push(standOut(beatsS.slice(from, from + 17), senses, [1 / 2]));
-  const worst = Math.min(...stretches) - quantile(stretches, 0.5);
-  // The weights keep nearly all good maps of songs with known beats above 0.5, and half of the bad ones below.
-  return Math.max(0, 1 - 2 * longestSlide(beatsS)) * (1 + 0.4 * worst);
-}
-
-/** Share of the beats on which more starts than at nearly all places before the next one. */
-function shareOfHits(beatsS: readonly number[], senses: Senses): number {
+/** For each beat 1 if more starts on it than at nearly all places before the next one, or 0. */
+function hitsOf(beatsS: readonly number[], senses: Senses): Float64Array {
   const between = [0.12, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.88].map((place) =>
     strokesAt(beatsS, senses, place),
   );
-  return mean(
-    strokesAt(beatsS, senses, 0).map((stroke, i) =>
-      between.filter((strokes) => strokes[i]! < stroke).length >= 6 ? 1 : 0,
-    ),
+  return Float64Array.from(strokesAt(beatsS, senses, 0), (stroke, i) =>
+    between.filter((strokes) => strokes[i]! < stroke).length >= 6 ? 1 : 0,
   );
 }
 
