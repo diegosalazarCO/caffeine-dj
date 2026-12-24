@@ -7,6 +7,7 @@ import {
   type Happening,
   type SetOptions,
 } from '../core/conductor.ts';
+import { memory } from '../core/conductor/state.ts';
 import type { DeckId, Leaving } from '../core/deck.ts';
 import { PHRASE_BARS, wholeBars } from '../core/grid.ts';
 import { isSame } from '../core/lib/same.ts';
@@ -260,6 +261,36 @@ export class Session {
   releasePad() {
     const { mixer } = this.ports;
     mixer.releasePad(padHomeS(this.state, mixer.nowS()));
+  }
+
+  /**
+   * The other DJ takes over. Fades out for 2 s, forgets the next song and is as before the first start. What was chosen
+   * stays. Resolves when both decks are empty.
+   */
+  async leave(): Promise<void> {
+    // The song that waits is silent, so it goes at once. One that is in a mix fades out with the other.
+    if (this.upcoming) this.evictNext();
+    this.load++;
+    this.retryAtS = Infinity;
+    this.state = initialState(memory(this.state));
+    this.isMakingDo = this.isUnderWay = this.isTurning = this.isAsked = this.isHeldBack = false;
+    this.notify();
+    await this.decks.clear();
+  }
+
+  /**
+   * False while nobody could take over without a gap: a song that is being unpacked cannot be stopped, and neither can our
+   * own band.
+   */
+  get canLeave(): boolean {
+    const { state } = this;
+    if ('mix' in state) return !state.mix.plan.drums;
+    return !('next' in state && state.next.status === 'loading' && this.songsHeld === 2);
+  }
+
+  /** How many songs take memory. */
+  get songsHeld(): number {
+    return this.decks.count;
   }
 
   /** What is heard of each song at this moment. Cheap enough to ask for every frame of the screen. */
