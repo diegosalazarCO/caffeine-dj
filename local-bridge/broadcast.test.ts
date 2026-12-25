@@ -1,9 +1,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { decodeMono } from '../shared/ffmpeg.ts';
+import { decodeMono, startLiveMp3 } from '../shared/ffmpeg.ts';
 import { Broadcast } from './broadcast.ts';
 import { FakeMac } from './testing/fake-mac.ts';
+
+// All of it works as always. Only what it returned can be looked up.
+vi.mock('../shared/ffmpeg.ts', { spy: true });
 
 let mac: FakeMac;
 let broadcast: Broadcast;
@@ -65,4 +68,16 @@ it('gives nothing to somebody without the link, and a new broadcast ends the one
   const second = await broadcast.start();
   expect(second.code).not.toBe(first.code);
   expect(broadcast.add(first.code, 0, Buffer.from('late'))).toBe(false);
+});
+
+it('ends quietly while somebody listens, whatever the encoder still had to say', async () => {
+  const { link } = await broadcast.start();
+  const live = await fetch(`${link}.mp3`);
+  const encoder: ReturnType<typeof startLiveMp3> = vi
+    .mocked(startLiveMp3)
+    .mock.results.at(-1)!.value;
+  broadcast.stop();
+  // Writing to a listener who was told goodbye would end the whole studio, and here the test run.
+  encoder.stdout.emit('data', Buffer.alloc(4000));
+  expect((await live.arrayBuffer()).byteLength).toBe(0);
 });
