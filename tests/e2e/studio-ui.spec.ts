@@ -912,6 +912,19 @@ async function expectBoardToFit(page: Page) {
   expect(Math.min(...((await page.evaluate(FACES)) as number[]))).toBeGreaterThan(4.5);
 }
 
+/** Makes the page as large as each of these, `390x844 844x390`, and looks at it. */
+async function atEach(
+  page: Page,
+  sizes: string,
+  look: (size: { width: number; height: number }) => Promise<unknown>,
+) {
+  for (const size of sizes.split(' ')) {
+    const [width, height] = size.split('x').map(Number) as [number, number];
+    await page.setViewportSize({ width, height });
+    await test.step(size, () => look({ width, height }));
+  }
+}
+
 async function playLive(page: Page, query = '') {
   await open(page, `phone&library=live${query}`);
   await play(page);
@@ -1514,8 +1527,9 @@ for (const [width, height, who] of [
   [390, 844, 'phone'],
   [390, 664, 'phone'],
   [320, 568, 'phone'],
-  // Two rows of genres, and an iPhone whose own bars take their part.
+  // An iPhone whose own bars take their part, and a narrow phone.
   [375, 780, 'phone'],
+  [344, 780, 'phone'],
   [844, 390, 'phone'],
   // Two iPhones held sideways in Safari, whose bars are there as well.
   [844, 340, 'phone'],
@@ -1593,15 +1607,20 @@ test('on every start page each genre has a pad for a thumb, with a name that can
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, 'phone&library=live&missing=salsa');
-  await genre(page, 'Reggaeton').tap();
-  // Upright, then sideways, both with and without the bars of the browser, and a small window.
-  const sizes =
-    '320x568 344x882 360x640 375x553 375x635 390x664 390x699 390x700 430x932 568x320 640x360 667x331 740x360 932x430 1024x600';
-  for (const size of sizes.split(' ')) {
-    const [width, height] = size.split('x').map(Number) as [number, number];
-    await page.setViewportSize({ width, height });
-    await test.step(size, () => expectBoardToFit(page));
+  // Upright, then sideways, both with and without the bars of the browser.
+  const upright =
+    '320x568 344x882 360x640 375x553 375x635 390x664 390x699 390x700 430x932 500x540 580x568';
+  const sideways = '568x320 600x540 640x360 667x331 740x360 932x430 1024x600';
+  // On the Mac something stands below, so there is less room.
+  const windows = '460x568 500x540 500x640 520x568 560x568 580x568 600x500 600x540 600x568 620x568';
+  for (const [who, sizes] of [
+    ['phone', `${upright} ${sideways}`],
+    ['mac', windows],
+  ] as const) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, `${who}&library=live&missing=salsa`);
+    await genre(page, 'Reggaeton').tap();
+    await atEach(page, sizes, () => expectBoardToFit(page));
   }
 });
 
@@ -1634,11 +1653,35 @@ test('in low windows the pads stay as high as a thumb, and nothing lies on them'
   const phones = '844x340 812x325 667x331 568x320 693x300';
   const windows =
     '900x700 960x700 1000x700 1280x700 1440x705 900x720 960x750 900x760 900x799 900x800';
-  for (const size of `${phones} ${windows}`.split(' ')) {
-    const [width, height] = size.split('x').map(Number) as [number, number];
-    await page.setViewportSize({ width, height });
-    await test.step(size, () => expectBoardToFit(page));
+  await atEach(page, `${phones} ${windows}`, async ({ height }) => {
+    await expectBoardToFit(page);
     // Only there is no line left for it.
     await expect(hint).toBeVisible({ visible: height > 300 });
-  }
+  });
+});
+
+test('beside the genres a phone keeps the effect pad, and the first hint lies on none of its words', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await playLive(page);
+  await advance(page, 4.6);
+  const hint = page.getByText('Tap a part to take it out or bring it in.');
+  const effect = page.getByRole('slider');
+  const phones =
+    '320x844 344x772 344x780 360x740 360x760 360x780 375x812 390x760 390x769 390x770 390x844';
+  await atEach(page, phones, async ({ width }) => {
+    await expectBoardToFit(page);
+    await expect(hint).toBeVisible();
+    await expect(effect).toBeVisible();
+    expect((await effect.boundingBox())!.height).toBeGreaterThanOrEqual(100);
+    // There is room for both, but not on the narrowest.
+    await expect(effect.getByText('Thin')).toBeVisible({ visible: width >= 360 });
+  });
+  await part(page, 'Kick').tap();
+  await expect(hint).toBeHidden();
+  await atEach(page, phones, async () => {
+    await expectBoardToFit(page);
+    await expect(effect.getByText('Thin')).toBeVisible();
+  });
 });

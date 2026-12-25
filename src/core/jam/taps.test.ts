@@ -563,6 +563,39 @@ describe('Guest in one genre after the other', () => {
     expect(strangers).toEqual([]);
   });
 
+  it('leaves before its 8 bars are over only where no other one could stay either', () => {
+    const missed: string[] = [];
+    let count = 0;
+    for (const { evening, state } of guestMoments(600, false)) {
+      evening.tap(guestTap);
+      const call = evening.state.asked.find(({ tap }) => tap.type === 'guest');
+      const sound = evening.state.holds.find(({ layer }) => layer === call?.layer)?.sound;
+      if (!call || !sound) continue;
+      const { from } = call;
+      const { bed } = lineAt(state, from);
+      const soon = state.lines.filter((line) => line.from > from && line.from < from + 32);
+      const isNew = (line: (typeof soon)[number]) =>
+        line.bed !== bed && !chapterAt(state, line.from).hand.beds.includes(bed);
+      const second = soon.find(isNew)?.bed;
+      if (!second) continue;
+      count++;
+      const canStay = (id: SoundId) => fitsOver(pack, id, bed) && fitsOver(pack, id, second);
+      if (canStay(sound)) continue;
+      const hosts = hostsOf(chapterAt(state, from).style);
+      const better = [...pack.loops.values()].filter(
+        ({ id, layer, style }) =>
+          (layer === 'voice' || layer === 'riff') &&
+          hosts.includes(style) &&
+          isGuest(state, id, from) &&
+          canStay(id),
+      );
+      if (better.length)
+        missed.push(`${sound} at ${from}: ${better.map(({ id }) => id).join(' ')}`);
+    }
+    expect(count).toBeGreaterThan(20);
+    expect(missed).toEqual([]);
+  });
+
   it.each([
     ['there', false],
     ['away', true],

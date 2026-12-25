@@ -11,6 +11,7 @@ import {
   heardAfter,
   momentOf,
   moments,
+  playing,
   SlowEvening,
   soundsAt,
 } from './fake-moments.ts';
@@ -379,7 +380,9 @@ describe('genres that are locked in', () => {
       const plays = chapterAt(evening.state, beat);
       const style = STYLES[(1 + STYLES.indexOf(plays.style)) % STYLES.length]!;
       const end = endOf(phraseAt(evening.state, beat));
-      if (evening.state.chapters.at(-1) !== plays) continue;
+      // Rounds of Loop come first.
+      if (evening.state.chapters.at(-1) !== plays || againOf(evening.state, moment).rounds)
+        continue;
       evening.tap({ type: 'lock', styles: [style] });
       const { chapters, next } = evening.state;
       const came = [...chapters, next].find((each) => each.from > beat)!;
@@ -454,6 +457,20 @@ describe('genres that are locked in while nothing of them is at hand', () => {
         for (const { style } of coming) expect(style).toBe('house');
         expect(coming[0]!.from - 8).toBeLessThanOrEqual(Math.max(end + 32, beat + 40));
       }
+  });
+
+  it('come after the rounds of Loop that were asked for in the meantime', () => {
+    for (const seed of seeds(8)) {
+      const evening = lockedAway(seed, 30);
+      evening.tap({ type: 'again' });
+      evening.tap({ type: 'again' });
+      const { from } = shownIn(evening);
+      evening.missing = new Set();
+      evening.goOn(0.1, 0.1);
+      expect(againOf(evening.state, momentOf(evening)).rounds).toBe(2);
+      expect(shownIn(evening).style).toBe('house');
+      expect(Math.abs(shownIn(evening).from - from)).toBeLessThanOrEqual(8);
+    }
   });
 });
 
@@ -624,6 +641,63 @@ describe('Loop', () => {
       expect(roundsIn(evening)).toBe(0);
       expect(shownIn(evening).from).toBeLessThanOrEqual(from);
     }
+  });
+
+  it('keeps its rounds when another genre is locked in, which then comes after them', () => {
+    for (const seed of seeds(20)) {
+      const evening = begun(seed);
+      const plays = playing(evening).style;
+      const style = STYLES[(1 + STYLES.indexOf(plays)) % STYLES.length]!;
+      again(evening, 2);
+      const { from } = shownIn(evening);
+      evening.tap({ type: 'lock', styles: [style] });
+      expect(roundsIn(evening)).toBe(2);
+      expect(shownIn(evening).style).toBe(style);
+      // A change of tempo takes two bars of its own.
+      expect(Math.abs(shownIn(evening).from - from)).toBeLessThanOrEqual(8);
+      evening.tap({ type: 'next' });
+      expect(roundsIn(evening)).toBe(0);
+      expect(shownIn(evening).from).toBeLessThan(from - ROUND);
+    }
+  });
+
+  it('takes away the stop that was meant for a cut', () => {
+    let count = 0;
+    for (const seed of seeds(300)) {
+      const evening = begun(seed);
+      const { from } = shownIn(evening);
+      goUpTo(evening, from - 24);
+      const { beat } = momentOf(evening);
+      const last = phraseAt(evening.state, from - 1);
+      if (shownIn(evening).way !== 'cut' || last.ending !== 'stop' || last.from >= from) continue;
+      again(evening);
+      if (nextVariation(evening.state, beat).from !== from + ROUND) continue;
+      expect(phraseAt(evening.state, from - 1).ending).not.toBe('stop');
+      count++;
+    }
+    expect(count).toBeGreaterThan(5);
+  });
+
+  it('cannot be tapped in the moment in which the next variation begins', () => {
+    let count = 0;
+    for (const seed of seeds(40)) {
+      const evening = begun(seed);
+      goUpTo(evening, shownIn(evening).from - 40);
+      const second = evening.state.chapters[1];
+      if (!second) continue;
+      // By the time that the tap counts, it is no longer the next one.
+      goUpTo(evening, second.turn[0]);
+      const { now, beat } = momentOf(evening);
+      expect(now).toBeLessThan(second.turn[0]);
+      if (beat < second.turn[0]) continue;
+      expect(againOf(evening.state, momentOf(evening)).canTap).toBe(false);
+      const { from } = nextVariation(evening.state, beat);
+      again(evening);
+      expect(evening.state.again).toBeNull();
+      expect(nextVariation(evening.state, beat).from).toBe(from);
+      count++;
+    }
+    expect(count).toBeGreaterThan(20);
   });
 
   it('does nothing before the start', () => {

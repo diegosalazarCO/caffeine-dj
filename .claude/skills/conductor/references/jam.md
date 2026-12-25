@@ -74,12 +74,12 @@ phrases, and only what lies behind that line is written anew.
 - `again` is Loop on the screen: the line of the next variation moves by a round of 32 bars, and the DJ goes on with the hand that plays, in new phrases.
   Nothing repeats bar by bar. At most four rounds are ahead (`MOST_ROUNDS`), and the tap after that brings the planned line back. `state.again`
   names the variation by its number, so it means nothing for the ones after it, and `againOf` works out how many rounds are left from the distance to the
-  line. Whatever brings the next one forward ends it. While two variations are mixed, it counts for the one that comes in.
+  line. Mix Next ends it. A lock does not: the genre that is locked in then comes after the rounds. While two variations are mixed, it counts for the one that comes in.
 - A change needs 2 bars of notice (`NOTICE_BEATS`). What comes later than that, or has files that are not decoded, comes 8 bars later.
   A change of tempo that is written already is taken back in its last bar if what follows is not decoded.
 - **What is shown as next can be written already.** `nextVariation(state, beat)` finds it: the first chapter whose turn has not begun, or else `state.next`. Use it for everything
   that is about "the next one", or a tap changes the one after it. `NextChapter.after` keeps what was known to follow, or a live tap would forget what the listener chose.
-- All of this counts before the start too, except `next`. Then the next variation is the one that opens.
+- All of this counts before the start too, except `next` and `again`. Then the next variation is the one that opens.
 - `canSwap`, `canBrowse` and `canHurry` ask the same functions that do the work, so a button and the DJ can never disagree.
 
 ## Live taps

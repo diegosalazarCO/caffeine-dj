@@ -20,7 +20,7 @@ export const isWish = (tap: Tap): tap is Wish => WISHES.has(tap.type);
 
 /** A round is as long as what people know as one part of a dance track: about a minute. */
 export const ROUND_BEATS = 32 * BAR_BEATS;
-/** With four of them a variation lasts up to seven minutes, and its songs are few. */
+/** The songs of a variation are few, and with four rounds ahead it lasts about seven and a half minutes at the slowest tempo. */
 export const MOST_ROUNDS = 4;
 
 /** The first variation whose turn has not begun at this beat. It is shown as the next one, and can still be changed. */
@@ -184,6 +184,8 @@ function withLocked(before: JamState, loops: Loops, moment: Moment): JamState {
   const coming = nextVariation(state, beat);
   const plays = upTo(state, coming).chapters.at(-1)!;
   if (isAllowed(state, plays) || !isAllowed(state, coming)) return state;
+  // Whoever asked for rounds of what plays wants the other genre after them.
+  if (againOf(state, moment).rounds) return state;
   // A tap can have cut the phrase after this one short.
   const end = endOf(phraseAt(state, beat));
   const second =

@@ -325,6 +325,12 @@
       visibility: hidden;
     }
   }
+  /* On a narrow phone the words to try first take four lines, up to the name on the right. */
+  @container (max-height: 130px) and (max-width: 319px) {
+    .optional:has(~ .corner > p:not(.own)) .right {
+      visibility: hidden;
+    }
+  }
   /* Here they take many lines, so they may stand closer to the edge of the screen. */
   @container (max-height: 260px) and (max-width: 540px) {
     .corner {

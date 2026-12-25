@@ -283,12 +283,13 @@ hi-hats and the like as layers of their own, "like Remixlive".
 - **Loop plays the same songs for longer, and not the same bars.** The owner asked to "loop the current pack one or more times". Each tap adds a round of
   32 bars, about a minute, before the next variation comes, up to four. The DJ goes on arranging, with breaks and voices, because the
   same 8 bars for a minute would be the monotony that the owner did not like in the recorded remixes. One more tap after the fourth round lets go, and Mix now
-  ends it as well.
+  ends it as well. A genre that is locked in meanwhile comes after the rounds, because the listener asked for both.
 - **Vallenato and Salsa are genres of their own,** at the 93.75 BPM of Dembow. The owner asked for more Latin music, and about 30 of their vallenatos lie
   between 85 and 103 BPM, too slow for Tropical. The fast ones stay in Tropical. The two are near each other, Cumbia and Tropical,
   but not Dembow: the tempo is the same and the party is not. A genre that the Mac has too few loops of says "None".
-- **Eleven genres lie in twelve places,** 4 by 3, 3 by 4 or 6 by 2, and no pad is lower than 44 px. On a low phone held upright the headline of
-  the start page has one line instead of two when there are two DJs, because a third row of genres needs that room.
+- **Eleven genres lie in twelve places,** 4 by 3, 3 by 4 or 6 by 2, and no pad is lower than 44 px. In a small window they lie in two
+  rows, or the card goes, before a pad becomes lower than that. On a low phone held upright the headline of the start page has one
+  line instead of two when there are two DJs, because a third row of genres needs that room.
 - **A guest that can stay goes before one of another genre.** With three genres in one tempo, the pad could bring a voice of the other genre
   that had to leave after 4 bars, because the chords changed, while one that could stay was there.
 

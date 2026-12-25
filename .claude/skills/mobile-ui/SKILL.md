@@ -199,7 +199,7 @@ While the live Remixer is chosen, `view.jam` is there and `Board.svelte` takes t
 - **What comes next** (`NextCard.svelte`): the genre, in how many bars, back and another one, Mix now, and six parts with their songs. A tap on a part takes
   another song for it. Nothing on this card is heard at once, and "Next, in 6 bars" says so.
 - **Which genres** (`Genres.svelte`): eleven toggles like the moods, with a line in plain words: "Every genre", "Only House", "House and Dembow". In windows
-  lower than 760 px they are in the sheet, behind a button that wears their colours.
+  lower than 760 px, and on pages under 700 px wide lower than 770, they are in the sheet, behind a button that wears their colours.
 - Guest, Drop and Loop sit beside Hold to Build.
 - **Loop** (`againLook`) fills by a quarter for each round that is left and says `×2`. Its key is `L`. On pads up to 56 px wide no plug is shown,
   because nobody could make it out.

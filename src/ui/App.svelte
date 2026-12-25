@@ -56,8 +56,10 @@
   /** Room for the moods on the main screen. The choice of the DJ is above them. */
   const roomyForMoods = new MediaQuery('(min-width: 1100px) and (min-height: 760px)');
   const roomyForBoth = new MediaQuery('(min-width: 1100px) and (min-height: 808px)');
-  /** The same for the genres of the live Remixer, below its other pads. */
-  const roomyForGenres = new MediaQuery('(min-height: 760px)');
+  /** The same for the genres of the live Remixer, below its other pads. On a phone they lie in three rows. */
+  const roomyForGenres = new MediaQuery(
+    '(min-width: 700px) and (min-height: 760px), (min-height: 770px)',
+  );
 
   /** How soon a listing that failed is tried again. */
   const RETRY_MS = 5000;

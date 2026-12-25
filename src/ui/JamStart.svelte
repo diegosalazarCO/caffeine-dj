@@ -61,12 +61,17 @@
       --rows: 4;
     }
   }
-  /* The smallest phone, held sideways. What it opens with is seen as soon as it plays. */
-  @container start (max-width: 519px) and (max-height: 159px) {
+  /* A small window: three rows and the card would need 230 pixels. Six names have room beside each other from 394 on. */
+  @container start (min-width: 394px) and (max-width: 519px) and (max-height: 229px) {
     .start {
       --columns: 6;
       --rows: 2;
-      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    }
+  }
+  /* The smallest phone, held sideways, and other low rooms. What it opens with is seen as soon as it plays. */
+  @container start ((max-width: 393px) and (max-height: 229px)) or ((max-width: 519px) and (max-height: 180px)) {
+    .start {
+      grid-template-rows: minmax(0, 1fr);
     }
     .opens {
       display: none;

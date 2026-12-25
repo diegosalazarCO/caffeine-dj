@@ -304,7 +304,8 @@ describe('syncPlaylist', () => {
     mac.playlist({ title: 'House', tracks: [track('1'), track('2')] });
     const list = '{"title":"House","entries":[{"id":"1","title":"A"},{"id":"2","title":"B"}]}';
     const crash = `echo 'Traceback (most recent call last):' >&2; echo 'S|{"id":"1","title":"A"}'`;
-    mac.install('yt-dlp', `case "$*" in *-J*) echo '${list}' ;; *) ${crash}; exit 1 ;; esac`);
+    // With its spaces, because the name of the folder is random and can hold "-J" too.
+    mac.install('yt-dlp', `case "$*" in *" -J "*) echo '${list}' ;; *) ${crash}; exit 1 ;; esac`);
     const report = await sync();
     expect(report.stopped).toBe('yt-dlp');
     expect(summarise(report.tracks)).toBe('0 added, 2 not reached');
