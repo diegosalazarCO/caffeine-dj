@@ -48,6 +48,7 @@ returns a plan as data. The sound engine plays the plan, and the interface shows
 | `.claude`      | The instructions and roles of the AI agents that built this |
 
 [docs/decisions.md](docs/decisions.md) lists where the result differs from the [first brief](PRD.md), and why.
+[docs/influences.md](docs/influences.md) and [docs/producer.md](docs/producer.md) hold the taste behind it and ideas for what comes next.
 
 ## Music
 

@@ -13,6 +13,8 @@ Pages, and their personal website has a project and a post about it.
   wins. Record your own changes of direction there, with the reason. The owner has asked for creative
   judgement in service of the best result, so propose better ideas instead of following the brief
   literally.
+- `docs/influences.md` is the owner's taste in music and `docs/producer.md` their ideas for making new songs. Read them
+  before you choose sounds, genres or shapes. They are ideas and not decisions.
 - The skills in `.claude/skills/` hold what has been verified for each area. Load the matching one
   before you work there, and correct it when you learn it is wrong.
 
