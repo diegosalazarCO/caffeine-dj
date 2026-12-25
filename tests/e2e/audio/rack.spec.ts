@@ -213,7 +213,9 @@ test('the sounds of our own band are made without holding up a slow phone', asyn
 }, info) => {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  const { longestMs, tookMs } = await page.evaluate(() => globalThis.harness.prepareBand());
+  const { longestMs, tookMs } = await page.evaluate(() =>
+    globalThis.harness.prepareBand(['rock', 'house'], false),
+  );
   report(info, { longestMs, tookMs });
   // At once they take well over a second at this speed.
   expect(longestMs).toBeLessThan(100);

@@ -3,11 +3,17 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { KIT_FILES } from '../src/core/kit-files.ts';
+import { LIBRARIES } from './kit-recipes.ts';
 import { LICENSES } from './licenses.ts';
 
 const DEMO_DIR = 'public/demo-tracks/';
 /** Git keeps every version of a song for ever. A visitor loads one song at a time, so for them only the first one counts. */
 const DEMO_LIMIT_BYTES = 20_000_000;
+/** The recordings of our own band. The owner chose them over computed sounds, see `docs/decisions.md`. */
+const KIT_DIR = 'public/kits/';
+export const KIT_LIMIT_BYTES = 750_000;
+const KITS_LIMIT_BYTES = 4_000_000;
 const AUDIO = /\.(mp3|ogg|oga|opus|m4a|m4b|aac|wav|aiff?|flac|webm|wma)$/i;
 const PRIVATE =
   /(^|\/)(local-crates|DJ-Crates|\.pads(-\d+)?(-new)?)\/|(^|\/)(pack\.json|bpm-cache\.jsonl?|\.playlist\.json|\.download-archive\.txt|\.env[^/]*)$/;
@@ -32,8 +38,8 @@ export function checkGuardrails(root: string): string[] {
     .filter((path) => path && existsSync(join(root, path)));
 
   for (const path of files) {
-    if (AUDIO.test(path) && !path.startsWith(DEMO_DIR))
-      problems.push(`${path}: audio outside ${DEMO_DIR}`);
+    if (AUDIO.test(path) && !path.startsWith(DEMO_DIR) && !path.startsWith(KIT_DIR))
+      problems.push(`${path}: audio outside ${DEMO_DIR} and ${KIT_DIR}`);
     if (PRIVATE.test(path)) problems.push(`${path}: private file must not be in git`);
     if (path.startsWith('.github/workflows/') && DOWNLOADER.test(read(path)))
       problems.push(`${path}: the downloader must never run in GitHub Actions`);
@@ -44,19 +50,34 @@ export function checkGuardrails(root: string): string[] {
       );
   }
 
-  const demo = files.filter((path) => path.startsWith(DEMO_DIR) && AUDIO.test(path));
-  const bytes = demo.reduce((sum, path) => sum + statSync(join(root, path)).size, 0);
-  if (bytes > DEMO_LIMIT_BYTES)
-    problems.push(
-      `${DEMO_DIR}: ${(bytes / 1e6).toFixed(1)} MB is over the ${DEMO_LIMIT_BYTES / 1e6} MB limit`,
-    );
+  const audioIn = (folder: string, limitBytes: number) => {
+    const audio = files.filter((path) => path.startsWith(folder) && AUDIO.test(path));
+    const bytes = audio.reduce((sum, path) => sum + statSync(join(root, path)).size, 0);
+    if (bytes > limitBytes)
+      problems.push(
+        `${folder}: ${(bytes / 1e6).toFixed(1)} MB is over the ${limitBytes / 1e6} MB limit`,
+      );
+    return audio;
+  };
+  const credits = existsSync(join(root, 'CREDITS.md')) ? read('CREDITS.md') : '';
+
+  const kits = audioIn(KIT_DIR, KITS_LIMIT_BYTES);
+  const known = Object.values(KIT_FILES).map(({ file }) => KIT_DIR + file);
+  for (const path of kits)
+    if (!known.includes(path)) problems.push(`${path}: not listed in src/core/kit-files.ts`);
+  if (kits.length) {
+    for (const { repository, title } of Object.values(LIBRARIES))
+      if (!credits.includes(`https://github.com/${repository}`))
+        problems.push(`${KIT_DIR}: ${title} is missing from CREDITS.md`);
+  }
+
+  const demo = audioIn(DEMO_DIR, DEMO_LIMIT_BYTES);
 
   if (demo.length) {
     const manifestPath = 'public/demo-manifest.json';
     const tracks: DemoTrack[] = existsSync(join(root, manifestPath))
       ? JSON.parse(read(manifestPath)).tracks
       : [];
-    const credits = existsSync(join(root, 'CREDITS.md')) ? read('CREDITS.md') : '';
     for (const path of demo) {
       const track = tracks.find((entry) => basename(entry.file) === basename(path));
       if (!track) {

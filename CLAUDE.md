@@ -37,8 +37,9 @@ If `node_modules` is missing or older than `package-lock.json`, run `npm ci --ig
 
 ## Rules that do not bend
 
-- No audio in git except the demo songs in `public/demo-tracks/`. Each has a Creative Commons licence that allows changes
-  (`scripts/licenses.ts`) from whoever made it, and a credit in `CREDITS.md`.
+- No audio in git except the demo songs in `public/demo-tracks/` and the six recordings of our own band in `public/kits/`. Each
+  song has a Creative Commons licence that allows changes (`scripts/licenses.ts`) from whoever made it, and a credit in
+  `CREDITS.md`. The band is made only from sounds under CC0, and they are credited there too.
 - The downloader lives only in `local-bridge/` and runs only on the owner's Mac: never on GitHub
   Pages, in GitHub Actions or in a cloud session.
 - At most two decoded tracks in memory.

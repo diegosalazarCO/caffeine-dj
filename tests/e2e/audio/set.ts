@@ -5,10 +5,14 @@ import { WebMixer } from '../../../src/audio/web-mixer.ts';
 import type { SetOptions as DjOptions } from '../../../src/core/conductor.ts';
 import type { SoundCommand } from '../../../src/core/conductor/state.ts';
 import type { DeckId } from '../../../src/core/deck.ts';
+import type { Genre } from '../../../src/core/genre.ts';
+import type { Plan } from '../../../src/core/plan.ts';
 import type { Mixer, Track } from '../../../src/core/ports.ts';
 import type { TrackAnalysis } from '../../../src/core/track.ts';
 import type { Preset } from '../../../src/core/style.ts';
+import { KitSource } from '../../../src/sources/kit-source.ts';
 import { decksMade } from './made-nodes.ts';
+import { genresIn } from './measure.ts';
 import { perform, type Music } from './tracks.ts';
 
 export const RATE = 48_000;
@@ -42,6 +46,18 @@ export interface SetOptions extends DjOptions {
   readonly gestures?: readonly Gesture[];
   /** Adds what each deck plays before its strip, as channels 3 and 4. */
   readonly bareDecks?: boolean;
+  /** As for `kitsIn`. */
+  readonly kits?: KitFolder;
+  /** What every bridge plays instead of what the DJ has chosen. It has to be as long. */
+  readonly bridge?: Plan;
+}
+
+/** Where the recordings of our own band are: in a folder beside the page, or, with false, nowhere. */
+export type KitFolder = string | false;
+
+/** The site has its recordings right beside the page. In a folder that does not exist, every kit answers 404. */
+export function kitsIn(folder: KitFolder = ''): KitSource | undefined {
+  return folder === false ? undefined : new KitSource(new URL(folder, document.baseURI).href);
 }
 
 /** One line of what happened. */
@@ -63,6 +79,8 @@ export interface SetReport {
   readonly heard: readonly { readonly atS: number; readonly A: number; readonly B: number }[];
   /** Why tracks were skipped, by id. */
   readonly problems: Readonly<Record<string, string>>;
+  /** The files of all recordings that our own band has played. */
+  readonly kits: readonly string[];
   readonly renderS: number;
 }
 
@@ -74,10 +92,17 @@ export class Watched implements Mixer {
   readonly onDeck = new Map<DeckId, ArrayBuffer>();
   readonly titles = new Map<ArrayBuffer, string>();
   private readonly mixer: WebMixer;
+  private readonly bridge: Plan | undefined;
   private readonly busy = new Set<Promise<unknown>>();
+  private wanted: readonly Genre[] = [];
 
-  constructor(mixer: WebMixer) {
+  constructor(mixer: WebMixer, bridge?: Plan) {
     this.mixer = mixer;
+    this.bridge = bridge;
+  }
+
+  get kitsPlayed(): readonly string[] {
+    return this.mixer.kitsPlayed;
   }
 
   nowS = () => this.mixer.nowS();
@@ -90,12 +115,26 @@ export class Watched implements Mixer {
   hear = (deck: DeckId) => this.mixer.hear(deck);
   lagS = () => this.mixer.lagS();
 
-  load(deck: DeckId, file: ArrayBuffer): Promise<void> {
-    this.onDeck.set(deck, file);
-    return this.watch(this.mixer.load(deck, file));
+  prepareBand(genres: readonly Genre[]): Promise<void> {
+    this.wanted = genres;
+    return this.watch(
+      this.mixer.prepareBand(this.bridge && genres.length ? genresIn(this.bridge) : genres),
+    );
   }
 
-  run(command: SoundCommand): void {
+  load(deck: DeckId, file: ArrayBuffer): Promise<void> {
+    this.onDeck.set(deck, file);
+    const loaded = this.watch(this.mixer.load(deck, file));
+    // The mixer does this by itself, but a render would not wait for it.
+    void loaded.then(
+      () => this.prepareBand(this.wanted),
+      () => {},
+    );
+    return loaded;
+  }
+
+  run(planned: SoundCommand): void {
+    const command = this.withBridge(planned);
     this.commands.push(command);
     if (command.type === 'mix') {
       const { plan, startS, endS, outgoing, incoming } = command.mix;
@@ -107,6 +146,12 @@ export class Watched implements Mixer {
       });
     }
     this.mixer.run(command);
+  }
+
+  private withBridge(command: SoundCommand): SoundCommand {
+    if (!this.bridge || command.type !== 'mix' || !command.mix.plan.drums) return command;
+    if (command.mix.plan.beats !== this.bridge.beats) throw new Error('A bridge of another length');
+    return { ...command, mix: { ...command.mix, plan: this.bridge } };
   }
 
   watch<T>(work: Promise<T>): Promise<T> {
@@ -146,9 +191,10 @@ export async function read({ music, url }: SetTrack): Promise<ArrayBuffer> {
 export async function openSession(
   ctx: BaseAudioContext,
   playback: { start(): Promise<void>; pause(): Promise<void> },
-  { tracks, maxSoloBars, leaving, seed, played, preset = 'blend' }: Omit<SetOptions, 'durationS'>,
+  options: Omit<SetOptions, 'durationS'>,
 ) {
-  const mixer = new Watched(new WebMixer(ctx, playback));
+  const { tracks, maxSoloBars, leaving, seed, played, routines, preset = 'blend' } = options;
+  const mixer = new Watched(new WebMixer(ctx, playback, kitsIn(options.kits)), options.bridge);
   const late: { atS: number; arrive: () => void }[] = [];
   const crate = { id: 'set', name: 'Set', keepOrder: true, tracks: tracks as readonly Track[] };
   const session = new Session(
@@ -167,7 +213,7 @@ export async function openSession(
         },
       },
     },
-    { maxSoloBars, preset, seed, ...(leaving && { leaving }), ...(played && { played }) },
+    { maxSoloBars, leaving, seed, played, routines, preset },
   );
   await session.refresh();
   /** Hands over the files that arrive by now. */
@@ -242,6 +288,7 @@ export async function renderSet(
       commands: mixer.commands,
       heard,
       problems: Object.fromEntries(session.view().problems),
+      kits: mixer.kitsPlayed,
       renderS: (performance.now() - startedAt) / 1000,
     },
   };

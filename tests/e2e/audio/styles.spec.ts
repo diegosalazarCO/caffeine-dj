@@ -31,7 +31,7 @@ const firstSeed = (suits: (seed: number) => boolean) => {
 /** Only the DJ itself does this one. */
 const sinking = { live: steady(124), next: noBeat(128) };
 const sinkSeed = firstSeed((seed) => {
-  const habits = { preset: 'auto', seed, played: [] } as const;
+  const habits = { preset: 'auto', seed, played: [], routines: [] } as const;
   return tasteFor(habits, sinking.live, sinking.next).fade === 'sinkFade';
 });
 

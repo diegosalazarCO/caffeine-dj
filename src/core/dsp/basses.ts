@@ -28,6 +28,7 @@ function string({ at, tilt, fall, overtoneFall, drive, level }: StringBass): Voi
   );
   return {
     lengthS: LENGTH_S,
+    hz: BASS_HZ,
     sides: () => (age) => {
       let sum = 0;
       for (let n = 1; n <= OVERTONES; n++)
@@ -42,6 +43,7 @@ export const BASS_VOICES = {
   /** The growl of drum and bass: saws a little out of tune with each other, over a clean low note. */
   growl: {
     lengthS: LENGTH_S,
+    hz: BASS_HZ,
     sides: (sampleRate, side) => {
       const soften = [lowPass(700, sampleRate), lowPass(700, sampleRate)];
       const thin = [highPass(150, sampleRate), highPass(150, sampleRate)];
@@ -62,6 +64,7 @@ export const BASS_VOICES = {
   /** The long low note of a drum machine, bent enough for a phone to play its overtones. */
   sub: {
     lengthS: LENGTH_S,
+    hz: BASS_HZ,
     sides: () => (age) => {
       const note = sine(BASS_HZ * age) * Math.exp(-age * 1.1);
       return 0.85 * Math.tanh(1.7 * note + 0.35 * note * note);
@@ -70,6 +73,7 @@ export const BASS_VOICES = {
   /** The short, soft synthesizer of house. */
   synth: {
     lengthS: LENGTH_S,
+    hz: BASS_HZ,
     sides: (sampleRate) => {
       const soften = [lowPass(420, sampleRate), lowPass(420, sampleRate)];
       return (age) => {

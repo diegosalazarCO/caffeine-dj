@@ -25,7 +25,9 @@ Ears (change nothing, for what moves with the sound)
 | `engine.ts`                                                | Loads the worklets, builds two decks and the rack, once, after the first `resume`                                             |
 | `sound-deck.ts`, `stretch-deck.ts`                         | A deck that survives a broken player, and the player itself                                                                   |
 | `deck-strip.ts`                                            | The lanes of a plan on one deck                                                                                               |
-| `drummer.ts`                                               | Our own band in a bridge, through a third `DeckStrip`. Its sounds, 10 MB, are made in small slices while the first song plays |
+| `drummer.ts`                                               | Our own band in a bridge, through a third `DeckStrip`: which recording a stroke plays, when it starts, and what cuts it short |
+| `band-sounds.ts`                                           | The sounds of the band: two kits of recordings, or computed voices where one is missing. Held only while a bridge may come    |
+| `rounding.ts`                                              | Rounds off the band's peaks behind its strip, or the limiter would pull everything down with every snare                      |
 | `loop-rig.ts`, `evening.ts`, `strand.ts`, `strand-plan.ts` | The loops of the live Remixer, through a `DeckStrip` of their own into the output of the band, see below                      |
 | `master-rack.ts`, `build.ts`, `pad.ts`, `echo.ts`          | What the listener plays with                                                                                                  |
 | `ears.ts`                                                  | How strong each deck is in 32 bands, as the listener hears it with their effects                                              |
@@ -143,22 +145,46 @@ twice that. So:
   lets a second song in only when the loops have gone.
 - Create exactly two decks for the life of the app and reuse them.
 - Refuse files longer than 10 minutes with a friendly message, until there is segmented decoding.
+- Two kits of the band take up to 25 MB. `BandSounds` unpacks them one after the other and starts none while a song is being
+  decoded. One that has begun finishes: about 34 MB more for 0.1 s. The song does not wait for it, because a decoder that
+  hangs would then silence the music.
+- `BandSounds` lets go of its kits when a mix is sent: strokes that are scheduled hold their own buffers. `heldBytes` did not
+  see that a promise kept the whole last kit for ever. The garbage collector did (`keeps nothing in memory` in `band.spec.ts`).
+- When the kits have not come after 3 s, `BandSounds` computes the voices, so that a mix never has to do it while it is being
+  sent: that held the page for 0.2 s. A kit that still arrives takes their place.
+- `Session.leave()` lets go of the kits, so that they are never in memory together with the loops of the live Remixer.
+
+## The kits of the band
+
+`npm run build-kits -- <folder>` makes `public/kits/*.webm` and the table in `src/core/kit-files.ts` from four CC0 libraries.
+`scripts/kit-recipes.ts` says which recording becomes what. The same originals give the same bytes, so a file changes only with
+its recipe. The error for a missing original says where it is. `kit-sources.json` keeps the git hash of each.
+
+- Do not trust the names of notes. VCSL calls middle C "C3", its FM Piano is an octave lower and its Clavisynth an octave higher
+  than their names. The build measures every note and stops if it is more than 40 cents off.
+- A take begins where its `fromS` says, but Chromium starts the decoded file 0.5 ms early, so the player cuts 2 ms before it.
+- `attackS` is where a stroke is felt, not where it begins: the short guiro (`tick`), the harmonica (`reed`) and the shaker
+  grow into the beat for up to 49 ms.
+- A chord or a tune is as loud as the computed voice that plays the same note, because `balance.ts` counts on that. A bass is
+  matched at the pitch of the voice, as the owner heard it. `heardS` in a recipe says how much of a note is compared: about as
+  long as the band holds it, or a sound that rings on, like the bell, comes out too loud.
+- Every version of a kit stays in git for ever. Build into the repo only what will ship.
 
 ## Proving it works
 
 `tests/e2e/audio/` plays the real engine in an `OfflineAudioContext`, from a production build served under
 `/caffeine-dj/`. Its own Vite config keeps the harness out of `dist/`, and the renders stay in `test-results/`.
 
-| File                      | Does                                                                                                          |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `set.ts`                  | Plays a whole set through the real `Session` and `WebMixer`, with gestures, 4x real time                      |
-| `live.ts`                 | The same in real time after a click, with a pause or a broken deck                                            |
-| `tracks.ts`               | Makes the music: every kick is known. `droneHz` makes one endless note, for finding clicks                    |
-| `measure.ts`              | Kick errors, attacks, clicks                                                                                  |
-| `*.spec.ts`               | `deck`, `rack`, `set`, `styles`, `live` and `loops`. Each test leaves its numbers in the report as `measured` |
-| `loops.ts`                | The same for the loops of the live Remixer, with made-up ones                                                 |
-| `jam.ts`, `render-jam.ts` | `npm run render-jam`: a whole evening of the live Remixer with a real pack, see the `listen` skill            |
-| `render-set.ts`           | `npm run render-set -- /tmp/demo.wav --minutes 6`: the real demo as WAV, and its mixes                        |
+| File                      | Does                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `set.ts`                  | Plays a whole set through the real `Session` and `WebMixer`, with gestures, 4x real time                              |
+| `live.ts`                 | The same in real time after a click, with a pause or a broken deck                                                    |
+| `tracks.ts`               | Makes the music: every kick is known. `droneHz` makes one endless note, for finding clicks                            |
+| `measure.ts`              | Kick errors, attacks, clicks                                                                                          |
+| `*.spec.ts`               | `deck`, `rack`, `band`, `set`, `styles`, `live` and `loops`. Each test leaves its numbers in the report as `measured` |
+| `loops.ts`                | The same for the loops of the live Remixer, with made-up ones                                                         |
+| `jam.ts`, `render-jam.ts` | `npm run render-jam`: a whole evening of the live Remixer with a real pack, see the `listen` skill                    |
+| `render-set.ts`           | `npm run render-set -- /tmp/demo.wav --minutes 6`: the real demo as WAV, and its mixes                                |
 
 For each change, extend a test there and hold these:
 
@@ -176,8 +202,15 @@ For each change, extend a test there and hold these:
   attack of a kick measures more than most of them.
 - Every strip holds bass back by 3 ms (the isolator) and the limiter everything by 5 ms. Both decks get the same,
   so only a comparison with the clock has to know.
-- Every groove of the band is as loud as a song, within 1 LU. After changing one, measure it alone, and each layer too: a
-  layer 15 dB below the others is not there.
+- `src/core/bridge/balance.ts` brings each half of a part of the band to one loudness, worked out from `ENERGY` in
+  `levels.ts`, whatever pads are lit, except for the break before a drop, which stays quieter. After changing a voice, `kit.test.ts` says what its `ENERGY` is now.
+- The limiter should take 3 dB at most from the band alone, and more than 1 dB in 2 % of the time at most (`limitedBy` in
+  `measure.ts`). The filters of a strip make peaks 1 to 2 dB taller, so measure behind it. That holds beside songs at -14 LUFS.
+  Beside the loudest ones, at -11, the worst took 3.2 dB, and more than 1 dB in 5 % of its time.
+- Most held chords die away before four beats are over, so they are struck twice. A strum lasts for 2 s and is struck once,
+  unless the window is longer. Silence of more than 0.1 s while the band is alone is a hole. A fill or a stop comes before the turn
+  only where a key is known, because the held chord covers their rests. In 392 bridges with all kinds of keys 9 had such a
+  silence, nearly all of them circles without a key, and the longest took 0.16 s.
 - `render-set --folder` plays the demo and not your folder while there is a `dist/`, which `npm run build` and
   `npm run e2e` leave behind: the server looks there first. Remove `dist/`, and check the names in the list of mixes.
 - `score-mixes` and `render-set` take a free port. With a fixed one, two worktrees that rendered at the same time heard the

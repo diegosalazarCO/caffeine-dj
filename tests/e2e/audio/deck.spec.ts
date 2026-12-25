@@ -132,7 +132,10 @@ test('follows two drummers beat by beat through 129 speeds queued in advance', a
     { deck: 'B', analysis: next },
     {
       line,
-      taste: { mixes: ['blend'], reserve: [], cut: 'brakeCut', fade: 'safeFade' },
+      taste: {
+        ...{ mixes: ['blend'], reserve: [], cut: 'brakeCut', fade: 'safeFade' },
+        band: { seed: 0, routines: [] },
+      },
       maxBars: 16,
     },
   );

@@ -174,19 +174,20 @@ export function initialState({
   preset = 'auto',
   seed = 0,
   played = [],
+  routines = [],
   maxSoloBars = Infinity,
   leaving = 'end',
   lastTouch = null,
 }: SetOptions = {}): Idle {
   return {
     ...{ phase: 'IDLE', reason: 'new' },
-    ...{ preset, seed, played, maxSoloBars, leaving, lastTouch },
+    ...{ preset, seed, played, routines, maxSoloBars, leaving, lastTouch },
   };
 }
 
 export function memory(state: Memory): Memory {
-  const { preset, seed, played, maxSoloBars, leaving, lastTouch } = state;
-  return { preset, seed, played, maxSoloBars, leaving, lastTouch };
+  const { preset, seed, played, routines, maxSoloBars, leaving, lastTouch } = state;
+  return { preset, seed, played, routines, maxSoloBars, leaving, lastTouch };
 }
 
 export function awaitSong(state: Memory, nowS: number): Analyzing {

@@ -1,14 +1,17 @@
 import type { SoundCommand } from '../core/conductor/state.ts';
 import type { DeckId, Segment } from '../core/deck.ts';
+import type { Genre } from '../core/genre.ts';
 import type { LoopPlayer } from '../core/jam/ports.ts';
 import type { DeckStart, Mix } from '../core/plan.ts';
 import {
   SoundNotStarted,
   SourceUnreachable,
   type AnyPiece,
+  type Kits,
   type Mixer,
   type Recorder,
 } from '../core/ports.ts';
+import { BandSounds } from './band-sounds.ts';
 import { clockReaches, clockRuns } from './clock.ts';
 import { createEngine, loadWorklets, type Engine } from './engine.ts';
 import { LoopRig } from './loop-rig.ts';
@@ -30,14 +33,19 @@ export class WebMixer implements Mixer, Recorder {
   readonly loops: LoopPlayer;
   private readonly ctx: BaseAudioContext;
   private readonly playback: Playback;
+  private readonly bandSounds: BandSounds;
   private building: Promise<Engine> | null = null;
   private engine: Engine | null = null;
   private paused = false;
+  /** How many songs are on their way into a deck. */
+  private loading = 0;
 
-  constructor(ctx: BaseAudioContext, playback: Playback) {
+  /** Without `kits` our own band plays computed sounds only. */
+  constructor(ctx: BaseAudioContext, playback: Playback, kits?: Kits) {
     this.ctx = ctx;
     this.playback = playback;
     this.loops = new LoopRig(ctx, () => (this.building ??= this.build()));
+    this.bandSounds = new BandSounds(ctx, kits);
     // Only a head start. If it fails, building the engine tries again and says why.
     loadWorklets(ctx).catch(() => {});
   }
@@ -70,8 +78,15 @@ export class WebMixer implements Mixer, Recorder {
   }
 
   async load(deck: DeckId, file: ArrayBuffer): Promise<void> {
-    const { decks } = await (this.building ??= this.build());
-    await decks[deck].load(file);
+    this.loading++;
+    // Nothing takes more memory than unpacking a song.
+    this.bandSounds.release();
+    try {
+      const { decks } = await (this.building ??= this.build());
+      await decks[deck].load(file);
+    } finally {
+      if (!--this.loading) void this.bandSounds.prepareAgain();
+    }
   }
 
   async unload(deck: DeckId): Promise<void> {
@@ -89,8 +104,6 @@ export class WebMixer implements Mixer, Recorder {
       case 'play': {
         const [first] = command.start.segments;
         this.start(command.start);
-        // From now on there is time for it.
-        void this.engine.drummer.prepare();
         decks[command.start.deck].strip.follow({ fader: [[0, 1, 'step']] }, [first!.atS]);
         return this.followTempo(command.start.deck, first!);
       }
@@ -113,6 +126,15 @@ export class WebMixer implements Mixer, Recorder {
       case 'endBuild':
         return rack.build.end(command.atS);
     }
+  }
+
+  prepareBand(genres: readonly Genre[]): Promise<void> {
+    return this.bandSounds.prepare(genres);
+  }
+
+  /** See `BandSounds`. */
+  get kitsPlayed(): readonly string[] {
+    return this.bandSounds.filesPlayed;
   }
 
   movePad(x: number, y: number): void {
@@ -157,11 +179,13 @@ export class WebMixer implements Mixer, Recorder {
     decks[outgoing].strip.follow(plan.outgoing, beatTimesS, echoS);
     decks[incoming.deck].strip.follow(plan.incoming, beatTimesS);
     if (plan.drums) {
-      drummer.play(plan.drums, beatTimesS);
+      drummer.play(plan.drums, beatTimesS, this.bandSounds);
       // The band changes the tempo as soon as the first song is gone.
       for (let beat = plan.drums.aloneBeats[0]; beat < plan.beats; beat++)
         rack.pad.setBeat(beatTimesS[beat + 1]! - beatTimesS[beat]!, beatTimesS[beat]!);
     }
+    // All strokes are scheduled and hold on to their own sounds. The rest would only take memory.
+    this.bandSounds.release();
     this.followTempo(incoming.deck, { ...incoming.segments.at(-1)!, atS: endS });
   }
 

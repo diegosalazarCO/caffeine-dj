@@ -4,7 +4,7 @@ import { test as base, expect, type TestInfo } from '@playwright/test';
 import { decodeWav, encodeWav } from '../../../shared/wav.ts';
 import { steadyTrack } from '../../../src/core/fake-tracks.ts';
 import type { TrackAnalysis } from '../../../src/core/track.ts';
-import type { DeckOptions, RackOptions, Source } from './harness.ts';
+import type { BandOptions, BandReport, DeckOptions, RackOptions, Source } from './harness.ts';
 import type { SetOptions, SetReport, SetTrack } from './set.ts';
 import type { Music } from './tracks.ts';
 
@@ -16,10 +16,15 @@ export interface Lab {
   deck(options: DeckOptions): Promise<{ channels: Float32Array[]; heldS: number; loadedS: number }>;
   rack(options: RackOptions): Promise<Float32Array[]>;
   /** Also keeps the sound in the test results, for somebody who can hear. */
-  set(
-    name: string,
-    options: SetOptions,
-  ): Promise<SetReport & { channels: Float32Array[]; file: string }>;
+  set(name: string, options: SetOptions): Promise<SetReport & Recording>;
+  /** Our own band alone. Channels 3 and 4 are what the limiter gets. */
+  band(name: string, options: BandOptions): Promise<BandReport & Recording>;
+}
+
+interface Recording {
+  readonly channels: Float32Array[];
+  /** Only the first two of them. */
+  readonly file: string;
 }
 
 export const test = base.extend<{ lab: Lab }>({
@@ -28,23 +33,36 @@ export const test = base.extend<{ lab: Lab }>({
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/caffeine-dj/harness.html');
     await page.waitForFunction(() => 'harness' in globalThis);
+    /** Runs something that ends in a download, and reads that. */
+    const record = async <T>(name: string, work: Promise<T>): Promise<T & Recording> => {
+      const [arrival, result] = await Promise.all([
+        page.waitForEvent('download', { timeout: 0 }),
+        work,
+      ]);
+      await arrival.saveAs(info.outputPath(`${name}-all.wav`));
+      const channels = decodeWav(await readFile(info.outputPath(`${name}-all.wav`)));
+      return { ...result, channels, file: await keep(info, name, channels.slice(0, 2)) };
+    };
     await use({
       samplesOf: (source) => page.evaluate((s) => globalThis.harness.samplesOf(s), source),
       deck: (options) => page.evaluate((o) => globalThis.harness.deck(o), options),
       rack: (options) => page.evaluate((o) => globalThis.harness.rack(o), options),
-      set: async (name, options) => {
-        const [arrival, result] = await Promise.all([
-          page.waitForEvent('download', { timeout: 0 }),
+      set: (name, options) =>
+        record(
+          name,
           page.evaluate(([n, o]) => globalThis.harness.set(n, o), [
             `${name}.wav`,
             options,
           ] as const),
-        ]);
-        await arrival.saveAs(info.outputPath(`${name}-all.wav`));
-        const channels = decodeWav(await readFile(info.outputPath(`${name}-all.wav`)));
-        const file = await keep(info, name, channels.slice(0, 2));
-        return { ...result, channels, file };
-      },
+        ),
+      band: (name, options) =>
+        record(
+          name,
+          page.evaluate(([n, o]) => globalThis.harness.band(n, o), [
+            `${name}.wav`,
+            options,
+          ] as const),
+        ),
     });
     expect(errors).toEqual([]);
   },

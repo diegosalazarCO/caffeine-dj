@@ -29,3 +29,4 @@ pack.json
 *.flac
 *.webm
 !public/demo-tracks/*.webm
+!public/kits/*.webm

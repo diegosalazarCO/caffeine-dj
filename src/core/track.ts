@@ -40,6 +40,8 @@ export interface Sound {
   readonly soulful: number;
   /** Independent bands and singers. */
   readonly indie: number;
+  /** Rap rather than the pop that borrows from it. Left out by an analyser that did not listen for it. */
+  readonly rap?: number;
 }
 
 export interface BeatGrid {

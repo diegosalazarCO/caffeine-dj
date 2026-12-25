@@ -2,6 +2,7 @@
 // say what a listener would hear, and it refuses orders that a real deck could not carry out in time.
 import type { SoundCommand } from './conductor/state.ts';
 import { sourceAt, type DeckId, type Segment } from './deck.ts';
+import type { Genre } from './genre.ts';
 import { laneAt, type Mix } from './plan.ts';
 import type { Mixer } from './ports.ts';
 
@@ -26,6 +27,8 @@ export class FakeMixer implements Mixer {
   readonly loaded = new Set<DeckId>();
   peakLoaded = 0;
   readonly brokenFiles = new Set<ArrayBuffer>();
+  /** What the band was told to get ready for, in order of time. */
+  readonly bands: (readonly Genre[])[] = [];
   /** What `hear` says of each deck. A test sets it. */
   readonly sound: Record<DeckId, Float32Array | null> = { A: null, B: null };
   speakerLagS = 0;
@@ -57,6 +60,10 @@ export class FakeMixer implements Mixer {
 
   async fadeOut(deck: DeckId) {
     this.decks.delete(deck);
+  }
+
+  async prepareBand(genres: readonly Genre[]) {
+    this.bands.push(genres);
   }
 
   movePad() {}

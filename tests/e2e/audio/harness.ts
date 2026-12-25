@@ -1,6 +1,8 @@
 // Runs the real sound engine in a page and hands the samples to the tests. Built by the vite.config.ts
 // next to this file, so it is never part of the site.
 import { encodeWav } from '../../../shared/wav.ts';
+import { BandSounds } from '../../../src/audio/band-sounds.ts';
+import { clockReaches } from '../../../src/audio/clock.ts';
 import { Drummer } from '../../../src/audio/drummer.ts';
 import { Ears } from '../../../src/audio/ears.ts';
 import { loadWorklets } from '../../../src/audio/engine.ts';
@@ -8,10 +10,16 @@ import { createIsolator } from '../../../src/audio/isolator.ts';
 import { MasterRack } from '../../../src/audio/master-rack.ts';
 import { StretchDeck, type Loop } from '../../../src/audio/stretch-deck.ts';
 import type { Segment } from '../../../src/core/deck.ts';
+import type { Instrument } from '../../../src/core/dsp/kit.ts';
+import type { Genre } from '../../../src/core/genre.ts';
+import { KIT_FILES } from '../../../src/core/kit-files.ts';
+import type { Plan } from '../../../src/core/plan.ts';
 import type { TrackAnalysis } from '../../../src/core/track.ts';
 import { renderJam, type JamOptions, type JamReport } from './jam.ts';
 import { liveSet, type LiveOptions } from './live.ts';
-import { RATE, renderSet, type SetOptions, type SetReport } from './set.ts';
+import { markedKits } from './marks.ts';
+import { genresIn } from './measure.ts';
+import { kitsIn, RATE, renderSet, type KitFolder, type SetOptions, type SetReport } from './set.ts';
 import { perform, type Music } from './tracks.ts';
 
 type Samples = Float32Array<ArrayBuffer>;
@@ -45,6 +53,25 @@ export interface RackOptions {
   };
   /** What the echo is told, in this order: how long a beat is, and from when on. */
   readonly beats?: readonly (readonly [beatS: number, atS: number])[];
+}
+
+export interface BandOptions {
+  readonly plan: Plan;
+  readonly beatTimesS: readonly number[];
+  readonly durationS: number;
+  /** `ticks` and `tones` are made-up recordings, see `marks.ts`. */
+  readonly kits?: KitFolder | 'ticks' | 'tones';
+  /** Sends the plan this late. */
+  readonly sentAtS?: number;
+}
+
+export interface BandReport {
+  readonly kits: readonly string[];
+  /** Megabytes of sounds before the plan is sent and after it. */
+  readonly heldMB: { readonly before: number; readonly after: number };
+  /** Strokes that are scheduled at once, and how long the page is busy with that. */
+  readonly strokes: number;
+  readonly playMs: number;
 }
 
 /** The tracks of `public/demo-manifest.json`, with addresses relative to the manifest. */
@@ -90,8 +117,12 @@ async function render(ctx: OfflineAudioContext): Promise<Samples[]> {
  */
 function during(ctx: OfflineAudioContext, atS: number, action: () => unknown): void {
   void ctx.suspend(atS).then(async () => {
-    await action();
-    await ctx.resume();
+    try {
+      await action();
+    } finally {
+      // Whatever went wrong is reported, but not if the render waits for ever.
+      await ctx.resume();
+    }
   });
 }
 
@@ -112,6 +143,18 @@ function download(name: string, channels: readonly Samples[]): void {
 const deckFailed = () => {
   throw new Error('A deck failed');
 };
+
+/** The crash of drum and bass, which is computed. */
+const LONGEST_TAIL_S = 2.3;
+
+async function openBand() {
+  const ctx = new AudioContext({ sampleRate: RATE });
+  await loadWorklets(ctx);
+  const drummer = new Drummer(ctx);
+  drummer.output.connect(ctx.destination);
+  return { ctx, drummer, sounds: new BandSounds(ctx, kitsIn()) };
+}
+let band: Awaited<ReturnType<typeof openBand>> | undefined;
 
 const harness = {
   samplesOf,
@@ -212,18 +255,90 @@ const harness = {
     return heard;
   },
 
-  /** Makes the sounds of our own band ahead, and says how long the page waited for it at most, in milliseconds. */
-  async prepareBand() {
-    const drummer = new Drummer(offline(1));
+  /** Gets our own band ready, and says how long the page waited for it at most, in milliseconds, and what it holds. */
+  async prepareBand(genres: readonly Genre[], kits?: KitFolder) {
+    const sounds = new BandSounds(offline(1), kitsIn(kits));
     const startedMs = performance.now();
     let [longestMs, lastMs, isDone] = [0, startedMs, false];
-    void drummer.prepare().then(() => (isDone = true));
+    void sounds.prepare(genres).then(() => (isDone = true));
     while (!isDone) {
       await new Promise((next) => setTimeout(next));
       longestMs = Math.max(longestMs, performance.now() - lastMs);
       lastMs = performance.now();
     }
-    return { longestMs, tookMs: lastMs - startedMs };
+    return { longestMs, tookMs: lastMs - startedMs, heldMB: sounds.heldBytes / 1e6 };
+  },
+
+  /** Every recording of a kit, as the band plays it. */
+  async recordings(genre: Genre) {
+    const sounds = new BandSounds(offline(1), kitsIn());
+    await sounds.prepare([genre]);
+    const instruments = Object.keys(KIT_FILES[genre]!.sounds) as Instrument[];
+    return instruments.map((instrument) => ({
+      instrument,
+      isRecorded: sounds.of(genre, instrument).isRecorded,
+      takes: sounds
+        .of(genre, instrument)
+        .takes.map(({ buffer, attackS }) => ({ samples: buffer.getChannelData(0), attackS })),
+    }));
+  },
+
+  /**
+   * Our own band alone, through its strip and the master rack. The sound arrives as the download `name`, with what the
+   * limiter gets as channels 3 and 4.
+   */
+  async band(name: string, options: BandOptions): Promise<BandReport> {
+    const { plan, beatTimesS, durationS, kits, sentAtS = 0 } = options;
+    const ctx = new OfflineAudioContext(4, Math.round(durationS * RATE), RATE);
+    await loadWorklets(ctx);
+    const rack = new MasterRack(ctx);
+    const drummer = new Drummer(ctx);
+    drummer.output.connect(rack.input);
+    const channels = new ChannelMergerNode(ctx, { numberOfInputs: 4 });
+    for (const [first, node] of [rack.output, drummer.output].entries()) {
+      const sides = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 });
+      node.connect(sides);
+      for (const side of [0, 1]) sides.connect(channels, side, 2 * first + side);
+    }
+    channels.connect(ctx.destination);
+
+    const isMarked = kits === 'ticks' || kits === 'tones';
+    const sounds = new BandSounds(ctx, isMarked ? markedKits(kits === 'tones') : kitsIn(kits));
+    await sounds.prepare(genresIn(plan));
+    const before = sounds.heldBytes / 1e6;
+    let playMs = 0;
+    during(ctx, sentAtS, () => {
+      const startedMs = performance.now();
+      drummer.play(plan.drums!, beatTimesS, sounds);
+      sounds.release();
+      playMs = performance.now() - startedMs;
+    });
+    const buffer = await ctx.startRendering();
+    download(
+      name,
+      [0, 1, 2, 3].map((channel) => buffer.getChannelData(channel)),
+    );
+    return {
+      ...{ kits: sounds.filesPlayed, heldMB: { before, after: sounds.heldBytes / 1e6 } },
+      ...{ strokes: plan.drums!.hits.length, playMs },
+    };
+  },
+
+  /**
+   * One bridge after the other in real time, but with 50 beats a second. Returns when the last one has died away. What
+   * played them stays, as in the app, so that a test can see what it holds on to.
+   */
+  async bridges(plans: readonly Plan[]): Promise<void> {
+    band ??= await openBand();
+    const { ctx, drummer, sounds } = band;
+    for (const plan of plans) {
+      await sounds.prepare(genresIn(plan));
+      const startS = ctx.currentTime + 0.2;
+      const beatTimesS = Array.from({ length: plan.beats + 1 }, (_, beat) => startS + beat / 50);
+      drummer.play(plan.drums!, beatTimesS, sounds);
+      sounds.release();
+      await clockReaches(ctx, beatTimesS.at(-1)! + LONGEST_TAIL_S);
+    }
   },
 
   async isolator(source: Source, bands: { low: number; mid: number; high: number }) {

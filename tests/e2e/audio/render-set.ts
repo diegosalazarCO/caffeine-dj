@@ -32,7 +32,7 @@ if (!out || !preset)
     `Use: npm run render-set -- out.wav [--minutes 6] [--seed 1] [--preset ${PRESETS.join('|')}]`,
   );
 
-const { page, save, close } = await openHarness(values.folder);
+const { page, save, close } = await openHarness(values.folder, 'public');
 try {
   const options = {
     ...{ ...DEMO_OPTIONS, preset, seed: Number(values.seed) },
@@ -46,6 +46,7 @@ try {
     console.log(
       `${clock(startS)} to ${clock(endS)}  ${style}  ${from} > ${to}  at ${rate.toFixed(3)}`,
     );
+  console.log(`Recordings of the band: ${report.kits.join(', ') || 'none'}`);
   for (const [id, why] of Object.entries(report.problems)) console.log(`Skipped ${id}: ${why}`);
   const samplePeakDb = gainToDb(peakOf(decodeWav(await readFile(out))));
   console.log(JSON.stringify({ samplePeakDb, renderS: report.renderS, ...listen(out) }, null, 2));

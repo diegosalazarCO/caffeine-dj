@@ -1,13 +1,39 @@
-import { BASS_HZ, INSTRUMENTS, strike, strikeInParts, type Instrument } from '../core/dsp/kit.ts';
+import { BASSES, type Instrument } from '../core/dsp/kit.ts';
+import type { Genre } from '../core/genre.ts';
 import { valueAtIndex } from '../core/lib/series.ts';
-import type { DrumPart, Hit } from '../core/plan.ts';
+import type { DrumPart, Hit, Lanes } from '../core/plan.ts';
+import type { BandSound, BandSounds, Take } from './band-sounds.ts';
 import { DeckStrip } from './deck-strip.ts';
+import { STEP_S } from './params.ts';
+import { createRounding } from './rounding.ts';
 
-/** How fast a note of the bass comes and goes. Any faster is a click. */
-const NOTE_EDGE_S = 0.008;
+/** How fast a sound comes in that does not begin by itself. Any faster is a click. */
+const FADE_IN_S = 0.002;
+/** A computed note has nothing at its start that could be lost. */
+const COMPUTED_EDGE_S = 0.008;
+/** A recording is still loud where a note ends, and a chord more so than a string. */
+const [BASS_FADE_S, CHORD_FADE_S] = [0.03, 0.06];
+/** What should have begun already comes in this much later, where it is by then. */
+const LEAD_S = 0.01;
+/** So fast a hand or a foot closes a cymbal. */
+const CHOKE_S = 0.03;
+/** Takes this close to each other are of the same note. In octaves. */
+const SAME_NOTE = 0.5 / 12;
 
-/** While the sounds are made ahead, the page gets so much time after each so long piece of work. */
-const [WORK_MS, REST_MS] = [4, 8];
+/** Of one pair of cymbals: each stroke ends the one before it. */
+const HATS: ReadonlySet<Instrument> = new Set<Instrument>([
+  'hat',
+  'rockHat',
+  'openHat',
+  'pedalHat',
+]);
+
+/** A stroke that is scheduled and can still be cut short. */
+interface Stroke {
+  readonly source: AudioBufferSourceNode;
+  readonly level: AudioParam;
+  readonly loudness: number;
+}
 
 /** Plays our own band, through a strip like the ones of the decks, so that it is as late as they are. */
 export class Drummer {
@@ -15,9 +41,8 @@ export class Drummer {
   private readonly ctx: BaseAudioContext;
   /** Comes with the first bridge, because its effects cost a phone work also while nobody plays. */
   private strip: DeckStrip | null = null;
-  /** All of them together take 10 MB. */
-  private readonly sounds = new Map<Instrument, AudioBuffer>();
-  private isPrepared = false;
+  /** Where the players stand, from left to right. Shared, because a bridge has hundreds of strokes. */
+  private readonly places = new Map<number, AudioNode>();
 
   /** Needs `loadWorklets` before it plays. */
   constructor(ctx: BaseAudioContext) {
@@ -25,74 +50,125 @@ export class Drummer {
     this.output = new GainNode(ctx);
   }
 
-  /** Makes all sounds ahead, a little at a time. At once they would hold up the screen of a phone for a second. */
-  async prepare(): Promise<void> {
-    if (this.isPrepared) return;
-    this.isPrepared = true;
-    let restAtMs = performance.now() + WORK_MS;
-    for (const instrument of INSTRUMENTS) {
-      const parts = strikeInParts(instrument, this.ctx.sampleRate);
-      let part = parts.next();
-      while (!part.done) {
-        if (performance.now() >= restAtMs) {
-          await new Promise((rested) => setTimeout(rested, REST_MS));
-          restAtMs = performance.now() + WORK_MS;
-        }
-        part = parts.next();
-      }
-      // A bridge that came sooner has made its own.
-      if (!this.sounds.has(instrument)) this.keep(instrument, part.value);
-    }
-  }
-
   /** Schedules all of it. The drums of the bridge before have to be over. */
-  play({ hits, lanes }: DrumPart, beatTimesS: readonly number[]): void {
+  play({ hits, lanes }: DrumPart, beatTimesS: readonly number[], sounds: BandSounds): void {
     const strip = (this.strip ??= this.openStrip());
-    strip.reset(0, this.ctx.currentTime);
+    const { currentTime } = this.ctx;
+    strip.reset(0, currentTime);
+    // A shaker is on its way before the first beat.
+    strip.follow(whereTheyBegin(lanes), [currentTime + STEP_S]);
     strip.follow(lanes, beatTimesS);
-    for (const hit of hits) this.hit(strip, hit, beatTimesS);
+
+    const ringing = new Map<Genre, { beat: number; strokes: Stroke[] }>();
+    for (const hit of hits) {
+      const atS = valueAtIndex(beatTimesS, hit.beat) + (hit.lateS ?? 0);
+      const stroke = this.strike(hit, sounds.of(hit.kit, hit.drum), atS, beatTimesS);
+      if (!HATS.has(hit.drum)) continue;
+      const before = ringing.get(hit.kit);
+      if (before?.beat === hit.beat) before.strokes.push(stroke);
+      else {
+        for (const { source, level, loudness } of before?.strokes ?? []) {
+          level.setValueAtTime(loudness, atS);
+          level.linearRampToValueAtTime(0, atS + CHOKE_S);
+          source.stop(atS + CHOKE_S);
+        }
+        ringing.set(hit.kit, { beat: hit.beat, strokes: [stroke] });
+      }
+    }
   }
 
   private openStrip(): DeckStrip {
     const strip = new DeckStrip(this.ctx);
-    strip.output.connect(this.output);
+    // Behind the strip, because its filters make peaks taller.
+    const rounding = createRounding(this.ctx);
+    strip.output.connect(rounding.input);
+    rounding.output.connect(this.output);
     return strip;
   }
 
-  private hit(
-    strip: DeckStrip,
-    { drum, beat, gain, note }: Hit,
-    beatTimesS: readonly number[],
-  ): void {
+  private strike(hit: Hit, sound: BandSound, atS: number, beatTimesS: readonly number[]): Stroke {
     const { ctx } = this;
-    const atS = valueAtIndex(beatTimesS, beat);
-    const sound = new AudioBufferSourceNode(ctx, {
-      buffer: this.soundOf(drum),
-      playbackRate: note ? note.hz / BASS_HZ : 1,
-    });
-    const level = new GainNode(ctx, { gain: note ? 0 : gain });
-    sound.connect(level).connect(strip.input);
-    sound.start(atS);
-    if (!note) return;
-    const endS = valueAtIndex(beatTimesS, beat + note.beats);
-    level.gain.setValueAtTime(0, atS);
-    level.gain.linearRampToValueAtTime(gain, atS + NOTE_EDGE_S);
-    level.gain.setValueAtTime(gain, endS - NOTE_EDGE_S);
-    level.gain.linearRampToValueAtTime(0, endS);
-    sound.stop(endS);
+    const { drum, beat, note } = hit;
+    const { isRecorded, pan } = sound;
+    const { buffer, attackS, hz, gain } = takeFor(hit, sound.takes);
+    const rate = note && hz ? note.hz / hz : 1;
+    // In the middle a panner is 3 dB quieter than no panner.
+    const loudness = hit.gain * gain * (pan ? Math.SQRT2 : 1);
+    const beginsS = this.onSample(atS - attackS / rate);
+    const soonS = this.onSample(ctx.currentTime + LEAD_S);
+    const isLate = beginsS < soonS;
+    const startS = isLate ? soonS : beginsS;
+
+    const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: rate });
+    const isFadedIn = isLate || note !== undefined;
+    const { gain: level } = this.connect(source, isFadedIn ? 0 : loudness, pan);
+    source.start(startS, isLate ? (startS - beginsS) * rate : 0);
+    if (isFadedIn) {
+      const fadeInS = note && !isRecorded ? COMPUTED_EDGE_S : FADE_IN_S;
+      level.setValueAtTime(0, startS);
+      level.linearRampToValueAtTime(loudness, startS + fadeInS);
+    }
+    if (note) {
+      // The hand may be late, but the next note is not.
+      const endS = valueAtIndex(beatTimesS, beat + note.beats);
+      const fadeOutS = Math.min(isRecorded ? fadeOutOf(drum) : COMPUTED_EDGE_S, (endS - atS) / 2);
+      level.setValueAtTime(loudness, endS - fadeOutS);
+      level.linearRampToValueAtTime(0, endS);
+      source.stop(endS);
+    }
+    return { source, level, loudness };
   }
 
-  private soundOf(instrument: Instrument): AudioBuffer {
-    return (
-      this.sounds.get(instrument) ?? this.keep(instrument, strike(instrument, this.ctx.sampleRate))
-    );
-  }
-
-  private keep(instrument: Instrument, sides: readonly Float32Array<ArrayBuffer>[]): AudioBuffer {
+  /** Between two samples a browser draws a line, and with that a hi-hat loses up to 3 dB of its treble. */
+  private onSample(timeS: number): number {
     const { sampleRate } = this.ctx;
-    const buffer = new AudioBuffer({ numberOfChannels: 2, length: sides[0]!.length, sampleRate });
-    sides.forEach((samples, side) => buffer.copyToChannel(samples, side));
-    this.sounds.set(instrument, buffer);
-    return buffer;
+    return Math.round(timeS * sampleRate) / sampleRate;
   }
+
+  private connect(source: AudioNode, gain: number, pan = 0): GainNode {
+    const level = new GainNode(this.ctx, { gain });
+    source.connect(level).connect(this.placeOf(pan));
+    return level;
+  }
+
+  private placeOf(pan: number): AudioNode {
+    const known = this.places.get(pan);
+    if (known) return known;
+    const { ctx } = this;
+    // Stereo also where only mono sounds play, or the worklets of the strip would leave the right side silent.
+    const place = pan
+      ? new StereoPannerNode(ctx, { pan })
+      : new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit' });
+    place.connect(this.strip!.input);
+    this.places.set(pan, place);
+    return place;
+  }
+}
+
+/** The same lanes, held at the values they start with. */
+const whereTheyBegin = (lanes: Lanes): Lanes =>
+  Object.fromEntries(
+    Object.entries(lanes).map(([lane, [first]]) => [lane, first ? [[0, first[1], 'step']] : []]),
+  );
+
+const fadeOutOf = (instrument: Instrument) =>
+  (BASSES as readonly Instrument[]).includes(instrument) ? BASS_FADE_S : CHORD_FADE_S;
+
+/** One of the recordings that fit: as soft or as strong, and of the nearest note. */
+function takeFor({ isSoft, note, take }: Hit, takes: readonly Take[]): Take {
+  const alike = takes.filter((each) => each.isSoft === isSoft);
+  const fitting = alike.length ? alike : takes;
+  const nearest = note ? ofNearestNote(fitting, note.hz) : fitting;
+  return nearest[take % nearest.length]!;
+}
+
+/** Two takes of one note are some cents apart, so the nearest one alone would play every time. */
+function ofNearestNote(takes: readonly Take[], wantedHz: number): readonly Take[] {
+  const octavesFrom = (hz: number) => (take: Take) => Math.abs(Math.log2((take.hz ?? hz) / hz));
+  const farFromNote = octavesFrom(wantedHz);
+  const nearest = takes.reduce((best, take) =>
+    farFromNote(take) < farFromNote(best) ? take : best,
+  );
+  const farFromNearest = octavesFrom(nearest.hz ?? wantedHz);
+  return takes.filter((take) => farFromNearest(take) <= SAME_NOTE);
 }

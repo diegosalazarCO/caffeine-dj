@@ -1,8 +1,9 @@
+import type { BandHabits } from './bridge.ts';
 import { genreOf } from './genre.ts';
 import { landingBar } from './grid.ts';
 import { keysClash } from './key.ts';
-import { drawnInTurn, seededRandom } from './lib/random.ts';
-import type { CutStyle, FadeStyle, MixStyle, OverlapStyle, PlanStyle } from './plan.ts';
+import { drawnInTurn, freshness, seededRandom } from './lib/random.ts';
+import type { CutStyle, FadeStyle, MixStyle, OverlapStyle, PlanStyle, Routine } from './plan.ts';
 import type { TrackAnalysis } from './track.ts';
 
 /** The listener's choice of style. `auto` leaves it to the DJ. */
@@ -15,6 +16,8 @@ export interface Habits {
   readonly seed: number;
   /** The styles of the last mixes, the latest first. */
   readonly played: readonly PlanStyle[];
+  /** What our own band played in the last bridges, the latest first. */
+  readonly routines: readonly Routine[];
 }
 
 /** What to do with a pair of songs. */
@@ -27,6 +30,8 @@ export interface Taste {
   readonly cut: CutStyle;
   /** When there is no beat to trust. */
   readonly fade: FadeStyle;
+  /** For our own band, if it plays. */
+  readonly band: BandHabits;
 }
 
 interface Pair {
@@ -64,8 +69,6 @@ const FADES: readonly FadeStyle[] = ['safeFade', 'echoFade', 'sinkFade'];
  * purpose, about every fourth song, and that is the moment of the band unless there is no room for it.
  */
 const BAND_FIT = 8;
-/** What is left of the chances of a style that was heard two mixes ago. The one before has none. */
-const HEARD_LATELY = 0.4;
 /** A fifth of the owner's library is below. */
 const CALM_ENERGY = 0.5;
 
@@ -79,12 +82,15 @@ export function isCalm({ sound }: Pick<TrackAnalysis, 'sound'>): boolean {
  * while another one fits, except between parts of remixes. The same habits and songs always give the same answer.
  */
 export function tasteFor(
-  { preset, seed, played }: Habits,
+  { preset, seed, played, routines }: Habits,
   live: TrackAnalysis,
   next: TrackAnalysis,
 ): Taste {
-  if (preset === 'echo') return { mixes: [preset], reserve: [], cut: 'echoCut', fade: 'echoFade' };
-  if (preset !== 'auto') return { mixes: [preset], reserve: [], cut: 'brakeCut', fade: 'safeFade' };
+  const band = { seed, routines };
+  if (preset === 'echo')
+    return { mixes: [preset], reserve: [], cut: 'echoCut', fade: 'echoFade', band };
+  if (preset !== 'auto')
+    return { mixes: [preset], reserve: [], cut: 'brakeCut', fade: 'safeFade', band };
   const pair: Pair = {
     clash: keysClash(live.key, next.key),
     drops: landingBar(next) !== undefined,
@@ -109,15 +115,11 @@ export function tasteFor(
     reserve: drawn.filter((style) => chanceOf(style) === 0),
     cut: draw(CUTS),
     fade: draw(FADES),
+    band,
   };
 }
 
 function isOtherGenre(live: TrackAnalysis, next: TrackAnalysis): boolean {
   const [from, to] = [genreOf(live), genreOf(next)];
   return from !== null && to !== null && from !== to;
-}
-
-function freshness(style: PlanStyle, [last, before]: readonly PlanStyle[]): number {
-  if (style === last) return 0;
-  return style === before ? HEARD_LATELY : 1;
 }

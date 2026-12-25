@@ -24,3 +24,12 @@ export function drawnInTurn<T>(
   );
   return options.toSorted((a, b) => keys.get(b)! - keys.get(a)!);
 }
+
+/** What is left of the chances of what was heard before the last one. The last one has none. */
+const HEARD_LATELY = 0.4;
+
+/** How much of its chances an option keeps, so that nothing comes back too soon. The latest is the first in the list. */
+export function freshness<T>(option: T, [last, before]: readonly T[]): number {
+  if (option === last) return 0;
+  return option === before ? HEARD_LATELY : 1;
+}

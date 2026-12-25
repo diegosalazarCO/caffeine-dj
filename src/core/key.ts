@@ -1,3 +1,4 @@
+import { pitchClass } from './lib/pitch.ts';
 import type { MusicalKey } from './track.ts';
 
 /** At this confidence a key is as likely to clash as not, so a weaker guess changes nothing. */
@@ -16,13 +17,21 @@ export function keysClash(a: MusicalKey | undefined, b: MusicalKey | undefined):
   return !(distance === 0 || (distance === 1 && from.ring === to.ring));
 }
 
-/** Semitones from C up to the first note of the scale, or null when the key is a guess. */
-export function rootOf(key: MusicalKey | undefined): number | null {
+/** The first note of a key, and its mode. */
+export interface Tonic {
+  /** Semitones from C. */
+  readonly tonic: number;
+  readonly isMajor: boolean;
+}
+
+/** First note and mode, or null when the key is a guess. Ring A is minor, ring B major. Same threshold as `keysClash`. */
+export function tonicOf(key: MusicalKey | undefined): Tonic | null {
   const position = wheelPosition(key);
   if (!position) return null;
+  const isMajor = position.ring === 'B';
   // One step on the wheel is a fifth. 8B is C major and 8A is A minor.
-  const steps = (position.hour - 8) * 7 + (position.ring === 'A' ? 9 : 0);
-  return ((steps % 12) + 12) % 12;
+  const steps = (position.hour - 8) * 7 + (isMajor ? 0 : 9);
+  return { tonic: pitchClass(steps), isMajor };
 }
 
 function wheelPosition(key: MusicalKey | undefined) {

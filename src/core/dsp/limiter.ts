@@ -1,5 +1,8 @@
 import { dbToGain } from '../lib/decibels.ts';
 
+/** What the limiter of the master does. The ceiling leaves room for the waveform to rise between samples. */
+export const MASTER_LIMITER = { ceilingDb: -1, lookaheadMs: 5, releaseMs: 80 } as const;
+
 export interface LimiterOptions {
   sampleRate: number;
   ceilingDb: number;

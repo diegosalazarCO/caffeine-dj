@@ -1,4 +1,4 @@
-import { cruise } from './conductor/cruise.ts';
+import { bandGenres, cruise } from './conductor/cruise.ts';
 import { releaseBuild, startBuild } from './conductor/build.ts';
 import { hold } from './conductor/hold.ts';
 import {
@@ -19,7 +19,7 @@ import { nextBeatLine } from './conductor/timeline.ts';
 import type { Deck, Segment } from './deck.ts';
 import { deckStart, type LoadedTrack } from './transition.ts';
 
-export { initialState };
+export { bandGenres, initialState };
 export type { Command, ConductorState, Happening, SetOptions };
 
 /** Three broken files in a row at the start: something else is wrong, so stop and say so. */

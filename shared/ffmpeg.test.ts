@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { decodeMono, decodeMonoWithLog, ffmpeg, filterLog } from './ffmpeg.ts';
+import { decodeChannels, decodeMono, decodeMonoWithLog, ffmpeg, filterLog } from './ffmpeg.ts';
 import { loudnessFilter, readLoudness } from './loudness.ts';
+import { decodeWav, encodeWav } from './wav.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'ffmpeg-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -25,6 +26,14 @@ it.each([
   expect(peakOf(mono)).toBeCloseTo(peak, 3);
   // Of the loudest channel, which is the same in all four.
   expect(readLoudness(log).peakDb).toBeCloseTo(20 * Math.log10(0.35), 1);
+});
+
+it('keeps the channels of a file apart, as they were written', () => {
+  const file = path.join(dir, 'sides.wav');
+  const sides = [Float32Array.of(0.5, 0, -0.25, 1), Float32Array.of(0.125, -1, 0, 0.75)];
+  writeFileSync(file, encodeWav(sides, 48_000));
+  expect(decodeChannels(file, 48_000, 2)).toEqual(sides);
+  expect(decodeWav(encodeWav(sides, 48_000))).toEqual(sides);
 });
 
 const left = '0.3*sin(2*PI*220*t)*(1+sin(PI*t))';

@@ -11,14 +11,17 @@ export interface OpenHarness {
   close(): Promise<void>;
 }
 
-/** `folder` holds the files that the page may fetch. The harness has to be built already. */
-export async function openHarness(folder: string): Promise<OpenHarness> {
+/**
+ * The page finds the files of these folders beside it, those of the first one first. Without `public` among them our own band
+ * has no recordings. The harness has to be built already.
+ */
+export async function openHarness(...folders: string[]): Promise<OpenHarness> {
   // First, because without a browser there is nothing to serve and nobody to stop the server.
   const browser = await chromium.launch(browserOptions);
   // On a port of its own: with a fixed one, a second copy of the repository would hear the songs of the first.
   const server = spawn(
     process.execPath,
-    ['tests/e2e/serve-subpath.ts', '0', 'tests/e2e/dist', folder],
+    ['tests/e2e/serve-subpath.ts', '0', 'tests/e2e/dist', ...folders],
     { stdio: ['ignore', 'pipe', 'inherit'] },
   );
   const close = async () => {

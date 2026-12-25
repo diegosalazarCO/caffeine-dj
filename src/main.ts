@@ -16,6 +16,7 @@ import { createNights } from './platform/nights.ts';
 import { createPlaybackGuard } from './platform/playback-guard.ts';
 import { createSettings } from './platform/settings.ts';
 import { DemoSource } from './sources/demo-source.ts';
+import { KitSource } from './sources/kit-source.ts';
 import { LibrarySource } from './sources/library-source.ts';
 import { findStudio } from './sources/mode.ts';
 import { PadSource } from './sources/pad-source.ts';
@@ -42,6 +43,7 @@ const ctx = new AudioContext({ sampleRate: 48_000 });
 const mixer = new WebMixer(
   ctx,
   createPlaybackGuard(ctx, (now) => interrupted.set(now)),
+  new KitSource(document.baseURI),
 );
 const looking = setTimeout(() => say('Looking for your Mac…'), LOOKING_MS);
 const publicUrl = document.querySelector<HTMLLinkElement>('link[rel=canonical]')!.href;

@@ -93,6 +93,19 @@ export function decodeMono(file: string, sampleRate: number, excerpt?: Excerpt):
   return readFloats(ffmpeg([...audioInput(file, excerpt), ...toMono(sampleRate)]).stdout);
 }
 
+/** The channels of a file one by one. A mono file gives the same on both of two. */
+export function decodeChannels(
+  file: string,
+  sampleRate: number,
+  count: number,
+): Float32Array<ArrayBuffer>[] {
+  const shape = ['-ar', String(sampleRate), '-ac', String(count), '-f', 'f32le', '-'];
+  const samples = readFloats(ffmpeg([...audioInput(file), ...FIRST_AUDIO, ...shape]).stdout);
+  return Array.from({ length: count }, (_, channel) =>
+    Float32Array.from({ length: samples.length / count }, (_, i) => samples[i * count + channel]!),
+  );
+}
+
 /** `decodeMono` and `filterLog` at once. Decoding the file is most of the work in either. */
 export function decodeMonoWithLog(
   file: string,

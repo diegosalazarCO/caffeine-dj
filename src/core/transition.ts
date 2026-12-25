@@ -1,4 +1,11 @@
-import { aloneBeatsS, barsWith, bridge, BRIDGE_BEATS_PER_BAR } from './bridge.ts';
+import {
+  aloneBeatsS,
+  barsWith,
+  bridge,
+  BRIDGE_BEATS_PER_BAR,
+  type BandHabits,
+  type BridgeEnd,
+} from './bridge.ts';
 import {
   beatAt,
   timeOfBeat,
@@ -8,7 +15,7 @@ import {
   type Handover,
   type Segment,
 } from './deck.ts';
-import { dipOf } from './foresight.ts';
+import { dipOf, powerOf, powersOf } from './foresight.ts';
 import { genreOf, type Genre } from './genre.ts';
 import {
   averageBpm,
@@ -20,8 +27,10 @@ import {
   usableCue,
   wholeBars,
 } from './grid.ts';
-import { keysClash, rootOf } from './key.ts';
-import { trimDb } from './loudness.ts';
+import { keysClash, tonicOf } from './key.ts';
+import { powerToDb } from './lib/decibels.ts';
+import { mean, quantile } from './lib/stats.ts';
+import { heardLufs, TARGET_LUFS, trimDb } from './loudness.ts';
 import type { CutStyle, DeckStart, FadeStyle, Mix, MixStyle, OverlapStyle, Plan } from './plan.ts';
 import {
   blend,
@@ -38,7 +47,7 @@ import {
   sinkFade,
   sweep,
 } from './plans.ts';
-import type { Preset, Taste } from './style.ts';
+import { isCalm, type Preset, type Taste } from './style.ts';
 import { matchTempo } from './tempo.ts';
 import { hasClearBeat, type BeatGrid, type BeatsPerBar, type TrackAnalysis } from './track.ts';
 import { warpOnto } from './warp.ts';
@@ -81,6 +90,8 @@ const isLong = (preset: Preset | MixStyle) =>
 
 /** Where the music would sink further than this, the DJ looks for something else. */
 const DEEPEST_LU = -2;
+/** So far under its usual loudness a song is on its way out. */
+const FADED_DB = -6;
 
 /** Longest automatic mix for this pair. Clashing keys turn sour in a long one. */
 export function automaticMixBars(
@@ -96,7 +107,8 @@ export function planMix(live: Deck, next: LoadedTrack, request: MixRequest): Pla
   const { line, taste } = request;
   if (request.drop) return planCut(live, next, line, dropCut);
   if (!bothHaveBeats(live, next)) return planFade(live, next, line, FADES[taste.fade]);
-  const inTurn = (styles: readonly MixStyle[]) => styles.map((style) => ({ ...request, style }));
+  const room: Room = { line, maxBars: request.maxBars, band: taste.band };
+  const inTurn = (styles: readonly MixStyle[]) => styles.map((style) => ({ ...room, style }));
   const choice =
     chooseMix(live, next, [inTurn(taste.mixes)]) ?? chooseMix(live, next, [inTurn(taste.reserve)]);
   return (
@@ -104,7 +116,10 @@ export function planMix(live: Deck, next: LoadedTrack, request: MixRequest): Pla
   );
 }
 
-type Room = Pick<MixRequest, 'line' | 'maxBars'>;
+interface Room extends Pick<MixRequest, 'line' | 'maxBars'> {
+  /** For our own band. The same mix is planned when the DJ decides and again when it is sent, and has to come out the same. */
+  readonly band: BandHabits;
+}
 /** A mix that the DJ thinks about. */
 export interface Option extends Room {
   readonly style: MixStyle;
@@ -158,7 +173,8 @@ export function bridgeHandover(live: Deck): Handover {
 function bridgeEntry(live: Deck, next: LoadedTrack): number | null {
   if (!bothInFour(live, next) || !(genreOf(live.analysis) ?? genreOf(next.analysis))) return null;
   const under = barsWith(next.analysis.grid.bpm);
-  const entryBar = Math.max(0, barBefore(next.analysis, under));
+  const early = Math.max(0, barBefore(next.analysis, under));
+  const entryBar = early + (isBassLate(next.analysis, early + under) ? 1 : 0);
   return wholeBars(next.analysis) - entryBar < under + 2 * PHRASE_BARS ? null : entryBar;
 }
 
@@ -218,7 +234,7 @@ function planOverlap(
 function planBridge(
   live: Deck,
   next: LoadedTrack,
-  { line }: Pick<Room, 'line'>,
+  { line, band }: Pick<Room, 'line' | 'band'>,
 ): PlannedMix | null {
   const [over, under] = [barsWith(live.analysis.grid.bpm), barsWith(next.analysis.grid.bpm)];
   const entryBar = bridgeEntry(live, next);
@@ -229,14 +245,41 @@ function planBridge(
     number,
     number,
   ];
+  const fromBpm = heardBpm(live, liveBeat, over * BRIDGE_BEATS_PER_BAR);
+  const toBpm = averageBpm(grid, nextBeat, nextBeat + under * BRIDGE_BEATS_PER_BAR);
+  const genres = [genreOf(live.analysis), genreOf(next.analysis)] as const;
+  const endOf = (
+    analysis: TrackAnalysis,
+    genre: Genre | null,
+    { fades = false, ...heard }: Pick<BridgeEnd, 'bpm' | 'lufs'> & { readonly fades?: boolean },
+  ): BridgeEnd => ({
+    ...heard,
+    genre: genre ?? (genres[0] ?? genres[1])!,
+    bars: barsWith(analysis.grid.bpm),
+    key: tonicOf(analysis.key),
+    isTriplet: analysis.grid.feel === 'triplet',
+    isCalm: isCalm(analysis),
+    lands: landingBar(analysis) !== undefined,
+    fades,
+  });
+  const plan = bridge(
+    endOf(live.analysis, genres[0], {
+      bpm: fromBpm,
+      lufs: lufsIn(live.analysis, line.bar - PHRASE_BARS),
+      fades: fadesOver(live.analysis, line.bar, over),
+    }),
+    endOf(next.analysis, genres[1], { bpm: toBpm, lufs: lufsIn(next.analysis, entryBar + under) }),
+    band,
+  );
+
   const beatTimesS = Array.from({ length: over * BRIDGE_BEATS_PER_BAR + 1 }, (_, beat) =>
     timeOfBeat(live, liveBeat + beat),
   );
-  const fromBpm = heardBpm(live, liveBeat, over * BRIDGE_BEATS_PER_BAR);
-  const toBpm = averageBpm(grid, nextBeat, nextBeat + under * BRIDGE_BEATS_PER_BAR);
   for (const beatS of aloneBeatsS(
     [fromBpm, toBpm],
     [over * BRIDGE_BEATS_PER_BAR, under * BRIDGE_BEATS_PER_BAR],
+    // The pulse of its last 4 or 2 beats goes on evenly over the turn.
+    plan.drums?.routine === 'hinge' ? over : 0,
   ))
     beatTimesS.push(beatTimesS.at(-1)! + beatS);
 
@@ -245,22 +288,37 @@ function planBridge(
   for (let beat = 1; beat <= under * BRIDGE_BEATS_PER_BAR; beat++)
     beatTimesS.push(segment.atS + sourceAtBeat(grid, nextBeat + beat) - segment.sourceS);
 
-  const genres = [genreOf(live.analysis), genreOf(next.analysis)] as const;
-  const endOf = ({ key, grid }: TrackAnalysis, genre: Genre | null, bpm: number) => ({
-    genre: genre ?? (genres[0] ?? genres[1])!,
-    bpm,
-    bars: barsWith(grid.bpm),
-    root: rootOf(key),
-    isTriplet: grid.feel === 'triplet',
-  });
-  const plan = bridge(
-    endOf(live.analysis, genres[0], fromBpm),
-    endOf(next.analysis, genres[1], toBpm),
-  );
   return assemble(live, next, plan, beatTimesS, {
     segments: [segment],
     entryBar: entryBar + under,
   });
+}
+
+/** By how much the bass gets louder where a song had kept it back. */
+const LATE_BASS_DB = 6;
+
+/** Some songs hold their bass back for one more bar after a drop, and only then it feels like one. */
+export function isBassLate({ levels }: TrackAnalysis, bar: number): boolean {
+  const [now, then] = [levels?.low[bar], levels?.low[bar + 1]];
+  return now !== undefined && then !== undefined && then - now >= LATE_BASS_DB;
+}
+
+/** The band goes along with a song that is louder or quieter than others, but not further than this. */
+const MOST_OFF_LU = 3;
+
+/** How loud a song is in the phrase from this bar on, for a band that plays before or after it. */
+export function lufsIn(analysis: TrackAnalysis, fromBar: number): number {
+  const powers = powersOf(analysis)?.slice(Math.max(0, fromBar), fromBar + PHRASE_BARS);
+  const lufs = powers?.length ? powerToDb(quantile(powers.map(powerOf), 0.5)) : heardLufs(analysis);
+  return Math.max(TARGET_LUFS - MOST_OFF_LU, Math.min(TARGET_LUFS + MOST_OFF_LU, lufs));
+}
+
+/** Whether a song already fades away in these bars. Without its levels nobody knows, and then it does not. */
+export function fadesOver(analysis: TrackAnalysis, fromBar: number, bars: number): boolean {
+  const powers = powersOf(analysis)?.map(powerOf);
+  if (!powers) return false;
+  const [now, usual] = [mean(powers.slice(fromBar, fromBar + bars)), quantile(powers, 0.5)];
+  return powerToDb(now / usual) < FADED_DB;
 }
 
 /** One track after the other. The next one starts on the downbeat where the live one ends. */

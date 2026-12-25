@@ -20,6 +20,7 @@
     "sync": "node local-bridge/check-node.mjs && node local-bridge/sync-playlist.ts",
     "studio": "node local-bridge/check-node.mjs && local-bridge/start-studio.sh",
     "e2e": "playwright test --trace off",
+    "build-kits": "node scripts/build-kits.ts",
     "render-set": "npm run build:harness && node tests/e2e/audio/render-set.ts",
     "render-jam": "npm run build:harness && node tests/e2e/audio/render-jam.ts",
     "score-analyser": "node scripts/score-analyser.ts",

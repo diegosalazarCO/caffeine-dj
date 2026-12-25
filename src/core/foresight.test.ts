@@ -29,7 +29,8 @@ function mixed(
   const start = { atS: 0, sourceS: 0, rate: 1 };
   const deck = { id: 'A', analysis: live, segments: [start], entryBar: 0 } as const;
   const line = { bar, timeS: 2 * bar };
-  const taste = { mixes, reserve, cut: 'brakeCut', fade: 'safeFade' } as const;
+  const band = { seed: 0, routines: [] };
+  const taste = { mixes, reserve, cut: 'brakeCut', fade: 'safeFade', band } as const;
   const planned = planMix(deck, { deck: 'B', analysis: next }, { line, maxBars: 8, taste });
   return { style: planned.mix.plan.style, dipLu: dipOf(planned.mix, deck, planned.arriving) };
 }

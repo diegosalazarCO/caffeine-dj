@@ -1,12 +1,7 @@
-import { LookaheadLimiter } from '../../core/dsp/limiter.ts';
+import { LookaheadLimiter, MASTER_LIMITER } from '../../core/dsp/limiter.ts';
 
 class LimiterProcessor extends AudioWorkletProcessor {
-  private readonly limiter = new LookaheadLimiter({
-    sampleRate,
-    ceilingDb: -1, // leaves room for the waveform to rise between samples
-    lookaheadMs: 5,
-    releaseMs: 80,
-  });
+  private readonly limiter = new LookaheadLimiter({ sampleRate, ...MASTER_LIMITER });
 
   process([input]: Float32Array[][], [output]: Float32Array[][]): boolean {
     this.limiter.process(input!, output!);

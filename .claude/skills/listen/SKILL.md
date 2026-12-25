@@ -52,7 +52,8 @@ npm run score-mixes -- ~/DJ-Crates/bpm-cache.jsonl /tmp/after --jobs 3 --pairs /
 ```
 
 The second run renders the same pairs with the changed code. The same code gives the same numbers, so every difference comes
-from the change. `--songs <folder>` is for a cache that does not lie beside its songs.
+from the change. `--songs <folder>` is for a cache that does not lie beside its songs. Beside each wav lies the plan of the mix
+under the same name: where our band is alone, on which beats, and which pads are lit.
 
 - `dip` compares with the level around the mix, so a quiet place in a song counts too. `hole` compares with the louder of
   the two songs at that moment. Judge an overlap by both, and a bridge only by `dip`: while our band plays alone there is no

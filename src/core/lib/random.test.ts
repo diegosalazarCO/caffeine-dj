@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { drawnInTurn, seededRandom } from './random.ts';
+import { drawnInTurn, freshness, seededRandom } from './random.ts';
 import { mean } from './stats.ts';
 
 it('gives the same numbers for the same seed, spread evenly from 0 to 1', () => {
@@ -8,6 +8,11 @@ it('gives the same numbers for the same seed, spread evenly from 0 to 1', () => 
   expect(draw(3)).not.toEqual(draw(4));
   expect(mean(draw(3))).toBeCloseTo(0.5, 1);
   expect(draw(3).every((x) => x >= 0 && x < 1)).toBe(true);
+});
+
+it('gives nothing to what came last, less to what came before that, and all to the rest', () => {
+  expect(['a', 'b', 'c'].map((each) => freshness(each, ['a', 'b']))).toEqual([0, 0.4, 1]);
+  expect(freshness('a', [])).toBe(1);
 });
 
 it('draws by weight, and what has none comes last', () => {

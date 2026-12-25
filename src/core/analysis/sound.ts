@@ -49,14 +49,16 @@ const LEANINGS = {
     away: ['electronic', 'jazz', 'metal', 'dance'],
     usually: 0.8,
   },
-} satisfies Record<Exclude<keyof Sound, 'energy'>, Leaning>;
+} satisfies Record<Exclude<keyof Sound, 'energy' | 'rap'>, Leaning>;
+
+/** Below this the model says "Hip-Hop" about anything with a beat. */
+const HEARS_RAP = 0.1;
+const BORROWS_FROM_RAP = { tags: ['rnb', 'pop', 'dance'], usually: 0.66 };
 
 /** The song from start to end at ANALYSIS_RATE, and what the model heard in it. */
 export function describeSound(mono: Float32Array, heard: Heard): Sound {
-  const leaning = ({ towards, away, usually }: Leaning) => {
-    const [a, b] = [typical(heard, towards), usually * typical(heard, away)];
-    return roundTo(a / (a + b), 2);
-  };
+  const leaning = ({ towards, away, usually }: Leaning) =>
+    shareOf(typical(heard, towards), usually * typical(heard, away));
   return {
     energy: roundTo(energyOf(mono), 2),
     glad: leaning(LEANINGS.glad),
@@ -66,8 +68,17 @@ export function describeSound(mono: Float32Array, heard: Heard): Sound {
     mellow: leaning(LEANINGS.mellow),
     soulful: leaning(LEANINGS.soulful),
     indie: leaning(LEANINGS.indie),
+    rap: rapIn(heard),
   };
 }
+
+function rapIn(heard: Heard): number {
+  const rap = heard.get('Hip-Hop') ?? 0;
+  if (rap <= HEARS_RAP) return 0;
+  return shareOf(rap, BORROWS_FROM_RAP.usually * typical(heard, BORROWS_FROM_RAP.tags));
+}
+
+const shareOf = (a: number, b: number): number => roundTo(a / (a + b), 2);
 
 /** The geometric mean, because the model is far less sure of rare tags than of common ones. */
 function typical(heard: Heard, tags: readonly string[]): number {

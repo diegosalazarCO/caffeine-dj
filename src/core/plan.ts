@@ -1,5 +1,6 @@
 import type { DeckId, Segment } from './deck.ts';
 import type { Instrument } from './dsp/kit.ts';
+import type { Genre } from './genre.ts';
 
 /** How a lane travels from the previous point to this one. `cosine` and `sine` keep equal power. */
 export type Curve = 'step' | 'linear' | 'exponential' | 'cosine' | 'sine';
@@ -55,22 +56,57 @@ export interface Plan {
   readonly drums?: DrumPart;
 }
 
-/** Drums and bass of our own. The lanes are those of a strip like the one that each deck has. */
+/** What the band can do at the same time. Like the columns of a launchpad: one pad of each sounds at most. */
+export type Column = 'drums' | 'hats' | 'bass' | 'chords' | 'lead' | 'perc' | 'fill';
+
+/** The ways in which the band goes through its pads. */
+export const ROUTINES = ['swap', 'climb', 'talk', 'circle', 'chop', 'hinge', 'hush'] as const;
+export type Routine = (typeof ROUTINES)[number];
+
+/** Drums, bass, chords and tune of our own. The lanes are those of a strip like the one that each deck has. */
 export interface DrumPart {
   /** From and to which beat no song is heard. */
   readonly aloneBeats: readonly [number, number];
-  /** In order of time. */
+  /** In order of time. At most 800. */
   readonly hits: readonly Hit[];
   readonly lanes: Lanes;
+  /** Which way through the pads this is. Remembered, so that it does not come back too soon. */
+  readonly routine: Routine;
+  /** Which pads are lit, for tests and for a screen that wants to show them. The sound does not read it. */
+  readonly lit: readonly LitPad[];
+}
+
+export interface LitPad {
+  readonly column: Column;
+  readonly genre: Genre;
+  /**
+   * 1 to 3 as in `PADS`. In `lead` the number of the hook, which is one of the other genre while this one answers it. In
+   * `fill` 1 is the fill, 2 a roll or stutter and 3 the pickup. 4 in `perc` is the pulse.
+   */
+  readonly row: number;
+  /** Beats of the plan. */
+  readonly from: number;
+  readonly to: number;
 }
 
 export interface Hit {
   readonly drum: Instrument;
-  /** Beat of the plan. */
+  /** Whose recordings it is from. A guest of the other genre keeps its own. */
+  readonly kit: Genre;
+  /** Beat of the plan. For `swell` the beat of its loudest moment, not of its start. */
   readonly beat: number;
-  /** A full stroke is 1. */
+  /** A full stroke of the computed voice is 1. The recordings are matched to it. */
   readonly gain: number;
-  /** For the bass, which holds a note for so many beats. */
+  /** Played softly, not only turned down: other recordings. */
+  readonly isSoft?: true;
+  /** Which recording, modulo how many there are. */
+  readonly take: number;
+  /** How far the hand is off the beat, in seconds. Missing is 0. */
+  readonly lateS?: number;
+  /**
+   * For everything with a pitch. A chord is several hits, except for the guitars, whose recordings hold the whole power
+   * chord.
+   */
   readonly note?: { readonly hz: number; readonly beats: number };
 }
 

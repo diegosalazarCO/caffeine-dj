@@ -85,7 +85,7 @@ On `auto`, the default, `tasteFor` in `src/core/style.ts` draws the order of the
   sound together for long. Styles that build up to a drop have 0.3 to 0.5 when the next song has nothing to land on
   (`landingBar` in `grid.ts`). Glitch has 0.1 when either song is calm (`sound.energy` under 0.5).
 - The bridge has 8 between songs of two genres, because a set changes its genre only about every fourth song and then the
-  band should lead: it does at more than 80 % of these changes. Inside one genre it has 0 and is the last resort before a
+  band should lead: it does at about 80 % of these changes. Inside one genre it has 0 and is the last resort before a
   cut. It rests for two mixes, also where songs cannot overlap, because nobody overlooks a band. Only `auto` has it.
 - The style of the last mix and all that does not suit the pair are in `reserve`. They are tried when nothing in `mixes` has
   room, but not because it sinks. The style before the last has 0.4 of its chances.
@@ -98,7 +98,8 @@ and no style comes twice in a row. The demo's seed has to be chosen again whenev
 
 After any change to what plays next, or to when and how it is mixed, run `npm run score-set -- ~/DJ-Crates/bpm-cache.jsonl`
 before and after. `opensOnTheDrop` says how often a mix opens up on the `landingBar()` of the next song: a Blend or Relay
-in its middle, the others at T1. `dropsBuried` says how often that bar passes before.
+in its middle, the others at T1. `dropsBuried` says how often that bar passes before: 7 % of the bridges come one bar later on
+purpose, with the bass (`isBassLate`). Three nights differ by 10 points from chance alone, so compare 30 (`--seeds 30`).
 
 ## Touches
 
@@ -129,11 +130,30 @@ that has been listened to.
 
 - `genre.ts` chooses the beat from `Sound`, and from whether people or a machine keep the beat, which tells cumbia from
   reggaeton. Its comment has the scores. Songs of a new library can be scored in the same way: by artists you know.
-- `grooves.ts` has the layers of each genre as text, one letter for each sixteenth. The kick waits until the live song has
-  gone. A groove is played at half speed over a song that is much faster than its home tempo.
+- `pads.ts` has the pads of each genre as text, one letter for each sixteenth, in rows for each column. `routine.ts` has seven
+  ways through them: which pad of which genre is lit in each column in each of eight slots. What suits the two songs decides
+  which one is drawn (`routineWeights`), and the last one again only where no other fits. The folder `bridge/` turns that into strokes.
+- The kick waits until the live song has gone. A groove is played at half speed over a song that is much faster than its home
+  tempo. The second rows are the grooves that the owner approved, and `pads.test.ts` holds them note by note. Two
+  things have changed since then, see the head of `pads.ts`.
+- `lufsIn` says how loud each song is in the 8 bars where it meets the band, at most 3 LU from the common loudness, and every
+  slot is turned to that. `isBassLate` moves the landing by one bar, only for a bridge. With `fades` part A has the drums, hats
+  and percussion of B1 from the start, without kick and notes, because the entrances of some routines are thin.
+- Each routine has its own way in over the live song (A1 and A2 in `SCORES`), or nobody could tell them apart in the first
+  bars. Part A ends in the `pickup` of the genre and the turn in its `fill`, so no bar comes twice. A climb needs a genre with a
+  roll, and with no key at all only a circle is left: all others would be silent between their strokes.
+- Kick and bass leave in the last beats before a line, and what comes back on it is the drop (`moves.ts`). Nobody turns up what
+  is left: a break is no further up than what it breaks from, down to 4 dB under its own loudness (`balance.ts`), or the drop
+  would be no louder than the break. The swelling cymbal follows the songs as well, and a roll lets go half a beat early. A tune
+  goes on to the line.
+- Chords change over the turn through one that both keys have (`pivotOf` in `harmony.ts`). Where the keys have none, the live
+  chord rings on, or the band would be silent between the strokes. All notes stay inside the five of
+  the key, so a tune fits every chord.
+- `bandGenres` in `cruise.ts` says which kits a bridge may need, long before it is sent. It answers for every bridge that the
+  taste allows, also as the last resort, because Mix Next asks for one without notice.
 - The tempo moves in the first part alone, so the next genre begins at its own tempo. If half or double is nearer it goes
   there, and only the counting changes.
-- The bass plays only roots, fifths and octaves, and never under a song whose key is a guess.
+- There is no bass under a song whose key is a guess.
 - Each style has its own moment: a bridge begins so many bars before the live song goes silent, which is on the line where
   its outro begins and at most 8 bars before its end (`finalBar`), an overlap up to 16 bars before. `cruise.ts`
   takes the styles in the order of the taste, and waits for the moment of the first for which there is room.

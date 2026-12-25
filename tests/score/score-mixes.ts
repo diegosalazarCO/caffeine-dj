@@ -2,9 +2,9 @@
 //
 //   npm run score-mixes -- ~/DJ-Crates/bpm-cache.jsonl /tmp/mixes [--count 60] [--jobs 6] [--pairs pairs.json]
 //
-// The folder gets the sound and `pairs.json`. Give that file to a later run to hear the same pairs mixed by other code. The
-// songs are looked for beside the cache, or in the folder that `--songs` names. Songs and renders stay outside the
-// repository.
+// The folder gets the sound of each mix, its plan under the same name, and `pairs.json`. Give that list to a later run to hear
+// the same pairs mixed by other code. The songs are looked for beside the cache, or in the folder that `--songs` names. Songs
+// and renders stay outside the repository.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -16,9 +16,11 @@ import type { SoundCommand } from '../../src/core/conductor/state.ts';
 import type { Deck } from '../../src/core/deck.ts';
 import { dipOf } from '../../src/core/foresight.ts';
 import { PHRASE_BARS, sourceAtBeat } from '../../src/core/grid.ts';
+import { KIT_FILES } from '../../src/core/kit-files.ts';
 import { quantile, roundTo } from '../../src/core/lib/stats.ts';
-import type { DeckStart, Mix, PlanStyle } from '../../src/core/plan.ts';
+import type { DeckStart, Mix, PlanStyle, Routine } from '../../src/core/plan.ts';
 import type { Cues, TrackAnalysis } from '../../src/core/track.ts';
+import { genresIn } from '../e2e/audio/measure.ts';
 import { openHarness, type OpenHarness } from '../e2e/audio/open-harness.ts';
 import type { SetOptions } from '../e2e/audio/set.ts';
 import { flamOf, type Flam } from './flam.ts';
@@ -38,6 +40,8 @@ interface Pair {
   readonly startBar: number;
   readonly seed: number;
   readonly played: readonly PlanStyle[];
+  /** Missing in lists of pairs from before the band had any. */
+  readonly routines?: readonly Routine[];
 }
 
 export interface MixScore {
@@ -209,8 +213,11 @@ async function choosePairs(songs: readonly Song[], count: number): Promise<Pair[
     for (const of of styles) {
       const mix = of![i];
       if (!mix || pairs.length >= count) continue;
-      const { from, to, startBar, seed, played } = mix;
-      pairs.push({ from: from.id, to: to.id, startBar: Math.round(startBar), seed, played });
+      const { from, to, startBar, seed, played, routines } = mix;
+      pairs.push({
+        ...{ from: from.id, to: to.id, startBar: Math.round(startBar) },
+        ...{ seed, played, routines },
+      });
     }
   return pairs;
 }
@@ -228,6 +235,14 @@ function expectedDip(commands: readonly SoundCommand[], live: TrackAnalysis, nex
   return dipOf(mix, deckOf(start.start, live), deckOf(mix.incoming, next));
 }
 
+/** Without its recordings the band plays computed sounds and tells nobody, and the score would be of those. */
+function checkKits({ plan }: Mix, played: readonly string[]): void {
+  for (const genre of genresIn(plan)) {
+    const file = KIT_FILES[genre]?.file;
+    if (file && !played.includes(file)) throw new Error(`the band played ${genre} without its kit`);
+  }
+}
+
 interface Render extends Omit<Pair, 'from' | 'to'> {
   readonly first: Song;
   readonly second: Song;
@@ -239,7 +254,7 @@ interface Render extends Omit<Pair, 'from' | 'to'> {
 /** Plays the end of one song and the beginning of the other, as the app would. */
 async function renderPair(
   { page, save }: OpenHarness,
-  { first, second, startBar, seed, played, folder, out, name }: Render,
+  { first, second, startBar, seed, played, routines, folder, out, name }: Render,
 ): Promise<MixScore> {
   // A whole number of phrases, so that the bars keep their places in them.
   const bar = PHRASE_BARS * Math.max(0, Math.floor((startBar - LEAD_BARS) / PHRASE_BARS));
@@ -260,18 +275,21 @@ async function renderPair(
       { id: 'to', title: 'to', analysis: second.analysis, url: 'to.flac' },
     ],
     durationS: Math.min(220, live.musicEndS + 45),
-    ...{ ...STUDIO_OPTIONS, maxSoloBars: Infinity, preset: 'auto', seed, played },
+    ...{ ...STUDIO_OPTIONS, maxSoloBars: Infinity, preset: 'auto', seed, played, routines },
     bareDecks: true,
   };
   const raw = join(folder, 'raw.wav');
-  const { commands, problems } = await save(raw, () =>
+  const { commands, problems, kits } = await save(raw, () =>
     page.evaluate((o) => globalThis.harness.set('mix.wav', o), request),
   );
   const command = commands.find(({ type }) => type === 'mix');
   if (command?.type !== 'mix') throw new Error(`no mix ${JSON.stringify(problems)}`);
+  checkKits(command.mix, kits);
   const wav = decodeWav(readFileSync(raw));
   const file = join(out, `${name}-${command.mix.plan.style}.wav`);
   writeFileSync(file, encodeWav(wav.slice(0, 2), RATE));
+  // It says where our own band is alone, and which pads are lit.
+  writeFileSync(file.replace(/wav$/, 'json'), JSON.stringify(command.mix));
   const expectedLu = expectedDip(commands, live, second.analysis);
   return {
     ...scoreMix(name, file, command.mix, raw, wav),
@@ -297,7 +315,7 @@ async function main(
   const work = async (_: unknown, job: number) => {
     const folder = resolve(out, `job-${job}`);
     mkdirSync(folder, { recursive: true });
-    const harness = await openHarness(folder);
+    const harness = await openHarness('public', folder);
     try {
       while (next < pairs.length) {
         const index = next++;

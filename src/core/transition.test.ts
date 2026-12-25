@@ -3,15 +3,23 @@ import type { Deck, DeckId } from './deck.ts';
 import { playedTrack, SOUNDS, steadyTrack } from './fake-tracks.ts';
 import { seededRandom } from './lib/random.ts';
 import { sourceAtBeat } from './grid.ts';
-import { laneAt } from './plan.ts';
+import { laneAt, type Routine } from './plan.ts';
 import { tasteFor, type Preset, type Taste } from './style.ts';
 import type { TrackAnalysis } from './track.ts';
-import { automaticMixBars, planMix, type MixRequest } from './transition.ts';
+import {
+  automaticMixBars,
+  fadesOver,
+  isBassLate,
+  lufsIn,
+  planMix,
+  type MixRequest,
+} from './transition.ts';
 
 const START_S = 10;
+const SILENT = Array(24).fill(-60);
 
 const tasteOf = (preset: Preset, live: TrackAnalysis, next: TrackAnalysis) =>
-  tasteFor({ preset, seed: 0, played: [] }, live, next);
+  tasteFor({ preset, seed: 0, played: [], routines: [] }, live, next);
 
 const onDeck = (analysis: TrackAnalysis, rate = 1): Deck => ({
   id: 'A',
@@ -290,6 +298,16 @@ describe('a bridge', () => {
     expect(sourceS + mix.endS - atS).toBeCloseTo(sourceAtBeat(next.grid, 64), 9);
   });
 
+  it('leaves one bar later where the song keeps its bass back that long', () => {
+    const landsWith = (low: readonly number[]) => {
+      const rest = Array(128).fill(-6);
+      const levels = { low: [...Array(64).fill(-20), ...low, ...rest], mid: rest, high: rest };
+      const next = house(120, { cues: { mixInBar: 64, dropBar: 64 }, levels });
+      return mixInto(rock(120), next, { mixes }).arriving.entryBar;
+    };
+    expect([landsWith([-6]), landsWith([-11]), landsWith([-12])]).toEqual([64, 64, 65]);
+  });
+
   it('does not skip most of a song for a late drop', () => {
     const next = house(120, { cues: { mixInBar: 8, dropBar: 96 } });
     expect(mixInto(rock(120), next, { mixes }).arriving.entryBar).toBe(12);
@@ -315,4 +333,113 @@ describe('a bridge', () => {
     for (const [i, length] of lengths.slice(1).entries())
       expect(Math.abs(Math.log(length / lengths[i]!))).toBeLessThan(0.04);
   });
+
+  const withSeed = (live: TrackAnalysis, next: TrackAnalysis, seed: number) => {
+    const band = { seed, routines: [] };
+    const taste: Taste = { ...tasteOf('auto', live, next), mixes: ['bridge'], band };
+    const { mix } = planMix(
+      onDeck(live),
+      { deck: 'B', analysis: next },
+      { line: { bar: 64, timeS: START_S + (64 * 240) / live.grid.bpm }, taste, maxBars: 8 },
+    );
+    return mix;
+  };
+
+  describe('the band knows of both songs', () => {
+    const plansOf = (live: TrackAnalysis, next: TrackAnalysis) =>
+      Array.from({ length: 40 }, (_, seed) => withSeed(live, next, seed).plan);
+    const routinesOf = (...songs: Parameters<typeof plansOf>) =>
+      new Set(plansOf(...songs).map(({ drums }) => drums!.routine));
+    const key = { camelot: '8B', confidence: 1 };
+
+    it('whether they are gentle', () => {
+      const jazz = steadyTrack(120, { sound: SOUNDS.jazz, key });
+      for (const songs of [[jazz, rock(120)] as const, [rock(120), jazz] as const])
+        expect(routinesOf(...songs)).toEqual(new Set(['hush', 'talk', 'circle']));
+      expect(routinesOf(rock(120), house(120))).not.toContain('hush');
+    });
+
+    it('whether the next one has a moment that a build-up can lead to', () => {
+      const live = rock(120, { key });
+      expect(routinesOf(live, house(120, { key }))).toContain('climb');
+      expect(routinesOf(live, house(120, { key, cues: {} }))).not.toContain('climb');
+    });
+
+    it('whether the live one fades away', () => {
+      const band = Array.from({ length: 68 }, (_, bar) => (bar < 64 ? 0 : -7));
+      const levels = { low: band, mid: band, high: band };
+      const lanesOf = (live: TrackAnalysis) =>
+        new Set(plansOf(live, house(120)).flatMap(({ outgoing }) => Object.keys(outgoing)));
+      const key = { camelot: '8A', confidence: 1 };
+      expect(lanesOf(rock(120, { bars: 68, key }))).toContain('roll');
+      expect(lanesOf(rock(120, { bars: 68, key, levels }))).toEqual(new Set(['fader', 'hpf']));
+    });
+
+    it('whether they are in triplets', () => {
+      const offBeats = (live: TrackAnalysis) => {
+        const hits = plansOf(live, house(120)).flatMap(({ drums }) => drums!.hits);
+        const over = hits.filter(({ beat }) => beat < 12).map(({ beat }) => beat % 1);
+        return over.filter((part) => Math.abs(part - 1 / 2) < 1e-9).length;
+      };
+      expect(offBeats(rock(120))).toBeGreaterThan(0);
+      expect(offBeats(rock(120, { feel: 'triplet' }))).toBe(0);
+    });
+  });
+
+  it('has the last tempo some beats before a pulse leads into half or double of it', () => {
+    const ofRoutine = (live: TrackAnalysis, next: TrackAnalysis, wanted: Routine) => {
+      for (let seed = 0; ; seed++) {
+        const mix = withSeed(live, next, seed);
+        if (mix.plan.drums!.routine === wanted) return mix;
+      }
+    };
+    const key = { camelot: '8A', confidence: 1 };
+    const beatsBefore = (wanted: Routine) => {
+      const { plan, beatTimesS } = ofRoutine(rock(87, { key }), house(180, { key }), wanted);
+      const turn = 2 * plan.drums!.aloneBeats[0];
+      return [3, 2, 1].map((n) => beatTimesS[turn - n + 1]! - beatTimesS[turn - n]!);
+    };
+    const [moving, ...held] = beatsBefore('hinge');
+    for (const beatS of held) expect(beatS).toBeCloseTo(60 / 90, 9);
+    expect(moving).toBeGreaterThan(60 / 90 + 0.001);
+    expect(beatsBefore('circle')[1]).toBeGreaterThan(60 / 90 + 0.001);
+  });
+});
+
+it('knows how loud a song is where our band meets it, but follows it only so far', () => {
+  const inBars = (...db: readonly number[]) =>
+    steadyTrack(120, {
+      bars: 24,
+      levels: { low: db.flatMap((bar) => Array(8).fill(bar)), mid: SILENT, high: SILENT },
+    });
+  const song = inBars(-2, 1, -20);
+  expect(lufsIn(song, 0)).toBeCloseTo(-16, 2);
+  expect(lufsIn(song, 8)).toBeCloseTo(-13, 2);
+  expect(lufsIn(song, 16)).toBe(-17);
+  expect(lufsIn(inBars(9, 9, 9), 0)).toBe(-11);
+  // One bar in which nothing happens is no quiet place, and there may be none before the first bar.
+  expect(lufsIn(song, -8)).toBeCloseTo(-14, 9);
+  // Nobody has measured its bars, and it cannot be turned up as far as others.
+  expect(lufsIn(steadyTrack(120, { integratedLufs: -17, samplePeakDb: -1 }), 0)).toBeCloseTo(
+    -15,
+    9,
+  );
+});
+
+it('does not take a missing bar for a late bass', () => {
+  expect(isBassLate(steadyTrack(120), 0)).toBe(false);
+  expect(isBassLate(steadyTrack(120, { levels: { low: [-20], mid: [0], high: [0] } }), 0)).toBe(
+    false,
+  );
+});
+
+it('knows when a song already fades away, from how loud its bars are', () => {
+  const endingAt = (db: number) => {
+    const band = Array.from({ length: 64 }, (_, bar) => (bar < 60 ? 0 : db));
+    return steadyTrack(120, { bars: 64, levels: { low: band, mid: band, high: band } });
+  };
+  expect(fadesOver(endingAt(-7), 60, 4)).toBe(true);
+  expect(fadesOver(endingAt(-5), 60, 4)).toBe(false);
+  expect(fadesOver(endingAt(-7), 56, 4)).toBe(false);
+  expect(fadesOver(steadyTrack(120, { bars: 64 }), 60, 4)).toBe(false);
 });

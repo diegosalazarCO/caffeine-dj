@@ -311,7 +311,8 @@ test('leads from rock to house with a band of its own, on every beat and without
     track('100', songLike('house', 100, '7A'), { hats: false }),
   ];
   const options = { tracks, durationS: 100, maxSoloBars: 16, preset: 'auto' } as const;
-  const set = await lab.set('bridge', options);
+  // On its computed sounds. `band.spec.ts` has the recordings.
+  const set = await lab.set('bridge', { ...options, kits: false });
   const [mix] = mixesOf(set);
   expect(mix!.plan.style).toBe('bridge');
   const { beatTimesS, startS, endS, plan } = mix!;
@@ -326,8 +327,8 @@ test('leads from rock to house with a band of its own, on every beat and without
   const [aloneS, underS] = plan.drums!.aloneBeats.map((beat) => beatTimesS[beat]!);
   const strokes = plan.drums!.hits.filter(({ drum }) => drum === 'rockSnare' || drum === 'clap');
   const snares = strokes
-    .filter(({ gain, beat }) => gain > 0.4 && beat % 2 === 1)
-    .map(({ beat }) => beatTimesS[beat]!)
+    .filter(({ isSoft, beat }) => !isSoft && beat % 2 === 1)
+    .map(({ beat, lateS = 0 }) => beatTimesS[beat]! + lateS)
     .filter((atS) => atS > aloneS! && atS < underS!);
   expect(snares.length).toBeGreaterThanOrEqual(10);
   // The hiss of a snare can be strongest a little later, so this looks for where it begins.

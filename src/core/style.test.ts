@@ -12,7 +12,8 @@ const plain = steadyTrack(120, { cues });
 function shares(live = plain, next = plain, played: readonly PlanStyle[] = []) {
   const counts = { blend: 0, relay: 0, echo: 0, sweep: 0, glitch: 0, bridge: 0 };
   for (let seed = 0; seed < 2000; seed++)
-    counts[tasteFor({ preset: 'auto', seed, played }, live, next).mixes[0]!] += 1 / 2000;
+    counts[tasteFor({ preset: 'auto', seed, played, routines: [] }, live, next).mixes[0]!] +=
+      1 / 2000;
   return counts;
 }
 
@@ -32,7 +33,11 @@ describe('on auto', () => {
 
   it('keeps the last style and what does not suit the songs for when nothing else has room', () => {
     for (let seed = 0; seed < 50; seed++) {
-      const taste = tasteFor({ preset: 'auto', seed, played: ['relay'] }, plain, plain);
+      const taste = tasteFor(
+        { preset: 'auto', seed, played: ['relay'], routines: [] },
+        plain,
+        plain,
+      );
       expect(taste.mixes.toSorted()).toEqual(['blend', 'echo', 'glitch', 'sweep']);
       expect(taste.reserve.toSorted()).toEqual(['bridge', 'relay']);
     }
@@ -47,7 +52,11 @@ describe('on auto', () => {
     // Nobody knows what the other one is.
     expect(shares(rock, plain).bridge).toBe(0);
     for (const played of [['bridge'], ['echo', 'bridge']] as const) {
-      const { mixes, reserve } = tasteFor({ preset: 'auto', seed: 1, played }, rock!, house!);
+      const { mixes, reserve } = tasteFor(
+        { preset: 'auto', seed: 1, played, routines: [] },
+        rock!,
+        house!,
+      );
       expect([...mixes, ...reserve]).not.toContain('bridge');
     }
   });
@@ -60,7 +69,11 @@ describe('on auto', () => {
       expect(blend + relay).toBeCloseTo(1, 6);
     }
     // For two parts that cannot overlap, all others are left.
-    const { mixes, reserve } = tasteFor({ preset: 'auto', seed: 1, played: [] }, part, part);
+    const { mixes, reserve } = tasteFor(
+      { preset: 'auto', seed: 1, played: [], routines: [] },
+      part,
+      part,
+    );
     expect([mixes.length, reserve.length]).toEqual([2, 4]);
     // The way out of a song is no part of a remix.
     expect(shares(plain, part).echo).toBeGreaterThan(0.1);
@@ -87,12 +100,21 @@ describe('on auto', () => {
 
 it('does what the listener chose', () => {
   const taste = (preset: Habits['preset']) =>
-    tasteFor({ preset, seed: 5, played: [preset as PlanStyle] }, plain, plain);
+    tasteFor({ preset, seed: 5, played: [preset as PlanStyle], routines: [] }, plain, plain);
   expect(taste('sweep')).toEqual({
     mixes: ['sweep'],
     reserve: [],
     cut: 'brakeCut',
     fade: 'safeFade',
+    band: { seed: 5, routines: [] },
   });
   expect(taste('echo')).toMatchObject({ mixes: ['echo'], cut: 'echoCut', fade: 'echoFade' });
+});
+
+it('tells the band which routines it played last, whatever the listener chose', () => {
+  const routines = ['talk', 'chop'] as const;
+  for (const preset of ['auto', 'echo', 'blend'] as const)
+    expect(tasteFor({ preset, seed: 7, played: [], routines }, plain, plain).band).toEqual({
+      ...{ seed: 7, routines },
+    });
 });

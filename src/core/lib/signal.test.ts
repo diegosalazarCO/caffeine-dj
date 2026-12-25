@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autocorrelation, movingMean, peakOffset } from './signal.ts';
+import { autocorrelation, movingMean, peakOf, peakOffset } from './signal.ts';
 
 describe('autocorrelation', () => {
   it('is 1 at zero and high again after every repeat', () => {
@@ -31,5 +31,12 @@ describe('peakOffset', () => {
 
   it('stays put where there is no peak', () => {
     expect(peakOffset(2, 2, 2)).toBe(0);
+  });
+});
+
+describe('peakOf', () => {
+  it('takes the furthest sample from zero, on whichever side and in whichever channel it is', () => {
+    expect(peakOf([Float32Array.of(0.5, -0.25), Float32Array.of(0.25, -0.75)])).toBe(0.75);
+    expect(peakOf([new Float32Array(3)])).toBe(0);
   });
 });

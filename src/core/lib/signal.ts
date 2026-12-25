@@ -38,3 +38,10 @@ export function peakOffset(before: number, highest: number, after: number): numb
   const bend = before - 2 * highest + after;
   return bend < 0 ? (0.5 * (before - after)) / bend : 0;
 }
+
+/** The highest peak in any of the channels. */
+export const peakOf = (channels: readonly Float32Array[]): number =>
+  channels.reduce(
+    (most, channel) => channel.reduce((max, x) => Math.max(max, Math.abs(x)), most),
+    0,
+  );

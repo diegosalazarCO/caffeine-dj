@@ -81,6 +81,7 @@ export const SOUNDS = {
   rock: { ...ORDINARY, heavy: 1, mellow: 0.1, soulful: 0.1, hypnotic: 0.05, electronic: 0.2 },
   house: { ...ORDINARY, electronic: 1, glad: 0.8, energy: 0.7, mellow: 0.2, indie: 0.2 },
   jazz: { ...ORDINARY, energy: 0.2, glad: 0.3, mellow: 0.9, soulful: 0.8, electronic: 0.3 },
+  hipHop: { ...ORDINARY, electronic: 0.6, soulful: 0.7, rap: 0.95 },
 } satisfies Record<string, Sound>;
 
 /** What a phone knows about a song that sounds like this. What is left out is neither one thing nor the other. */

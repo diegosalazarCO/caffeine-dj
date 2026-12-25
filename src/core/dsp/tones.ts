@@ -6,6 +6,10 @@ export type Sides = (sampleRate: number, side: -1 | 1) => (age: number) => numbe
 
 export interface Voice {
   readonly lengthS: number;
+  /** The note that it is made at. Left out for what has none. */
+  readonly hz?: number;
+  /** Where it is loudest, for what swells. */
+  readonly peakS?: number;
   readonly sides: Sides;
 }
 

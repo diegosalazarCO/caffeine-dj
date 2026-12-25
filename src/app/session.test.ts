@@ -383,6 +383,40 @@ describe('the sound', () => {
     expect(mixer.commands.at(-1)).toMatchObject({ mix: { plan: { style: 'glitch' } } });
   });
 
+  it('has the band get ready for the genres it may lead between, and stops that with another style', async () => {
+    const songs = [
+      song('a', steadyTrack(120, { bars: 40, sound: SOUNDS.rock })),
+      song('b', steadyTrack(124, { bars: 40, sound: SOUNDS.house })),
+      song('c', steadyTrack(120, { bars: 40, sound: SOUNDS.rock })),
+    ];
+    const { session, mixer, wait, start } = await studio(songs);
+    await start();
+    expect(mixer.bands).toEqual([[], ['rock', 'house']]);
+    session.setPreset('blend');
+    session.setPreset('auto');
+    expect(mixer.bands.slice(2)).toEqual([[], ['rock', 'house']]);
+    // Once the mix is sent, its sounds stay.
+    session.mixNext();
+    session.setPreset('blend');
+    expect(mixer.bands).toHaveLength(4);
+    await wait(60);
+    expect(mixer.bands.length).toBeGreaterThan(4);
+  });
+
+  it('has the band ready when Mix Next needs it, because the two songs fit in no other way', async () => {
+    const { session, mixer, wait, start } = await studio([
+      song('a', steadyTrack(120, { bars: 80, sound: SOUNDS.rock })),
+      song('b', steadyTrack(95, { bars: 40, sound: SOUNDS.rock })),
+    ]);
+    await start();
+    expect(mixer.bands).toEqual([[], ['rock']]);
+    await wait(40);
+    session.mixNext();
+    await wait(8);
+    expect(mixer.commands.at(-1)).toMatchObject({ mix: { plan: { style: 'bridge' } } });
+    expect(mixer.bands).toHaveLength(2);
+  });
+
   it('remembers how songs leave that the next one cannot overlap', async () => {
     const { session } = await studio([song('a', at120)]);
     expect(session.view().leaving).toBe('end');
@@ -717,6 +751,20 @@ describe('when the other DJ takes over', () => {
     expect(readIds(read)).toEqual(['a', 'b', 'b', 'c']);
     expect(session.view()).toMatchObject({ phase: 'CRUISING', live: { track: { id: 'b' } } });
     expect(mixer.peakLoaded).toBe(2);
+  });
+
+  it('lets go of the sounds of our own band, and gets them again for the same two genres', async () => {
+    const [rock, house] = [
+      steadyTrack(120, { bars: 40, sound: SOUNDS.rock }),
+      steadyTrack(150, { bars: 40, sound: SOUNDS.house }),
+    ];
+    const { session, mixer, start } = await studio([song('a', rock), song('b', house)]);
+    await start();
+    expect(mixer.bands.at(-1)).toEqual(['rock', 'house']);
+    await session.leave();
+    expect(mixer.bands.at(-1)).toEqual([]);
+    await start();
+    expect(mixer.bands.at(-1)).toEqual(expect.arrayContaining(['rock', 'house']));
   });
 
   it('starts anew behind the fade when somebody changes their mind', async () => {

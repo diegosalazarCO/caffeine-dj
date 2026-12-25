@@ -1,4 +1,5 @@
 // Made-up songs whose every beat, bar, chord and section is known. Only tests import this.
+import { midiToHz } from '../lib/pitch.ts';
 import { seededRandom } from '../lib/random.ts';
 import type { BeatsPerBar } from '../track.ts';
 import { ANALYSIS_RATE as RATE } from './hearing.ts';
@@ -284,7 +285,7 @@ class Band {
 
   play(instrument: Pitched, midi: number, atS: number, lengthS: number, gain: number): void {
     const rounded = Math.max(0.05, Math.round(lengthS * 20) / 20);
-    const make = () => tone(instrument, 440 * 2 ** ((midi - 69) / 12), rounded);
+    const make = () => tone(instrument, midiToHz(midi), rounded);
     this.add(`${instrument}${midi}/${rounded}`, make, atS, gain);
   }
 

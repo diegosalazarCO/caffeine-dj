@@ -1,11 +1,21 @@
 import type { SoundCommand } from '../../../src/core/conductor/state.ts';
 import { sourceAt, timeOfBeat, type Deck, type DeckId } from '../../../src/core/deck.ts';
+import { LookaheadLimiter, MASTER_LIMITER } from '../../../src/core/dsp/limiter.ts';
+import type { Genre } from '../../../src/core/genre.ts';
+import { gainToDb } from '../../../src/core/lib/decibels.ts';
+import { peakOf } from '../../../src/core/lib/signal.ts';
+import type { Plan } from '../../../src/core/plan.ts';
 import type { TrackAnalysis } from '../../../src/core/track.ts';
 
 const RATE = 48_000;
 
-export const peakOf = (channels: readonly Float32Array[]) =>
-  Math.max(...channels.map((samples) => samples.reduce((max, x) => Math.max(max, Math.abs(x)), 0)));
+/** The tests take it from here, with the rest of what they measure. */
+export { peakOf };
+
+/** Every genre that has a part in this. */
+export const genresIn = ({ drums }: Plan): Genre[] => [
+  ...new Set(drums?.hits.map(({ kit }) => kit)),
+];
 
 export const difference = (a: Float32Array, b: Float32Array) => a.map((x, i) => x - b[i]!);
 
@@ -181,4 +191,22 @@ export function kicksOf({ deck, endS }: Turn, fromS = 0, toS = Infinity): Kick[]
     const { rate } = deck.segments.findLast(({ atS }) => atS <= heardS + 1e-6)!;
     kicks.push({ heardS, trackS: sourceAt(deck, heardS), rate });
   }
+}
+
+/** What a limiter like that of the master takes from a sound: at most, and in which share of the time more than 1 dB. */
+export function limitedBy(channels: readonly Float32Array[], fromS: number, toS: number) {
+  const limiter = new LookaheadLimiter({ sampleRate: RATE, ...MASTER_LIMITER });
+  const frames = channels[0]!.length;
+  // Too quiet to matter, it shows the gain that all get.
+  const pilot = new Float32Array(frames).fill(0.001);
+  const out = [...channels, pilot].map(() => new Float32Array(frames));
+  limiter.process([...channels, pilot], out);
+  const takenDb = Array.from(
+    out.at(-1)!.subarray(Math.round(fromS * RATE), Math.round(toS * RATE)),
+    (x) => -gainToDb(x / 0.001),
+  );
+  return {
+    mostDb: takenDb.reduce((most, db) => Math.max(most, db), 0),
+    overOneDb: takenDb.filter((db) => db > 1).length / takenDb.length,
+  };
 }

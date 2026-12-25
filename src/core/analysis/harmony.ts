@@ -1,5 +1,6 @@
 // Which notes sound, about eleven times a second.
 import { PowerSpectrum } from '../lib/fft.ts';
+import { hzToMidi } from '../lib/pitch.ts';
 import { peakOffset } from '../lib/signal.ts';
 import { ANALYSIS_RATE } from './hearing.ts';
 
@@ -26,7 +27,7 @@ export function hearHarmony(mono: Float32Array): Harmony {
   const chord = new Float32Array(NOTES * frames);
   const bass = new Float32Array(NOTES * frames);
   const off = tuning(pitches, weights);
-  const highestBass = pitchOf(BASS_HZ);
+  const highestBass = hzToMidi(BASS_HZ);
   for (let frame = 0, i = 0; frame < frames; frame++) {
     for (; i < ends[frame]!; i++) {
       const pitch = pitches[i]! - off;
@@ -63,16 +64,12 @@ function findPartials(samples: Float32Array) {
       const [before, here, after] = [bins[bin - 1]!, bins[bin]!, bins[bin + 1]!];
       if (here <= before || here < after) continue;
       const offset = peakOffset(Math.log(before + 1e-9), Math.log(here), Math.log(after + 1e-9));
-      pitches.push(pitchOf((bin + offset) * binHz));
+      pitches.push(hzToMidi((bin + offset) * binHz));
       weights.push(Math.sqrt(here));
     }
     ends.push(pitches.length);
   }
   return { pitches, weights, ends };
-}
-
-function pitchOf(hz: number): number {
-  return 69 + 12 * Math.log2(hz / 440);
 }
 
 /** How far the recording is from concert pitch, in semitones from -0.5 to 0.5. */

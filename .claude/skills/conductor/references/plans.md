@@ -100,8 +100,11 @@ next low       K                    K                   K                    K  
 tempo          the live song's      moves to the next   the next song's      the next song's      | the next song's
 ```
 
-Each part lasts 4 bars, or 2 with a song below 110 BPM. The layers of the band join one after the other over the live
-song, and its kick only when that has gone.
+Each part lasts 4 bars, or 2 with a song below 110 BPM. Each routine joins over the live song in its own way, with hats, drums
+or percussion, and the kick comes only when that song has gone. The table is what all routines share. In a `hush` the band has
+no kick or bass in the last part, so the next song's bass comes at its start. Where a routine teases, the next song comes in
+thin, its high-pass falling from 400 Hz to off over the first half of that part. The live song is cut, throws its last beat
+into the echo, or is caught in a roll.
 
 ## Cuts, for when beats cannot overlap
 

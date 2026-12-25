@@ -106,12 +106,13 @@ interface Hiss {
   readonly level: number;
   /** How loud it is at each moment, from 0 to 1. */
   readonly shape: (age: number) => number;
+  readonly peakS?: number;
 }
 
 /** Beads, brushes, hands and scrapers: noise with a shape. */
-function hiss({ lengthS, fromHz, toHz, level, shape }: Hiss): Voice {
+function hiss({ fromHz, toHz, level, shape, ...length }: Hiss): Voice {
   return {
-    lengthS,
+    ...length,
     sides: (sampleRate, side) => {
       const [low, high] = [lowPass(toHz, sampleRate), highPass(fromHz, sampleRate)];
       const noise = noiseOf(11 + side);
@@ -135,6 +136,12 @@ const hands = (age: number) =>
     (loudest, atS) => Math.max(loudest, age < atS ? 0 : Math.exp(-(age - atS) * 160)),
     0.55 * Math.exp(-Math.max(0, age - 0.023) * 16) * (age < 0.023 ? 0 : 1),
   );
+
+/** Beads on a frame, and the second time they land. */
+const jingles = (age: number) => Math.exp(-age * 26) + 0.4 * Math.exp(-Math.abs(age - 0.02) * 120);
+
+/** A cymbal that a soft roll brings up. */
+const SWELL_PEAK_S = 2.49;
 
 export const DRUM_VOICES = {
   // Drum and bass
@@ -216,4 +223,17 @@ export const DRUM_VOICES = {
         0.34 * thin(square(562 * age) + square(845 * age)) * Math.exp(-age * 17) * 0.8;
     },
   },
+
+  // Percussion of the pads that has no genre of its own
+  clave: {
+    lengthS: 0.12,
+    sides: () => (age) => 0.6 * sine(2500 * age) * Math.exp(-age * 55),
+  },
+  tambourine: hiss({ lengthS: 0.22, fromHz: 6500, toHz: 14000, level: 1.2, shape: jingles }),
+  swell: hiss({
+    lengthS: 2.5,
+    peakS: SWELL_PEAK_S,
+    ...{ fromHz: 2500, toHz: 12000, level: 0.9 },
+    shape: (age) => (age / SWELL_PEAK_S) ** 3,
+  }),
 } satisfies Record<string, Voice>;

@@ -8,6 +8,7 @@ import {
   type BarLine,
   type Deck,
 } from '../deck.ts';
+import { genreOf, type Genre } from '../genre.ts';
 import { LINE_BARS, PHRASE_BARS, wholeBars } from '../grid.ts';
 import type { MixStyle } from '../plan.ts';
 import { tasteFor, type Taste } from '../style.ts';
@@ -92,6 +93,18 @@ function mixOnSchedule(state: Cruising, nowS: number): Step | null {
   return lockMix(state, next, { line: lastLine, maxBars: 8, taste, drop });
 }
 
+/** Between which genres our own band may lead, so that its sounds can be ready. None while it rests or nobody wants it. */
+export function bandGenres(state: Cruising): readonly Genre[] {
+  const { live, next } = state;
+  if (next.status !== 'ready') return [];
+  // Also as the last resort: whether two songs fit in another way is only clear when they are mixed, and Mix Next does that
+  // at once.
+  const { mixes, reserve } = tasteFor(state, live.analysis, next.analysis);
+  if (![...mixes, ...reserve].includes('bridge')) return [];
+  const genres = [live, next].map(({ analysis }) => genreOf(analysis));
+  return [...new Set(genres.filter((genre) => genre !== null))];
+}
+
 /** Not when the listener has changed their mind, the moment was missed, or the live song has glided on since. */
 function holds(decision: Decision, state: Cruising, nowS: number): boolean {
   const { live, preset, leaving } = state;
@@ -127,7 +140,7 @@ function decide(state: Cruising, next: LoadedTrack, taste: Taste, nowS: number):
       moments
         // The track should stand alone for a phrase.
         .filter(({ bar }) => !shift || bar + shift >= live.entryBar + PHRASE_BARS)
-        .map(({ bar, ...moment }) => ({ ...moment, line: lineAt(bar + shift) })),
+        .map(({ bar, ...moment }) => ({ ...moment, line: lineAt(bar + shift), band: taste.band })),
     );
     return chooseMix(live, next, rounds);
   };

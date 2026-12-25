@@ -1,4 +1,5 @@
 import {
+  bandGenres,
   initialState,
   padHomeS,
   step,
@@ -10,6 +11,7 @@ import {
 import { canFade } from '../core/conductor/leave.ts';
 import { memory } from '../core/conductor/state.ts';
 import type { DeckId, Leaving } from '../core/deck.ts';
+import type { Genre } from '../core/genre.ts';
 import { PHRASE_BARS, wholeBars } from '../core/grid.ts';
 import { isSame } from '../core/lib/same.ts';
 import {
@@ -111,6 +113,8 @@ export class Session {
   private load = 0;
   /** The next track, as long as it can still be replaced. */
   private upcoming: Turn | null = null;
+  /** What the band was last told to get ready for. It keeps that until it is told something else. */
+  private bandGenres: readonly Genre[] | null = null;
 
   constructor(
     ports: SessionPorts,
@@ -244,6 +248,7 @@ export class Session {
 
   setPreset(preset: Preset) {
     this.send({ type: 'setPreset', preset });
+    this.prepareBand();
   }
 
   /** What happens to a song that the next one cannot overlap. */
@@ -275,6 +280,8 @@ export class Session {
     this.retryAtS = Infinity;
     this.state = initialState(memory(this.state));
     this.isMakingDo = this.isUnderWay = this.isTurning = this.isAsked = this.isHeldBack = false;
+    // The other DJ needs the memory.
+    this.readyBandFor([]);
     this.notify();
     await this.decks.clear();
   }
@@ -446,7 +453,10 @@ export class Session {
     // The song that ran out may still fade away, and nothing is in time with it.
     if (this.state.phase === 'ANALYZING') await this.decks.settled();
     if (load !== this.load) return;
-    if (!(result instanceof Error)) return this.send({ type: 'loaded', ...result });
+    if (!(result instanceof Error)) {
+      this.send({ type: 'loaded', ...result });
+      return this.prepareBand();
+    }
 
     await this.decks.freeLoad(load);
     if (load !== this.load) return;
@@ -502,6 +512,17 @@ export class Session {
     );
     if (hasAnswered) this.answers.set(id, (this.answers.get(id) ?? 0) + 1);
     else this.answers.delete(id);
+  }
+
+  /** Our own band may lead to the song that is ready. Once a mix is sent, it plays with what it has. */
+  private prepareBand() {
+    if (this.state.phase === 'CRUISING') this.readyBandFor(bandGenres(this.state));
+  }
+
+  private readyBandFor(genres: readonly Genre[]) {
+    if (isSame(genres, this.bandGenres)) return;
+    this.bandGenres = genres;
+    void this.ports.mixer.prepareBand(genres);
   }
 
   /** Download and decode. Returns the reason when it does not work. */

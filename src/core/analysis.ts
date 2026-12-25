@@ -12,7 +12,7 @@ import { roundTo } from './lib/stats.ts';
 import { hasClearBeat, type BeatGrid, type Cues, type TrackAnalysis } from './track.ts';
 
 /** Raise it when results change, of this or of `describeSound`, so that stored ones are thrown away. */
-export const ANALYSER_VERSION = 5;
+export const ANALYSER_VERSION = 6;
 /** Samples per second of the mono audio it takes. */
 export { ANALYSIS_RATE };
 

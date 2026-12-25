@@ -17,7 +17,9 @@ export const MOODS = [
 ] as const;
 export type Mood = (typeof MOODS)[number];
 
-type Recipe = Partial<Record<keyof Sound, 0 | 1>>;
+/** Whether it is rap says nothing about a mood. */
+type Trait = Exclude<keyof Sound, 'rap'>;
+type Recipe = Partial<Record<Trait, 0 | 1>>;
 
 /** The perfect song for each mood. What a recipe leaves out does not matter for it. */
 const RECIPES: Record<Mood, Recipe> = {
@@ -32,7 +34,7 @@ const RECIPES: Record<Mood, Recipe> = {
   late: { mellow: 1, soulful: 1 },
   chill: { energy: 0, mellow: 1, heavy: 0 },
 };
-const WISHES = MOODS.map((mood) => Object.entries(RECIPES[mood]) as [keyof Sound, 0 | 1][]);
+const WISHES = MOODS.map((mood) => Object.entries(RECIPES[mood]) as [Trait, 0 | 1][]);
 
 /** How a set of songs is shared out between the moods. */
 export interface Sharing {

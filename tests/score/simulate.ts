@@ -8,7 +8,7 @@ import { beatAt, sourceAt, type Deck, type DeckId, type Segment } from '../../sr
 import { FakeMixer } from '../../src/core/fake-mixer.ts';
 import { dipOf } from '../../src/core/foresight.ts';
 import { seededRandom } from '../../src/core/lib/random.ts';
-import type { Mix, PlanStyle } from '../../src/core/plan.ts';
+import type { Mix, PlanStyle, Routine } from '../../src/core/plan.ts';
 import type { Crate } from '../../src/core/ports.ts';
 import { profileOf } from '../../src/core/profile.ts';
 import type { TrackAnalysis } from '../../src/core/track.ts';
@@ -47,6 +47,7 @@ export interface PlayedMix {
   /** With these the DJ takes the same decision again. */
   readonly seed: number;
   readonly played: readonly PlanStyle[];
+  readonly routines: readonly Routine[];
 }
 
 export interface PlayedSet {
@@ -101,6 +102,9 @@ class NotingMixer extends FakeMixer {
     this.commands.length = 0;
   }
 }
+
+/** As a set remembers them, the latest first. */
+const lastTwo = <T>(all: readonly T[]): T[] => all.slice(-2).reverse();
 
 /** Plays the library for so many hours. The same seed gives the same night. */
 export async function playSet(
@@ -159,10 +163,8 @@ export async function playSet(
       aloneS: mix.startS - live.aloneFromS,
       dipLu: dipOf(mix, live.deck, deck),
       seed: seed + mixes.length,
-      played: mixes
-        .slice(-2)
-        .map((other) => other.mix.plan.style)
-        .reverse(),
+      played: lastTwo(mixes.map((other) => other.mix.plan.style)),
+      routines: lastTwo(mixes.flatMap((other) => other.mix.plan.drums?.routine ?? [])),
     });
   };
 

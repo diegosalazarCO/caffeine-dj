@@ -1,6 +1,7 @@
 import type { OpenBroadcast, StudioStatus, SyncRequest } from './bridge-api.ts';
 import type { SoundCommand } from './conductor/state.ts';
 import type { DeckId } from './deck.ts';
+import type { Genre } from './genre.ts';
 import type { TrackProfile } from './profile.ts';
 import type { TrackAnalysis } from './track.ts';
 
@@ -23,6 +24,11 @@ export interface Mixer {
   fadeOut(deck: DeckId): Promise<void>;
   /** Schedules what the conductor decided. Must not wait for anything. */
   run(command: SoundCommand): void;
+  /**
+   * The band may play these genres soon. Fetches and makes their sounds. Never rejects, and may be called again: only the
+   * latest call counts, and after one without genres nothing has to be kept. A bridge can come without it.
+   */
+  prepareBand(genres: readonly Genre[]): Promise<void>;
   /** The pad follows the finger at once. Both axes go from -1 to 1 and are neutral at 0. */
   movePad(x: number, y: number): void;
   /** Starts the way back to neutral now and arrives at `neutralAtS`, a quarter-beat line. */
@@ -35,6 +41,15 @@ export interface Mixer {
   hear(deck: DeckId): Float32Array | null;
   /** How long after `nowS` it leaves the speakers or the headphones, in seconds, as far as we know. */
   lagS(): number;
+}
+
+/** The recordings of the band. Implemented by `src/sources`. */
+export interface Kits {
+  /**
+   * The encoded file of a kit. Rejects when it cannot be had. Decoding empties the buffer, so every call hands out another
+   * one.
+   */
+  read(file: string): Promise<ArrayBuffer>;
 }
 
 /** Where tracks come from: the demo set or the owner's Mac. Implemented by `src/sources`. */

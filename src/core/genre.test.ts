@@ -23,6 +23,16 @@ it('tells cumbia from reggaeton by who keeps the beat, people or a machine', () 
   expect(genreOf({ sound, grid: { ...played.grid, byMachine: true } })).toBe('urban');
 });
 
+it('tells rap from pop by what the listening model hears, whatever else the song is like', () => {
+  for (const sound of [SOUNDS.rock, SOUNDS.house]) {
+    const genreWith = (rap?: number) =>
+      genreOf(steadyTrack(90, { sound: { ...sound, ...(rap !== undefined && { rap }) } }));
+    expect(genreWith(0.9)).toBe('hipHop');
+    expect(genreWith(0.8)).toBe(genreWith());
+    expect(genreWith()).not.toBe('hipHop');
+  }
+});
+
 it('does not guess about a song that nobody has listened to', () => {
   expect(genreOf(steadyTrack(120))).toBe(null);
 });

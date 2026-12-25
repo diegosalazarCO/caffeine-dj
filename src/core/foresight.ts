@@ -75,7 +75,7 @@ function powerAt(timesS: readonly number[], mix: Mix, live: Song, next: Song): F
 }
 
 /** Every bar of a song, as loud as it comes out of the trim of its deck. */
-function powersOf(analysis: TrackAnalysis): readonly Powers[] | undefined {
+export function powersOf(analysis: TrackAnalysis): readonly Powers[] | undefined {
   const { levels, integratedLufs } = analysis;
   const trimmed = (db: number) => dbToPower(db + integratedLufs + trimDb(analysis));
   return levels?.low.map((low, bar) => ({
@@ -84,6 +84,9 @@ function powersOf(analysis: TrackAnalysis): readonly Powers[] | undefined {
     high: trimmed(levels.high[bar]!),
   }));
 }
+
+/** All of a bar, as a loudness meter hears it. */
+export const powerOf = ({ low, mid, high }: Powers): number => low + mid + high;
 
 /** What is left of a bar after the isolator, the high-pass, the flanger and the fader. */
 function throughStrip(controls: Controls, { low, mid, high }: Powers): number {

@@ -117,6 +117,19 @@ endorse it.
 - Source: https://archive.org/details/HungryLucy_Glo
 - Changes: cut to 1:52, level lowered, fades added, re-encoded. The edited file is under the same licence
 
+## The band
+
+Between some songs a band of our own plays. In `public/kits/` are recordings of its drums and instruments, made from four
+libraries that their makers gave to everyone under
+[Creative Commons Zero 1.0 Universal (CC0 1.0)](https://creativecommons.org/publicdomain/zero/1.0/).
+
+- Big Rusty Drums by Karoryfer Samples: https://github.com/sfzinstruments/karoryfer.big-rusty-drums
+- Meatbass by Karoryfer Samples: https://github.com/sfzinstruments/karoryfer.meatbass
+- Pastabass by Karoryfer Samples: https://github.com/sfzinstruments/karoryfer.pastabass
+- Versilian Community Sample Library by Versilian Studios and contributors: https://github.com/sgossner/VCSL
+- Changes: single strokes and notes chosen, microphones mixed, filtered, driven, a small room added, levels matched, re-encoded.
+  Which recording became what is in `scripts/kit-recipes.ts`
+
 ## The ears of the Mac
 
 On the owner's Mac, musicnn listens to each song to tell what kind of music it is. It also heard the songs of the demo

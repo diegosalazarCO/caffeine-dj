@@ -69,6 +69,16 @@ describe('what the listening model heard', () => {
     expect(sad.glad).toBeLessThan(0.2);
   });
 
+  it('hears rap where the model is far surer of it than of the songs that borrow from it', () => {
+    const pop = { rnb: 0.1, pop: 0.1, dance: 0.1 };
+    // .3 against .66 of .1
+    expect(heardAs({ 'Hip-Hop': 0.3, ...pop }).rap).toBe(0.82);
+    expect(heardAs({ 'Hip-Hop': 0.6, ...pop }).rap).toBe(0.9);
+    // Too unsure to say anything, though it is surer of nothing else.
+    expect(heardAs({ 'Hip-Hop': 0.1, rnb: 0.001 }).rap).toBe(0);
+    expect(heardAs({}).rap).toBe(0);
+  });
+
   it('gives a number from 0 to 1 even when the model knows none of the tags', () => {
     for (const number of Object.values(heardAs({}))) {
       expect(number).toBeGreaterThanOrEqual(0);
