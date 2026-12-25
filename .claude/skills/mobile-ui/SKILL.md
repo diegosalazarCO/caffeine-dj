@@ -196,18 +196,18 @@ The listener picks moods, and the app mixes from everything there is. Playlists 
 While the live Remixer is chosen, `view.jam` is there and `Board.svelte` takes the place of the moods. From top to bottom on a phone held upright:
 
 - **What plays:** eight pads, kick, snare, hats and perc over bass, chords, lead and voice, each with the song it is from.
-- **What comes next** (`NextCard.svelte`): the genre, in how many bars, back and another one, Mix now, and six parts with their songs. A tap on a part takes
+- **What comes next** (`NextCard.svelte`): the genre, in how many bars, the new tempo if it changes (`newBpm`), back and another one, Mix now, and six parts with their songs. A tap on a part takes
   another song for it. Nothing on this card is heard at once, and "Next, in 6 bars" says so.
-- **Which genres** (`Genres.svelte`): eleven toggles like the moods, with a line in plain words: "Every genre", "Only House", "House and Dembow". In windows
+- **Which genres** (`Genres.svelte`): fourteen toggles like the moods, with a line in plain words: "Every genre", "Only House", "House and Dembow". In windows
   lower than 760 px, and on pages under 700 px wide lower than 770, they are in the sheet, behind a button that wears their colours.
 - Guest, Drop and Loop sit beside Hold to Build.
 - **Loop** (`againLook`) fills by a quarter for each round that is left and says `×2`. Its key is `L`. On pads up to 56 px wide no plug is shown,
   because nobody could make it out.
-- **The grid of the genres has 12 cells** (`CELLS` in `StylePads.svelte`), and what the genres leave free is blank. The place around it gives
-  `--columns` and `--rows`, whose product has to be 12. "Reggaeton" needs a pad of 61.5 px at the smallest letters, 11.5 px.
+- **The grid of the genres is 4 by 4, 5 by 3 or 7 by 2.** The place around it gives `--columns` and `--rows`, and `StylePads.svelte` fills up to two free places, which
+  go where they would begin a new row. "Reggaeton" needs a pad of about 59 px at the smallest letters, 11.5 px. Under 340 px of width the genres are always in the sheet.
 - `JamStart.svelte` and `NextCard.svelte` ask for the same sizes of the container `start`, and `StartPage.svelte` and `StartBay.svelte` for the
   same size of the page. Change them together.
-- The keys 1 to 9 and 0 lock the first ten genres in. The eleventh has none.
+- The keys 1 to 9 and 0 lock the first ten genres in. The others have none.
 
 Before the start `JamStart.svelte` shows the genres and the same card with what will open. `App` gets a `board` prop for the taps. It is null in the demo.
 

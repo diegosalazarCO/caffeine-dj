@@ -174,20 +174,25 @@ export const MORE_LOOK: PadLook = {
 /** What the card says of the next variation as a whole. */
 export interface CardLook {
   readonly tile: Tile;
-  /** Above the name of the genre. */
+  /** Above the name of the genre, in one sentence: `Next, ` and `in 6 bars`. */
+  readonly lead: string;
   readonly when: string;
+  /** The end of that sentence, where the DJ goes over to another tempo: `156 BPM`. */
+  readonly tempo: string | null;
   readonly waits: boolean;
   /** Its songs, each once. For where the parts have no room. */
   readonly songs: string;
   readonly parts: readonly (PadLook & Pick<PartView, 'part'>)[];
 }
 
-export function cardLook({ style, state, inBars, parts }: NextView): CardLook {
+export function cardLook({ style, state, inBars, newBpm, parts }: NextView): CardLook {
   // Nothing is late before anything plays.
   const waits = state === 'loading' && inBars !== null;
   return {
     tile: STYLE_TILES[style],
-    when: inBars === null ? 'Starts with' : waits ? 'Next, loading' : `Next, ${bars(inBars)}`,
+    lead: inBars === null ? '' : 'Next, ',
+    when: inBars === null ? 'Starts with' : waits ? 'loading' : bars(inBars),
+    tempo: newBpm === null ? null : `${newBpm} BPM`,
     waits,
     songs: [...new Set(parts.flatMap(({ song }) => song ?? []))].join(', '),
     parts: parts.map((view) => ({ part: view.part, ...partLook(view, style) })),

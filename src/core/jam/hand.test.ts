@@ -13,34 +13,37 @@ import {
   type Deal,
 } from './hand.ts';
 import { diceOf } from './journey.ts';
-import { bytesOf, parsePack, ROOM_IDS, STYLE, STYLES, type StyleId } from './loops.ts';
+import { bytesOf, homesIn, isOneHome, parsePack, ROOM_IDS, STYLE, type Home } from './loops.ts';
 import { misfits } from './measures.ts';
 import type { Hand, Variation } from './state.ts';
 
 const pack = fakePack();
 const everything = new Set(pack.loops.keys());
 const loopOf = (id: string) => pack.loops.get(id)!;
-const dealOf = (style: StyleId, change: Partial<Deal> = {}): Deal => ({
-  ...{ pack, style, atHand: everything, nights: [], past: [], seen: [] },
+const dealOf = ({ style, room }: Home, change: Partial<Deal> = {}): Deal => ({
+  ...{ pack, style, room, atHand: everything, nights: [], past: [], seen: [] },
   ...change,
 });
 
-/** So many variations of one style, one after the other. */
-function deals(style: StyleId, count: number, seed = 1): readonly Hand[] {
+/** So many variations of one genre in one tempo, one after the other. */
+function deals({ style, room }: Home, count: number, seed = 1): readonly Hand[] {
   const past: Variation[] = [];
-  for (let i = 0; i < count; i++)
-    past.push({ style, hand: dealHand(dealOf(style, { past }), diceOf(seed, i))! });
+  for (let i = 0; i < count; i++) {
+    const hand = dealHand(dealOf({ style, room }, { past }), diceOf(seed, i))!;
+    past.push({ style, room, hand });
+  }
   return past.map(({ hand }) => hand);
 }
-const songsWithBeds = (style: StyleId) =>
+const songsWithBeds = (home: Home) =>
   new Set(
     [...pack.loops.values()].flatMap((loop) =>
-      loop.style === style && loop.layer === 'band' ? [loop.songId] : [],
+      isOneHome(loop, home) && loop.layer === 'band' ? [loop.songId] : [],
     ),
   ).size;
 
-describe.each(STYLES)('a variation of %s', (style) => {
-  const hands = [1, 2, 3, 4].flatMap((seed) => deals(style, 40, seed));
+describe.each(homesIn(pack))('a variation of $style in $room', ({ style, room }) => {
+  const home = { style, room };
+  const hands = [1, 2, 3, 4].flatMap((seed) => deals(home, 40, seed));
 
   it('has 2 to 4 songs, and 4 only with a guest', () => {
     for (const hand of hands) {
@@ -65,7 +68,8 @@ describe.each(STYLES)('a variation of %s', (style) => {
       expect(new Set(cuts).size).toBe(1);
       // One beat of each style has no hats that are worth keeping.
       const hasHats = [...pack.loops.values()].some(
-        ({ layer, songId }) => layer === 'hats' && songId === songOf(pack, kick[0]!),
+        (loop) =>
+          loop.layer === 'hats' && isOneHome(loop, home) && loop.songId === songOf(pack, kick[0]!),
       );
       if (hasHats) expect(songOf(pack, hats[0]!)).toBe(songOf(pack, kick[0]!));
     }
@@ -79,14 +83,12 @@ describe.each(STYLES)('a variation of %s', (style) => {
     }
   });
 
-  it('has only voices and riffs that fit, of its own style or a near one of its tempo', () => {
+  it('has only loops of its own tempo, and voices and riffs of its own genre or a near one', () => {
     for (const hand of hands) {
-      expect(misfits(pack, { hand, style })).toEqual([]);
-      for (const id of [...hand.riff, ...hand.voice]) {
-        const { style: from, room } = loopOf(id);
-        expect(room).toBe(STYLE[style].room);
-        expect([style, ...STYLE[style].near]).toContain(from);
-      }
+      expect(misfits(pack, { hand, ...home })).toEqual([]);
+      for (const id of soundsOf(pack, hand)) expect(loopOf(id).room).toBe(room);
+      for (const id of [...hand.riff, ...hand.voice])
+        expect([style, ...STYLE[style].near]).toContain(loopOf(id).style);
     }
   });
 
@@ -113,14 +115,14 @@ describe.each(STYLES)('a variation of %s', (style) => {
       return guest ? [loopOf(guest).style !== style] : [];
     });
     const share = guests.filter(Boolean).length / guests.length;
-    if (hostsOf(style).length === 1) expect(share).toBe(0);
+    if (hostsOf(pack, home).length === 1) expect(share).toBe(0);
     // Where only a near style has a loop that fits, it comes more often than it was drawn.
     else expect(share).toBeLessThan(0.4);
   });
 
   it('has each song as its base once before any is again', () => {
-    const songs = songsWithBeds(style);
-    const bases = deals(style, 2 * songs).map((hand) => baseOf(pack, hand));
+    const songs = songsWithBeds(home);
+    const bases = deals(home, 2 * songs).map((hand) => baseOf(pack, hand));
     expect(new Set(bases.slice(0, songs)).size).toBe(songs);
     expect(new Set(bases.slice(songs)).size).toBe(songs);
     for (const [i, base] of bases.slice(1).entries()) expect(base).not.toBe(bases[i]);
@@ -128,8 +130,8 @@ describe.each(STYLES)('a variation of %s', (style) => {
 });
 
 it('leaves room in 110 MB for two variations and the effects of both of their rooms', () => {
-  const sizes = STYLES.flatMap((style) =>
-    deals(style, 60).map((hand) =>
+  const sizes = homesIn(pack).flatMap((home) =>
+    deals(home, 60).map((hand) =>
       soundsOf(pack, hand).reduce((sum, id) => sum + bytesOf(loopOf(id)), 0),
     ),
   );
@@ -145,6 +147,10 @@ it('leaves room in 110 MB for two variations and the effects of both of their ro
 
 describe('a Mac that is away', () => {
   const { loops } = pack;
+  const [HOUSE, ROCK] = [
+    { style: 'house', room: 'house' },
+    { style: 'rock', room: 'fast' },
+  ] as const;
   const without = (isGone: (id: string) => boolean) =>
     new Set([...everything].filter((id) => !isGone(id)));
 
@@ -152,7 +158,7 @@ describe('a Mac that is away', () => {
     const kept = [...loops.values()].filter(({ songId }, i) => i % 3 === 0 || songId < 'M');
     const atHand = new Set(kept.map(({ id }) => id));
     for (let i = 0; i < 20; i++) {
-      const hand = dealHand(dealOf('house', { atHand }), diceOf(i))!;
+      const hand = dealHand(dealOf(HOUSE, { atHand }), diceOf(i))!;
       for (const id of soundsOf(pack, hand)) expect(atHand).toContain(id);
     }
   });
@@ -160,11 +166,11 @@ describe('a Mac that is away', () => {
   it('has none without any kick, any hats or any bed', () => {
     for (const layer of ['kick', 'hats', 'bass'] as const) {
       const atHand = without((id) => loopOf(id).layer === layer);
-      expect(dealHand(dealOf('rock', { atHand }), diceOf(1))).toBeNull();
+      expect(dealHand(dealOf(ROCK, { atHand }), diceOf(1))).toBeNull();
     }
     for (const layer of ['snare', 'perc', 'riff', 'voice'] as const) {
       const atHand = without((id) => loopOf(id).layer === layer);
-      const hand = dealHand(dealOf('rock', { atHand }), diceOf(1))!;
+      const hand = dealHand(dealOf(ROCK, { atHand }), diceOf(1))!;
       expect(hand[layer]).toEqual([]);
       expect(openingOf(pack, hand).every((id) => atHand.has(id))).toBe(true);
     }

@@ -43,7 +43,9 @@
     </svg>
     <div class="top">
       <div class="words">
-        <p class={{ waits: look.waits }}>{look.when}</p>
+        <p class={{ waits: look.waits, turns: look.tempo }}>
+          <span>{look.lead}</span>{look.when}{#if look.tempo}, <b>{look.tempo}</b>{/if}
+        </p>
         <h2>{look.tile.label}</h2>
       </div>
       {#each steps as { by, can, spoken, path } (by)}
@@ -115,6 +117,10 @@
   .words p {
     font-size: 13px;
     line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  .words p::first-letter {
+    text-transform: uppercase;
   }
   h2 {
     font-size: clamp(20px, 6.6cqi, 36px);
@@ -181,8 +187,8 @@
   .songs {
     display: none;
   }
-  /* On a narrow card the last button has two short lines, so that the name of the genre has room. */
-  @container (max-width: 329px) {
+  /* On a narrow card the last button has two short lines, so that the name of the genre and a new tempo have room. */
+  @container (max-width: 345px) {
     .mix {
       width: 46px;
       padding: 0;
@@ -192,8 +198,18 @@
       white-space: normal;
     }
   }
+  /* On the narrowest ones the first word goes for a new tempo. The card is called that anyway. */
+  @container (max-width: 310px) {
+    .words .turns {
+      font-size: min(13px, 4.35cqi);
+      letter-spacing: -0.045em;
+    }
+    .turns span {
+      display: none;
+    }
+  }
   /* Before the start, where the genres leave no room for six parts. See `JamStart.svelte`. */
-  @container start ((max-width: 519px) and (max-height: 305px)) or ((min-width: 520px) and (max-height: 159px)) {
+  @container start ((max-width: 519px) and (max-height: 305px)) or ((max-width: 311px) and (max-height: 354px)) or ((min-width: 520px) and (max-height: 159px)) {
     .parts {
       display: none;
     }
@@ -216,7 +232,7 @@
     }
   }
   /* A small phone held sideways, where the genres need the width: the arrows stand below the name. */
-  @container start (min-width: 520px) and (max-width: 639px) and (max-height: 159px) {
+  @container start (min-width: 552px) and (max-width: 651px) and (max-height: 159px) {
     .card {
       grid-template-rows: auto;
     }
@@ -225,6 +241,9 @@
     }
     .words {
       flex-basis: 100%;
+    }
+    h2 {
+      font-size: min(20px, 17cqi);
     }
     .step {
       flex: 1;

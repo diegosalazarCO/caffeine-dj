@@ -18,8 +18,11 @@ import { genresOf } from './journey.ts';
 import {
   BAR_BEATS,
   beatsOf,
+  bpmOf,
+  isOneHome,
   LOOP_BEATS,
   PAD_LAYERS,
+  ROOM_IDS,
   SAMPLE_RATE,
   STYLE,
   type Layer,
@@ -463,12 +466,64 @@ function likeness(nights: readonly Night[]) {
   return { sameLoops, sameMoment, sameForm, sameRoute };
 }
 
-const row = (
-  test: number,
-  what: string,
-  value: number,
-  limits: Pick<Row, 'least' | 'most'>,
-): Row => ({ ...{ test, what, value: roundTo(value, 3) }, ...limits });
+/** A change of tempo, and whether the genre that comes has none between the two. */
+interface Move {
+  readonly from: RoomId;
+  readonly to: RoomId;
+  readonly isNeighbour: boolean;
+}
+const movesIn = ({ rooms }: Pack, chapters: readonly Chapter[]): readonly Move[] =>
+  chapters.slice(1).flatMap(({ style, room: to }, i) => {
+    const { room: from } = chapters[i]!;
+    const [first, last] = [from, to].map((id) => ROOM_IDS.indexOf(id)).toSorted((a, b) => a - b);
+    const isBetween = (id: RoomId) => ROOM_IDS.indexOf(id) > first! && ROOM_IDS.indexOf(id) < last!;
+    return from === to ? [] : [{ from, to, isNeighbour: !rooms.get(style)!.some(isBetween) }];
+  });
+
+/** For how many variations a tempo stays, each time but the last. */
+function tempoStays(chapters: readonly Chapter[]): readonly number[] {
+  const starts = chapters.flatMap(({ room }, i) => (room === chapters[i - 1]?.room ? [] : [i]));
+  return starts.slice(1).map((start, i) => start - starts[i]!);
+}
+
+/** How much of the time each tempo has, but for those that never sound. */
+function tempoShares(nights: readonly Night[]): ReadonlyMap<RoomId, number> {
+  const seconds = new Map<RoomId, number>();
+  for (const { bars } of nights)
+    for (const { room, lengthS } of bars) seconds.set(room, (seconds.get(room) ?? 0) + lengthS);
+  const all = [...seconds.values()].reduce((sum, its) => sum + its, 0);
+  const heard = ROOM_IDS.filter((room) => seconds.has(room));
+  return new Map(heard.map((room) => [room, seconds.get(room)! / all]));
+}
+
+type Limits = Pick<Row, 'least' | 'most'>;
+
+/** How the tempo changes, whoever chose the genres. `perHour` says how often it may. */
+function scoreTempos(
+  pack: Pack,
+  nights: readonly Night[],
+  who: string,
+  { hours, perHour, stay }: { hours: number; perHour: Limits; stay: Limits },
+): readonly Row[] {
+  const moves = nights.flatMap(({ chapters }) => movesIn(pack, chapters));
+  const stays = nights.flatMap(({ chapters }) => tempoStays(chapters));
+  const far = moves.map(({ from, to }) => 2 ** Math.abs(Math.log2(bpmOf(to) / bpmOf(from))) - 1);
+  const near = moves.filter(({ isNeighbour }) => isNeighbour);
+  return [
+    row(18, `${who}: changes of tempo in an hour, mean`, moves.length / hours, perHour),
+    row(18, `${who}: variations that a tempo stays, least`, Math.min(...stays), { least: 2 }),
+    row(18, `${who}: variations that a tempo stays, mean`, mean(stays), stay),
+    // The largest step from one tempo to the next is 20 %. Only from the slowest to the fastest it is more than 50 %.
+    row(18, `${who}: how far the tempo moves, median`, quantile(far, 0.5), { most: 0.2 }),
+    row(18, `${who}: how far the tempo moves, 95 %`, quantile(far, 0.95), { most: 0.5 }),
+    row(18, `${who}: share of moves to a neighbour`, near.length / moves.length, { least: 0.6 }),
+  ];
+}
+
+const row = (test: number, what: string, value: number, limits: Limits): Row => ({
+  ...{ test, what, value: roundTo(value, 3) },
+  ...limits,
+});
 
 /**
  * Nights that know nothing of each other, with every genre. A genre stays for several variations, so two nights that open
@@ -589,6 +644,14 @@ export function scoreStrangers(pack: Pack, nights: readonly Night[]): readonly R
     row(16, 'songs in a variation, most', largest(songs), { most: 4 }),
     row(16, 'loops of a variation that do not fit it', strange.length, { most: 0 }),
     row(15, 'broken rules', all((night) => brokenRules(pack, night)).length, { most: 0 }),
+    // Two genres that follow each other mostly share a tempo. More than one change in five minutes would be restless.
+    ...scoreTempos(pack, nights, 'all genres', {
+      ...{ hours: nights.length / 2, perHour: { least: 4, most: 12 }, stay: {} },
+    }),
+    // These depend on what the pack has.
+    ...[...tempoShares(nights)].map(([room, share]) =>
+      row(18, `all genres: share of ${Math.round(bpmOf(room))} BPM`, share, {}),
+    ),
   ];
 }
 
@@ -633,7 +696,7 @@ export function scoreRegulars(pack: Pack, nights: readonly Night[]): readonly Ro
   ];
 }
 
-/** Hours of a single genre. */
+/** Hours of a single genre, in all the tempos that it has. */
 export function scoreLocked(pack: Pack, nights: readonly Night[]): readonly Row[] {
   const cuts = nights.map((night) => cutsIn(night).length);
   const between = nights.flatMap((night) => {
@@ -646,13 +709,16 @@ export function scoreLocked(pack: Pack, nights: readonly Night[]): readonly Row[
     const bands = [...pack.loops.values()].filter(
       ({ layer, style }) => layer === 'band' && style === route[0],
     );
-    const songs = new Set(bands.map(({ songId }) => songId));
+    const songsIn = (some: readonly Loop[]) => new Set(some.map(({ songId }) => songId));
     const bases = chapters.map(({ hand }) => baseOf(pack, hand));
     const turnsOf = (song: string, end: number) =>
       bases.slice(0, end).filter((base) => base === song).length;
-    for (const [i, base] of bases.entries())
-      if ([...songs].some((song) => turnsOf(song, i) < turnsOf(base, i))) early.push(base);
-    return new Set(bases).size / songs.size;
+    for (const [i, base] of bases.entries()) {
+      const there = songsIn(bands.filter((band) => isOneHome(band, chapters[i]!)));
+      if ([...there].some((song) => turnsOf(song, i) < turnsOf(base, i))) early.push(base);
+    }
+    // A genre with many tempos can have more songs than an hour has room for.
+    return new Set(bases).size / Math.min(songsIn(bands).size, bases.length);
   });
   const broken = nights.flatMap((night) => brokenRules(pack, night));
   return [
@@ -662,6 +728,35 @@ export function scoreLocked(pack: Pack, nights: readonly Night[]): readonly Row[
     row(17, 'broken rules, one genre', broken.length, { most: 0 }),
     row(17, 'cuts in an hour, most', Math.max(...cuts), { most: 3 }),
     row(17, 'bars between two cuts, least', Math.min(...between), { least: 400 }),
+    ...scoreWide(pack, nights),
+  ];
+}
+
+/** Of these hours those of a genre that has several tempos. */
+function scoreWide(pack: Pack, nights: readonly Night[]): readonly Row[] {
+  const wide = nights.filter(({ route }) => pack.rooms.get(route[0]!)!.length > 1);
+  if (!wide.length) return [];
+  const reached = wide.map(({ route, chapters }) => {
+    return new Set(chapters.map(({ room }) => room)).size / pack.rooms.get(route[0]!)!.length;
+  });
+  const leastHeard = pack.styles.flatMap((style) => {
+    const its = wide.filter(({ route }) => route[0] === style);
+    return its.length ? [Math.min(...tempoShares(its).values())] : [];
+  });
+  const turns = wide.map(({ chapters }) => {
+    const bases = chapters.map(({ hand }) => baseOf(pack, hand));
+    return Math.max(...bases.map((song) => bases.filter((base) => base === song).length));
+  });
+  const who = 'one genre with several tempos';
+  return [
+    row(18, `${who}: share of them in an hour, mean`, mean(reached), { least: 0.9 }),
+    // Three minutes of an hour.
+    row(18, `${who}: share of the one heard least`, Math.min(...leastHeard), { least: 0.05 }),
+    // Every quarter of an hour.
+    row(18, `${who}: times that a song is the base, most`, Math.max(...turns), { most: 4 }),
+    ...scoreTempos(pack, wide, who, {
+      ...{ hours: wide.length, perHour: { least: 6, most: 14 }, stay: { least: 2.5, most: 4 } },
+    }),
   ];
 }
 

@@ -4,10 +4,13 @@ import {
   BAR_BEATS,
   BEAT_FRAMES,
   beatsOf,
+  bpmOf,
   bytesOf,
+  homesIn,
   LOOP_BEATS,
   PAD_LAYERS,
   parsePack,
+  ROOM_IDS,
   ROOMS,
   SAMPLE_RATE,
   STYLE,
@@ -15,6 +18,7 @@ import {
   type LoopFile,
   type PackFile,
   type PadLayer,
+  type RoomId,
   type Sound,
   type StyleId,
 } from './loops.ts';
@@ -23,16 +27,18 @@ const file = fakePackFile();
 /** As it comes from the Mac. */
 const sent = (pack: PackFile): unknown => JSON.parse(JSON.stringify(pack));
 const parsed = (loops: readonly unknown[]) => parsePack({ ...file, loops });
-const some = (style: StyleId, layer: PadLayer) =>
-  file.loops.filter((loop) => loop.style === style && loop.layer === layer);
+/** In one tempo, or in all that the genre has. */
+const some = (style: StyleId, layer: PadLayer, room?: RoomId) =>
+  file.loops.filter(
+    (loop) => loop.style === style && loop.layer === layer && (!room || loop.room === room),
+  );
 
-describe('the four rooms', () => {
-  it('have tempos of 93.75, 104.17, 125 and 138.89 BPM', () => {
-    const bpm = ({ beatFrames }: { beatFrames: number }) => (60 * SAMPLE_RATE) / beatFrames;
-    expect(bpm(ROOMS.dembow)).toBe(93.75);
-    expect(bpm(ROOMS.slow)).toBeCloseTo(104.17, 2);
-    expect(bpm(ROOMS.house)).toBe(125);
-    expect(bpm(ROOMS.fast)).toBeCloseTo(138.89, 2);
+describe('the five rooms', () => {
+  it('go from the slowest to the fastest: 93.75, 104.17, 125, 138.89 and 156.25 BPM', () => {
+    expect(ROOM_IDS).toEqual(['dembow', 'slow', 'house', 'fast', 'rush']);
+    expect(ROOM_IDS.map((room) => bpmOf(room).toFixed(2))).toEqual([
+      ...['93.75', '104.17', '125.00', '138.89', '156.25'],
+    ]);
   });
 
   it.each([
@@ -97,10 +103,13 @@ describe('the memory of a loop', () => {
 
 describe('a pack from the Mac', () => {
   it('is taken over whole, with what follows from style and layer', () => {
-    const { loops, effects, styles } = parsePack(sent(file))!;
+    const { loops, effects, styles, rooms } = parsePack(sent(file))!;
     expect(styles).toEqual(STYLES);
+    expect(rooms.get('metal')).toEqual(['dembow', 'house', 'fast', 'rush']);
+    expect(rooms.get('rave')).toEqual(['house', 'fast', 'rush']);
+    expect(rooms.get('cumbia')).toEqual(['slow']);
     expect([...loops.keys()]).toEqual(file.loops.map(({ id }) => id));
-    expect(effects.size).toBe(16);
+    expect(effects.size).toBe(4 * ROOM_IDS.length);
     for (const loop of file.loops) expect(loops.get(loop.id)).toMatchObject(loop);
     expect(loops.get(some('cumbia', 'kick')[0]!.id)).toMatchObject({
       ...{ room: 'slow', beats: 16, once: false, bed: null, over: [], enters: [] },
@@ -124,6 +133,8 @@ describe('a pack from the Mac', () => {
     ['an id with a path in it', { id: '../../pack.json0' }],
     ['a style from later', { style: 'jazz' }],
     ['a layer that has no pad', { layer: 'fx' }],
+    ['no tempo', { room: undefined }],
+    ['a tempo from later', { room: 'waltz' }],
     ['no title', { song: undefined }],
     ['half a bar', { bar: 2.5 }],
     ['a pickup before nothing', { lead: -1 }],
@@ -142,7 +153,7 @@ describe('a pack from the Mac', () => {
     for (const change of [{ room: 'hall' }, { kind: 'laser' }, { beats: 0 }, { id: '' }])
       expect(
         parsePack({ ...file, effects: [{ ...first, ...change }, ...rest] })!.effects.size,
-      ).toBe(15);
+      ).toBe(rest.length);
     expect(parsePack({ ...file, effects: undefined })!.effects.size).toBe(0);
   });
 
@@ -173,21 +184,52 @@ describe('a pack from the Mac', () => {
       return parsed(loops)!.loops.get(voice.id);
     };
     const slowBed = some('cumbia', 'band')[0]!.bed!;
-    const fastBed = some('metal', 'band')[0]!.bed!;
+    const [fastBed, rushBed] = (['fast', 'rush'] as const).map(
+      (room) => some('metal', 'band', room)[0]!.bed!,
+    );
     expect(fitting([])).toBeUndefined();
     expect(fitting([slowBed, 'unknown-8'])).toBeUndefined();
-    expect(fitting([slowBed, fastBed])!.over).toEqual([fastBed]);
+    expect(fitting([slowBed, rushBed!, fastBed!])!.over).toEqual([fastBed]);
+  });
+
+  it('has no bed whose bass and band are in two tempos', () => {
+    const [bass] = some('metal', 'bass', 'fast');
+    const { loops } = parsed(
+      file.loops.map((loop) => (loop === bass ? { ...loop, room: 'rush' } : loop)),
+    )!;
+    const left = [...loops.values()];
+    expect(left.some(({ bed, over }) => [bed, ...over].includes(bass!.bed!))).toBe(false);
+  });
+
+  it('takes a bed that has one name in two tempos for the one of the last of them', () => {
+    const [fast, rush] = (['fast', 'rush'] as const).map(
+      (room) => some('metal', 'band', room)[0]!.bed!,
+    );
+    const { loops } = parsed(
+      file.loops.map((loop) => (loop.bed === fast ? { ...loop, bed: rush } : loop)),
+    )!;
+    const its = [...loops.values()].filter(({ bed }) => bed === rush);
+    expect(new Set(its.map(({ room }) => room))).toEqual(new Set(['rush']));
   });
 });
 
-describe('a style with too few loops', () => {
-  /** Only so many of a layer are left in a style. */
-  const keepOnly = (count: number, style: StyleId, layer: PadLayer, loops = file.loops) => {
-    const kept = loops.filter((loop) => loop.style === style && loop.layer === layer);
-    return loops.filter((loop) => !kept.includes(loop) || kept.indexOf(loop) < count);
+describe('a genre with too few loops in one tempo', () => {
+  /** Only so many of a layer are left of a genre in one tempo. */
+  const keepOnly = (
+    count: number,
+    style: StyleId,
+    room: RoomId,
+    layer: PadLayer,
+    loops = file.loops,
+  ) => {
+    const kept = some(style, layer, room);
+    return loops.filter(({ id }) => {
+      const at = kept.findIndex((loop) => loop.id === id);
+      return at < count;
+    });
   };
-
-  it.each<[PadLayer, number]>([
+  const homes = homesIn(parsed(file.loops)!);
+  const LAYERS: readonly (readonly [PadLayer, number])[] = [
     ['kick', 4],
     ['snare', 4],
     ['hats', 4],
@@ -195,26 +237,41 @@ describe('a style with too few loops', () => {
     ['band', 5],
     ['riff', 3],
     ['voice', 5],
-  ])('takes no part when it has fewer %s than %i', (layer, enough) => {
-    expect(parsed(keepOnly(enough, 'metal', layer))!.styles).toEqual(STYLES);
-    const pack = parsed(keepOnly(enough - 1, 'metal', layer))!;
-    expect(pack.styles).toEqual(STYLES.filter((style) => style !== 'metal'));
+  ];
+
+  it.each(LAYERS)('leaves that tempo out when it has fewer %s than %i there', (layer, enough) => {
+    expect(homesIn(parsed(keepOnly(enough, 'metal', 'rush', layer))!)).toEqual(homes);
+    // What it has in its other tempos does not count.
+    const pack = parsed(keepOnly(enough - 1, 'metal', 'rush', layer))!;
+    expect(pack.styles).toEqual(STYLES);
+    expect(pack.rooms.get('metal')).toEqual(['dembow', 'house', 'fast']);
+    expect(homesIn(pack)).toEqual(
+      homes.filter(({ style, room }) => style !== 'metal' || room !== 'rush'),
+    );
     // Nobody plays a guest of it, or over one of its beds.
-    const beds = new Set(some('metal', 'band').map(({ bed }) => bed));
-    for (const { style, over } of pack.loops.values()) {
-      expect(style).not.toBe('metal');
+    const beds = new Set(some('metal', 'band', 'rush').map(({ bed }) => bed));
+    for (const { style, room, over } of pack.loops.values()) {
+      expect(`${style} ${room}`).not.toBe('metal rush');
       expect(over.some((bed) => beds.has(bed))).toBe(false);
     }
   });
 
+  it.each(LAYERS)('leaves the genre out when it was its only one: fewer %s than %i', (layer, n) => {
+    expect(parsed(keepOnly(n, 'rock', 'fast', layer))!.styles).toEqual(STYLES);
+    const pack = parsed(keepOnly(n - 1, 'rock', 'fast', layer))!;
+    expect(pack.styles).toEqual(STYLES.filter((style) => style !== 'rock'));
+    expect(pack.rooms.has('rock')).toBe(false);
+  });
+
   it('can take another one with it, whose voices sang only over its beds', () => {
-    const beds = some('metal', 'band').map(({ bed }) => bed!);
+    const beds = some('metal', 'band', 'fast').map(({ bed }) => bed!);
     const leaning = file.loops.map((loop): LoopFile =>
       loop.style === 'rock' && loop.layer === 'voice' ? { ...loop, over: beds } : loop,
     );
-    expect(parsed(leaning)!.styles).toEqual(STYLES);
-    const others = STYLES.filter((style) => style !== 'metal' && style !== 'rock');
-    expect(parsed(keepOnly(0, 'metal', 'kick', leaning))!.styles).toEqual(others);
+    expect(homesIn(parsed(leaning)!)).toEqual(homes);
+    const pack = parsed(keepOnly(0, 'metal', 'fast', 'kick', leaning))!;
+    expect(pack.rooms.get('metal')).toEqual(['dembow', 'house', 'rush']);
+    expect(pack.styles).toEqual(STYLES.filter((style) => style !== 'rock'));
   });
 
   it('is no loss as long as one is left', () => {

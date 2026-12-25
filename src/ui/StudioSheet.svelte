@@ -190,7 +190,7 @@
   }
   .genres {
     --gap: 6px;
-    --columns: 3;
+    --columns: 4;
     --rows: 4;
     --genres: 228px;
     margin-top: 12px;
@@ -220,7 +220,7 @@
       --down: 118px;
     }
     .genres {
-      --columns: 6;
+      --columns: 7;
       --rows: 2;
       --genres: 106px;
     }

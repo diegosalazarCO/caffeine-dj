@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { USUAL_ROOM } from '../../src/core/jam/fake-pack.ts';
 import {
   BEAT_FRAMES,
   ENOUGH,
@@ -9,11 +10,11 @@ import {
   ROOMS,
   STYLE,
   STYLES,
+  type Home,
   type LoopFile,
   type PackFile,
   type PadLayer,
   type RoomId,
-  type StyleId,
 } from '../../src/core/jam/loops.ts';
 
 interface PadsOptions {
@@ -27,7 +28,7 @@ interface PadsOptions {
 
 export function writePads(
   library: string,
-  { seed = 1, folder = '.pads-2', soundOf }: PadsOptions = {},
+  { seed = 1, folder = '.pads-3', soundOf }: PadsOptions = {},
 ): PackFile {
   const dir = path.join(library, folder);
   const pack = smallPack(seed);
@@ -50,7 +51,13 @@ const BAR: Readonly<Record<PadLayer, number>> = {
 };
 const EDGES = { lead: 4_800, tail: 4_800 };
 
-/** All styles, each with just as many loops as it needs to take part. A voice or a riff fits all beds of its room. */
+/** One tempo for each genre, and a second one for metal. */
+const HOMES: readonly Home[] = [
+  ...STYLES.map((style) => ({ style, room: USUAL_ROOM[style] })),
+  { style: 'metal', room: 'rush' },
+];
+
+/** All genres, each with just as many loops in a tempo as it needs to be played there. A voice or a riff fits all beds of its room. */
 function smallPack(seed: number): PackFile {
   // Like the real ones, which are a hash of the file.
   const idOf = (...parts: readonly (string | number)[]) =>
@@ -58,17 +65,18 @@ function smallPack(seed: number): PackFile {
       .update([seed, ...parts].join())
       .digest('base64url')
       .slice(0, 16);
-  const loops = STYLES.flatMap((style) =>
+  const loops = HOMES.flatMap((home) =>
     PAD_LAYERS.flatMap((layer) =>
       Array.from({ length: ENOUGH[layer === 'bass' ? 'band' : layer] }, (_, i): LoopFile => {
         // From the last song on, so that there is always one with other drums.
         const song = layer === 'perc' ? SONGS - i : i + 1;
+        const { style, room } = home;
         return {
-          ...{ id: idOf(style, layer, song), style, layer, bar: BAR[layer], ...EDGES },
-          ...{ song: `${STYLE[style].name} Song ${song}`, songId: `${style}-${song}` },
+          ...{ id: idOf(style, room, layer, song), ...home, layer, bar: BAR[layer], ...EDGES },
+          ...{ song: `${STYLE[style].name} Song ${song}`, songId: songIdOf(home, song) },
           channels: layer === 'band' || layer === 'riff' ? 2 : 1,
-          ...(BAR[layer] === BAR.band && { bed: bedOf(style, song) }),
-          ...((layer === 'voice' || layer === 'riff') && { over: bedsIn(STYLE[style].room) }),
+          ...(BAR[layer] === BAR.band && { bed: bedOf(home, song) }),
+          ...((layer === 'voice' || layer === 'riff') && { over: bedsIn(room) }),
           ...(layer === 'voice' && { enters: [0, 4] }),
         };
       }),
@@ -80,11 +88,12 @@ function smallPack(seed: number): PackFile {
       channels: 2 as const,
     })),
   );
-  return { version: 2, beatFrames: BEAT_FRAMES, loops, effects };
+  return { version: 3, beatFrames: BEAT_FRAMES, loops, effects };
 }
 
-const bedOf = (style: StyleId, song: number) => `${style}-${song}-${BAR.band}`;
+const songIdOf = ({ style, room }: Home, song: number) => `${style}-${room}-${song}`;
+const bedOf = (home: Home, song: number) => `${songIdOf(home, song)}-${BAR.band}`;
 const bedsIn = (room: RoomId) =>
-  STYLES.filter((style) => STYLE[style].room === room).flatMap((style) =>
-    Array.from({ length: SONGS }, (_, i) => bedOf(style, i + 1)),
+  HOMES.filter((home) => home.room === room).flatMap((home) =>
+    Array.from({ length: SONGS }, (_, i) => bedOf(home, i + 1)),
   );

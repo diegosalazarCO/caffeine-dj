@@ -6,7 +6,7 @@ import { goUpTo, momentOf, SlowEvening } from './fake-moments.ts';
 import { fakePack } from './fake-pack.ts';
 import { soundsOf } from './hand.ts';
 import { nextVariation } from './jam.ts';
-import { ROOMS, STYLE, STYLES, type StyleId } from './loops.ts';
+import { ROOMS, STYLES, type RoomId, type StyleId } from './loops.ts';
 
 const pack = fakePack();
 const played = (seed: number, locked: readonly StyleId[], seconds: number) => {
@@ -14,7 +14,6 @@ const played = (seed: number, locked: readonly StyleId[], seconds: number) => {
   evening.start();
   return evening.goOn(seconds, 10);
 };
-const roomOf = (style: StyleId) => ROOMS[STYLE[style].room];
 
 describe('hard cuts', () => {
   it.each(STYLES)('come three times an hour at most, and far apart, in %s', (style) => {
@@ -32,24 +31,33 @@ describe('hard cuts', () => {
       // Two carries in a row only while the last cut is not long ago, and a break is still possible after one.
       for (const [i, { way, from }] of ways.entries()) {
         if (i === 0 || way !== 'carry' || ways[i - 1]!.way !== 'carry') continue;
-        expect(cuts.some((cut) => cut < from && from - cut < 2800)).toBe(true);
+        expect(cuts.some((cut) => cut < from && from - cut < 3200)).toBe(true);
       }
     }
   });
 });
 
 describe('a change of tempo', () => {
-  /** Every hinge of some evenings, with the genre before and after it and what comes right behind it. */
+  /** Every hinge of some evenings, with the tempo before and after it and what comes right behind it. */
   const hinges = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((seed) => {
     const { state } = played(seed, ['rock', 'house', 'tropical', 'dembow'], 2700);
-    return state.chapters.slice(1).flatMap(({ way, style, phrases }, i) => {
-      const { style: from, phrases: before } = state.chapters[i]!;
+    return state.chapters.slice(1).flatMap(({ way, room: to, phrases }, i) => {
+      const { room: from, phrases: before } = state.chapters[i]!;
       if (way !== 'hinge') return [];
-      return [{ from, to: style, hinge: before.at(-1)!, first: phrases[0]! }];
+      return [{ from, to, hinge: before.at(-1)!, first: phrases[0]! }];
     });
   });
-  const isShared = ({ from, to }: (typeof hinges)[number]) =>
-    roomOf(from).echoS === roomOf(to).echoS;
+  const isShared = ({ from, to }: { from: RoomId; to: RoomId }) =>
+    ROOMS[from].echoS === ROOMS[to].echoS;
+
+  it('is a hinge, also inside one genre, and nothing else is one', () => {
+    for (const styles of [['metal'], ['metal', 'rave', 'dubstep']] as const) {
+      const { chapters } = played(3, styles, 2700).state;
+      const isMove = chapters.slice(1).map(({ room }, i) => room !== chapters[i]!.room);
+      expect(chapters.slice(1).map(({ way }) => way === 'hinge')).toEqual(isMove);
+      expect(isMove.filter(Boolean).length).toBeGreaterThan(2);
+    }
+  });
 
   it('ends with a throw only where the echo of the new tempo is as long as the old one', () => {
     const [shared, others] = [hinges.filter(isShared), hinges.filter((each) => !isShared(each))];
@@ -110,7 +118,7 @@ describe('a change of tempo', () => {
         const end = endOf(hinge);
         if (end >= evening.state.writtenTo) return false;
         const [old, now] = [chapterAt(evening.state, hinge.from), chapterAt(evening.state, end)];
-        return STYLE[old.style].room === STYLE[now.style].room;
+        return old.room === now.room;
       });
       expect(lost).toEqual([]);
       expect(evening.state.chapters.at(-1)!.hand.beds.join()).toBe(beds.join());

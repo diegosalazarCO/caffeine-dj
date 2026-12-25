@@ -13,15 +13,17 @@ import {
   type Phrase,
   type PhraseKind,
   type Tap,
+  type Variation,
 } from '../core/jam/jam.ts';
 import {
+  isOneHome,
   PAD_LAYERS,
   PARTS,
   STYLES,
+  type Home,
   type Loop,
   type PadLayer,
   type SoundId,
-  type StyleId,
 } from '../core/jam/loops.ts';
 import { beatOf, frameOf, type Beat, type Clip, type Stretch } from '../core/jam/score.ts';
 import { seededRandom } from '../core/lib/random.ts';
@@ -30,17 +32,17 @@ import type { JamView, PadState, PartView } from './jam-view.ts';
 
 const pack = fakePack();
 const REPORT = { late: 0, longestWaitS: 1, bytes: 84e6 };
-const loopsOf = (style: StyleId, layer: PadLayer): Loop[] =>
-  [...pack.loops.values()].filter((loop) => loop.style === style && loop.layer === layer);
+const loopsOf = (home: Home, layer: PadLayer): Loop[] =>
+  [...pack.loops.values()].filter((loop) => isOneHome(loop, home) && loop.layer === layer);
 const idsOf = (loops: readonly Loop[]) => loops.map(({ id }) => id);
 
 /** Two beds, one of each drum with a second one of the hats, and a voice and a riff that fit both beds. */
-function handOf(style: StyleId): Hand {
-  const beds = loopsOf(style, 'band').map(({ bed }) => bed!);
-  const first = (layer: PadLayer, count = 1) => idsOf(loopsOf(style, layer).slice(0, count));
+function handOf(home: Home): Hand {
+  const beds = loopsOf(home, 'band').map(({ bed }) => bed!);
+  const first = (layer: PadLayer, count = 1) => idsOf(loopsOf(home, layer).slice(0, count));
   const fitting = (layer: PadLayer) => {
     const fits = ({ over }: Loop) => beds.slice(0, 2).every((bed) => over.includes(bed));
-    return idsOf(loopsOf(style, layer).filter(fits)).slice(0, 1);
+    return idsOf(loopsOf(home, layer).filter(fits)).slice(0, 1);
   };
   return {
     beds: [beds[0]!, beds[1]!],
@@ -51,15 +53,18 @@ function handOf(style: StyleId): Hand {
 const partOf = (bed: string, layer: 'bass' | 'band') =>
   [...pack.loops.values()].find((loop) => loop.bed === bed && loop.layer === layer)!;
 
-const rock = handOf('rock');
-const metal = handOf('metal');
-const cumbia = handOf('cumbia');
+const ROCK = { style: 'rock', room: 'fast' } as const;
+const METAL = { style: 'metal', room: 'fast' } as const;
+const CUMBIA = { style: 'cumbia', room: 'slow' } as const;
+const rock = handOf(ROCK);
+const metal = handOf(METAL);
+const cumbia = handOf(CUMBIA);
 
 const phrases = (from: Beat, ...kinds: PhraseKind[]): Phrase[] =>
   kinds.map((kind, i) => ({ kind, from: from + 32 * i, beats: 32, halves: [], ending: 'none' }));
-const chapter = (change: Partial<Chapter> & Pick<Chapter, 'style' | 'hand'>): Chapter => ({
+const chapter = (change: Partial<Chapter> & Variation): Chapter => ({
   ...{ number: 0, way: 'open', from: 0, turn: [0, 0], tapped: false },
-  ...{ seen: [{ style: change.style, hand: change.hand }], at: 0 },
+  ...{ seen: [change], at: 0 },
   phrases: phrases(change.from ?? 0, 'open', 'groove', 'break', 'peak', 'groove'),
   ...change,
 });
@@ -76,14 +81,15 @@ const band = (hand: Hand, from: Beat, to: Beat | null = null): Clip[] => [
 
 /** The first beat is heard after one second, in the fast room. */
 const FAST: readonly Stretch[] = [{ beat: 0, frame: 48_000, room: 'fast' }];
-const opening = chapter({ style: 'rock', hand: rock });
-const upNext = (style: StyleId, hand: Hand, from: Beat): NextChapter => ({
-  ...{ style, hand, from, way: null, tapped: false, seen: [{ style, hand }], at: 0, after: null },
+const opening = chapter({ ...ROCK, hand: rock });
+const upNext = (home: Home, hand: Hand, from: Beat): NextChapter => ({
+  ...{ ...home, hand, from, way: null, tapped: false, seen: [{ ...home, hand }], at: 0 },
+  after: null,
 });
 const jam = (change: Partial<JamState> = {}): JamState => ({
   ...{ pack, seed: 1, nights: [], locked: [], taps: 0, tempo: FAST, gestures: [], writtenTo: 160 },
   chapters: [opening],
-  next: upNext('metal', metal, 160),
+  next: upNext(METAL, metal, 160),
   ...{ again: null, holds: [], waiting: [], asked: [] },
   lines: [{ from: 0, stack: {}, bed: rock.beds[0], anchor: 0 }],
   clips: band(rock, 0),
@@ -131,7 +137,7 @@ describe('a variation', () => {
 
   it('names the songs that sound, three at most, those that are heard best first', () => {
     const sounding = band(rock, 0).map(({ sound }) => pack.loops.get(sound)!.songId);
-    const voice = loopsOf('rock', 'voice').find(({ songId }) => !sounding.includes(songId))!;
+    const voice = loopsOf(ROCK, 'voice').find(({ songId }) => !sounding.includes(songId))!;
     const bed = partOf(rock.beds[0], 'band');
     const kick = pack.loops.get(rock.kick[0]!)!;
     const songs = (state: JamState, beat: Beat) => moment(state, beat).live!.track.artist!;
@@ -177,9 +183,9 @@ describe('a variation', () => {
 
 describe('the next variation', () => {
   const carry = chapter({
-    ...{ number: 1, style: 'metal', hand: metal, way: 'carry', from: 160, turn: [160, 192] },
+    ...{ number: 1, ...METAL, hand: metal, way: 'carry', from: 160, turn: [160, 192] },
   });
-  const changing = jam({ chapters: [opening, carry], next: upNext('rock', rock, 400) });
+  const changing = jam({ chapters: [opening, carry], next: upNext(ROCK, rock, 400) });
 
   it('gets ready 4 bars before, and only its card says when', () => {
     expect(moment(changing, 143)).toMatchObject({ phase: 'CRUISING', message: null, mix: null });
@@ -231,10 +237,10 @@ describe('the next variation', () => {
   it('that comes with a drop is counted in like any other drop', () => {
     const before = { ...opening, phrases: phrases(0, 'open', 'groove', 'groove', 'break') };
     const drop = chapter({
-      ...{ number: 1, style: 'metal', hand: metal, way: 'drop', from: 128, turn: [96, 128] },
+      ...{ number: 1, ...METAL, hand: metal, way: 'drop', from: 128, turn: [96, 128] },
       phrases: phrases(128, 'peak'),
     });
-    const state = jam({ chapters: [before, drop], next: upNext('rock', rock, 400) });
+    const state = jam({ chapters: [before, drop], next: upNext(ROCK, rock, 400) });
     expect(moment(state, 100)).toMatchObject({ phase: 'TRANSITIONING', message: 'Drop in 7 bars' });
     expect(moment(state, 127).message).toBe('Drop in 1 bar');
     expect(moment(state, 128)).toMatchObject({ phase: 'CRUISING', message: null });
@@ -243,12 +249,12 @@ describe('the next variation', () => {
   it('in the other tempo counts in with the old beat and goes on with the new one', () => {
     const slow: Stretch = { beat: 160, frame: frameOf(FAST, 160), room: 'slow' };
     const hinge = chapter({
-      ...{ number: 1, style: 'cumbia', hand: cumbia, way: 'hinge', from: 160, turn: [152, 160] },
+      ...{ number: 1, ...CUMBIA, hand: cumbia, way: 'hinge', from: 160, turn: [152, 160] },
     });
     const state = jam({
       chapters: [opening, hinge],
       tempo: [...FAST, slow],
-      next: upNext('rock', rock, 400),
+      next: upNext(ROCK, rock, 400),
     });
     expect(moment(state, 156)).toMatchObject({
       ...{ phase: 'TRANSITIONING', locked: false, bpm: expect.closeTo(138.889, 3) },
@@ -337,7 +343,7 @@ describe('the pads of the layers', () => {
   });
 
   it('show a guest that is still on its way on the pad on which it will play', () => {
-    const riff = loopsOf('metal', 'riff')[0]!.id;
+    const riff = loopsOf(METAL, 'riff')[0]!.id;
     const state = jam({ waiting: [{ tap: { type: 'guest' }, sounds: [riff] }] });
     expect(layer(state, 8, 'riff')).toMatchObject({ state: 'loading', style: 'metal' });
     expect(layer(state, 8, 'voice').state).toBe('out');
@@ -346,14 +352,14 @@ describe('the pads of the layers', () => {
   });
 
   it('say when there is nothing that fits', () => {
-    const atHand = without(...idsOf(loopsOf('rock', 'voice')));
+    const atHand = without(...idsOf(loopsOf(ROCK, 'voice')));
     const { layers } = describeJam(jam(), stockOf(everything, atHand), at(jam(), 8));
     expect(layers[7]).toMatchObject({ layer: 'voice', state: 'none' });
     expect(layers[6]).toMatchObject({ layer: 'riff', state: 'out' });
   });
 
   it('tell of a guest from another style, up to the end of the phrase if nobody says when it goes', () => {
-    const { id: guest, song } = loopsOf('metal', 'voice')[0]!;
+    const { id: guest, song } = loopsOf(METAL, 'voice')[0]!;
     const state = jam({ clips: [...band(rock, 0), clip('voice', guest, 32, 64)] });
     expect(pads(state, 15).guest).toBeNull();
     expect(pads(state, 20).guest).toEqual({ style: 'metal', song, state: 'coming', inBeats: 12 });
@@ -367,7 +373,7 @@ describe('the pads of the layers', () => {
   it('announce no guest that comes with its own variation, or that leaves with it', () => {
     const [own] = metal.voice;
     const coming = chapter({
-      ...{ number: 1, style: 'metal', hand: metal, way: 'guest', from: 64, turn: [64, 96] },
+      ...{ number: 1, ...METAL, hand: metal, way: 'guest', from: 64, turn: [64, 96] },
     });
     const clips = [...band(rock, 0, 64), ...band(metal, 64), clip('voice', own!, 64)];
     const state = jam({ chapters: [opening, coming], clips });
@@ -389,15 +395,15 @@ describe('the pads of the genres', () => {
   it('show where the DJ is and where it goes next, all of them in their order', () => {
     expect(pads(jam(), 8).places.map(({ style }) => style)).toEqual([...STYLES]);
     expect(states(jam(), 8)).toMatchObject({ rock: 'here', metal: 'next', cumbia: 'away' });
-    const stays = jam({ next: upNext('rock', rock, 160) });
+    const stays = jam({ next: upNext(ROCK, rock, 160) });
     expect(Object.values(states(stays, 8))).not.toContain('next');
   });
 
   it('show both genres up to the end of the mix, and then what follows', () => {
     const coming = chapter({
-      ...{ number: 1, style: 'metal', hand: metal, way: 'carry', from: 160, turn: [160, 192] },
+      ...{ number: 1, ...METAL, hand: metal, way: 'carry', from: 160, turn: [160, 192] },
     });
-    const state = jam({ chapters: [opening, coming], next: upNext('cumbia', cumbia, 400) });
+    const state = jam({ chapters: [opening, coming], next: upNext(CUMBIA, cumbia, 400) });
     expect(states(state, 100)).toMatchObject({ rock: 'here', metal: 'next', cumbia: 'away' });
     expect(states(state, 170)).toMatchObject({ rock: 'here', metal: 'next', cumbia: 'away' });
     expect(states(state, 192)).toMatchObject({ rock: 'away', metal: 'here', cumbia: 'next' });
@@ -432,9 +438,9 @@ describe('the card of what comes next', () => {
   });
 
   it('says whose a guest is, and what it does without', () => {
-    const guest = loopsOf('rock', 'voice')[0]!;
+    const guest = loopsOf(ROCK, 'voice')[0]!;
     const hand: Hand = { ...metal, voice: [guest.id], perc: [] };
-    const { parts } = pads(jam({ next: upNext('metal', hand, 160) }), 40).next;
+    const { parts } = pads(jam({ next: upNext(METAL, hand, 160) }), 40).next;
     const partIn = (name: PartView['part']) => parts.find(({ part }) => part === name);
     expect(partIn('voice')).toMatchObject({ song: guest.song, style: 'rock' });
     expect(partIn('riff')).toMatchObject({ style: 'metal' });
@@ -444,10 +450,10 @@ describe('the card of what comes next', () => {
 
   it('is about the one after it as soon as the next one is mixed in', () => {
     const coming = chapter({
-      ...{ number: 1, style: 'metal', hand: metal, way: 'carry', from: 160, turn: [160, 192] },
+      ...{ number: 1, ...METAL, hand: metal, way: 'carry', from: 160, turn: [160, 192] },
       tapped: true,
     });
-    const state = jam({ chapters: [opening, coming], next: upNext('cumbia', cumbia, 400) });
+    const state = jam({ chapters: [opening, coming], next: upNext(CUMBIA, cumbia, 400) });
     expect(pads(state, 158).next).toMatchObject({ style: 'metal', inBars: 1, mine: true });
     expect(pads(state, 160).next).toMatchObject({ style: 'cumbia', inBars: 60, mine: false });
   });
@@ -466,7 +472,7 @@ describe('the card of what comes next', () => {
 describe('Loop', () => {
   it('says how many rounds are left of what plays, and that the most lets go', () => {
     const looped = (rounds: number, number = 0) =>
-      jam({ again: { number, rounds }, next: upNext('metal', metal, 32 + 128 * rounds) });
+      jam({ again: { number, rounds }, next: upNext(METAL, metal, 32 + 128 * rounds) });
     expect(pads(jam(), 8).again).toEqual({ rounds: 0, isMost: false, canTap: true });
     expect(pads(looped(2), 8).again).toEqual({ rounds: 2, isMost: false, canTap: true });
     expect(pads(looped(2), 200).again).toMatchObject({ rounds: 1 });
@@ -697,6 +703,34 @@ describe('a tap at any moment of an evening', () => {
   });
 });
 
+describe('the tempo of what comes next', () => {
+  const newBpm = (state: JamState, beat: Beat) => pads(state, beat).next.newBpm;
+  const slowRock = { style: 'rock', room: 'house' } as const;
+
+  it('is told while it is another one, also inside a genre', () => {
+    expect(newBpm(jam(), 8)).toBeNull();
+    expect(newBpm(jam({ next: upNext(CUMBIA, cumbia, 160) }), 8)).toBe(104);
+    expect(newBpm(jam({ next: upNext(slowRock, rock, 160) }), 8)).toBe(125);
+    expect(newBpm(jam({ next: upNext({ ...METAL, room: 'rush' }, metal, 160) }), 8)).toBe(156);
+    expect(newBpm(jam({ next: upNext({ ...METAL, room: 'dembow' }, metal, 160) }), 8)).toBe(94);
+  });
+
+  it('is told of the one that the card shows, also while two are joined', () => {
+    const hinge = chapter({
+      ...{ ...CUMBIA, hand: cumbia, number: 1, way: 'hinge', from: 160, turn: [152, 160] },
+    });
+    const state = jam({
+      chapters: [opening, hinge],
+      tempo: [...FAST, { beat: 160, frame: frameOf(FAST, 160), room: 'slow' }],
+      next: upNext(ROCK, rock, 400),
+    });
+    for (const beat of [8, 140, 150]) expect(newBpm(state, beat), `${beat}`).toBe(104);
+    // From the first beat of the hinge on the card shows the one after it, which goes back.
+    for (const beat of [153, 160, 300]) expect(newBpm(state, beat), `${beat}`).toBe(139);
+    expect(newBpm({ ...state, next: upNext(CUMBIA, cumbia, 400) }, 170)).toBeNull();
+  });
+});
+
 describe('before the start', () => {
   const before = () => new FakeEvening({ pack, seed: 5, nights: [], locked: ['cumbia', 'house'] });
   const viewOf = ({ state }: FakeEvening, ready = everything) =>
@@ -712,7 +746,8 @@ describe('before the start', () => {
       ...['house', 'cumbia'],
     ]);
     expect(view.next).toMatchObject({ style, state: 'ready', inBars: null, mine: false });
-    expect(view.next).toMatchObject({ canGoOn: true, canGoBack: false });
+    // Nothing plays yet that it could differ from.
+    expect(view.next).toMatchObject({ canGoOn: true, canGoBack: false, newBpm: null });
     expect(viewOf(evening, without(hand.kick[0]!)).next.state).toBe('loading');
     expect(view).toMatchObject({ guest: null, dropInBars: null, hand: [], report: REPORT });
     expect(view.layers.map(({ state }) => state)).toEqual(Array(8).fill('out'));

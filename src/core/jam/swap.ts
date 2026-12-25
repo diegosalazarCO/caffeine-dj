@@ -51,9 +51,10 @@ export function swapped(
 }
 
 /** All songs that have something for this part, also those that do not fit now. */
-function songsFor({ pack, nights, style }: Deal, part: Part, order: Random): readonly string[] {
+function songsFor(deal: Deal, part: Part, order: Random): readonly string[] {
+  const { pack, nights } = deal;
   const layer: PadLayer = part === 'bed' ? 'band' : part === 'drums' ? 'kick' : part;
-  const hosts = liesOver(layer) ? hostsOf(style) : [style];
+  const hosts = liesOver(layer) ? hostsOf(pack, deal) : [deal];
   const loops = hosts.flatMap((host) => loopsOf(pack, layer, host));
   const chanceOf = freshness(nights, []);
   const inOrder = drawnInTurn(loops, ({ id }) => chanceOf(id), order);
@@ -62,14 +63,14 @@ function songsFor({ pack, nights, style }: Deal, part: Part, order: Random): rea
 
 /** Null when this song has nothing that fits. */
 function withSong(deal: Deal, hand: Hand, part: Part, song: string, random: Random): Hand | null {
-  const { pack, style } = deal;
+  const { pack } = deal;
   const isIts = ({ songId }: Loop) => songId === song;
   const isFrom = (sound: SoundId | undefined, other: string) =>
     sound !== undefined && songOf(pack, sound) === other;
   const [kick, hats, perc] = [hand.kick[0], hand.hats[0], hand.perc[0]];
   switch (part) {
     case 'drums': {
-      const all = loopsIn(deal, 'kick', style).filter(isIts);
+      const all = loopsIn(deal, 'kick').filter(isIts);
       const other = all.find((loop) => mateOf(deal, loop, 'hats')) ?? all[0];
       if (!other || isFrom(perc, song)) return null;
       // The hats go with the kick of their song, unless they were swapped before.
@@ -83,18 +84,18 @@ function withSong(deal: Deal, hand: Hand, part: Part, song: string, random: Rand
       };
     }
     case 'hats': {
-      const other = loopsIn(deal, 'hats', style).find(isIts);
+      const other = loopsIn(deal, 'hats').find(isIts);
       if (!other || isFrom(perc, song)) return null;
       return { ...hand, hats: [other.id, ...hand.hats.slice(1)] };
     }
     case 'perc': {
-      const other = loopsIn(deal, 'perc', style).find(isIts);
+      const other = loopsIn(deal, 'perc').find(isIts);
       if (!other || isFrom(kick, song) || isFrom(hats, song)) return null;
       const change = idsOf(hatsOf(deal, other));
       return { ...hand, perc: [other.id], hats: [...hand.hats.slice(0, 1), ...change] };
     }
     case 'bed': {
-      const base = basesOf(deal).find(({ songId }) => songId === song);
+      const base = basesOf(pack, deal).find(({ songId }) => songId === song);
       const [first, second = first] = base ? bedsAtHand(deal, base) : [];
       if (!first || !second) return null;
       const beds = [first, second] as const;
@@ -104,7 +105,7 @@ function withSong(deal: Deal, hand: Hand, part: Part, song: string, random: Rand
       return isFull ? { ...other, riff: ownLeads(deal, beds, 'riff') } : other;
     }
     default: {
-      const all = hostsOf(style).flatMap((host) => loopsIn(deal, part, host));
+      const all = hostsOf(pack, deal).flatMap((host) => loopsIn(deal, part, host));
       const fitting = all.filter((loop) => isIts(loop) && fitsOver(pack, loop.id, hand.beds[0]));
       return fitting.length ? { ...hand, [part]: idsOf(...fitting).slice(0, 2) } : null;
     }

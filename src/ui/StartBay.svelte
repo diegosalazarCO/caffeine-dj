@@ -64,7 +64,8 @@
     --rail: 5vw;
     --space: 8px;
     --foot: 0px;
-    --safe: env(safe-area-inset-top) + env(safe-area-inset-bottom);
+    --below: env(safe-area-inset-bottom);
+    --safe: env(safe-area-inset-top) + var(--below);
     --across: 100vw - var(--left) - var(--rail) - var(--space);
     /* All that is above and below the pads. */
     --rest: 312px;
@@ -76,7 +77,7 @@
     --socket-gap: 0;
     --socket-radius: 0;
     position: relative;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--below);
   }
   .bay::after {
     content: '';
@@ -140,13 +141,19 @@
       --dj: 48px;
     }
   }
+  /* Any phone held sideways. What is free below Start Set is part of what an iPhone wants free for its own bar. */
+  @media (orientation: landscape) and (max-height: 400px) {
+    .bay {
+      --below: max(0px, env(safe-area-inset-bottom) - var(--plug-gap));
+    }
+  }
   /* A small phone held sideways. The choice moves up, to where the words leave room. */
   @media (orientation: landscape) and (max-height: 385px) {
     .pair {
-      --dj: 33px;
+      --dj: 32px;
     }
     .pair .pads {
-      margin-top: -15px;
+      margin-top: -16px;
     }
   }
   /* The same in Safari, whose bars take some of the height. The pads get what is empty around the words. */

@@ -8,7 +8,14 @@
 // sounds. Nothing about the pack may be committed.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { PAD_LAYERS, parsePack, type Pack } from '../../src/core/jam/loops.ts';
+import {
+  bpmOf,
+  homesIn,
+  isOneHome,
+  PAD_LAYERS,
+  parsePack,
+  type Pack,
+} from '../../src/core/jam/loops.ts';
 import {
   isRowMet,
   playLocked,
@@ -31,16 +38,16 @@ if (!file || !(count >= 2)) {
   process.exit(2);
 }
 
-/** How many loops the DJ can choose from, by style and layer. */
-const supplyOf = ({ loops, styles }: Pack) =>
+/** How many loops the DJ can choose from, by genre, tempo and layer. */
+const supplyOf = (pack: Pack) =>
   Object.fromEntries(
-    styles.map((style) => {
-      const mine = [...loops.values()].filter((loop) => loop.style === style);
+    homesIn(pack).map((home) => {
+      const mine = [...pack.loops.values()].filter((loop) => isOneHome(loop, home));
       const counts = PAD_LAYERS.map((layer) => [
         layer,
         mine.filter((loop) => loop.layer === layer).length,
       ]);
-      return [style, Object.fromEntries(counts)];
+      return [`${home.style} ${Math.round(bpmOf(home.room))}`, Object.fromEntries(counts)];
     }),
   );
 

@@ -28,7 +28,15 @@ import {
   wantsOf,
   type JamState,
 } from './jam.ts';
-import { isDrum, isInBed, PAD_LAYERS, STYLES, type PadLayer, type SoundId } from './loops.ts';
+import {
+  isDrum,
+  isInBed,
+  isOneHome,
+  PAD_LAYERS,
+  STYLES,
+  type PadLayer,
+  type SoundId,
+} from './loops.ts';
 import { heardAt, heardIn, newKeysOverEcho, nightFrom } from './measures.ts';
 import type { Beat } from './score.ts';
 import { isKept } from './stacks.ts';
@@ -40,7 +48,10 @@ const most = (values: readonly number[]) => values.reduce((a, b) => Math.max(a, 
 
 describe('1,000 taps on layers at any moment', () => {
   const random = seededRandom(1);
-  const tries = moments(night(100), 1000, random).map((moment) => {
+  // Changes of tempo are rare, so a part of them is between genres that have none in common.
+  const [any, far] = [night(100), { ...night(2000), locked: ['metal', 'cumbia'] as const }];
+  const all = [...moments(any, 800, random), ...moments(far, 200, random)];
+  const tries = all.map((moment) => {
     const { beat, bar } = moment;
     const layer = PAD_LAYERS[Math.floor(PAD_LAYERS.length * random())]!;
     const before = moment.evening.state;
@@ -155,11 +166,11 @@ describe('1,000 taps on layers at any moment', () => {
 });
 
 describe('a layer that was tapped in, and another tap before it is heard', () => {
-  it('comes when it was due, for 1,000 pairs of taps', () => {
+  it('comes when it was due, for 1,200 pairs of taps', () => {
     const random = seededRandom(4);
     const late: string[] = [];
     let pairs = 0;
-    for (const { evening, beat } of moments(night(70000), 1000, random)) {
+    for (const { evening, beat } of moments(night(70000), 1200, random)) {
       const [first, second] = [0, 1].map(
         () => PAD_LAYERS[Math.floor(PAD_LAYERS.length * random())]!,
       );
@@ -502,16 +513,16 @@ describe('200 taps on Guest at any moment', () => {
     expect(answered).toBeGreaterThan(0.9 * calls.length);
   });
 
-  it('bring one of another style, but where a style has no other one for a host', () => {
+  it('bring one of another genre in the tempo that plays, but where no other one has that', () => {
     let count = 0;
     for (const { bar, guestAt, after } of calls) {
       const from = firstBeat(bar, (at) => guestAt(at) !== undefined);
       if (from > bar + 12) continue;
-      const { style } = chapterAt(after, from);
-      const hosts = hostsOf(style);
-      const guest = pack.loops.get(guestAt(from)!)!.style;
-      expect(hosts).toContain(guest);
-      if (guest !== style || hosts.length === 1) count++;
+      const plays = chapterAt(after, from);
+      const hosts = hostsOf(pack, plays);
+      const guest = pack.loops.get(guestAt(from)!)!;
+      expect(hosts.some((host) => isOneHome(host, guest))).toBe(true);
+      if (guest.style !== plays.style || hosts.length === 1) count++;
     }
     expect(count).toBeGreaterThan(0.85 * calls.length);
   });
@@ -523,12 +534,13 @@ describe('200 taps on Guest at any moment', () => {
   });
 });
 
-/** Moments in evenings of one genre each, and with the Mac there or away. */
+/** Moments in evenings of one genre each and of all of them, and with the Mac there or away. */
 const guestMoments = (count: number, isAway: boolean) =>
   Array.from({ length: count }, (_, i) => {
+    const style = STYLES[i % (STYLES.length + 1)];
     const evening = new (isAway ? CutOffEvening : FakeEvening)({
       ...night(50_000 + i),
-      ...(i % 10 < 9 && { locked: [STYLES[i % 10]!] }),
+      locked: style ? [style] : [],
     });
     evening.start();
     evening.goOn(40 + ((i * 37) % 400));
@@ -555,9 +567,10 @@ describe('Guest in one genre after the other', () => {
       const sound = holds.find(({ layer }) => layer === call?.layer)?.sound;
       if (!call || !sound) continue;
       count++;
-      const { style } = chapterAt(evening.state, call.from);
-      const { style: from } = pack.loops.get(sound)!;
-      if (!hostsOf(style).includes(from)) strangers.push(`${from} in ${style}`);
+      const plays = chapterAt(evening.state, call.from);
+      const guest = pack.loops.get(sound)!;
+      if (!hostsOf(pack, plays).some((host) => isOneHome(host, guest)))
+        strangers.push(`${guest.style} in ${plays.style} ${plays.room}`);
     }
     expect(count).toBeGreaterThan(200);
     expect(strangers).toEqual([]);
@@ -581,13 +594,13 @@ describe('Guest in one genre after the other', () => {
       count++;
       const canStay = (id: SoundId) => fitsOver(pack, id, bed) && fitsOver(pack, id, second);
       if (canStay(sound)) continue;
-      const hosts = hostsOf(chapterAt(state, from).style);
+      const hosts = hostsOf(pack, chapterAt(state, from));
       const better = [...pack.loops.values()].filter(
-        ({ id, layer, style }) =>
-          (layer === 'voice' || layer === 'riff') &&
-          hosts.includes(style) &&
-          isGuest(state, id, from) &&
-          canStay(id),
+        (loop) =>
+          (loop.layer === 'voice' || loop.layer === 'riff') &&
+          hosts.some((host) => isOneHome(host, loop)) &&
+          isGuest(state, loop.id, from) &&
+          canStay(loop.id),
       );
       if (better.length)
         missed.push(`${sound} at ${from}: ${better.map(({ id }) => id).join(' ')}`);

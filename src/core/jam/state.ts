@@ -1,5 +1,5 @@
 // What the DJ of the loops knows and plans. Its parts share these types, and `jam.ts` hands them on to everybody else.
-import type { Pack, PadLayer, Part, SoundId, StyleId } from './loops.ts';
+import type { Home, Pack, PadLayer, Part, SoundId, StyleId } from './loops.ts';
 import type { Night } from './ports.ts';
 import type { Beat, Clip, Gesture, Stretch } from './score.ts';
 
@@ -44,9 +44,8 @@ export type Hand = Readonly<Record<Exclude<PadLayer, 'bass' | 'band'>, readonly 
   readonly beds: readonly [string, string];
 };
 
-/** A genre and the songs it is played with. */
-export interface Variation {
-  readonly style: StyleId;
+/** A genre in one of its tempos, and the songs it is played with. */
+export interface Variation extends Home {
   readonly hand: Hand;
   /** For these the listener chose the song, so they wait to hear it. Missing where they chose none. */
   readonly swapped?: readonly Part[];
@@ -62,7 +61,7 @@ export interface Shown extends Variation {
   readonly at: number;
 }
 
-/** One variation, from the first beat that is its own. The next one is often of the same style. */
+/** One variation, from the first beat that is its own. The next one is often of the same style, and can have another tempo. */
 export interface Chapter extends Shown {
   /** Counted from 0. */
   readonly number: number;

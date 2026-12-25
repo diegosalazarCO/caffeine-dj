@@ -9,7 +9,6 @@ import {
   PARTS,
   ROOM_IDS,
   ROOMS,
-  STYLE,
   STYLES,
   type Part,
   type StyleId,
@@ -731,8 +730,9 @@ describe('Build', () => {
 
   /** Only a genre in another tempo may come from now on, and soon. */
   function askForOtherTempo(studio: FakeStudio) {
-    const { room } = STYLE[brainOf(studio).chapters.at(-1)!.style];
-    studio.booth.lock(STYLES.find((style) => STYLE[style].room !== room)!);
+    const { chapters, pack } = brainOf(studio);
+    const { room } = chapters.at(-1)!;
+    studio.booth.lock(pack.styles.find((style) => !pack.rooms.get(style)!.includes(room))!);
     studio.booth.mixNext();
   }
 
@@ -802,8 +802,8 @@ describe('taps on the pads', () => {
     const { booth } = studio;
     const barS = beatS(studio, 4) - beatS(studio, 0);
     const isSilent = () => layersOf(studio).filter(isPad).length === 0;
-    // The DJ goes on with whatever is left, until the listener has taken out all of them.
-    const isAllMine = () => padsOf(studio).every(({ mine }) => mine);
+    // The DJ goes on with whatever is left, until the listener has taken out all that it brings.
+    const isAllMine = () => padsOf(studio).every(({ mine, state }) => mine || state === 'out');
     for (let tap = 0; tap < 30 && !(isAllMine() && isSilent()); tap++) {
       const sounding = padsOf(studio).find(({ state }) => state === 'in' || state === 'leaving');
       if (sounding) booth.toggle(sounding.layer);

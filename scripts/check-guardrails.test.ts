@@ -44,7 +44,8 @@ describe('checkGuardrails', () => {
     ['the list of loops, which names the songs', 'public/pack.json', 'private file'],
     ['a folder of loops', '.pads-new/notes.txt', 'private file'],
     ['the folder of loops of the second version', '.pads-2/notes.txt', 'private file'],
-    ['an unfinished one', '.pads-2-new/notes.txt', 'private file'],
+    ['the folder of the third version', '.pads-3/notes.txt', 'private file'],
+    ['an unfinished one', '.pads-3-new/notes.txt', 'private file'],
     ['an env file', '.env.local', 'private file'],
   ])('rejects %s', (_name, path, message) => {
     write(path);

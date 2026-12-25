@@ -303,7 +303,7 @@ describe('reading', () => {
 describe('the loops of the live Remixer', () => {
   const FOR_GOOD = 'private, max-age=31536000, immutable';
   const ASKS_EACH_TIME = 'private, no-cache';
-  const soundFile = (id: string) => path.join(mac.library, '.pads-2', `${id}.webm`);
+  const soundFile = (id: string) => path.join(mac.library, '.pads-3', `${id}.webm`);
 
   it('are null without a pack, which is not an error', async () => {
     const { status, headers, json, body } = await ask('/api/pads');
@@ -321,7 +321,7 @@ describe('the loops of the live Remixer', () => {
     const known = { 'if-none-match': first.headers.etag! };
     expect(await ask('/api/pads', known)).toMatchObject({ status: 304, body: Buffer.alloc(0) });
 
-    rmSync(path.join(mac.library, '.pads-2'), { recursive: true });
+    rmSync(path.join(mac.library, '.pads-3'), { recursive: true });
     const other = writePads(mac.library, { seed: 2 });
     expect(await ask('/api/pads', known)).toMatchObject({ status: 200, json: other });
   });
@@ -354,8 +354,8 @@ describe('the loops of the live Remixer', () => {
       ...['pack.json', '..%2f..%2fsecret.txt', '../../secret.txt', '', '%00', `${loop}.webm`].map(
         (id) => `/api/pads/${id}`,
       ),
-      ...[`/api/pads/${loop}/`, `/api/pads/${loop}/analysis`, `/api/pads/..%2f.pads-2%2f${loop}`],
-      ...[`/api/pads-2/${loop}`, '/api/pads-2', '/api/.pads-2', '/.pads-2/pack.json'],
+      ...[`/api/pads/${loop}/`, `/api/pads/${loop}/analysis`, `/api/pads/..%2f.pads-3%2f${loop}`],
+      ...[`/api/pads-3/${loop}`, '/api/pads-3', '/api/.pads-3', '/.pads-3/pack.json'],
       // A loop is no song.
       ...[`/api/tracks/${loop}`, `/api/tracks/${loop}/cover`],
     ]) {
@@ -369,8 +369,9 @@ describe('the loops of the live Remixer', () => {
   });
 
   it.each([
-    ['is still being written', '.pads-2-new'],
+    ['is still being written', '.pads-3-new'],
     ['is of the first version', '.pads'],
+    ['is of the second version', '.pads-2'],
   ])('are not served from a pack that %s', async (_, folder) => {
     const { id } = writePads(mac.library, { folder }).loops[0]!;
     const targets = [

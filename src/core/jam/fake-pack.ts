@@ -7,65 +7,58 @@ import {
   parsePack,
   ROOM_IDS,
   ROOMS,
-  STYLE,
   STYLES,
+  type Home,
   type LoopFile,
   type Pack,
   type PackFile,
   type PadLayer,
+  type RoomId,
   type StyleId,
 } from './loops.ts';
 
 /** What is cut out of a song in one go: `beat` is its kick, snare and hats, and a band comes with its bass. */
 type Source = 'beat' | 'perc' | 'band' | 'riff' | 'voice';
 
-/** How often each is cut in a style, as the plan of the real pack has it. */
-const USUAL: Readonly<Record<Source, number>> = {
-  beat: 10,
-  perc: 8,
-  band: 14,
-  riff: 10,
-  voice: 16,
-};
+/** How often each is cut for a genre in one tempo, and out of how many songs. */
+type Supply = Readonly<Record<Source | 'songs', number>>;
+
+/** As the plan of the real pack has it. */
+const USUAL: Supply = { songs: 16, beat: 10, perc: 8, band: 14, riff: 10, voice: 16 };
 /** These are meant to fill an hour alone. */
-const MANY: Readonly<Record<Source, number>> = {
-  beat: 20,
-  perc: 14,
-  band: 26,
-  riff: 18,
-  voice: 24,
+const MANY: Supply = { songs: 20, beat: 20, perc: 14, band: 26, riff: 18, voice: 24 };
+/** Hardly enough to be played at all, as in a tempo that few songs of a genre have. */
+const FEW: Supply = { songs: 6, beat: 5, perc: 4, band: 6, riff: 4, voice: 6 };
+
+/** Metal goes from the slowest tempo to the fastest and leaves one out, and the others of three show what a few do. */
+const SUPPLIES: Readonly<Record<StyleId, Partial<Record<RoomId, Supply>>>> = {
+  rock: { fast: USUAL },
+  metal: { dembow: FEW, house: FEW, fast: { ...USUAL, songs: 13 }, rush: { ...FEW, band: 10 } },
+  metalcore: { fast: USUAL },
+  dubstep: { fast: { ...USUAL, songs: 14 } },
+  rave: { house: USUAL, fast: FEW, rush: { ...USUAL, songs: 12 } },
+  electronic: { fast: { ...USUAL, songs: 9, perc: 7, riff: 8, voice: 9 } },
+  house: { house: MANY },
+  funk: { house: { ...USUAL, songs: 14 } },
+  tropical: { fast: { ...USUAL, songs: 15 } },
+  cumbia: { slow: USUAL },
+  vallenato: { dembow: MANY },
+  salsa: { dembow: { ...MANY, songs: 18 } },
+  reggaeton: { slow: { ...USUAL, songs: 17 } },
+  dembow: { dembow: MANY },
 };
-const SOURCE_COUNTS: Readonly<Record<StyleId, Readonly<Record<Source, number>>>> = {
-  rock: USUAL,
-  metal: USUAL,
-  metalcore: USUAL,
-  electronic: { ...USUAL, perc: 7, riff: 8, voice: 9 },
-  house: MANY,
-  tropical: USUAL,
-  cumbia: USUAL,
-  vallenato: MANY,
-  salsa: MANY,
-  reggaeton: USUAL,
-  dembow: MANY,
+/** For tests that need just one tempo for each genre: the one in which it has most songs. */
+export const USUAL_ROOM: Readonly<Record<StyleId, RoomId>> = {
+  ...{ rock: 'fast', metal: 'fast', metalcore: 'fast', dubstep: 'fast' },
+  ...{ rave: 'house', electronic: 'fast', house: 'house', funk: 'house' },
+  ...{ tropical: 'fast', cumbia: 'slow', vallenato: 'dembow', salsa: 'dembow' },
+  ...{ reggaeton: 'slow', dembow: 'dembow' },
 };
-const SONG_COUNTS: Readonly<Record<StyleId, number>> = {
-  rock: 16,
-  metal: 13,
-  metalcore: 16,
-  electronic: 9,
-  house: 20,
-  tropical: 15,
-  cumbia: 16,
-  vallenato: 20,
-  salsa: 18,
-  reggaeton: 17,
-  dembow: 20,
-};
-/** In each style one beat has no snare that is worth keeping, and one has no hats. */
+/** In each genre and tempo one beat has no snare that is worth keeping, and one has no hats. */
 const WITHOUT: readonly PadLayer[] = ['snare', 'hats'];
 /** Loops of each layer. */
-export const loopCountsOf = (style: StyleId): Readonly<Record<PadLayer, number>> => {
-  const { beat, perc, band, riff, voice } = SOURCE_COUNTS[style];
+export const loopCountsOf = ({ style, room }: Home): Readonly<Record<PadLayer, number>> => {
+  const { beat, perc, band, riff, voice } = SUPPLIES[style][room]!;
   return { kick: beat, snare: beat - 1, hats: beat - 1, perc, bass: band, band, riff, voice };
 };
 /** So many come from one song at most. */
@@ -77,7 +70,7 @@ const MOST_OF_A_SONG: Readonly<Record<Source, number>> = {
   voice: 2,
 };
 const STEREO: readonly PadLayer[] = ['snare', 'hats', 'perc', 'band', 'riff'];
-/** Of the songs of a style, about so many are good enough for one layer. */
+/** Of its songs, about so many are good enough for one layer. */
 const GOOD_SHARE = 0.7;
 /** Of the beds of its room, a voice or a riff fits at least and at most so many, and nearly always those of its own song. */
 const FITS = [0.25, 0.6] as const;
@@ -87,9 +80,9 @@ const EDGE_FRAMES = 4_800;
 const MOST_PICKUP_BEATS = 2;
 
 const FIRST_WORDS =
-  'Paper Velvet Painted Distant Hollow Crooked Sleeping Borrowed Folded Wooden Seventh Marble Silver Restless Tangled';
+  'Paper Velvet Painted Distant Hollow Crooked Sleeping Borrowed Folded Wooden Seventh Marble Silver Restless Tangled Amber Midnight';
 const LAST_WORDS =
-  'Lantern Orchard Compass Harbour Staircase Umbrella Satellite Teapot Meadow Tramway Postcard Lighthouse';
+  'Lantern Orchard Compass Harbour Staircase Umbrella Satellite Teapot Meadow Tramway Postcard Lighthouse Cardigan Windmill Pretzel Balcony';
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
 
 interface Song {
@@ -123,11 +116,14 @@ export function fakePackFile(seed = 1): PackFile {
     );
     return { title, id: idOf(10), bars };
   };
-  const cutLoops = (style: StyleId): readonly LoopFile[] => {
-    const songs = titles.splice(0, SONG_COUNTS[style]).map(songOf);
-    return loopsOf(style, songs, () => idOf(16), random);
-  };
-  const loops = STYLES.flatMap(cutLoops);
+  const loops = STYLES.flatMap((style) =>
+    ROOM_IDS.flatMap((room) => {
+      const supply = SUPPLIES[style][room];
+      if (!supply) return [];
+      const songs = titles.splice(0, supply.songs).map(songOf);
+      return loopsOf({ style, room }, supply, songs, () => idOf(16), random);
+    }),
+  );
   const effects = ROOM_IDS.flatMap((room) =>
     (['rise', 'rise', 'hit', 'hit'] as const).map((kind) => ({
       ...{ id: idOf(16), room, kind, beats: kind === 'rise' ? 8 : 4 },
@@ -135,23 +131,24 @@ export function fakePackFile(seed = 1): PackFile {
     })),
   );
   return {
-    version: 2,
+    version: 3,
     beatFrames: BEAT_FRAMES,
     loops: withFits(loops, random),
     effects,
   };
 }
 
-/** All loops of one style. What voices and riffs fit is still open, as that takes the beds of the whole room. */
+/** All loops of a genre in one tempo. What voices and riffs fit is still open, as that takes the beds of the whole room. */
 function loopsOf(
-  style: StyleId,
+  home: Home,
+  supply: Supply,
   songs: readonly Song[],
   newId: () => string,
   random: () => number,
 ): LoopFile[] {
   /** The songs that are cut for it: one time each first, and then a second time. */
   const sourcesOf = (source: Source) => {
-    const [count, most] = [SOURCE_COUNTS[style][source], MOST_OF_A_SONG[source]];
+    const [count, most] = [supply[source], MOST_OF_A_SONG[source]];
     const good = Math.max(Math.ceil(count / most), Math.round(GOOD_SHARE * songs.length));
     const chosen = shuffled(songs, random).slice(0, good);
     return Array.from({ length: count }, (_, i) => ({
@@ -160,7 +157,7 @@ function loopsOf(
     }));
   };
   const cut = (layer: PadLayer, song: Song, bar: number): LoopFile => ({
-    ...{ id: newId(), style, layer, song: song.title, songId: song.id, bar },
+    ...{ ...home, id: newId(), layer, song: song.title, songId: song.id, bar },
     ...{ lead: EDGE_FRAMES, tail: EDGE_FRAMES },
     channels: STEREO.includes(layer) ? 2 : 1,
   });
@@ -169,7 +166,7 @@ function loopsOf(
   const beds = sourcesOf('band').map(({ song, turn }) => ({ song, bar: song.bars[turn]! }));
   const passageOf = (song: Song, turn: number) =>
     beds.filter((bed) => bed.song === song)[turn]?.bar ?? song.bars[6 + turn]!;
-  const beatFrames = ROOMS[STYLE[style].room].beatFrames;
+  const { beatFrames } = ROOMS[home.room];
   const outside = () => EDGE_FRAMES + Math.round(random() * MOST_PICKUP_BEATS * beatFrames);
 
   return [
@@ -204,8 +201,7 @@ function withFits(loops: readonly LoopFile[], random: () => number): LoopFile[] 
   const bands = loops.filter(({ layer }) => layer === 'band');
   return loops.map((loop) => {
     if (!liesOver(loop.layer)) return loop;
-    const { room } = STYLE[loop.style];
-    const all = bands.filter(({ style }) => STYLE[style].room === room);
+    const all = bands.filter(({ room }) => room === loop.room);
     const [least, most] = [Math.ceil(FITS[0] * all.length), Math.floor(FITS[1] * all.length)];
     const count = least + Math.floor(random() * (most - least + 1));
     const isOwn = ({ songId }: LoopFile) => songId === loop.songId && random() < OWN_FITS;

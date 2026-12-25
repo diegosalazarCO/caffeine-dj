@@ -28,11 +28,11 @@ import {
   BAR_BEATS,
   isDrum,
   isInBed,
+  isOneHome,
   liesOver,
   LOOP_BEATS,
   PAD_LAYERS,
   PARTS,
-  STYLE,
   type Loop,
   type PadLayer,
   type SoundId,
@@ -397,13 +397,14 @@ export function loopsFor(
 ): readonly SoundId[] {
   const { pack, chapters, nights } = state;
   if (!chapters.length) return [];
-  const { hand, style } = chapterAt(state, moment.beat);
+  const chapter = chapterAt(state, moment.beat);
+  const { hand } = chapter;
   const own = isInBed(layer) ? hand.beds.map((bed) => bedOf(pack, bed)[layer]) : hand[layer];
   const now = lineAt(state, moment.beat).stack[layer];
   const first = [...new Set([...own, ...(now ? [now] : [])])];
   const chanceOf = freshness(nights, []);
   const others = drawnInTurn(
-    loopsOf(pack, layer, style).filter(({ id }) => !first.includes(id)),
+    loopsOf(pack, layer, chapter).filter(({ id }) => !first.includes(id)),
     ({ id }) => chanceOf(id),
     steadyDiceFor(state, 'order', PARTS.length + PAD_LAYERS.indexOf(layer)),
   ).map(({ id }) => id);
@@ -417,7 +418,8 @@ export function loopsFor(
 function entriesFor(ask: Ask, layer: PadLayer): readonly Entry[] {
   const { pack } = ask.state;
   const from = openFrom(ask, layer);
-  const { hand, style } = chapterAt(ask.state, from);
+  const chapter = chapterAt(ask.state, from);
+  const { hand } = chapter;
   const { stack, bed } = lineAt(ask.state, from);
   if (isInBed(layer)) {
     const partner = stack[layer === 'bass' ? 'band' : 'bass'];
@@ -437,7 +439,7 @@ function entriesFor(ask: Ask, layer: PadLayer): readonly Entry[] {
     return layer === 'riff' ? entries.filter((entry) => entry.from === soonest) : entries;
   };
   const own = only(hand[layer]);
-  return own.length ? own : only(loopsOf(pack, layer, style).map(({ id }) => id));
+  return own.length ? own : only(loopsOf(pack, layer, chapter).map(({ id }) => id));
 }
 
 /** One loop of the grid. If it does not fit the bed that sounds, a bed of the hand comes with it. */
@@ -496,22 +498,23 @@ function guestIn(state: JamState, beat: Beat): PadLayer | undefined {
 }
 
 /**
- * Where this loop can come in as a guest, if it can: only where the variation that plays by then has its style for a host,
+ * Where this loop can come in as a guest, if it can: only where the variation that plays by then has its genre for a host,
  * because the others fit the chords and not the mood.
  */
-function guestEntryOf(ask: Ask, { id, style }: Loop): Entry | null {
+function guestEntryOf(ask: Ask, loop: Loop): Entry | null {
   const { state, loops } = ask;
-  const entry = loops.atHand.has(id) ? entryOf(ask, id) : null;
-  if (!entry || !isGuest(state, id, entry.from)) return null;
-  return hostsOf(chapterAt(state, entry.from).style).includes(style) ? entry : null;
+  const entry = loops.atHand.has(loop.id) ? entryOf(ask, loop.id) : null;
+  if (!entry || !isGuest(state, loop.id, entry.from)) return null;
+  const hosts = hostsOf(state.pack, chapterAt(state, entry.from));
+  return hosts.some((host) => isOneHome(host, loop)) ? entry : null;
 }
 
 /** All voices and riffs that could come as a guest: those of the hosts of this variation, and of the ones written after it. */
 function guestsFor({ state, moment }: Ask): readonly Loop[] {
   const { pack, chapters } = state;
   const soon = chapters.slice(chapterAt(state, moment.beat).number);
-  const hosts = new Set(soon.flatMap(({ style }) => hostsOf(style)));
-  return LEADS.flatMap((lead) => [...hosts].flatMap((host) => loopsOf(pack, lead, host)));
+  const hosts = soon.flatMap((chapter) => hostsOf(pack, chapter));
+  return [...new Set(LEADS.flatMap((lead) => hosts.flatMap((host) => loopsOf(pack, lead, host))))];
 }
 
 /**
@@ -599,7 +602,7 @@ function dropAt({ state, tap, loops, moment: { beat, bar }, isLate }: Ask): JamS
   // If the next variation was to come meanwhile, or right after it, it comes with the drop.
   const isWithIt =
     lineAhead(cut) < end + HALF_BEATS &&
-    STYLE[cut.next.style].room === STYLE[chapter.style].room &&
+    cut.next.room === chapter.room &&
     canOpen(cut.pack, cut.next.hand, loops.ready);
   return isWithIt ? withLine(thin, end) : shifted(thin);
 }

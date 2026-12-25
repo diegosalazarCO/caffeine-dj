@@ -209,7 +209,7 @@ them while they played, as in Launchpad or Remixlive. The DJ should also change 
 
 - **Loops in layers instead of recordings.** Drums, bass, band, riff and voice, one loop in each at most, plus our own rises and hits. The DJ and
   the listener have the same pads, and a tap always wins.
-- **A few fixed tempos, and no stretching.** Cumbia and reggaeton play at 104.2 BPM, rock, metal, metalcore, electronic and tropical at 138.9. The Mac
+- **A few fixed tempos, and no stretching.** There were two at first, 104.2 and 138.9 BPM, and there are five now. The Mac
   moves every loop to one of them, and to one key for each. A single tempo would have pulled songs further than they
   can go and still sound like themselves. A beat is a whole number of samples, 27,648 or 20,736, so loops never drift apart, and
   three bars of the slow tempo are exactly four of the fast one.
@@ -266,14 +266,14 @@ hi-hats and the like as layers of their own, "like Remixlive".
   first, so it is 3 to 5 changes in half an hour. Whoever wants fewer locks some genres in, and with one of them there is no change at all.
 - **After a change of tempo nothing with a key plays while the echo of the old one rings,** which is two bars, whatever is tapped. Between two rooms with
   another echo the old one is cut on the line, so there is no throw and no wait. The DJ itself always begins with four bars of drums.
-- **A guest in House, Dembow or Tropical is another song of the same genre,** because no near genre has their tempo. In the other rooms it is a voice or
+- **A guest is another song of the same genre where no near genre has loops at that tempo,** as in Dembow. Elsewhere it is a voice or
   a riff of a near genre, one guest in five, or more where only those fit: a colour and not the rule. A guest that the listener calls is of a near
   genre whenever one fits. At first the pad brought any voice of the tempo, so in Tropical always one of a rock or metal genre.
 - **The card is true.** A song that the listener swaps in goes before every other wish of the DJ, so it is always heard. In the first draft a lead was
   not, one time in seven. No voice sounds that the card does not name. Swapping may bring more than four songs together, because a limit would leave
   two songs to choose from and not eleven.
 - **Each genre that is locked in gets its turn.** The wish for a near genre alone kept one of three out for a whole hour, in half of all sets of three.
-- **Three hard cuts an hour at most,** with 700 bars between two of them. The owner wants smooth changes, and 400 bars still allowed more in the
+- **Three hard cuts an hour at most,** with 700 bars between two of them, and 800 since there is a faster tempo. The owner wants smooth changes, and 400 bars still allowed more in the
   fast genres. The price is that two carries follow each other more often, and about once an hour three or more: the smoothest way
   there is, so we take that over a cut.
 - **A quiet place still has something over the chords:** a lead, a voice, the bass or percussion. Since the drums are split, chords with hats alone were
@@ -295,11 +295,46 @@ hi-hats and the like as layers of their own, "like Remixlive".
 - **Vallenato and Salsa are genres of their own,** at the 93.75 BPM of Dembow. The owner asked for more Latin music, and about 30 of their vallenatos lie
   between 85 and 103 BPM, too slow for Tropical. The fast ones stay in Tropical. The two are near each other, Cumbia and Tropical,
   but not Dembow: the tempo is the same and the party is not. A genre that the Mac has too few loops of says "None".
-- **Eleven genres lie in twelve places,** 4 by 3, 3 by 4 or 6 by 2, and no pad is lower than 44 px. In a small window they lie in two
-  rows, or the card goes, before a pad becomes lower than that. On a low phone held upright the headline of the start page has one
+- **No pad of a genre is lower than 44 px.** In a small window the genres lie in two rows, or the card goes, before a pad becomes lower than that. On a low phone held upright the headline of the start page has one
   line instead of two when there are two DJs, because a third row of genres needs that room.
 - **A guest that can stay goes before one of another genre.** With three genres in one tempo, the pad could bring a voice of the other genre
   that had to leave after 4 bars, because the chords changed, while one that could stay was there.
+
+### The third version: heavier, and at five tempos
+
+Asked for on 2026-12-25: "more in the remix, more like Topdown related, dubstep, more in the wide electronic, metal", "and heavy", the cleanest
+splitting of layers that can be had, and "a wider range of tempos, so it could go switching or adapting".
+
+- **A genre no longer has one tempo.** Until now each genre lay in one room, and a song that was too slow or too fast for it stayed out. Now a
+  genre can have loops at any of 93.75, 104.2, 125, 138.9 and 156.25 BPM: at each tempo for which the library has four songs or more that fit. Which ones
+  these are depends on the pack. The pad is still one for each genre, because a listener thinks of Metal and not of a tempo. The DJ
+  moves between the tempos by itself.
+- **156.25 BPM is new.** It shares no echo with the others, so its old echo is cut on the line. 42 of the songs
+  that were chosen for the heavy genres lie within 6 % of it, or of half of it.
+- **Slow and heavy songs are counted twice as fast.** A half-time song at 71 BPM fits the grid of 142, and its snare comes on every other
+  backbeat. That is what dubstep does too, so these songs and the wobble basses go together.
+- **Three new genres: Dubstep, Rave and Funk.** Rave is hard electronic music: Justice, The Prodigy, big beat, electro house. It is not called Electro, because
+  nobody could tell that from Electronic on a pad. Funk is house with the bass of a band. It got a pad of its own because songs like Topdown were
+  lost among 80 songs of quieter house.
+- **Some songs are put together from GarageBand's loops,** where the library has too few: it holds one real dubstep song. Apple gives loops that belong
+  together the same first words, so those stay together, and anything that is missing has to fit the bass by its notes. Their layers were never
+  mixed, so nothing has to be split. The loops stay on the Mac like all others.
+- **Songs are split by another network,** BS-RoFormer SW, and not by htdemucs. On 13 mixes of loops whose layers are known, the middle SDR is 14.0
+  dB for drums, 14.4 for bass and 12.3 for the rest, against 9.6, 8.0 and 9.6. Where nobody sings, what it takes for a voice is 96 dB below the mix,
+  against 46. It was written anew for this Mac's graphics chip, and it reads the weights as plain numbers, because a file of this kind could run code.
+  The one service that is better mixes several networks online, and the owner's music does not go there.
+- **A beat is taken apart by three methods instead of two.** A larger network that knows drums in general has half of the vote. On the 17 loops with known parts, kick,
+  snare and hats reach 26.3, 13.4 and 11.0 dB, against 24.9, 9.9 and 6.9.
+- **A genre keeps a tempo for two variations at least,** and then it is an even chance whether it goes on or moves, mostly to the tempo next to it and rather
+  on than back. So an hour in one genre climbs and falls instead of jumping. A new genre rather begins in the tempo that plays, so that one thing changes at
+  a time. The card says the new tempo: "Next, in 3 bars, 156 BPM".
+- **The DJ does not go back to the genre before the last one** while another near one is free. With more genres near each other, two of them could take turns for half
+  an hour. Of genres that are locked in, each has its turn anyway.
+- **800 bars between two hard cuts instead of 700,** because at 156 BPM four of them would fit into an hour.
+- **The new pack has a folder of its own, `.pads-3`,** because every loop names its tempo now and an older app cannot read that. So the app from before goes on with
+  its own loops until the owner starts the new one.
+- **Fourteen genres lie in 4 by 4, 5 by 3 or 7 by 2.** Under 340 px of width they go behind the button, because five names do not fit in a row. Salsa keeps its
+  place and says "None" as long as it has no loops, because leaving it out would save no row.
 
 ## Corrections: how it sounds
 

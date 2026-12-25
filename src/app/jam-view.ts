@@ -62,6 +62,8 @@ export interface NextView {
   readonly state: 'ready' | 'loading';
   /** Whole bars until it comes in. Null before the start. */
   readonly inBars: number | null;
+  /** Its tempo in whole beats per minute, if that is another one than what plays has. Null where the tempo stays, and before the start. */
+  readonly newBpm: number | null;
   /** In the order of `PARTS`, all of them. */
   readonly parts: readonly PartView[];
   readonly canGoOn: boolean;

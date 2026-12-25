@@ -62,8 +62,8 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 ```text
 ~/DJ-Crates/                      DJ_CRATES overrides it
 ├── bpm-cache.jsonl               analysis per file, one line each
-├── .pads-2/                      loops of the live Remixer: pack.json and <id>.webm. No crate
-├── .pads-2-new/                  the next ones while they are being made. Never served
+├── .pads-3/                      loops of the live Remixer: pack.json and <id>.webm. No crate
+├── .pads-3-new/                  the next ones while they are being made. Never served
 └── Friday Night/                 one crate per playlist
     ├── .playlist.json            the playlist's address
     ├── .download-archive.txt     ids already fetched, so a second run downloads nothing
@@ -106,8 +106,8 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
 
 ## Loops of the live Remixer
 
-The number in the name is the version of the pack. A page of the version before cannot read this one, so the old folder `.pads` stays beside it and is never read.
-A tool outside this repository cuts them and writes `.pads-2`. Here only `pads.ts` knows the folder, and it only reads.
+The number in the name is the version of the pack. A page of the version before cannot read this one, so the folders `.pads` and `.pads-2` may stay beside it and are never read.
+A tool outside this repository cuts them and writes `.pads-3`. Here only `pads.ts` knows the folder, and it only reads.
 
 - `GET api/pads` answers `pack.json` as it is. `null` with 200 means that there is none, or none that `parsePack` can use, and
   then the studio's window says so. A 404 would look like a broken Mac to the site. A music folder that is gone is a 500 with a
@@ -115,11 +115,11 @@ A tool outside this repository cuts them and writes `.pads-2`. Here only `pads.t
 - `GET api/pads/:id` answers a sound, only for an id that `parsePack` finds in the pack. It goes out as `immutable`, so a phone
   keeps it for a year and never asks again. That is right only because the id is a hash of the file: **another content needs
   another id**. Tracks can be replaced under their id, and keep `no-cache`.
-- The pack is read again when the inode, size or date of `pack.json` changes. So a new one is written to `.pads-2-new` and
+- The pack is read again when the inode, size or date of `pack.json` changes. So a new one is written to `.pads-3-new` and
   renamed. A rename cannot replace a folder with files in it: move the old one away first, then rename, then delete it.
-- `.pads-2` has to be a real folder. Behind a link it would escape the quota, so it counts as no pack.
+- `.pads-3` has to be a real folder. Behind a link it would escape the quota, so it counts as no pack.
 - The dot keeps it out of `listCrates`, and with that out of the crates, the measuring and every sync. The quota counts it.
-  `pads.test.ts` proves each of these. No crate can be called `.pads-2`, because a new name starts with a letter or a number.
+  `pads.test.ts` proves each of these. No crate can be called `.pads-3`, because a new name starts with a letter or a number.
 
 ## Security rules, each with a test
 

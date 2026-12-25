@@ -12,9 +12,7 @@ DJ-Crates/
 bpm-cache.json*
 .playlist.json
 .pads/
-.pads-2/
-.pads-new/
-.pads-2-new/
+.pads-*/
 pack.json
 .download-archive.txt
 *.mp3

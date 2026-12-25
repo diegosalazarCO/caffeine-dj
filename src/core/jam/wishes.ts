@@ -10,7 +10,7 @@ import {
   type Loops,
 } from './chapters.ts';
 import { cutAt, endOf, phraseAt, phrasesOf, restFrom, type Moment } from './course.ts';
-import { BAR_BEATS, LOOP_BEATS, STYLE, STYLES, type Part, type StyleId } from './loops.ts';
+import { BAR_BEATS, LOOP_BEATS, STYLES, type Part, type StyleId } from './loops.ts';
 import { browsed, dealNext, isAllowed, withSwap } from './next.ts';
 import type { Beat } from './score.ts';
 import type { Chapter, JamState, NextChapter, Shown, Tap, Wish } from './state.ts';
@@ -79,8 +79,8 @@ export const canBrowse = (state: JamState, step: 1 | -1, loops: Loops, moment: M
 export const canHurry = (state: JamState, moment: Moment): boolean =>
   hurried(state, moment) !== state;
 
-/** The variation that plays, or the one that is on its way: whatever the next one follows. */
-const playsBefore = (state: JamState, beat: Beat): Chapter | undefined =>
+/** The variation that plays, or the one that is on its way: whatever the next one follows. None before the start. */
+export const playsBefore = (state: JamState, beat: Beat): Chapter | undefined =>
   upTo(state, nextVariation(state, beat)).chapters.at(-1);
 
 /** The rounds that the listener asked for and that are not over, and whether a tap would do anything. */
@@ -108,7 +108,7 @@ function withRound(state: JamState, moment: Moment): JamState {
 /** The line on which the variation that plays ends. */
 function lineOf(state: JamState, beat: Beat): Beat {
   const next = nextVariation(state, beat);
-  return next.from - hingeBeats(playsBefore(state, beat)!.style, next.style);
+  return next.from - hingeBeats(playsBefore(state, beat)!, next);
 }
 
 /**
@@ -123,13 +123,13 @@ function placed(
 ): JamState {
   const old = nextVariation(state, beat);
   const isWritten = old !== state.next;
-  const isSameRoom = !change || STYLE[old.style].room === STYLE[change.style].room;
+  const isSameRoom = !change || old.room === change.room;
   const back = isWritten ? cutAt(state, old.from) : state;
   const next = change ? { ...change, from: old.from, after: null } : back.next;
   if (!state.chapters.length) return { ...state, next: { ...next, way: old.way } };
   const line = lineAhead(back);
   // With less notice nobody would be ready for it.
-  const later = delay ? line + delay : line < beat + NOTICE_BEATS ? line + LOOP_BEATS : line;
+  const later = line + (delay || (line < beat + NOTICE_BEATS ? LOOP_BEATS : 0));
   const way = isSameRoom ? old.way : null;
   // A hinge begins on the line itself, and a break that leads up to a drop is of no use before one.
   const last = phrasesOf(back).at(-1)!;
@@ -141,7 +141,21 @@ function placed(
   const free = isLost && from > beat ? cutAt(back, from) : back;
   // Without the cut that it was for, a stop would be a hole.
   const isHole = old.way === 'cut' && ending === 'stop' && later > line && restFrom(last) >= beat;
-  return withLine({ ...(isHole ? endingWith(free, 'none') : free), next: { ...next, way } }, later);
+  const changed = { ...(isHole ? endingWith(free, 'none') : free), next: { ...next, way } };
+  return withLine(
+    changed,
+    later === line && isDropAt(changed, line, beat) ? line + LOOP_BEATS : later,
+  );
+}
+
+/**
+ * Whether the next variation would be the drop of a break that plays already. That is so when the other tempo between them
+ * is taken back. It would be on its way at once, before the listener has even seen what they chose.
+ */
+function isDropAt(state: JamState, line: Beat, beat: Beat): boolean {
+  const { kind, from, beats } = phrasesOf(state).at(-1)!;
+  const isBehind = kind === 'break' && from <= beat && from + beats === line;
+  return isBehind && !hingeBeats(state.chapters.at(-1)!, state.next);
 }
 
 function locking(

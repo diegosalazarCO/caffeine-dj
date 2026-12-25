@@ -13,14 +13,14 @@ import type { Board, Runner } from '../../app/player.ts';
 import type { Session } from '../../app/session.ts';
 import { DOING, type DeckView, type SessionView } from '../../app/view.ts';
 import { MOST_ROUNDS, ROUND_BEATS } from '../../core/jam/jam.ts';
+import { USUAL_ROOM } from '../../core/jam/fake-pack.ts';
 import {
   BAR_BEATS,
+  bpmOf,
   LAYERS_OF,
   LOOP_BEATS as PHRASE,
   PAD_LAYERS,
   PARTS,
-  ROOMS,
-  SAMPLE_RATE,
   STYLE,
   STYLES,
   type PadLayer,
@@ -80,8 +80,8 @@ const LAST_WORDS =
 
 const partOf = (layer: PadLayer): Part => PARTS.find((part) => LAYERS_OF[part].includes(layer))!;
 const idOf = (layer: PadLayer, { style, number }: Song) => `${style}-${layer}-${number}`;
-const bpmOf = (style: StyleId) => (60 * SAMPLE_RATE) / ROOMS[STYLE[style].room].beatFrames;
-const sharesRoom = (one: StyleId, other: StyleId) => STYLE[one].room === STYLE[other].room;
+const tempoOf = (style: StyleId) => bpmOf(USUAL_ROOM[style]);
+const sharesRoom = (one: StyleId, other: StyleId) => USUAL_ROOM[one] === USUAL_ROOM[other];
 const isSameSong = (one: Song | null, other: Song | null) =>
   one?.style === other?.style && one?.number === other?.number;
 
@@ -202,7 +202,7 @@ export class FakeBooth implements Runner, Board {
     if (!this.on) return this.session.tick();
     if (this.phase === 'opening' && passedS > 0) this.open();
     else if (this.phase === 'playing' && !this.paused) {
-      this.beat += (passedS * bpmOf(this.chapterAt(this.beat).style)) / 60;
+      this.beat += (passedS * tempoOf(this.chapterAt(this.beat).style)) / 60;
       // What is not there yet comes a phrase later.
       if (this.isLate && this.beat >= this.next.turn[0] - HINGE)
         this.write(this.next.from + PHRASE);
@@ -320,11 +320,11 @@ export class FakeBooth implements Runner, Board {
       paused: this.paused,
       live: live && this.deckOf(live, then.turn[1]),
       next: live && this.deckOf(then, then.from + LENGTH, coming !== null),
-      bpm: live && bpmOf(this.chapterAt(this.beat).style),
+      bpm: live && tempoOf(this.chapterAt(this.beat).style),
       locked: coming !== null && sharesRoom(coming.style, live!.style),
       mix: coming && {
         share: asShare((this.beat - coming.turn[0]) / (coming.turn[1] - coming.turn[0])),
-        lengthS: ((coming.turn[1] - coming.turn[0]) * 60) / bpmOf(live!.style),
+        lengthS: ((coming.turn[1] - coming.turn[0]) * 60) / tempoOf(live!.style),
       },
       message: this.message(live, coming),
       canStart: this.phase === 'idle',
@@ -379,10 +379,12 @@ export class FakeBooth implements Runner, Board {
   private nextView(): NextView {
     const { style, songs, turn, at, mine } = this.next;
     const beats = turn[0] - this.beat;
+    const before = this.phase === 'playing' ? this.chapters.at(-1)! : null;
     return {
       ...{ style, mine, canGoOn: true, canGoBack: at > 0 },
       state: this.isLate ? 'loading' : 'ready',
-      inBars: this.phase === 'playing' ? Math.ceil(beats / BAR_BEATS) : null,
+      inBars: before && Math.ceil(beats / BAR_BEATS),
+      newBpm: before && !sharesRoom(style, before.style) ? Math.round(tempoOf(style)) : null,
       parts: PARTS.map((part) => ({
         part,
         song: this.titleOf(songs[part]),
@@ -478,7 +480,7 @@ export class FakeBooth implements Runner, Board {
   }
 
   private deckOf({ number, style, songs, from }: Chapter, to: number, plays = true): DeckView {
-    const bpm = bpmOf(style);
+    const bpm = tempoOf(style);
     const seconds = (beats: number) => (Math.max(0, beats) * 60) / bpm;
     const names = [songs.bed, songs.perc, songs.voice].map((song) => this.titleOf(song));
     return {

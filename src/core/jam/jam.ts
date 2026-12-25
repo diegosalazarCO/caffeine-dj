@@ -8,7 +8,6 @@ import {
   BAR_BEATS,
   DRUM_LAYERS,
   SAMPLE_RATE,
-  STYLE,
   STYLES,
   type Pack,
   type RoomId,
@@ -33,6 +32,7 @@ export {
   canSwap,
   MOST_ROUNDS,
   nextVariation,
+  playsBefore,
   ROUND_BEATS,
 } from './wishes.ts';
 
@@ -127,7 +127,7 @@ function stepBeforeStart(state: JamState, event: JamEvent): readonly [JamState, 
   const waiting = other ? { ...state, next: opening(other) } : state;
   if (!canOpen(pack, waiting.next.hand, event.ready)) return [waiting, null];
   const frame = Math.max(event.atFrame, Math.ceil(event.nowFrame + NOTICE_FRAMES));
-  const tempo = [{ beat: 0, frame, room: STYLE[waiting.next.style].room }];
+  const tempo = [{ beat: 0, frame, room: waiting.next.room }];
   const begun = beginChapter({ ...waiting, tempo }, event, 'open');
   return sent(state, withEffects(writeAhead(begun, event, 0), event, 0), 0, event.nowFrame);
 }
@@ -180,9 +180,9 @@ export function wantsOf(state: JamState, nowFrame: number): readonly SoundId[] {
     ...written,
     ...live.flatMap(drumsOf),
     ...waiting.flatMap(({ sounds }) => sounds),
-    ...effectsOf(STYLE[last.style].room),
+    ...effectsOf(last.room),
     ...soundsOf(pack, last.hand),
-    ...effectsOf(STYLE[next.style].room),
+    ...effectsOf(next.room),
     ...soundsOf(pack, next.hand),
     ...live.flatMap(({ hand }) => soundsOf(pack, hand)),
   ]);

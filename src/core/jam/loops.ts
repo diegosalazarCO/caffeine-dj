@@ -41,74 +41,76 @@ export const DRUM_BEATS = 16;
 export const beatsOf = (layer: PadLayer): number => (isDrum(layer) ? DRUM_BEATS : LOOP_BEATS);
 
 /**
- * Four tempos in two pairs. In each pair 3 bars of the slower room last as long as 4 of the faster one, so the two share
- * their echo.
+ * Five tempos. Four of them are two pairs, in which 3 bars of the slower room last as long as 4 of the faster one, so the
+ * two share their echo.
  */
-export type RoomId = 'slow' | 'fast' | 'dembow' | 'house';
+export type RoomId = 'dembow' | 'slow' | 'house' | 'fast' | 'rush';
 export interface Room {
   readonly beatFrames: number;
   readonly feel: Feel;
   /** A quarter in the faster room of a pair and a dotted eighth in the slower one: in time on both sides of the hinge. */
   readonly echoS: number;
 }
+/** From the slowest to the fastest. */
 export const ROOMS: Readonly<Record<RoomId, Room>> = {
+  /** 93.75 BPM. */
+  dembow: { beatFrames: 30_720, feel: 'straight', echoS: 23_040 / SAMPLE_RATE },
   /** 104.17 BPM. Its songs are moved to F major or D minor. */
   slow: { beatFrames: 27_648, feel: 'straight', echoS: 20_736 / SAMPLE_RATE },
-  /** 138.89 BPM. Its songs are moved to G major or E minor. */
-  fast: { beatFrames: 20_736, feel: 'straight', echoS: 20_736 / SAMPLE_RATE },
-  /** 93.75 BPM. Vallenato and salsa live here too. */
-  dembow: { beatFrames: 30_720, feel: 'straight', echoS: 23_040 / SAMPLE_RATE },
   /** 125 BPM. */
   house: { beatFrames: 23_040, feel: 'straight', echoS: 23_040 / SAMPLE_RATE },
+  /** 138.89 BPM. Its songs are moved to G major or E minor. */
+  fast: { beatFrames: 20_736, feel: 'straight', echoS: 20_736 / SAMPLE_RATE },
+  /** 156.25 BPM. */
+  rush: { beatFrames: 18_432, feel: 'straight', echoS: 18_432 / SAMPLE_RATE },
 };
 export const ROOM_IDS = Object.keys(ROOMS) as readonly RoomId[];
+export const bpmOf = (room: RoomId): number => (60 * SAMPLE_RATE) / ROOMS[room].beatFrames;
 
 export const STYLES = [
-  'rock',
-  'metal',
-  'metalcore',
-  'electronic',
-  'house',
-  'tropical',
-  'cumbia',
-  'vallenato',
-  'salsa',
-  'reggaeton',
-  'dembow',
+  ...(['rock', 'metal', 'metalcore', 'dubstep'] as const),
+  ...(['rave', 'electronic', 'house', 'funk'] as const),
+  ...(['tropical', 'cumbia', 'vallenato', 'salsa', 'reggaeton', 'dembow'] as const),
 ] as const;
 export type StyleId = (typeof STYLES)[number];
 export interface Style {
   readonly name: string;
-  readonly room: RoomId;
   /** From calm, 0, to wild, 1. */
   readonly heat: number;
   /** Where the DJ goes from here when it leaves the genre. Any other one would be a jump. */
   readonly near: readonly StyleId[];
 }
 export const STYLE: Readonly<Record<StyleId, Style>> = {
-  rock: { name: 'Rock', room: 'fast', heat: 0.5, near: ['metalcore', 'electronic', 'tropical'] },
-  metal: { name: 'Metal', room: 'fast', heat: 0.85, near: ['metalcore', 'rock'] },
-  metalcore: { name: 'Metalcore', room: 'fast', heat: 0.9, near: ['metal', 'rock', 'electronic'] },
-  electronic: { name: 'Electronic', room: 'fast', heat: 0.1, near: ['house', 'rock', 'metalcore'] },
-  house: { name: 'House', room: 'house', heat: 0.3, near: ['electronic', 'dembow', 'tropical'] },
+  rock: { name: 'Rock', heat: 0.5, near: ['metalcore', 'metal', 'rave', 'tropical'] },
+  metal: { name: 'Metal', heat: 0.85, near: ['metalcore', 'rock', 'dubstep', 'rave'] },
+  metalcore: { name: 'Metalcore', heat: 0.9, near: ['metal', 'dubstep', 'rock'] },
+  /** Half as fast as it counts, and heavy. */
+  dubstep: { name: 'Dubstep', heat: 0.8, near: ['metalcore', 'rave', 'metal', 'electronic'] },
+  /** Hard electro and big beat. */
+  rave: { name: 'Rave', heat: 0.7, near: ['dubstep', 'house', 'funk', 'metal', 'electronic'] },
+  /** The calm one. */
+  electronic: { name: 'Electronic', heat: 0.1, near: ['house', 'rave', 'dubstep', 'rock'] },
+  house: { name: 'House', heat: 0.3, near: ['funk', 'electronic', 'rave', 'dembow', 'tropical'] },
+  /** House with the bass of a funk band. */
+  funk: { name: 'Funk', heat: 0.45, near: ['house', 'rave', 'tropical'] },
   tropical: {
-    ...{ name: 'Tropical', room: 'fast', heat: 0.45 },
+    ...{ name: 'Tropical', heat: 0.45 },
     near: ['cumbia', 'vallenato', 'salsa', 'reggaeton', 'house'],
   },
-  cumbia: {
-    ...{ name: 'Cumbia', room: 'slow', heat: 0.35 },
-    near: ['reggaeton', 'tropical', 'vallenato', 'salsa'],
-  },
-  vallenato: {
-    name: 'Vallenato',
-    room: 'dembow',
-    heat: 0.3,
-    near: ['salsa', 'cumbia', 'tropical'],
-  },
-  salsa: { name: 'Salsa', room: 'dembow', heat: 0.5, near: ['vallenato', 'tropical', 'cumbia'] },
-  reggaeton: { name: 'Reggaeton', room: 'slow', heat: 0.4, near: ['dembow', 'cumbia'] },
-  dembow: { name: 'Dembow', room: 'dembow', heat: 0.55, near: ['reggaeton', 'house'] },
+  cumbia: { name: 'Cumbia', heat: 0.35, near: ['reggaeton', 'tropical', 'vallenato', 'salsa'] },
+  vallenato: { name: 'Vallenato', heat: 0.3, near: ['salsa', 'cumbia', 'tropical'] },
+  salsa: { name: 'Salsa', heat: 0.5, near: ['vallenato', 'tropical', 'cumbia'] },
+  reggaeton: { name: 'Reggaeton', heat: 0.4, near: ['dembow', 'cumbia'] },
+  dembow: { name: 'Dembow', heat: 0.55, near: ['reggaeton', 'house'] },
 };
+
+/** A genre in one of its tempos. A variation lives in one, and so does every loop. */
+export interface Home {
+  readonly style: StyleId;
+  readonly room: RoomId;
+}
+export const isOneHome = (a: Home, b: Home): boolean => a.style === b.style && a.room === b.room;
+const HOMES = STYLES.flatMap((style) => ROOM_IDS.map((room): Home => ({ style, room })));
 
 /** 16 characters out of A-Z, a-z, 0-9, `_` and `-`. Another content has another id, so a file never changes. */
 export type SoundId = string;
@@ -156,17 +158,19 @@ export interface Effect extends Sound {
 export interface Pack {
   readonly loops: ReadonlyMap<SoundId, Loop>;
   readonly effects: ReadonlyMap<SoundId, Effect>;
-  /** The ones with enough loops, in the order of `STYLES`. */
+  /** The ones with enough loops in some room, in the order of `STYLES`. */
   readonly styles: readonly StyleId[];
+  /** Where each of them has enough, from the slowest to the fastest. The loops of any other room are left out. */
+  readonly rooms: ReadonlyMap<StyleId, readonly RoomId[]>;
 }
 
-/** A loop as the Mac writes it: without what follows from its style and layer, such as its length. */
-export type LoopFile = Omit<Loop, 'room' | 'once' | 'beats' | 'bed' | 'over' | 'enters'> &
+/** A loop as the Mac writes it: without what follows from its layer, such as its length. */
+export type LoopFile = Omit<Loop, 'once' | 'beats' | 'bed' | 'over' | 'enters'> &
   Partial<Pick<Loop, 'bed' | 'over' | 'enters'>>;
 
 /** `pack.json` as the Mac writes it. `parsePack` adds what follows from the rest. */
 export interface PackFile {
-  readonly version: 2;
+  readonly version: 3;
   /** Has to be that of `ROOMS`. A pack for other tempos is no pack. */
   readonly beatFrames: Readonly<Record<RoomId, number>>;
   readonly loops: readonly LoopFile[];
@@ -185,7 +189,7 @@ export const LAYERS_OF: Readonly<Record<Part, readonly PadLayer[]>> = {
   voice: ['voice'],
 };
 
-/** So many loops a style needs at least to take part. Bands are counted with their basses. */
+/** So many loops a genre needs at least in a tempo to be played there. Bands are counted with their basses. */
 export const ENOUGH: Readonly<Record<Exclude<PadLayer, 'bass'>, number>> = {
   kick: 4,
   snare: 4,
@@ -196,15 +200,24 @@ export const ENOUGH: Readonly<Record<Exclude<PadLayer, 'bass'>, number>> = {
   voice: 5,
 };
 
-/** Leaves out loops it does not understand and styles with too few. Null when no style is left. */
+/** Leaves out loops it does not understand, and genres in tempos where they have too few. Null when nothing is left. */
 export function parsePack(json: unknown): Pack | null {
-  if (!isObject(json) || json.version !== 2 || !isSame(json.beatFrames, BEAT_FRAMES)) return null;
+  if (!isObject(json) || json.version !== 3 || !isSame(json.beatFrames, BEAT_FRAMES)) return null;
   const loops = playable(listOf(json.loops).flatMap((file) => loopOf(file) ?? []));
-  const styles = STYLES.filter((id) => loops.some(({ style }) => style === id));
-  if (!styles.length) return null;
+  if (!loops.length) return null;
+  const homes = HOMES.filter((home) => loops.some((loop) => isOneHome(loop, home)));
+  const roomsOf = (id: StyleId) => homes.flatMap(({ style, room }) => (style === id ? [room] : []));
+  const styles = STYLES.filter((style) => roomsOf(style).length > 0);
   const effects = listOf(json.effects).flatMap((file) => effectOf(file) ?? []);
-  return { loops: byId(loops), effects: byId(effects), styles };
+  return {
+    ...{ loops: byId(loops), effects: byId(effects), styles },
+    rooms: new Map(styles.map((style) => [style, roomsOf(style)])),
+  };
 }
+
+/** Everywhere the DJ can go, in the order of `STYLES` and from the slowest tempo to the fastest. */
+export const homesIn = ({ rooms }: Pack): readonly Home[] =>
+  [...rooms].flatMap(([style, its]) => its.map((room) => ({ style, room })));
 
 /** Decoded: 4 bytes for each frame and channel. */
 export function bytesOf({ room, beats, lead, tail, channels }: Sound): number {
@@ -220,26 +233,28 @@ const HALVES = [0, 4];
 
 /**
  * What is left when everything has what it needs: a bed its bass and its band, a voice or a riff a bed that it fits, and
- * a style enough of each. What goes can be what something else needed, so it looks again until nothing goes.
+ * a genre enough of each in a tempo. What goes can be what something else needed, so it looks again until nothing goes.
  */
 function playable(loops: readonly Loop[]): readonly Loop[] {
   const paired = withPartners(loops);
-  const styles = STYLES.filter((id) => isEnough(paired.filter(({ style }) => style === id)));
-  const kept = paired.filter(({ style }) => styles.includes(style));
+  const homes = HOMES.map((home) => paired.filter((loop) => isOneHome(loop, home)));
+  const enough = new Set(homes.filter(isEnough).flat());
+  const kept = paired.filter((loop) => enough.has(loop));
   return kept.length < loops.length ? playable(kept) : kept;
 }
 
 function withPartners(loops: readonly Loop[]): readonly Loop[] {
-  const stylesByBed = (part: PadLayer) =>
-    new Map(loops.flatMap(({ layer, bed, style }) => (layer === part ? [[bed, style]] : [])));
-  const [basses, bands] = [stylesByBed('bass'), stylesByBed('band')];
-  const roomOf = (bed: string | null): RoomId | null => {
-    const style = bands.get(bed);
-    return bed !== null && style && basses.get(bed) === style ? STYLE[style].room : null;
+  const byBed = (part: PadLayer) =>
+    new Map(loops.flatMap((loop) => (loop.layer === part ? [[loop.bed, loop]] : [])));
+  const [basses, bands] = [byBed('bass'), byBed('band')];
+  const homeOf = (bed: string | null): Home | null => {
+    const [bass, band] = [basses.get(bed), bands.get(bed)];
+    return bed !== null && bass && band && isOneHome(bass, band) ? band : null;
   };
   return loops.flatMap((loop) => {
-    const bed = roomOf(loop.bed) ? loop.bed : null;
-    const over = loop.over.filter((id) => roomOf(id) === loop.room);
+    const home = homeOf(loop.bed);
+    const bed = home && isOneHome(home, loop) ? loop.bed : null;
+    const over = loop.over.filter((id) => homeOf(id)?.room === loop.room);
     const isAlone = isInBed(loop.layer) ? bed === null : liesOver(loop.layer) && !over.length;
     return isAlone ? [] : [{ ...loop, bed, over }];
   });
@@ -254,8 +269,10 @@ function isEnough(loops: readonly Loop[]): boolean {
 function loopOf(json: unknown): Loop | null {
   const sound = soundOf(json);
   if (!sound) return null;
-  const { style, layer, song, songId, bar, bed = null, over = [], enters = [] } = json as Fields;
-  if (!isOneOf(STYLES, style) || !isOneOf(PAD_LAYERS, layer)) return null;
+  const { style, room, layer, song, songId, bar } = json as Fields;
+  const { bed = null, over = [], enters = [] } = json as Fields;
+  if (!isOneOf(STYLES, style) || !isOneOf(ROOM_IDS, room) || !isOneOf(PAD_LAYERS, layer))
+    return null;
   if (!isText(song) || !isText(songId) || !isCount(bar)) return null;
   if (!(bed === null || isText(bed)) || !isListOf(over, isText) || !isListOf(enters, isCount))
     return null;
@@ -263,8 +280,7 @@ function loopOf(json: unknown): Loop | null {
   const entries = new Set([...HALVES, ...enters.filter((at) => at * BAR_BEATS < LOOP_BEATS)]);
   return {
     ...sound,
-    ...{ style, layer, song, songId, bar, bed },
-    room: STYLE[style].room,
+    ...{ style, room, layer, song, songId, bar, bed },
     beats: beatsOf(layer),
     once: isVoice,
     over: liesOver(layer) ? over : [],

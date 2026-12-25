@@ -112,11 +112,11 @@ test('all layers over 16 rounds are the plain sum of their loops', async ({ page
   expect(worst).toBeLessThanOrEqual(1e-6);
 });
 
-test('every beat of ten minutes is on its frame, through all four tempos', async ({
+test('every beat of ten minutes is on its frame, through all five tempos', async ({
   page,
 }, info) => {
-  const changes = [0, 256, 512, 768];
-  const rooms: readonly RoomId[] = ['fast', 'slow', 'dembow', 'house'];
+  const changes = [0, 256, 512, 768, 1024];
+  const rooms: readonly RoomId[] = ['fast', 'slow', 'dembow', 'house', 'rush'];
   const tempo: Stretch[] = [];
   for (const [i, beat] of changes.entries())
     tempo.push({ beat, frame: tempo.length ? frameOf(tempo, beat) : START, room: rooms[i]! });
@@ -405,6 +405,8 @@ for (const [from, to] of [
   ['fast', 'house'],
   ['dembow', 'slow'],
   ['slow', 'dembow'],
+  ['fast', 'rush'],
+  ['rush', 'house'],
 ] as const)
   test(`the old band echoes no more when the new tempo has another echo: ${from} to ${to}`, async ({
     page,

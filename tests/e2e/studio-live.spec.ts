@@ -12,7 +12,6 @@ import {
   beatsOf,
   ROOMS,
   SAMPLE_RATE,
-  STYLE,
   type PackFile,
   type PadLayer,
 } from '../../src/core/jam/loops.ts';
@@ -36,7 +35,7 @@ const HUMS: Partial<Record<PadLayer, number>> = {
 function humFor(sound: Sound): string {
   const [room, beats, hz] =
     'style' in sound
-      ? [STYLE[sound.style].room, beatsOf(sound.layer), HUMS[sound.layer] ?? 220]
+      ? [sound.room, beatsOf(sound.layer), HUMS[sound.layer] ?? 220]
       : [sound.room, sound.beats, 660];
   const seconds =
     (sound.lead + beats * ROOMS[room].beatFrames + sound.tail) / SAMPLE_RATE + 1 / SAMPLE_RATE;

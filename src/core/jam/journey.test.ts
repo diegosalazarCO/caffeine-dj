@@ -7,12 +7,23 @@ import {
   drawStay,
   freshness,
   genresOf,
-  nextStyle,
-  openingStyle,
+  nextSpot,
+  openingSpot,
+  spotAmong,
   temperOf,
   type Journey,
+  type Spot,
 } from './journey.ts';
-import { ROOMS, STYLE, STYLES, type StyleId } from './loops.ts';
+import {
+  homesIn,
+  ROOM_IDS,
+  ROOMS,
+  STYLE,
+  STYLES,
+  type Home,
+  type RoomId,
+  type StyleId,
+} from './loops.ts';
 import {
   isRowMet,
   playLocked,
@@ -27,6 +38,12 @@ import type { Night } from './ports.ts';
 
 const seeds = Array.from({ length: 4000 }, (_, i) => i);
 const night = (...route: readonly StyleId[]): Night => ({ seed: 0, route, sounds: [] });
+/** So many songs that nothing is ever worn out. */
+const spot = (style: StyleId, room: RoomId = 'fast', songs = 1000): Spot => ({
+  ...{ style, room, songs },
+});
+/** All genres in one and the same tempo. */
+const inOneTempo = STYLES.map((style) => spot(style));
 
 /** How often each of them is drawn. */
 function shares<T extends string>(
@@ -65,28 +82,48 @@ describe('dice', () => {
   });
 });
 
-describe('the style that opens', () => {
-  it('is any of them when nobody was here before', () => {
-    const all = shares((seed) => openingStyle({ styles: STYLES, nights: [] }, diceOf(seed, 1)));
-    for (const style of STYLES) expect(all[style]).toBeCloseTo(1 / 9, 1);
+describe('what opens', () => {
+  const opens = (spots: readonly Spot[], nights: readonly Night[] = []) => ({
+    styles: shares((seed) => openingSpot({ spots, nights }, diceOf(seed, 1))?.style),
+    rooms: shares((seed) => openingSpot({ spots, nights }, diceOf(seed, 1))?.room),
+  });
+
+  it('is any of the genres when nobody was here before', () => {
+    const { styles } = opens(inOneTempo);
+    for (const style of STYLES) expect(styles[style]).toBeCloseTo(1 / STYLES.length, 1);
   });
 
   it('is hardly ever that of last night: 0.03, 0.25 and 0.6 of the usual chance', () => {
     const nights = [night('rock'), night('metal'), night('cumbia')];
-    const all = shares((seed) => openingStyle({ styles: STYLES, nights }, diceOf(seed, 1)));
-    const usual = 1 / (6 + 0.03 + 0.25 + 0.6);
-    expect(all.rock ?? 0).toBeLessThan(0.02);
-    expect(all.metal).toBeCloseTo(0.25 * usual, 1);
-    expect(all.cumbia).toBeCloseTo(0.6 * usual, 1);
-    expect(all.electronic).toBeCloseTo(usual, 1);
+    const { styles } = opens(inOneTempo, nights);
+    const usual = 1 / (STYLES.length - 3 + 0.03 + 0.25 + 0.6);
+    expect(styles.rock ?? 0).toBeLessThan(0.02);
+    expect(styles.metal).toBeCloseTo(0.25 * usual, 1);
+    expect(styles.cumbia).toBeCloseTo(0.6 * usual, 1);
+    expect(styles.electronic).toBeCloseTo(usual, 1);
+  });
+
+  it('is rather a tempo with many songs, by the square root of how many', () => {
+    const { rooms } = opens([spot('metal', 'dembow', 4), spot('metal', 'rush', 36)]);
+    expect(rooms.dembow).toBeCloseTo(2 / 8, 1);
+    expect(rooms.rush).toBeCloseTo(6 / 8, 1);
+  });
+
+  it('is no more often a genre that has many tempos', () => {
+    const metal = ROOM_IDS.map((room) => spot('metal', room));
+    expect(opens([spot('rock'), ...metal]).styles.metal).toBeCloseTo(1 / 2, 1);
   });
 });
 
-describe('the style that follows', () => {
+describe('the genre that follows', () => {
   const after = (
-    route: readonly StyleId[],
-    { stay = 1, nights = [], styles = STYLES }: Partial<Journey & { stay: number }> = {},
-  ) => shares((seed) => nextStyle({ styles, nights, route }, stay, diceOf(seed)));
+    route: readonly (StyleId | Home)[],
+    { stay = 1, nights = [], spots = inOneTempo }: Partial<Journey & { stay: number }> = {},
+  ) => {
+    const homes = route.map((each) => (typeof each === 'string' ? spot(each) : each));
+    return shares((seed) => nextSpot({ spots, nights, route: homes }, stay, diceOf(seed))?.style);
+  };
+  const only = (...styles: readonly StyleId[]) => styles.map((style) => spot(style));
   const namesOf = (shared: Partial<Record<StyleId, number>>) => Object.keys(shared).toSorted();
 
   it('is the same one until it has stayed for so many variations', () => {
@@ -96,6 +133,10 @@ describe('the style that follows', () => {
     // What was heard of it before another one does not count.
     const back = ['rock', 'rock', 'rock', 'metal', 'rock'] as const;
     expect(namesOf(after(back, { stay: 2 }))).toEqual(['rock']);
+    // Another tempo is no other genre.
+    const spots = [spot('metal', 'house'), ...inOneTempo];
+    const wide = [spot('metal', 'house'), spot('metal', 'house'), spot('metal')];
+    expect(after(wide, { stay: 3, spots }).metal).toBeUndefined();
   });
 
   it('is one that is near', () => {
@@ -103,18 +144,28 @@ describe('the style that follows', () => {
       expect(namesOf(after([style]))).toEqual(STYLE[style].near.toSorted());
   });
 
-  it('is rather one of the same tempo, and rather one that was not heard for longest', () => {
-    // Whatever is near tropical has another tempo.
-    const electronic = after(['electronic']);
-    expect(electronic.house).toBeCloseTo(0.6 / 2.6, 1);
-    expect(electronic.rock).toBeCloseTo(1 / 2.6, 1);
+  it('is rather one that has the tempo that plays, and rather one that was not heard for longest', () => {
+    const spots = [
+      ...only('rock', 'metalcore', 'metal', 'tropical'),
+      ...[spot('metal', 'rush'), spot('rave', 'house'), spot('rave', 'rush')],
+    ];
+    const rock = after(['rock'], { spots });
+    expect(rock.rave).toBeCloseTo(0.6 / 3.6, 1);
+    expect(rock.metal).toBeCloseTo(1 / 3.6, 1);
     const wellKnown = after(['rock', 'metal', 'metalcore']);
-    expect(wellKnown.electronic!).toBeGreaterThan(wellKnown.rock!);
+    expect(wellKnown.dubstep!).toBeGreaterThan(wellKnown.rock!);
     expect(wellKnown.rock!).toBeGreaterThan(wellKnown.metal ?? 0);
   });
 
+  it('is not the one before the last while another one is near', () => {
+    const back = after(['salsa', 'vallenato']);
+    expect(namesOf(back)).toEqual(['cumbia', 'tropical']);
+    const spots = only('salsa', 'vallenato', 'house');
+    expect(namesOf(after(['salsa', 'vallenato'], { spots }))).toEqual(['salsa']);
+  });
+
   it('is any other one when none that is near may be played', () => {
-    expect(namesOf(after(['metal'], { styles: ['metal', 'house', 'dembow'] }))).toEqual([
+    expect(namesOf(after(['metal'], { spots: only('metal', 'house', 'dembow') }))).toEqual([
       ...['dembow', 'house'],
     ]);
   });
@@ -125,19 +176,147 @@ describe('the style that follows', () => {
       night('rock', 'metalcore', 'rock'),
     ];
     const route = ['rock', 'rock', 'metalcore'] as const;
-    expect(namesOf(after(route, { nights }))).toEqual(['electronic']);
-    const styles = ['rock', 'metal', 'metalcore'] as const;
-    expect(namesOf(after(route, { nights, styles }))).toEqual(['metal', 'rock']);
+    expect(namesOf(after(route, { nights }))).toEqual(['dubstep']);
+    const spots = only('rock', 'metal', 'metalcore');
+    expect(namesOf(after(route, { nights, spots }))).toEqual(['metal', 'rock']);
   });
 
   it('is the only one, for as long as only that may be played', () => {
-    expect(namesOf(after(['rock'], { styles: ['rock'] }))).toEqual(['rock']);
+    const spots = only('rock');
+    expect(namesOf(after(['rock'], { spots }))).toEqual(['rock']);
     const long = Array.from({ length: 40 }, () => 'rock' as const);
-    expect(namesOf(after(long, { styles: ['rock'] }))).toEqual(['rock']);
+    expect(namesOf(after(long, { spots }))).toEqual(['rock']);
   });
 
   it('leaves one that may not be played any more, however short it was heard', () => {
-    expect(namesOf(after(['rock'], { stay: 5, styles: ['house'] }))).toEqual(['house']);
+    expect(namesOf(after(['rock'], { stay: 5, spots: only('house') }))).toEqual(['house']);
+  });
+});
+
+describe('the tempo that follows', () => {
+  const METAL = (['dembow', 'house', 'fast', 'rush'] as const).map((room) => spot('metal', room));
+  const metal = (...rooms: readonly RoomId[]) => rooms.map((room) => spot('metal', room));
+  const roomsAfter = (route: readonly Home[], own: readonly Spot[] = METAL) =>
+    shares((seed) => spotAmong(own, route, diceOf(seed))?.room);
+  /** Of those that are another one. */
+  const movesAfter = (route: readonly Home[], own?: readonly Spot[]) => {
+    const all = roomsAfter(route, own);
+    const { room: now } = route.at(-1)!;
+    const moves = Object.entries(all).filter(([room]) => room !== now);
+    return Object.fromEntries(moves.map(([room, share]) => [room, share / (1 - (all[now] ?? 0))]));
+  };
+
+  it('is the same one for 2 variations of a genre, and then in half of the cases', () => {
+    expect(roomsAfter(metal('house'))).toEqual({ house: expect.closeTo(1, 6) });
+    expect(roomsAfter(metal('fast', 'fast', 'house'))).toEqual({ house: expect.closeTo(1, 6) });
+    expect(roomsAfter(metal('house', 'house')).house).toBeCloseTo(0.5, 1);
+    expect(roomsAfter(metal('house', 'house', 'house', 'house')).house).toBeCloseTo(0.5, 1);
+    // What was heard of it in the genre before does not count.
+    const entered = [spot('rave', 'house'), spot('rave', 'house'), spot('metal', 'house')];
+    expect(roomsAfter(entered)).toEqual({ house: expect.closeTo(1, 6) });
+  });
+
+  it('is rather the neighbour than one far away: its chances halve with every 9 %', () => {
+    const moves = movesAfter(metal('house', 'house'));
+    const chances = { fast: 0.9 ** 8, rush: 0.8 ** 8, dembow: 0.75 ** 8 };
+    const all = chances.fast + chances.rush + chances.dembow;
+    expect(moves.fast).toBeCloseTo(chances.fast / all, 1);
+    expect(moves.rush).toBeCloseTo(chances.rush / all, 1);
+    expect(moves.dembow).toBeCloseTo(chances.dembow / all, 1);
+  });
+
+  it('goes rather on than back, and turns where there is nothing further on', () => {
+    const up = movesAfter(metal('house', 'house', 'fast', 'fast'));
+    const down = movesAfter(metal('rush', 'rush', 'fast', 'fast'));
+    expect(up.rush).toBeGreaterThan(0.6);
+    expect(down.rush).toBeLessThan(0.35);
+    // At the end of the line the neighbour is the likeliest again.
+    const end = movesAfter(metal('fast', 'fast', 'rush', 'rush'));
+    expect(end.fast).toBeGreaterThan(end.house!);
+    expect(end.fast).toBeGreaterThan(0.5);
+  });
+
+  it('is rather one with many songs, by the square root of how many', () => {
+    const own = [
+      spot('metal', 'house', 400),
+      spot('metal', 'fast', 100),
+      spot('metal', 'rush', 400),
+    ];
+    const moves = movesAfter(metal('house', 'house'), own);
+    const [fast, rush] = [0.9 ** 8, 2 * 0.8 ** 8];
+    expect(moves.rush).toBeCloseTo(rush / (fast + rush), 1);
+    // It is left sooner, too, when the others have more.
+    const small = [spot('metal', 'house', 100), spot('metal', 'fast', 900)];
+    expect(roomsAfter(metal('house', 'house'), small).house).toBeCloseTo(1 / 4, 1);
+  });
+
+  it('is less and less one whose songs had their turns already', () => {
+    const own = [spot('metal', 'house', 20), spot('metal', 'fast', 4)];
+    const visits = (count: number) =>
+      roomsAfter(
+        Array.from({ length: count }, () => metal('fast', 'fast', 'house', 'house')).flat(),
+        own,
+      ).fast!;
+    expect(visits(1)).toBeGreaterThan(visits(3));
+    expect(visits(3)).toBeGreaterThan(visits(6));
+    expect(visits(6)).toBeLessThan(0.1);
+  });
+
+  it('is another one at the latest when its songs come round again', () => {
+    const own = [spot('metal', 'house', 5), spot('metal', 'fast', 5)];
+    const stay = (count: number) =>
+      roomsAfter(metal(...Array.from({ length: count }, () => 'house' as const)), own).house;
+    expect(stay(4)).toBeGreaterThan(0.1);
+    expect(stay(5)).toBeUndefined();
+  });
+
+  it('goes on into a new genre in 3 of 4 cases, and else is the nearest that this one has', () => {
+    const rock = [spot('rock', 'fast'), spot('rock', 'fast')];
+    expect(roomsAfter(rock).fast).toBeCloseTo(0.75, 1);
+    // It may leave a tempo there that has only just begun.
+    expect(roomsAfter(rock.slice(1)).fast).toBeCloseTo(0.75, 1);
+    const slow = [spot('cumbia', 'slow')];
+    expect(roomsAfter(slow)).toEqual({ dembow: expect.closeTo(1, 6) });
+    expect(roomsAfter(slow, metal('house', 'fast', 'rush'))).toEqual({
+      house: expect.closeTo(1, 6),
+    });
+  });
+
+  it('does not come only for the last variation of a genre', () => {
+    const spots = [...METAL, spot('rock')];
+    const isMoved = (route: readonly Home[], stay: number) =>
+      shares((seed) => {
+        const next = nextSpot({ spots, nights: [], route }, stay, diceOf(seed))!;
+        return next.style === 'rock' ? 'left' : next.room === 'house' ? 'stays' : 'moves';
+      });
+    const two = metal('house', 'house');
+    expect(isMoved(two, 3)).toEqual({ stays: expect.closeTo(1, 6) });
+    expect(isMoved(two, 4).moves).toBeCloseTo(0.5, 1);
+    expect(isMoved(two, 2)).toEqual({ left: expect.closeTo(1, 6) });
+    // A genre that is locked in alone has no last one.
+    const alone = shares(
+      (seed) => nextSpot({ spots: METAL, nights: [], route: two }, 3, diceOf(seed))!.room,
+    );
+    expect(alone.house).toBeCloseTo(0.5, 1);
+  });
+
+  it('is the only one that is left', () => {
+    expect(roomsAfter(metal('house', 'house'), metal('house'))).toEqual({
+      house: expect.closeTo(1, 6),
+    });
+    expect(roomsAfter(metal('house', 'house'), [])).toEqual({});
+  });
+
+  it('reaches every one of them in an hour of one genre, and no way is like another', () => {
+    const ways = seeds.slice(0, 200).map((seed) => {
+      const own = [4, 4, 9, 5].map((songs, i) => ({ ...METAL[i]!, songs }));
+      const route: Home[] = [openingSpot({ spots: own, nights: [] }, diceOf(seed))!];
+      while (route.length < 38) route.push(spotAmong(own, route, diceOf(seed, route.length))!);
+      return route.map(({ room }) => room);
+    });
+    const missed = ways.filter((rooms) => new Set(rooms).size < METAL.length);
+    expect(missed.length).toBeLessThan(0.05 * ways.length);
+    expect(new Set(ways.map((rooms) => rooms.slice(0, 20).join())).size).toBe(ways.length);
   });
 });
 
@@ -148,11 +327,13 @@ it('counts a genre once for as long as it stays', () => {
 
 describe('the genre that follows where some are locked in', () => {
   /** The genres of a night, one after the other: with one variation each, they follow each other as fast as they can. */
+  const everywhere = homesIn(fakePack()).map(({ style, room }) => spot(style, room, 10));
   const genresAfter = (styles: readonly StyleId[], seed: number, count: number) => {
-    const route = [styles[seed % styles.length]!];
+    const spots = everywhere.filter(({ style }) => styles.includes(style));
+    const route = [spots.find(({ style }) => style === styles[seed % styles.length])!];
     for (let i = 1; i < count; i++)
-      route.push(nextStyle({ styles, nights: [], route, areLocked: true }, 1, diceOf(seed, i))!);
-    return route;
+      route.push(nextSpot({ spots, nights: [], route, areLocked: true }, 1, diceOf(seed, i))!);
+    return route.map(({ style }) => style);
   };
   const setsOf = (
     count: number,
@@ -166,7 +347,7 @@ describe('the genre that follows where some are locked in', () => {
 
   it.each([3, 4])('gives each its turn, in every set of %i', (count) => {
     const sets = setsOf(count);
-    expect(sets).toHaveLength(count === 3 ? 165 : 330);
+    expect(sets).toHaveLength(count === 3 ? 364 : 1001);
     const late = sets.flatMap((styles) =>
       [1, 2, 3].flatMap((seed) => {
         const genres = genresAfter(styles, seed, 40);
@@ -181,10 +362,16 @@ describe('the genre that follows where some are locked in', () => {
   });
 
   it('is not always the same order', () => {
-    const orders = [1, 5, 9, 13, 17, 21, 25, 29].map((seed) =>
-      genresAfter(['rock', 'house', 'tropical', 'dembow'], seed, 12).join(),
-    );
-    expect(new Set(orders).size).toBeGreaterThan(3);
+    for (const styles of [
+      ['metal', 'rave', 'dubstep'],
+      ['metal', 'rave', 'dubstep', 'rock'],
+    ] as const) {
+      // They all begin with the first one.
+      const orders = Array.from({ length: 20 }, (_, i) =>
+        genresAfter(styles, i * styles.length, 12).join(),
+      );
+      expect(new Set(orders).size).toBeGreaterThan(10);
+    }
   });
 });
 
@@ -199,22 +386,20 @@ describe('how long it stays', () => {
     expect(rangeOf((seed) => drawStay(true, diceOf(seed)))).toEqual([2, 4]);
   });
 
-  const phraseS = (style: StyleId) => (32 * ROOMS[STYLE[style].room].beatFrames) / 48_000;
+  const phraseS = (room: RoomId) => (32 * ROOMS[room].beatFrames) / 48_000;
 
-  it.each<[StyleId, readonly number[], readonly number[]]>([
-    ['rock', [6, 8], [4, 6]],
+  it.each<[RoomId, readonly number[], readonly number[]]>([
+    ['rush', [7, 10], [5, 6]],
+    ['fast', [6, 8], [4, 6]],
     ['house', [6, 8], [4, 5]],
-    ['cumbia', [5, 6], [3, 4]],
+    ['slow', [5, 6], [3, 4]],
     ['dembow', [4, 6], [3, 4]],
-  ])(
-    'is about 80 to 120 s for a variation of %s, and less for the first',
-    (style, usual, first) => {
-      expect(rangeOf((seed) => drawLength(style, false, diceOf(seed)))).toEqual(usual);
-      expect(rangeOf((seed) => drawLength(style, true, diceOf(seed)))).toEqual(first);
-      expect(usual[0]! * phraseS(style)).toBeGreaterThan(78);
-      expect(usual[1]! * phraseS(style)).toBeLessThan(124);
-    },
-  );
+  ])('is about 80 to 120 s for a variation in %s, and less for the first', (room, usual, first) => {
+    expect(rangeOf((seed) => drawLength(room, false, diceOf(seed)))).toEqual(usual);
+    expect(rangeOf((seed) => drawLength(room, true, diceOf(seed)))).toEqual(first);
+    expect(usual[0]! * phraseS(room)).toBeGreaterThan(78);
+    expect(usual[1]! * phraseS(room)).toBeLessThan(124);
+  });
 });
 
 describe('loops that were heard already', () => {

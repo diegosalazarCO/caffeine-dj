@@ -7,12 +7,11 @@ import { diceFor, draw, drawLength, steadyDiceFor, temperOf, type Random } from 
 import {
   BAR_BEATS,
   LOOP_BEATS,
-  STYLE,
   type Effect,
+  type Home,
   type PadLayer,
   type RoomId,
   type SoundId,
-  type StyleId,
 } from './loops.ts';
 import { canOpen, dealNext } from './next.ts';
 import { frameOf, type Beat, type Clip } from './score.ts';
@@ -35,11 +34,10 @@ export const NOTICE_BEATS = 2 * BAR_BEATS;
 export const roomAt = ({ tempo }: Pick<JamState, 'tempo'>, beat: Beat): RoomId =>
   tempo.findLast((each) => each.beat <= beat)!.room;
 
-export const hingeBeats = (now: StyleId, next: StyleId): number =>
-  STYLE[now].room === STYLE[next].room ? 0 : HINGE_BEATS;
+export const hingeBeats = (now: Home, next: Home): number =>
+  now.room === next.room ? 0 : HINGE_BEATS;
 /** Between the last phrase of the last chapter and the next one. */
-const hingeAhead = ({ chapters, next }: JamState): number =>
-  hingeBeats(chapters.at(-1)!.style, next.style);
+const hingeAhead = ({ chapters, next }: JamState): number => hingeBeats(chapters.at(-1)!, next);
 
 /** The line on which the last chapter ends. The next one begins there, or behind the hinge. */
 export const lineAhead = (state: JamState): Beat => state.next.from - hingeAhead(state);
@@ -56,13 +54,12 @@ const movedTo = (next: NextChapter, from: Beat): NextChapter => {
 /** What the DJ sees from here on: tonight so far, and the hand of this variation. */
 export function sceneFor(
   state: JamState,
-  { style, hand, from, swapped = [] }: Pick<Chapter, 'style' | 'hand' | 'from' | 'swapped'>,
+  { room, hand, from, swapped = [] }: Pick<Chapter, 'room' | 'hand' | 'from' | 'swapped'>,
   { ready }: Loops,
 ): Scene {
   const { pack, seed, holds, lines, writtenTo } = state;
   return {
-    ...{ pack, holds, lines, ready, swapped, since: from },
-    room: STYLE[style].room,
+    ...{ pack, room, holds, lines, ready, swapped, since: from },
     temper: temperOf(seed),
     choice: choiceOf(pack, hand, ready),
     phrases: phrasesOf(state),
@@ -182,9 +179,8 @@ function turnOf(state: JamState, way: Way): Chapter['turn'] {
   }
 }
 
-/** Another tempo from here on, if the style wants another one than the one that plays. */
-function tempoFor({ tempo, writtenTo: beat }: JamState, style: StyleId): JamState['tempo'] {
-  const { room } = STYLE[style];
+/** Another tempo from here on, if the next variation has another one than the one that plays. */
+function tempoFor({ tempo, writtenTo: beat }: JamState, { room }: Home): JamState['tempo'] {
   const before = tempo.filter((each) => each.beat < beat);
   if (!before.length) return tempo;
   if (before.at(-1)!.room === room) return before;
@@ -199,13 +195,13 @@ export function openChapter(state: JamState, { atHand }: Loops, way: Way): JamSt
   const chapter: Chapter = { ...own, number, way, from, turn: turnOf(state, way), phrases: [] };
   const opened = {
     ...state,
-    tempo: tempoFor(state, own.style),
+    tempo: tempoFor(state, own),
     chapters: [...state.chapters, chapter],
   };
   // When it comes was known too, and maybe the listener wanted it so.
   if (after) return { ...opened, next: { ...after, way: null } };
   const following = dealNext(opened, atHand) ?? own;
-  const phrases = drawLength(own.style, number === 0, steadyDiceFor(state, 'length', number));
+  const phrases = drawLength(own.room, number === 0, steadyDiceFor(state, 'length', number));
   return withLine(
     { ...opened, next: { ...following, from, way: null, after: null } },
     from + phrases * LOOP_BEATS,
@@ -222,8 +218,7 @@ export function beginChapter(state: JamState, loops: Loops, way: Way): JamState 
 /** Two bars in which the old tempo rings out. The next chapter begins right behind them, in its own one. */
 function writeHinge(state: JamState, loops: Loops): JamState {
   const scene = sceneFor(state, state.chapters.at(-1)!, loops);
-  const { room } = STYLE[state.next.style];
-  const draft = drawHinge(scene, room, diceFor(state, 'phrase', scene.at));
+  const draft = drawHinge(scene, state.next.room, diceFor(state, 'phrase', scene.at));
   return addPhrase(state, scene, draft, state.lines.at(-1)!.anchor);
 }
 
@@ -238,7 +233,7 @@ export function endingWith(state: JamState, ending: Phrase['ending']): JamState 
 
 /** A cut is the hardest way, so it is rare: with this rest no hour has more than three, not even in the fastest room. */
 const COMMON_CUT = 0.4;
-const CUT_REST_BEATS = 700 * BAR_BEATS;
+const CUT_REST_BEATS = 800 * BAR_BEATS;
 /** Whether the last cut before this beat is so near that no other one may come. */
 export const isCutResting = (chapters: readonly Chapter[], beat: Beat): boolean =>
   chapters.some(({ way, from }) => way === 'cut' && from < beat && beat - from < CUT_REST_BEATS);

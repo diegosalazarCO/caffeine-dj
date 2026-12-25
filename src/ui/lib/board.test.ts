@@ -37,7 +37,8 @@ const part = (more: Partial<PartView> = {}): PartView => ({
   ...more,
 });
 const next = (more: Partial<NextView> = {}): NextView => ({
-  ...{ style: 'house', state: 'ready', inBars: 6, canGoOn: true, canGoBack: false, mine: false },
+  ...{ style: 'house', state: 'ready', inBars: 6, newBpm: null },
+  ...{ canGoOn: true, canGoBack: false, mine: false },
   parts: PARTS.map((one) => part({ part: one })),
   ...more,
 });
@@ -100,19 +101,30 @@ describe('the pad of a layer', () => {
 });
 
 describe('the card of what comes next', () => {
+  /** As it is read, above the name of the genre. */
+  const sentence = (more: Partial<NextView> = {}) => {
+    const { lead, when, tempo } = cardLook(next(more));
+    return `${lead}${when}${tempo ? `, ${tempo}` : ''}`;
+  };
+
   it('says which genre comes and when, in words that fit one bar too', () => {
-    expect(cardLook(next())).toMatchObject({ tile: STYLE_TILES.house, when: 'Next, in 6 bars' });
-    expect(cardLook(next({ inBars: 1 })).when).toBe('Next, in 1 bar');
-    expect(cardLook(next({ inBars: null })).when).toBe('Starts with');
+    expect(cardLook(next()).tile).toBe(STYLE_TILES.house);
+    expect(sentence()).toBe('Next, in 6 bars');
+    expect(sentence({ inBars: 1 })).toBe('Next, in 1 bar');
+    expect(sentence({ inBars: null })).toBe('Starts with');
+  });
+
+  it('says the tempo that comes only where it is another one', () => {
+    expect(sentence({ inBars: 3, newBpm: 156 })).toBe('Next, in 3 bars, 156 BPM');
+    expect(sentence({ state: 'loading', newBpm: 94 })).toBe('Next, loading, 94 BPM');
+    expect(cardLook(next()).tempo).toBeNull();
   });
 
   it('says that files are on their way, but not before anything plays', () => {
-    expect(cardLook(next({ state: 'loading' }))).toMatchObject({
-      ...{ when: 'Next, loading', waits: true },
-    });
-    expect(cardLook(next({ state: 'loading', inBars: null }))).toMatchObject({
-      ...{ when: 'Starts with', waits: false },
-    });
+    expect(sentence({ state: 'loading' })).toBe('Next, loading');
+    expect(sentence({ state: 'loading', inBars: null })).toBe('Starts with');
+    const waits = (inBars: number | null) => cardLook(next({ state: 'loading', inBars })).waits;
+    expect([6, null].map(waits)).toEqual([true, false]);
   });
 
   it('has a song for each part, and names each song once where there is no room for the parts', () => {

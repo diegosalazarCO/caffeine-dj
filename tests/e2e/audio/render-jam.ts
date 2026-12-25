@@ -1,13 +1,13 @@
 // Renders an evening of the live Remixer to a WAV file, exactly as the app would play it, faster than real time.
 //
-//   npm run render-jam -- ~/DJ-Crates/.pads-2 /tmp/evening.wav --minutes 10 --seed 1 --touches "60 lock house, 90 drop"
+//   npm run render-jam -- ~/DJ-Crates/.pads-3 /tmp/evening.wav --minutes 10 --seed 1 --touches "60 lock house, 90 drop"
 //
 // Prints what was played, and measures each stretch of one tempo by itself. `--json` keeps the whole report. The WAV and
 // the report hold music of the owner, so neither may lie inside the repository.
 import { writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { listen } from '../../../scripts/listen.ts';
-import { ROOMS, SAMPLE_RATE } from '../../../src/core/jam/loops.ts';
+import { bpmOf, SAMPLE_RATE } from '../../../src/core/jam/loops.ts';
 import { beatOf, frameOf } from '../../../src/core/jam/score.ts';
 import type { JamTouch } from './jam.ts';
 import { openHarness } from './open-harness.ts';
@@ -55,8 +55,10 @@ try {
   const beats = tempo.map(({ beat, room }, i) => {
     const from = secondOf(beat);
     const to = Math.min(tempo[i + 1] ? secondOf(tempo[i + 1]!.beat) : Infinity, options.durationS);
-    const bpm = (60 * SAMPLE_RATE) / ROOMS[room].beatFrames;
-    return { from: clock(from), room, ...listen(out, { from, to, bpm, firstBeat: from }).beats };
+    return {
+      ...{ from: clock(from), room },
+      ...listen(out, { from, to, bpm: bpmOf(room), firstBeat: from }).beats,
+    };
   });
   console.table(beats);
   const { durationS, ...measured } = listen(out);

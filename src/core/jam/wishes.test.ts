@@ -16,7 +16,7 @@ import {
   soundsAt,
 } from './fake-moments.ts';
 import { fakePack } from './fake-pack.ts';
-import { baseOf, openingOf, songOf, soundOf } from './hand.ts';
+import { baseOf, basesOf, openingOf, songOf, soundOf } from './hand.ts';
 import {
   againOf,
   canBrowse,
@@ -29,8 +29,9 @@ import {
   type Hand,
   type JamState,
   type Tap,
+  type Variation,
 } from './jam.ts';
-import { PARTS, STYLE, STYLES, type Part, type StyleId } from './loops.ts';
+import { homesIn, isOneHome, PARTS, STYLES, type Part, type StyleId } from './loops.ts';
 import { heardIn, misfits } from './measures.ts';
 import type { Beat } from './score.ts';
 
@@ -48,6 +49,10 @@ const shownIn = (evening: FakeEvening) => nextVariation(evening.state, momentOf(
 const songAt = (hand: Hand, part: Part) => {
   const sound = soundOf(pack, hand, part);
   return sound && songOf(pack, sound);
+};
+const canGoBack = (evening: FakeEvening) => {
+  const all = new Set(pack.loops.keys());
+  return canBrowse(evening.state, -1, { ready: all, atHand: all }, momentOf(evening));
 };
 const seeds = (count: number) => Array.from({ length: count }, (_, i) => 1 + i);
 
@@ -162,34 +167,94 @@ describe('1,000 wishes at any moment', () => {
 function lineOf(state: JamState, beat: Beat): Beat {
   const next = nextVariation(state, beat);
   const plays = state.chapters.findLast(({ from }) => from < next.from)!;
-  return next.from - (STYLE[plays.style].room === STYLE[next.style].room ? 0 : 8);
+  return next.from - (plays.room === next.room ? 0 : 8);
 }
 
 describe('another variation', () => {
   const step = (evening: FakeEvening, by: 1 | -1) => evening.tap({ type: 'browse', step: by });
 
-  it('is of the same genre and has another base song each time, until all had their turn', () => {
+  it('is of the same genre and has another base song each time, until all of its tempo had their turn', () => {
     for (const seed of seeds(20)) {
       const evening = begun(seed);
-      const { style, hand } = shownIn(evening);
-      const songs = new Set(
-        [...pack.loops.values()].flatMap((loop) =>
-          loop.style === style && loop.layer === 'band' ? [loop.songId] : [],
-        ),
-      );
-      const bases = [baseOf(pack, hand)];
+      const { style } = shownIn(evening);
+      const heard: Variation[] = [evening.state.chapters[0]!, shownIn(evening)];
       for (let i = 0; i < 9; i++) {
         step(evening, 1);
         expect(shownIn(evening)).toMatchObject({ style, tapped: true });
-        bases.push(baseOf(pack, shownIn(evening).hand));
+        heard.push(shownIn(evening));
       }
-      const playing = baseOf(pack, evening.state.chapters[0]!.hand);
-      const isPlaying = evening.state.chapters[0]!.style === style;
-      const others = songs.size - (isPlaying ? 1 : 0);
-      expect(new Set(bases.slice(0, others)).size).toBe(Math.min(others, bases.length));
-      if (isPlaying) expect(bases.slice(0, others)).not.toContain(playing);
+      const bases = heard.map(({ hand }) => baseOf(pack, hand));
       for (const [i, base] of bases.slice(1).entries()) expect(base).not.toBe(bases[i]);
+      for (const home of homesIn(pack)) {
+        const its = bases.filter((_, i) => isOneHome(heard[i]!, home));
+        const round = its.slice(0, basesOf(pack, home).length);
+        expect(new Set(round).size, `${seed}`).toBe(round.length);
+      }
     }
+  });
+
+  it('comes in the other tempos of its genre too, until all of its songs were there', () => {
+    const songs = homesIn(pack)
+      .filter(({ style }) => style === 'metal')
+      .flatMap((home) => basesOf(pack, home).map(({ songId }) => songId));
+    for (const seed of seeds(10)) {
+      const evening = begun(seed, ['metal']);
+      const shown: Variation[] = [shownIn(evening)];
+      for (let i = 0; i < 60; i++) {
+        step(evening, 1);
+        shown.push(shownIn(evening));
+      }
+      expect(new Set(shown.map(({ room }) => room))).toEqual(new Set(pack.rooms.get('metal')));
+      const bases = [evening.state.chapters[0]!, ...shown].map(({ hand }) => baseOf(pack, hand));
+      expect(new Set(bases)).toEqual(new Set(songs));
+    }
+  });
+
+  it('is there again in its own tempo on the way back, and is played in it', () => {
+    let count = 0;
+    for (const seed of seeds(20)) {
+      const evening = begun(seed, ['metal']);
+      const first = shownIn(evening);
+      for (let i = 0; i < 8 && shownIn(evening).room === first.room; i++) step(evening, 1);
+      const moved = shownIn(evening);
+      if (moved.room === first.room) continue;
+      count++;
+      while (shownIn(evening).at > 0) step(evening, -1);
+      expect(shownIn(evening)).toMatchObject({ room: first.room, hand: first.hand });
+      while (shownIn(evening).room !== moved.room) step(evening, 1);
+      expect(shownIn(evening).hand).toEqual(moved.hand);
+      evening.goOn(200, 5);
+      expect(evening.state.chapters[1]).toMatchObject({ room: moved.room, hand: moved.hand });
+      const isMove = moved.room !== evening.state.chapters[0]!.room;
+      expect(evening.state.chapters[1]!.way === 'hinge').toBe(isMove);
+    }
+    expect(count).toBeGreaterThan(10);
+  });
+
+  it('can still be seen after the way back out of another tempo, also while a break plays', () => {
+    const kinds = { inBreak: 0, other: 0 };
+    for (const seed of seeds(12)) {
+      const evening = begun(seed, ['metal']);
+      for (let i = 0; i < 40; i++) {
+        evening.goOn(11, 1);
+        const other = evening.fork();
+        const { room } = other.state.chapters.at(-1)!;
+        for (let k = 0; k < 12 && shownIn(other).room === room; k++) step(other, 1);
+        const moved = shownIn(other);
+        other.tap({ type: 'next' });
+        other.goOn(1, 0.5);
+        if (moved.room === room || !isSame(shownIn(other).hand, moved.hand)) continue;
+        const isBreak = phraseAt(other.state, momentOf(other).beat).kind === 'break';
+        while (shownIn(other).room !== room && canGoBack(other)) {
+          const { at } = shownIn(other);
+          step(other, -1);
+          // The card shows the one before, and not what is to follow it.
+          expect(shownIn(other).at).toBe(at - 1);
+        }
+        kinds[isBreak ? 'inBreak' : 'other']++;
+      }
+    }
+    expect(Math.min(kinds.inBreak, kinds.other)).toBeGreaterThan(10);
   });
 
   it('goes back to the ones before, and on again', () => {
@@ -209,11 +274,11 @@ describe('another variation', () => {
     expect(shownIn(evening).hand).toEqual(hands[1]);
   });
 
-  it('remembers the last twelve', () => {
+  it('remembers the last forty', () => {
     const evening = begun(5);
-    for (let i = 0; i < 20; i++) step(evening, 1);
-    expect(shownIn(evening).seen).toHaveLength(12);
-    expect(shownIn(evening).at).toBe(11);
+    for (let i = 0; i < 50; i++) step(evening, 1);
+    expect(shownIn(evening).seen).toHaveLength(40);
+    expect(shownIn(evening).at).toBe(39);
   });
 
   it('comes on the same line and in the same way, or a phrase later when that is too close', () => {
@@ -229,7 +294,8 @@ describe('another variation', () => {
       if (isSame(shown.hand, old.hand)) continue;
       const isLate = line < beat + 8;
       expect(after).toBe(isLate ? line + 32 : line);
-      if (!isLate && old.way !== 'guest') expect(shown.way).toBe(old.way);
+      const isOtherWay = shown.room !== old.room || old.way === 'guest';
+      if (!isLate && !isOtherWay) expect(shown.way).toBe(old.way);
       counts[isLate ? 'later' : 'same']++;
     }
     expect(counts.same).toBeGreaterThan(40);
@@ -245,7 +311,7 @@ describe('another song for one part', () => {
         const evening = begun(seed);
         const { hand } = shownIn(evening);
         evening.tap({ type: 'swap', part });
-        const { hand: other, style } = shownIn(evening);
+        const { hand: other, style, room } = shownIn(evening);
         if (isSame(other, hand)) continue;
         count++;
         expect(songAt(other, part)).not.toBe(songAt(hand, part));
@@ -256,7 +322,7 @@ describe('another song for one part', () => {
         for (const each of PARTS)
           if (each !== part && !goAlong[part]?.includes(each))
             expect(songAt(other, each)).toBe(songAt(hand, each));
-        expect(misfits(pack, { hand: other, style })).toEqual([]);
+        expect(misfits(pack, { hand: other, style, room })).toEqual([]);
       }
     expect(count).toBeGreaterThan(120);
   });
@@ -308,7 +374,7 @@ describe('a song that was swapped in', () => {
       const missing: string[] = [];
       let count = 0;
       for (let seed = 1; count < 120 && seed < 500; seed++) {
-        const evening = begun(3000 + seed, [STYLES[seed % 9]!], 60 + (seed % 9) * 30);
+        const evening = begun(3000 + seed, [STYLES[seed % STYLES.length]!], 60 + (seed % 9) * 30);
         const { hand } = shownIn(evening);
         evening.tap({ type: 'swap', part });
         const { hand: chosen } = shownIn(evening);
@@ -387,7 +453,7 @@ describe('genres that are locked in', () => {
       const { chapters, next } = evening.state;
       const came = [...chapters, next].find((each) => each.from > beat)!;
       expect(came.style).toBe(style);
-      const isOtherRoom = STYLE[plays.style].room !== STYLE[style].room;
+      const isOtherRoom = plays.room !== came.room;
       expect(came.from - (isOtherRoom ? 8 : 0)).toBeLessThanOrEqual(Math.max(end + 32, beat + 40));
       evening.goOn(60);
       expect(chapterAt(evening.state, momentOf(evening).beat).style).toBe(style);
@@ -533,7 +599,7 @@ describe('Mix Next', () => {
       const came = [...chapters, last].find(
         (each) => each.from > beat && isSame(each.hand, next.hand),
       )!;
-      const isOtherRoom = STYLE[plays.style].room !== STYLE[next.style].room;
+      const isOtherRoom = plays.room !== next.room;
       expect(came.from - (isOtherRoom ? 8 : 0)).toBe(Math.min(planned, soonest));
       count++;
     }
@@ -631,15 +697,16 @@ describe('Loop', () => {
   it('ends with Mix Next, and goes on when the next one is another one', () => {
     for (const seed of seeds(20)) {
       const evening = begun(seed);
-      const { from } = shownIn(evening);
+      const lineIn = () => lineOf(evening.state, momentOf(evening).beat);
+      const line = lineIn();
       again(evening, 2);
       evening.tap({ type: 'browse', step: 1 });
       evening.tap({ type: 'swap', part: 'drums' });
       expect(roundsIn(evening)).toBe(2);
-      expect(shownIn(evening).from).toBe(from + 2 * ROUND);
+      expect(lineIn()).toBe(line + 2 * ROUND);
       evening.tap({ type: 'next' });
       expect(roundsIn(evening)).toBe(0);
-      expect(shownIn(evening).from).toBeLessThanOrEqual(from);
+      expect(lineIn()).toBeLessThanOrEqual(line);
     }
   });
 

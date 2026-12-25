@@ -12,7 +12,7 @@ import {
   type JamState,
 } from './jam.ts';
 import { seededRandom } from '../lib/random.ts';
-import { bytesOf, isDrum, PAD_LAYERS, STYLE, STYLES, type StyleId } from './loops.ts';
+import { bytesOf, homesIn, isDrum, PAD_LAYERS, type StyleId } from './loops.ts';
 import { MOST_DECODED_BYTES } from './ports.ts';
 import { beatOf, type Clip } from './score.ts';
 import { carries, layersIn } from './stacks.ts';
@@ -39,7 +39,7 @@ describe('before the start', () => {
 
   it('names the opening first, and that of another genre once that is locked in', () => {
     const { state } = evening();
-    const style = STYLES.find((each) => each !== state.next.style)!;
+    const style = pack.styles.find((each) => each !== state.next.style)!;
     const [picked, score] = stepJam(state, {
       ...{ type: 'tap', tap: { type: 'lock', styles: [style] } },
       ...{ nowFrame: 0, ready: new Set(), atHand: new Set(pack.loops.keys()) },
@@ -100,11 +100,10 @@ describe('what has to be there', () => {
   it('has the rises and hits before anything that is only in the hand', () => {
     const wants = wantsOf(state, nowFrame);
     const written = new Set(state.clips.map(({ sound }) => sound));
-    const { hand, style } = state.chapters.at(-1)!;
+    const { hand, room } = state.chapters.at(-1)!;
     const spare = soundsOf(pack, hand)
       .filter((id) => !written.has(id))
       .map((id) => wants.indexOf(id));
-    const { room } = STYLE[style];
     const effects = [...pack.effects.values()].filter((effect) => effect.room === room);
     expect(spare.length).toBeGreaterThan(0);
     expect(Math.max(...effects.map(({ id }) => wants.indexOf(id)))).toBeLessThan(
@@ -217,9 +216,9 @@ describe('breaks and changes of tempo', () => {
       await evening.fetch();
       if (evening.nowS < tapS) continue;
       tapS += tapEveryS;
-      const { style: now } = evening.state.chapters.at(-1)!;
-      const far = STYLES.filter((style) => STYLE[style].room !== STYLE[now].room);
-      evening.tap({ type: 'lock', styles: [far[Math.floor(random() * far.length)]!] });
+      const { room: now } = evening.state.chapters.at(-1)!;
+      const far = homesIn(pack).filter(({ style }) => !pack.rooms.get(style)!.includes(now));
+      evening.tap({ type: 'lock', styles: [far[Math.floor(random() * far.length)]!.style] });
     }
     const now = beatOf(evening.state.tempo, evening.nowFrame);
     const effects = new Set<string>(
@@ -237,11 +236,10 @@ describe('breaks and changes of tempo', () => {
   it.each([1, 2, 3, 4])('carry the energy over with a rise and a hit, night %i', async (seed) => {
     const { heard, now, has } = await playEffects(seed, 30);
     const missing: string[] = [];
-    for (const [i, { way, from, phrases, style }] of heard.entries()) {
-      const { room } = STYLE[style];
+    for (const [i, { way, from, phrases, room }] of heard.entries()) {
       const old = heard[i - 1];
       if (way === 'hinge') {
-        if (!has(`rise ${STYLE[old!.style].room} ${from - 8}`)) missing.push(`rise to ${from}`);
+        if (!has(`rise ${old!.room} ${from - 8}`)) missing.push(`rise to ${from}`);
         if (!has(`hit ${room} ${from}`)) missing.push(`hit at ${from}`);
       }
       for (const phrase of phrases.filter((each) => each.from + each.beats < now)) {
@@ -260,7 +258,7 @@ describe('breaks and changes of tempo', () => {
     const { heard, has } = await playEffects(5, 30, 45);
     const hinges = heard.filter(({ way }) => way === 'hinge');
     expect(hinges.length).toBeGreaterThan(8);
-    const without = hinges.filter(({ from, style }) => !has(`hit ${STYLE[style].room} ${from}`));
+    const without = hinges.filter(({ from, room }) => !has(`hit ${room} ${from}`));
     expect(without).toEqual([]);
   });
 
@@ -314,19 +312,23 @@ describe('breaks and changes of tempo', () => {
   });
 
   it('let the bass go with the filter and not with the drums', () => {
-    const locked = ['metal', 'house', 'dembow'] as const;
-    const evening = new FakeEvening({ pack, seed: 2, nights: [], locked });
-    evening.start();
-    evening.goOn(1500);
-    const { chapters } = evening.state;
-    const hinges = chapters.flatMap(({ phrases }, i) =>
-      phrases.flatMap((phrase, j) =>
-        phrase.kind === 'hinge'
-          ? [[phrases[j - 1] ?? chapters[i - 1]!.phrases.at(-1)!, phrase]]
-          : [],
-      ),
-    );
-    expect(hinges.length).toBeGreaterThan(3);
+    const chaptersOf = (seed: number) => {
+      const evening = new FakeEvening({ pack, seed, nights: [], locked: ['metal', 'cumbia'] });
+      evening.start();
+      return evening.goOn(1500).state.chapters;
+    };
+    const hinges = [1, 2, 3]
+      .map(chaptersOf)
+      .flatMap((chapters) =>
+        chapters.flatMap(({ phrases }, i) =>
+          phrases.flatMap((phrase, j) =>
+            phrase.kind === 'hinge'
+              ? [[phrases[j - 1] ?? chapters[i - 1]!.phrases.at(-1)!, phrase]]
+              : [],
+          ),
+        ),
+      );
+    expect(hinges.length).toBeGreaterThan(9);
     for (const [before, hinge] of hinges) {
       const { bass, kick } = before!.halves.at(-1)!;
       const stack = hinge!.halves[0]!;

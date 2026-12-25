@@ -1,41 +1,55 @@
 import { describe, expect, it } from 'vitest';
 import { fakePack, fakePackFile, loopCountsOf } from './fake-pack.ts';
 import {
+  homesIn,
   isDrum,
+  isOneHome,
   PAD_LAYERS,
   ROOM_IDS,
   ROOMS,
   STYLES,
+  type Home,
   type Loop,
   type PadLayer,
   type RoomId,
-  type StyleId,
 } from './loops.ts';
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 
 describe.each(SEEDS)('the made-up pack %i', (seed) => {
-  const { loops, effects, styles } = fakePack(seed);
+  const pack = fakePack(seed);
+  const { loops, effects, styles } = pack;
+  const homes = homesIn(pack);
   const all = [...loops.values()];
-  const those = (style: StyleId, layer: PadLayer) =>
-    all.filter((loop) => loop.style === style && loop.layer === layer);
+  const those = (home: Home, layer: PadLayer) =>
+    all.filter((loop) => isOneHome(loop, home) && loop.layer === layer);
   const bedsIn = (room: RoomId) =>
     all.flatMap((loop) => (loop.layer === 'band' && loop.room === room ? [loop.bed!] : []));
 
   it('has all the loops that are planned for the real one', () => {
     expect(styles).toEqual(STYLES);
-    for (const style of STYLES) {
-      const counts = loopCountsOf(style);
+    for (const home of homes) {
+      const counts = loopCountsOf(home);
       for (const layer of PAD_LAYERS)
-        expect(those(style, layer), `${style} ${layer}`).toHaveLength(counts[layer]);
+        expect(those(home, layer), `${home.style} ${home.room} ${layer}`).toHaveLength(
+          counts[layer],
+        );
     }
-    expect(loopCountsOf('rock')).toEqual({
+    expect(loopCountsOf({ style: 'rock', room: 'fast' })).toEqual({
       ...{ kick: 10, snare: 9, hats: 9, perc: 8, bass: 14, band: 14, riff: 10, voice: 16 },
     });
-    expect(loopCountsOf('house')).toEqual({
+    expect(loopCountsOf({ style: 'house', room: 'house' })).toEqual({
       ...{ kick: 20, snare: 19, hats: 19, perc: 14, bass: 26, band: 26, riff: 18, voice: 24 },
     });
-    expect(ROOM_IDS.map((room) => bedsIn(room).length)).toEqual([28, 70, 78, 26]);
+    expect(ROOM_IDS.map((room) => bedsIn(room).length)).toEqual([84, 28, 60, 90, 24]);
+  });
+
+  it('has metal and rave in several tempos, some of them with hardly enough', () => {
+    expect(homes).toHaveLength(STYLES.length + 5);
+    const songsOf = (home: Home) => new Set(those(home, 'band').map(({ songId }) => songId)).size;
+    const metal = homes.filter(({ style }) => style === 'metal');
+    expect(metal.map(({ room }) => room)).toEqual(['dembow', 'house', 'fast', 'rush']);
+    expect(metal.map(songsOf)).toEqual([4, 4, 9, 5]);
   });
 
   it('has 2 rises and 2 hits for each room', () => {
@@ -76,10 +90,10 @@ describe.each(SEEDS)('the made-up pack %i', (seed) => {
     expect(new Set(voices.map(placeOf)).size).toBe(voices.length);
   });
 
-  it('cuts kick, snare and hats from the same bars, and one of each style lacks a snare or hats', () => {
-    for (const style of STYLES) {
+  it('cuts kick, snare and hats from the same bars, and one of each home lacks a snare or hats', () => {
+    for (const home of homes) {
       const [kicks, snares, hats, percs] = (['kick', 'snare', 'hats', 'perc'] as const).map(
-        (layer) => those(style, layer).map(({ songId, bar }) => `${songId} ${bar}`),
+        (layer) => those(home, layer).map(({ songId, bar }) => `${songId} ${bar}`),
       );
       expect(kicks!.filter((bars) => !snares!.includes(bars))).toHaveLength(1);
       expect(kicks!.filter((bars) => !hats!.includes(bars))).toHaveLength(1);
@@ -101,8 +115,8 @@ describe.each(SEEDS)('the made-up pack %i', (seed) => {
   it('has a title of its own for every song', () => {
     const titles = new Map(all.map(({ songId, song }) => [songId, song]));
     expect(new Set(titles.values()).size).toBe(titles.size);
-    expect(titles.size).toBeGreaterThan(160);
-    expect(titles.size).toBeLessThanOrEqual(180);
+    expect(titles.size).toBeGreaterThan(210);
+    expect(titles.size).toBeLessThanOrEqual(260);
   });
 
   it('has a pickup and an ending of up to two beats around every voice', () => {

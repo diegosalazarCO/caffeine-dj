@@ -9,8 +9,9 @@ changes, a `Score`: which sound of which layer goes from which beat to which. `s
 
 ## Words
 
-- **Room**: the styles that share one tempo and one key. Slow, 104.17 BPM: cumbia, reggaeton. Fast, 138.89: rock, metal, metalcore, electronic, tropical.
-  Dembow, 93.75: dembow, vallenato, salsa. House, 125, has one of its own. The word never appears on the screen.
+- **Room**: one tempo and one key. There are five: dembow 93.75 BPM, slow 104.17, house 125, fast 138.89 and rush 156.25. A style has loops in one or more
+  of them, `pack.rooms` says in which, and every loop names its own. So do not ask for the room of a style. The word never appears on the screen.
+- **Home**: a style in one room. A variation has one, and everything that is looked up in the pack is looked up by home.
 - **Hinge**: the two bars between two rooms, and the only way from one to the other.
 - **Layers**: kick, snare, hats, perc, bass, band, riff, voice, and `fx` without a pad. The drum loops have 4 bars, the others 8.
   **Perc** is the whole beat of another song without its kick.
@@ -36,18 +37,21 @@ They are filters and not chances: a stack that breaks one is never among the opt
    are no beat of their own: with a band alone they are 6 to 7 LU below the evening, and up to 17. Only the hinge is exempt. The listener may make a hole.
    `holes` in `measures.ts` reports every one of 2 bars or more.
 6. Two tempos never sound at once. In the hinge kick, snare, percussion, riff and voice leave, and the rest stays under a high-pass that opens. Where
-   both rooms share an echo (slow with fast, dembow with house), it ends with a throw, and for the first 8 beats of the new tempo only drums play, whatever the listener
+   both rooms share an echo (slow with fast, dembow with house, rush with none), it ends with a throw, and for the first 8 beats of the new tempo only drums play, whatever the listener
    holds. Between the others the old echo is cut on the line, so there is no throw, and no tap waits for one. The DJ itself always begins with 4 bars of drums.
 7. No way and no ending twice in a row, except the hinge and an ending without anything. No two full stops within 8 bars.
-   A carry may follow a carry while the last cut is less than 700 bars ago, because two cuts near each other are worse.
+   A carry may follow a carry while the last cut is less than 800 bars ago, because two cuts near each other are worse.
 
 ## What the DJ decides
 
 Each choice is a draw with chances, multiplied by a temper that is drawn once for the night. Nothing follows a timetable.
 
 - **Next style** (`journey.ts`): a style stays for 3 to 5 variations, or 2 to 4 if several are locked in, and for ever if it is the only one. Then comes one of its
-  `near` ones, rather in the same room. Of several that are locked in, one with the fewest turns lately comes, so that each gets its turn. No night begins with the same three styles as one of the last ten.
-- **Next hand** (`hand.ts`): a base first. Every song of the style is the base once before one is it again. Then the kick, snare and hats of one
+  `near` ones, rather one that has the tempo that plays, and not the one before the last. Of several that are locked in, one with the fewest turns lately comes, so that each gets its turn. No night begins with the same three styles as one of the last ten.
+- **Next tempo** (`spotAmong`): a new style begins in the tempo that plays with a weight of 3 to 1 if it has it, or else in the nearest one. A style stays in a tempo for 2 variations
+  at least. Then going on and moving are even, and it moves at the latest when the songs of that tempo would come round again. The chance of a tempo halves with about every 9 % that
+  it is away, and turning back counts 0.35. A tempo is not entered for the last variation of a style, because it would be gone at once.
+- **Next hand** (`hand.ts`): a base first. Every song that the style has in this tempo is the base once before one is it again. Then the kick, snare and hats of one
   song, rather of the base itself, the percussion of another one, the voice and the riff of the base where they fit, and at most one guest. That makes 2 to 4 songs.
   A guest never joins the base's own voice, because the card names one song for each part. One guest in five may be of a near genre, and more where only those fit.
   Loops of the last three nights are rare, and so are those of tonight: the more often and the shorter ago, the rarer, over eight variations.
@@ -57,7 +61,7 @@ Each choice is a draw with chances, multiplied by a temper that is drawn once fo
 - **Length**: 78 to 124 seconds in whole phrases, and 54 to 84 for the first one, so that everybody soon hears that this is not one recording.
 - **The way** (`ways.ts`, `chapters.ts`): in a carry and a guest one thing after the other, and something always stays. In a `carry` the old band plays on while the new hats come,
   and 4 bars later the new kick and snare. A `guest` is the voice of the next variation over the band that plays, if it fits both. After a cut there
-  is no other one for 700 bars, so there are three an hour at most.
+  is no other one for 800 bars, so there are three an hour at most.
 
 ## Wishes
 
@@ -66,7 +70,7 @@ phrases, and only what lies behind that line is written anew.
 
 - `lock` says which styles may come. An empty list means all. If the next variation is not among them, another one takes its place on the same line. If the
   one that plays is not either, the change comes at the end of the phrase after this one.
-- `browse` shows another variation of the same style, on another base, or goes back. A place remembers 12 of them (`seen`, `at`).
+- `browse` shows another variation of the same style, on another base, or goes back. A place remembers 40 of them (`seen`, `at`): with 12, a listener could browse for ever and not reach every tempo.
 - `swap` takes the next song for one part. The songs have one order for the whole night, so whoever goes on swapping hears each one that fits before the
   first is back. With another bed, the voice and the riff stay if they fit it, and change if they do not. The DJ
   never deals more than 4 songs. Whoever swaps single parts can get up to 6, because a limit would leave them 2 songs for the hats and not 11.
@@ -93,8 +97,8 @@ A live tap throws away what was planned from its line on, and plans anew around 
   listener took it out. While the echo of an old key rings, it is the hats and the percussion. All comes back on a line of 4 bars, 4 to 7 bars later. It ends all
   holds. During a break it does nothing. If the next variation was to come meanwhile, it comes with the drop. Between two tempos it does nothing
   if the next variation is not decoded.
-- Guest: a voice of a near style of the same room, or a riff if no voice fits, or else one of another song of the same style, because house, dembow and tropical have
-  no near style in their tempo. One that can stay for its 8 bars goes before one of a near style that cannot. It stays for 8 to 15 bars, up to the end of a phrase. `canCallGuest` says whether a tap
+- Guest: a voice of a near style of the same room, or a riff if no voice fits, or else one of another song of the same style, because a home such as dembow at 93.75 has
+  no near style in its tempo. One that can stay for its 8 bars goes before one of a near style that cannot. It stays for 8 to 15 bars, up to the end of a phrase. `canCallGuest` says whether a tap
   would do anything, with the same search.
 - "Not heard yet" means that `state.asked` has the layer with a line ahead (`isAsked`). A hold alone does not say so: a held bass is silent between two tempos too,
   and a tap on it there has to bring it in and not take it out for 32 bars. The list is only cleaned when a score is sent, so always compare with the beat.

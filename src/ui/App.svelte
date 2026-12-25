@@ -59,9 +59,9 @@
   /** Room for the moods on the main screen. The choice of the DJ is above them. */
   const roomyForMoods = new MediaQuery('(min-width: 1100px) and (min-height: 760px)');
   const roomyForBoth = new MediaQuery('(min-width: 1100px) and (min-height: 808px)');
-  /** The same for the genres of the live Remixer, below its other pads. On a phone they lie in three rows. */
+  /** The same for the genres of the live Remixer, below its other pads. On a phone they lie in three rows of five. */
   const roomyForGenres = new MediaQuery(
-    '(min-width: 700px) and (min-height: 760px), (min-height: 770px)',
+    '(min-width: 700px) and (min-height: 760px), (min-width: 340px) and (min-height: 770px)',
   );
 
   /** How soon a listing that failed is tried again. */
@@ -457,7 +457,7 @@
     /* Two lines for a title, twice. */
     --song: calc(2 * max(51px, var(--high)) + var(--gap));
     --genres: clamp(97px, 17dvh, 160px);
-    --columns: 6;
+    --columns: 7;
     --rows: 2;
     grid-area: 4 / 1;
     padding: 4px var(--right) 0 var(--left);
@@ -498,8 +498,14 @@
   @media (max-width: 699px) {
     .board {
       --genres: 142px;
-      --columns: 4;
+      --columns: 5;
       --rows: 3;
+    }
+  }
+  /* Five names beside each other need more than the narrowest phones have between the edges of the page. */
+  @media (max-width: 359px) and (min-height: 770px) {
+    .board {
+      padding-inline: 12px;
     }
   }
   @media (max-height: 480px) {
@@ -558,6 +564,12 @@
     }
     .live .sheet {
       grid-area: 3 / 1 / 5 / 3;
+    }
+  }
+  /* Seven names beside each other need more than half of a narrow page. */
+  @media (min-width: 900px) and (max-width: 1035px) and (min-height: 760px) and (min-aspect-ratio: 1) {
+    .live {
+      grid-template-columns: 518px minmax(0, 1fr);
     }
   }
   /* From here on, the buttons leave it a place beside them. */

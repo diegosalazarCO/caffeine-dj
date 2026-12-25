@@ -15,10 +15,8 @@
   const { places, strikes = false, onlock }: Props = $props();
 
   const looks = $derived(placeLooks(places));
-  /** In every place they lie in: three, four or six beside each other. */
-  const CELLS = 12;
-  /** What the genres leave of these has no name, as on the real thing. */
-  const free = $derived(Math.max(0, CELLS - looks.length));
+  /** They lie in 7 by 2, in 5 by 3 or in 4 by 4. What they leave of the last row has no name, as on the real thing. */
+  const MOST_FREE = 2;
 </script>
 
 <!-- The genres, as the moods of the other DJ. Those that are plugged in are all it plays, and without any it plays every one. -->
@@ -34,7 +32,7 @@
         />
       </div>
     {/each}
-    {#each { length: free }}<i></i>{/each}
+    {#each { length: MOST_FREE }, i}<i style:--i={looks.length + i}></i>{/each}
   </div>
 </div>
 
@@ -49,19 +47,24 @@
     --high: calc((100cqh + var(--gap)) / var(--rows) - var(--gap));
     /* On the smallest pads only the tip of a plug shows, beside a small word. */
     --tuck: max(0px, 84px - var(--wide));
-    --name: clamp(11.5px, min(var(--wide) * 0.18, var(--high) * 0.33), 24px);
+    --name: clamp(11.5px, min(var(--wide) * 0.19, var(--high) * 0.33), 24px);
+    position: relative;
     display: grid;
     height: 100%;
     grid-template: repeat(var(--rows), minmax(0, 1fr)) / repeat(var(--columns), minmax(0, 1fr));
     gap: var(--gap);
   }
-  .genres > div {
+  .genres > * {
     --column: mod(var(--i), var(--columns));
     min-width: 0;
   }
-  /* In front of the cables that run behind the pads, as they are. */
+  /* In front of the cables that run behind the pads, as they are. One that would begin another row has no height. */
   i {
-    position: relative;
+    position: absolute;
+    top: calc(round(down, var(--i) / var(--columns), 1) * (var(--high) + var(--gap)));
+    left: calc(var(--column) * (var(--wide) + var(--gap)));
+    width: var(--wide);
+    height: calc(clamp(0, var(--columns) * var(--rows) - var(--i), 1) * var(--high));
     border-radius: 8px;
     background: var(--blank);
   }

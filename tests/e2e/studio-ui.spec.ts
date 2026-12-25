@@ -2,6 +2,7 @@
 // src/ui/testing/fake-studio.ts.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { StudioStatus, SyncRequest } from '../../src/core/bridge-api.ts';
+import { STYLES } from '../../src/core/jam/loops.ts';
 import { SECTION } from '../../src/core/wish.ts';
 import {
   address,
@@ -889,6 +890,13 @@ const CUT_GENRES = `[...document.querySelectorAll('[role="group"][aria-label="Ge
   const isOff = plug && (plug.top < box.top || plug.bottom > box.bottom || plug.left < box.left);
   return isCut || isCovered || isOff ? [pad.innerText] : [];
 })`;
+/** What the card says above its songs, where it runs into the buttons beside it. */
+const CUT_CARD = `[...document.querySelectorAll('[aria-label^="Next"] .words > *')].filter((line) => {
+  const range = document.createRange();
+  range.selectNodeContents(line);
+  const { right } = line.parentElement.getBoundingClientRect();
+  return line.checkVisibility() && range.getBoundingClientRect().right > right;
+}).map((line) => line.innerText)`;
 /** Buttons without words too. */
 const SMALL_BUTTONS = `[...document.querySelectorAll('[aria-label^="Next"] button')].filter((one) => {
   const { width, height } = one.getBoundingClientRect();
@@ -907,7 +915,7 @@ const FACES = contrastsOf(
 /** All that is on the board can be read and pressed. */
 async function expectBoardToFit(page: Page) {
   await expect.poll(() => page.evaluate(layoutProblems(44))).toEqual([]);
-  for (const problems of [CUT_PADS, CUT_GENRES, SMALL_BUTTONS])
+  for (const problems of [CUT_PADS, CUT_GENRES, CUT_CARD, SMALL_BUTTONS])
     expect(await page.evaluate(problems)).toEqual([]);
   expect(Math.min(...((await page.evaluate(FACES)) as number[]))).toBeGreaterThan(4.5);
 }
@@ -940,9 +948,9 @@ test('the genres are where the moods are, with what opens, and nothing moves wit
   await chooseDj(page, 'Remixer');
   await expect(page.getByText('Pick a genre, or just start.')).toBeVisible();
   await expect(page.getByText('Plays live with parts of your songs.')).toBeVisible();
-  await expect(startSet(page)).toContainText('11 genres');
+  await expect(startSet(page)).toContainText(`${STYLES.length} genres`);
   expect(await startSet(page).boundingBox()).toEqual(plug);
-  await expect(genres(page).getByRole('button')).toHaveCount(11);
+  await expect(genres(page).getByRole('button')).toHaveCount(STYLES.length);
   await expect(card(page)).toContainText('Starts with');
   await expect(card(page).getByRole('heading')).toHaveText('Rock');
   await expect(button(page, 'Mix now')).toHaveCount(0);
@@ -968,7 +976,7 @@ test('the genres are where the moods are, with what opens, and nothing moves wit
 test('a genre without enough parts cannot be locked in, before or later', async ({ page }) => {
   await open(page, 'phone&library=live&missing=metal');
   await expect(genre(page, 'Metal')).toBeDisabled();
-  await expect(startSet(page)).toContainText('10 genres');
+  await expect(startSet(page)).toContainText(`${STYLES.length - 1} genres`);
   await play(page);
   await expect(genre(page, 'Metal')).toBeDisabled();
   await expect(genre(page, 'Metal')).toContainText('None');
@@ -977,7 +985,7 @@ test('a genre without enough parts cannot be locked in, before or later', async 
   expect(await taps(page)).toEqual([]);
   // Where a button stands for all of them, it does not wear the colour of this one either.
   await page.setViewportSize({ width: 390, height: 664 });
-  await expect(button(page, 'Genres: Every genre').locator('i')).toHaveCount(10);
+  await expect(button(page, 'Genres: Every genre').locator('i')).toHaveCount(STYLES.length - 1);
 });
 
 test('a tap on a genre changes what comes, and never what plays', async ({ page }) => {
@@ -999,6 +1007,33 @@ test('a tap on a genre changes what comes, and never what plays', async ({ page 
   await expect(page.getByText('Every genre, or tap the ones you want')).toBeVisible();
   await expect(genres(page).getByRole('button', { pressed: true })).toHaveCount(0);
   await expect(live(page)).toHaveText('Rock');
+});
+
+test('the card says which tempo comes, as long as it is another one', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await playLive(page, '&locked=rock');
+  await advance(page, 12);
+  await expect(page.locator('header')).toContainText('138.9 BPM');
+  await expect(card(page)).toContainText(/Next, in \d+ bars/);
+  await expect(card(page)).not.toContainText('BPM');
+  // House is slower.
+  await genre(page, 'House').tap();
+  await genre(page, 'Rock').tap();
+  expect(await card(page).ariaSnapshot()).toMatch(/Next, in \d+ bars, 125 BPM/);
+  // The longest it can be: with so many more rounds, it is more than a hundred bars away.
+  for (let round = 0; round < 4; round++) await loop(page).tap();
+  await expect(card(page)).toContainText(/in \d{3} bars, 125 BPM/);
+  const phones = '320x568 344x780 360x640 375x667 375x812 390x664 390x844 430x932';
+  const sideways = '568x320 640x360 667x331 667x375 740x360 844x340 844x390 932x430';
+  await atEach(page, `${phones} ${sideways} 820x1180 900x760 1440x900`, () =>
+    expectBoardToFit(page),
+  );
+  // Dubstep has the tempo of what plays.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await genre(page, 'Dubstep').tap();
+  await genre(page, 'House').tap();
+  await expect(card(page).getByRole('heading')).toHaveText('Dubstep');
+  await expect(card(page)).not.toContainText('BPM');
 });
 
 test('the card shows what comes and when, and each song on it can be another one', async ({
@@ -1279,11 +1314,12 @@ test('Guest says when no song fits, and names the song where its genre plays alr
   await guest.tap({ force: true });
   expect(await taps(page)).toEqual([]);
 
-  await playLive(page, '&locked=house&titles=long');
+  // No genre that is near has its tempo.
+  await playLive(page, '&locked=dembow&titles=long');
   await guest.tap();
   await expect(guest).toContainText('on the Slow Train');
   await expect(guest).toHaveAccessibleName(
-    /^Guest, a voice or a lead of another song, .+ \(Live\), House, coming in$/,
+    /^Guest, a voice or a lead of another song, .+ \(Live\), Dembow, coming in$/,
   );
   await expectBoardToFit(page);
 });
@@ -1310,14 +1346,18 @@ test('a part that is not there yet says so, and comes by itself', async ({ page 
 test('a phone that is too low has the genres behind a button that wears their colours', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 664 });
+  // Or too narrow for five names beside each other.
+  await page.setViewportSize({ width: 320, height: 844 });
   await playLive(page);
+  await expect(genres(page)).toHaveCount(0);
+  await expectBoardToFit(page);
+  await page.setViewportSize({ width: 390, height: 664 });
   await expect(genres(page)).toHaveCount(0);
   await expect(openMore(page)).toHaveCount(0);
   const opener = button(page, 'Genres: Every genre');
-  await expect(opener.locator('i')).toHaveCount(11);
+  await expect(opener.locator('i')).toHaveCount(STYLES.length);
   await opener.tap();
-  await expect(genres(page).getByRole('button')).toHaveCount(11);
+  await expect(genres(page).getByRole('button')).toHaveCount(STYLES.length);
   await genre(page, 'House').tap();
   await genre(page, 'Dembow').tap();
   await expect(sheet(page)).toContainText('House and Dembow');
@@ -1333,7 +1373,7 @@ test('the keys lock genres in and mix, and a pad with the focus acts once', asyn
   const presets = page.getByRole('group', { name: 'How to mix' });
   await expect(presets).toHaveCount(0);
   await expect(button(page, 'Keep effect')).toHaveCount(0);
-  await page.keyboard.press('5');
+  await page.keyboard.press('7');
   await expect(genre(page, 'House')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('l');
   await expect(loop(page)).toContainText('×1');
@@ -1567,7 +1607,7 @@ for (const [width, height, who] of [
     await layout();
     await expect(parts(page).getByRole('button')).toHaveCount(8);
     await expect(card(page).locator('.parts').getByRole('button')).toHaveCount(6);
-    await expect(genres(page).getByRole('button')).toHaveCount(hasGenres ? 11 : 0);
+    await expect(genres(page).getByRole('button')).toHaveCount(hasGenres ? STYLES.length : 0);
     const effect = await page.getByRole('slider', { includeHidden: true }).boundingBox();
     if (effect) expect(effect.height).toBeGreaterThanOrEqual(100);
     await advance(page, 8);
@@ -1590,7 +1630,7 @@ for (const [width, height, who] of [
     await loop(page).click();
     // The tenth is on the 0.
     for (const key of ['3', '7', '0']) await page.keyboard.press(key);
-    await expect(page.getByText('Metalcore, Cumbia and Reggaeton')).toBeVisible();
+    await expect(page.getByText('Metalcore, House and Cumbia')).toBeVisible();
     await layout();
     await until(page, 'TRANSITIONING');
     await layout();
@@ -1609,10 +1649,11 @@ test('on every start page each genre has a pad for a thumb, with a name that can
   await page.emulateMedia({ reducedMotion: 'reduce' });
   // Upright, then sideways, both with and without the bars of the browser.
   const upright =
-    '320x568 344x882 360x640 375x553 375x635 390x664 390x699 390x700 430x932 500x540 580x568';
-  const sideways = '568x320 600x540 640x360 667x331 740x360 932x430 1024x600';
+    '320x568 320x693 344x882 360x640 360x740 375x553 375x635 375x667 390x664 390x699 390x700 390x740 390x844 430x932 500x540 580x568';
+  const sideways = '568x320 600x540 640x360 667x331 667x375 740x360 844x390 932x430 1024x600';
   // On the Mac something stands below, so there is less room.
-  const windows = '460x568 500x540 500x640 520x568 560x568 580x568 600x500 600x540 600x568 620x568';
+  const windows =
+    '460x568 500x540 500x640 520x568 560x568 580x568 600x500 600x540 600x568 620x568 640x600 690x640 1100x760 1280x720';
   for (const [who, sizes] of [
     ['phone', `${upright} ${sideways}`],
     ['mac', windows],
@@ -1622,6 +1663,30 @@ test('on every start page each genre has a pad for a thumb, with a name that can
     await genre(page, 'Reggaeton').tap();
     await atEach(page, sizes, () => expectBoardToFit(page));
   }
+});
+
+test('beside the notch and the bar of an iPhone all pads stay as high as a thumb', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, 'phone&library=live&missing=salsa');
+  await genre(page, 'Reggaeton').tap();
+  const client = await page.context().newCDPSession(page);
+  const keepFree = (insets: Record<'top' | 'right' | 'bottom' | 'left', number>) =>
+    client.send('Emulation.setSafeAreaInsetsOverride', { insets });
+  const eachIPhone = async () => {
+    await keepFree({ top: 59, right: 0, bottom: 34, left: 0 });
+    await atEach(page, '375x812 390x844 393x852 440x956', () => expectBoardToFit(page));
+    // The app, and Safari with its own bars.
+    await keepFree({ top: 0, right: 59, bottom: 21, left: 59 });
+    await atEach(page, '812x375 844x390 852x393 874x402 932x430 812x325 844x340 852x343', () =>
+      expectBoardToFit(page),
+    );
+  };
+  await eachIPhone();
+  await play(page);
+  await advance(page, 4.6);
+  await eachIPhone();
 });
 
 test('in the sheet of a low window the plug of a genre stays on its pad', async ({ page }) => {
@@ -1668,8 +1733,7 @@ test('beside the genres a phone keeps the effect pad, and the first hint lies on
   await advance(page, 4.6);
   const hint = page.getByText('Tap a part to take it out or bring it in.');
   const effect = page.getByRole('slider');
-  const phones =
-    '320x844 344x772 344x780 360x740 360x760 360x780 375x812 390x760 390x769 390x770 390x844';
+  const phones = '344x772 344x780 360x740 360x760 360x780 375x812 390x760 390x769 390x770 390x844';
   await atEach(page, phones, async ({ width }) => {
     await expectBoardToFit(page);
     await expect(hint).toBeVisible();

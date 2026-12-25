@@ -14,6 +14,7 @@ import {
   momentAt,
   MOST_ROUNDS,
   nextVariation,
+  playsBefore,
   type Chapter,
   type Hand,
   type JamState,
@@ -24,6 +25,7 @@ import {
 } from '../core/jam/jam.ts';
 import {
   BAR_BEATS,
+  bpmOf,
   liesOver,
   PAD_LAYERS,
   PARTS,
@@ -108,7 +110,7 @@ export function describeJamMoment(
     live: liveView(state, live, coming, near !== null, beat),
     next: near ? { ...next, ...countIn(state, near, beat) } : next,
     bpm: bpmAt(state, beat),
-    locked: phase === 'TRANSITIONING' && STYLE[live.style].room === STYLE[near!.style].room,
+    locked: phase === 'TRANSITIONING' && live.room === near!.room,
     mix: near && {
       share: asShare((beat - near.turn[0]) / (near.turn[1] - near.turn[0])),
       lengthS: secondsBetween(state, ...near.turn),
@@ -397,11 +399,13 @@ const placesOf = (
 /** The variation that comes next, with the song of each part and what the listener can do about it. */
 function cardOf(state: JamState, stock: Stock, moment: Moment): NextView {
   const { pack, chapters } = state;
-  const { style, hand, from, tapped } = nextVariation(state, moment.beat);
+  const { style, room, hand, from, tapped } = nextVariation(state, moment.beat);
+  const before = playsBefore(state, moment.beat);
   return {
     style,
     state: isOnItsWay(pack, hand, stock) ? 'loading' : 'ready',
     inBars: chapters.length ? barsIn(from - moment.now) : null,
+    newBpm: before && before.room !== room ? Math.round(bpmOf(room)) : null,
     parts: PARTS.map((part) => {
       const loop = pack.loops.get(soundOf(pack, hand, part) ?? '');
       return {

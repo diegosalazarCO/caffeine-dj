@@ -126,7 +126,7 @@ share one strip into `drummer.output`, so the pad, Build, the limiter and the ea
 - **The echo of the pad learns every change of tempo at once,** however far ahead it is, because no other score may follow. Each `setBeat` takes back what was told for later.
 - `leave()` rings for 3 s. A new evening may load and begin during that time, and gets a strip of its own.
 - **Kick, snare and hats of one beat add up to that beat** (within 3.6e-7 behind the limiter), so the split costs no level.
-- **The echo belongs to the room** (`echoS` in `ROOMS`). A gesture uses that of the room in which it begins. Fast and slow share one, dembow and house another. Between the two pairs
+- **The echo belongs to the room** (`echoS` in `ROOMS`). A gesture uses that of the room in which it begins. Fast and slow share one, dembow and house another, and rush has its own. Between the two pairs
   the old echo fades out in the 30 ms before the line, or it would repeat in the wrong time: 15 dB below the band without that, silent with it.
 - The repeats of a farewell end after 2.5 s in every room. Counted in echoes, those of house reached the next evening at -45 dBFS.
 - Nine loops cost no more than a mix of two songs: 1914 ms for 30 s in Chromium, against 2591 in the same run.
