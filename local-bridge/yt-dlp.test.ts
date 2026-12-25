@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
+import { findProgram } from './programs.ts';
 import {
   listArgs,
   plainReason,
@@ -44,6 +46,44 @@ it('takes only the start of a Mix, which has no end', () => {
   expect(listArgs(URL)).not.toContain('--playlist-items');
   const args = listArgs('https://youtube.com/playlist?list=RDabcdefghijk');
   expect(args[args.indexOf('--playlist-items') + 1]).toBe('1:50');
+});
+
+// The real yt-dlp chooses, because the stand-in cannot. It gets made-up lists and asks no site. CI has none.
+const ytDlp = await findProgram('yt-dlp');
+describe.skipIf(!ytDlp)('the file that is chosen', () => {
+  // The quality is what yt-dlp gives each file: it rates SoundCloud's above 160 kbit/s higher, and no other.
+  const opus64 = { format_id: 'opus-64', acodec: 'opus', abr: 64, quality: -1 };
+  const mp3 = { format_id: 'mp3-128', acodec: 'mp3', abr: 128, quality: -1 };
+  const aac96 = { format_id: 'aac-96', acodec: 'mp4a.40.2', abr: 96, quality: -1 };
+  const aac160 = { format_id: 'aac-160', acodec: 'mp4a.40.2', abr: 160, quality: 0 };
+  const opus130 = { format_id: 'opus-130', acodec: 'opus', abr: 130, quality: 3 };
+  const aac129 = { format_id: 'aac-129', acodec: 'mp4a.40.2', abr: 129, quality: 3 };
+  const unknown = { format_id: 'opus-unknown', acodec: 'opus' };
+
+  it('is Opus, unless that is weak and there is something else', () => {
+    const songs = {
+      'opus-130': [aac129, opus130],
+      'aac-160': [opus64, mp3, aac96, aac160],
+      'aac-96': [opus64, mp3, aac96],
+      'mp3-128': [opus64, mp3],
+      'opus-64': [opus64],
+      'opus-unknown': [aac129, unknown],
+    };
+    const infos = Object.values(songs).map((formats, i) => ({
+      ...{ id: `${i}`, title: 'A', extractor: 'test', extractor_key: 'Test' },
+      formats: formats.map((one) => ({ ...one, vcodec: 'none', url: 'https://127.0.0.1/a' })),
+    }));
+    const args = syncArgs('/crate', [URL]);
+    const chosen = execFileSync(
+      ytDlp!,
+      [
+        ...['--ignore-config', '--load-info-json', '-', '--simulate', '--print', '%(format_id)s'],
+        ...['-f', args[args.indexOf('-f') + 1]!],
+      ],
+      { input: JSON.stringify(infos), encoding: 'utf8' },
+    );
+    expect(chosen.trim().split('\n')).toEqual(Object.keys(songs));
+  });
 });
 
 describe('readSyncLine', () => {

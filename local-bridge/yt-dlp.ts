@@ -14,13 +14,24 @@ export const MIX_TRACKS = 50;
 const SAFE = ['--ignore-config', '--use-extractors', 'default,-generic', '--yes-playlist'];
 
 /**
+ * SoundCloud's Opus has 64 kbit/s, and its AAC and MP3 are better. A lower limit is not enough: among files that it calls
+ * equally good, yt-dlp takes Opus first, so what comes after has to say that it is not Opus. Weak Opus is taken only when
+ * there is nothing else.
+ */
+const FORMAT = [
+  'bestaudio[acodec=opus][abr>?80]',
+  'bestaudio[acodec!=opus]',
+  ...['bestaudio', 'best'],
+].join('/');
+
+/**
  * `dir` must be absolute, or `home:` and `temp:` disagree about where it is. yt-dlp skips what is in the
  * crate's archive, unless `evenArchived`.
  */
 export const syncArgs = (dir: string, urls: readonly string[], evenArchived = false): string[] => [
   ...SAFE,
-  // Opus as it is, whatever file it comes in, otherwise the best audio there is. Nothing is re-encoded.
-  ...['-f', 'bestaudio[acodec=opus]/bestaudio/best', '-x', '--audio-format', 'best'],
+  // Good Opus as it is, whatever file it comes in, otherwise the best audio there is. Nothing is re-encoded.
+  ...['-f', FORMAT, '-x', '--audio-format', 'best'],
   ...['--remux-video', 'opus>webm/ogg>webm'],
   ...['--embed-metadata', '--write-thumbnail', '--convert-thumbnails', 'jpg'],
   // Otherwise the playlist's own picture lands in the crate beside the tracks.

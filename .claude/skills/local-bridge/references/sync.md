@@ -15,9 +15,13 @@ stop when a site refuses and the long list are from later and have only met the 
 export const syncArgs = (dir: string, urls: readonly string[]): string[] => [
   // Nothing from the owner's own yt-dlp config, and no fetching of arbitrary web pages.
   ...['--ignore-config', '--use-extractors', 'default,-generic', '--yes-playlist'],
-  // Opus as it is, whatever file it comes in, otherwise the best audio there is. Nothing is re-encoded,
+  // Good Opus as it is, whatever file it comes in, otherwise the best audio there is. Nothing is re-encoded,
   // except WAV and AIFF, which become MP3.
-  ...['-f', 'bestaudio[acodec=opus][abr>?80]/bestaudio/best', '-x', '--audio-format', 'best'],
+  ...[
+    '-f',
+    'bestaudio[acodec=opus][abr>?80]/bestaudio[acodec!=opus]/bestaudio/best',
+    ...['-x', '--audio-format', 'best'],
+  ],
   ...['--remux-video', 'opus>webm/ogg>webm'],
   ...['--embed-metadata', '--write-thumbnail', '--convert-thumbnails', 'jpg'],
   // A title that starts with a dot would become a hidden file.
@@ -41,6 +45,10 @@ export const syncArgs = (dir: string, urls: readonly string[]): string[] => [
 ];
 ```
 
+- **The format needs all four parts.** SoundCloud's Opus has 64 kbit/s. With the limit alone, `bestaudio` after it takes that
+  Opus again where there is no AAC of 160 kbit/s, because yt-dlp prefers Opus among equals. On 2026-12-25 three songs there had
+  AAC of 96 and 160 kbit/s and no Opus at all, but yt-dlp still asks for it. YouTube is not touched: of 1,260 Opus files in the
+  library none is under 95 kbit/s. `yt-dlp.test.ts` lets the real yt-dlp choose, without a network.
 - For YouTube, `urls` are the links of the listed tracks that are wanted, never the playlist's own. A Mix
   (`list=RD…`) has no end and changes: on 2026-12-22, two looks at one shared 16 of 50 tracks, so downloading
   by the playlist's link fetched other tracks than the preview showed. `listArgs` takes its first 50.
