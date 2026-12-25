@@ -62,6 +62,16 @@ export interface SyncRequest {
   crate?: string;
 }
 
+/**
+ * Answer to `POST api/broadcast`. The page then sends its recording to `api/broadcast/<code>/<number>`,
+ * piece by piece from 0, as `application/octet-stream`. An empty piece ends it.
+ */
+export interface OpenBroadcast {
+  code: string;
+  /** For every device in the same Wi-Fi. */
+  link: string;
+}
+
 /** Any refusal by the bridge. A bad file has to be a 4xx, because the site asks again after a 5xx. */
 export interface BridgeError {
   error: string;

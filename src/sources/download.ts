@@ -6,7 +6,7 @@ const SILENCE_MS = 20_000;
 
 export interface DownloadOptions extends Pick<
   RequestInit,
-  'method' | 'headers' | 'body' | 'cache' | 'signal'
+  'method' | 'headers' | 'body' | 'cache' | 'signal' | 'keepalive'
 > {
   /** How long nothing may arrive. A slow line may take as long as it needs. */
   readonly silenceMs?: number;

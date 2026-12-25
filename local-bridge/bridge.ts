@@ -1,8 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
-import { parseSyncRequest, type Crate, type StudioStatus } from '../src/core/bridge-api.ts';
+import {
+  parseSyncRequest,
+  type Crate,
+  type OpenBroadcast,
+  type StudioStatus,
+} from '../src/core/bridge-api.ts';
 import type { TrackAnalysis } from '../src/core/track.ts';
 import { AUDIO_TYPES } from './audio-files.ts';
+import { Broadcast } from './broadcast.ts';
 import { LIMIT_BYTES } from './config.ts';
 import { Library, type TrackFiles } from './library.ts';
 import type { Measurer } from './measure.ts';
@@ -15,6 +21,8 @@ import { refuse, reply, sendJson } from './send-json.ts';
 import type { StudioSync } from './studio-sync.ts';
 
 const MAX_BODY_BYTES = 4096;
+/** Half a second is 16 KB. */
+const MAX_PIECE_BYTES = 1_000_000;
 /** For what has another address as soon as it is another file, so nobody ever has to ask for it twice. */
 const FOR_GOOD = 'private, max-age=31536000, immutable';
 const SITE_TYPES: Partial<Record<string, string>> = {
@@ -38,16 +46,19 @@ export interface BridgeOptions {
   port: number;
   /** The Mac's name on Tailscale, when it is connected. */
   tailscaleHost?: string;
+  /** Where other devices at home hear a broadcast. 0 for any free port. */
+  broadcastPort: number;
   sync: StudioSync;
   measurer: Measurer;
 }
 
 /** The studio: the built site, the owner's library and the download button, on one address. */
 export function createBridge(options: BridgeOptions): Server {
-  const { library, site, port, tailscaleHost, sync, measurer } = options;
+  const { library, site, port, tailscaleHost, broadcastPort, sync, measurer } = options;
   const tracks = new Library(library, measurer.cache);
   const pads = new Pads(library);
   const usage = new UsageMeter(library);
+  const broadcast = new Broadcast(broadcastPort);
   const hosts = new Set([
     ...localHosts(port),
     ...(tailscaleHost ? [tailscaleHost.toLowerCase()] : []),
@@ -75,6 +86,9 @@ export function createBridge(options: BridgeOptions): Server {
     pathname: string,
   ): Promise<void> {
     if (method === 'POST' && pathname === '/api/sync') return startSync(req, res);
+    if (method === 'POST' && pathname === '/api/broadcast') return startBroadcast(res);
+    const [, code, number] = /^\/api\/broadcast\/(\w+)\/(\d+)$/.exec(pathname) ?? [];
+    if (method === 'POST' && code) return takePiece(req, res, code, Number(number));
     if (method !== 'GET' && method !== 'HEAD') return refuse(res, 405, 'Only GET works here');
     if (pathname === '/api/status.json') {
       const usedBytes = await usage.read();
@@ -126,7 +140,29 @@ export function createBridge(options: BridgeOptions): Server {
     }
   }
 
-  return createServer((req, res) => {
+  async function startBroadcast(res: ServerResponse): Promise<void> {
+    try {
+      reply<OpenBroadcast>(res, 201, await broadcast.start());
+    } catch (error) {
+      if (error instanceof Problem) return refuse(res, 409, error.message);
+      throw error;
+    }
+  }
+
+  async function takePiece(
+    req: IncomingMessage,
+    res: ServerResponse,
+    code: string,
+    number: number,
+  ): Promise<void> {
+    const piece = await readBody(req, MAX_PIECE_BYTES);
+    if (!piece) return refuse(res, 413, 'That is too much at once');
+    if (!broadcast.add(code, number, piece)) return refuse(res, 404, 'The broadcast is over.');
+    if (!piece.length) broadcast.stop();
+    reply(res, 202, {});
+  }
+
+  const server = createServer((req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     // Another site could otherwise show this one in an invisible frame and borrow a click.
@@ -139,6 +175,7 @@ export function createBridge(options: BridgeOptions): Server {
       else refuse(res, 500, known ? error.message : 'Something went wrong on the Mac.');
     });
   });
+  return server.on('close', () => broadcast.stop());
 }
 
 function decodePath(url: string): string | null {
@@ -153,16 +190,22 @@ function decodePath(url: string): string | null {
 
 /** Reads a small JSON body. Null when it is too big or is not JSON. */
 async function readJson(req: IncomingMessage): Promise<unknown> {
+  const body = await readBody(req, MAX_BODY_BYTES);
+  try {
+    return body && JSON.parse(body.toString());
+  } catch {
+    return null;
+  }
+}
+
+/** Null when it is longer than that. */
+async function readBody(req: IncomingMessage, mostBytes: number): Promise<Buffer | null> {
   const chunks: Buffer[] = [];
   let bytes = 0;
   for await (const chunk of req) {
     bytes += chunk.length;
-    if (bytes > MAX_BODY_BYTES) return null;
+    if (bytes > mostBytes) return null;
     chunks.push(chunk);
   }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString());
-  } catch {
-    return null;
-  }
+  return Buffer.concat(chunks);
 }

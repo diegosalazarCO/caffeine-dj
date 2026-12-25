@@ -97,6 +97,10 @@ The first time, the address can take half a minute to open. After that it is qui
 - Only devices signed in to your Tailscale account can open the address.
 - New downloads are started on the Mac, not on the phone.
 
+**On other devices** in your Wi-Fi, such as a TV or a guest's phone: while the music plays, open **Settings** in the app and tap
+**Broadcast**. Share the link it shows, open it on the other device and tap **Listen**. It plays a few seconds behind.
+Whoever has the link and is in your Wi-Fi can listen until you tap **Stop**.
+
 ## Get the newest version
 
 Stop the studio with Ctrl and C, paste this in the same folder, and start it again:

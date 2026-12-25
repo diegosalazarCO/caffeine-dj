@@ -1,10 +1,11 @@
 import type {
   Crate as BridgeCrate,
   LibraryTrack,
+  OpenBroadcast,
   StudioStatus,
   SyncRequest,
 } from '../core/bridge-api.ts';
-import type { Crate, Studio, Track, TrackFile, TrackSource } from '../core/ports.ts';
+import type { Antenna, Crate, Studio, Track, TrackFile, TrackSource } from '../core/ports.ts';
 import type { TrackAnalysis } from '../core/track.ts';
 import { isRemix } from '../core/wish.ts';
 import { download, downloadJson } from './download.ts';
@@ -15,7 +16,7 @@ const STATUS_SILENCE_MS = 10_000;
 const ANALYSIS_SILENCE_MS = 60_000;
 
 /** The playlists on the owner's Mac, which also serves this page. */
-export class LibrarySource implements TrackSource, Studio {
+export class LibrarySource implements TrackSource, Studio, Antenna {
   private readonly apiUrl: string;
   /** Hangs up on the song that is being read. */
   private reading = new AbortController();
@@ -60,6 +61,22 @@ export class LibrarySource implements TrackSource, Studio {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
+    });
+  }
+
+  open(): Promise<OpenBroadcast> {
+    return downloadJson(`${this.apiUrl}broadcast`, {
+      ...{ method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } },
+      silenceMs: STATUS_SILENCE_MS,
+    });
+  }
+
+  async send(code: string, number: number, piece: ArrayBuffer): Promise<void> {
+    await download(`${this.apiUrl}broadcast/${code}/${number}`, (response) => response.text(), {
+      ...{ method: 'POST', body: piece, headers: { 'Content-Type': 'application/octet-stream' } },
+      // The goodbye still has to arrive when the page is being closed.
+      keepalive: piece.byteLength === 0,
+      silenceMs: STATUS_SILENCE_MS,
     });
   }
 

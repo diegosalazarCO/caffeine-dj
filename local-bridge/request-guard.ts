@@ -20,8 +20,11 @@ export function denyReason(
   const origin = URL.parse(headers.origin ?? '');
   if (!origin || !hosts.has(origin.host.toLowerCase()))
     return { status: 403, reason: 'Origin not allowed' };
-  if (!/^application\/json(;|$)/i.test(headers['content-type'] ?? ''))
-    return { status: 415, reason: 'JSON only' };
+  // No other site can send either of the two without asking first.
+  const type = path.startsWith('/api/broadcast/')
+    ? /^application\/octet-stream$/i
+    : /^application\/json(;|$)/i;
+  if (!type.test(headers['content-type'] ?? '')) return { status: 415, reason: 'JSON only' };
   return null;
 }
 

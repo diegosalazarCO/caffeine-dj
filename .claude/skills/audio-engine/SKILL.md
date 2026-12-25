@@ -29,6 +29,7 @@ Ears (change nothing, for what moves with the sound)
 | `loop-rig.ts`, `evening.ts`, `strand.ts`, `strand-plan.ts` | The loops of the live Remixer, through a `DeckStrip` of their own into the output of the band, see below                      |
 | `master-rack.ts`, `build.ts`, `pad.ts`, `echo.ts`          | What the listener plays with                                                                                                  |
 | `ears.ts`                                                  | How strong each deck is in 32 bands, as the listener hears it with their effects                                              |
+| `recorder.ts`                                              | Records what leaves the rack, for a broadcast. It does not depend on the volume of the device                                 |
 | `params.ts`                                                | The only code that draws curves on an `AudioParam`                                                                            |
 | `effects.ts`, `worklets/`                                  | One constructor and one thin shell per kernel in `src/core/dsp/`                                                              |
 

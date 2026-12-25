@@ -3,6 +3,7 @@
   import type { Readable, Writable } from 'svelte/store';
   import { fade, fly } from 'svelte/transition';
   import { DEMO_MOODS } from '../app/demo.ts';
+  import type { Broadcast } from '../app/broadcast.ts';
   import type { Board, Player } from '../app/player.ts';
   import type { StudioWatch } from '../app/studio.ts';
   import { LOST } from '../app/view.ts';
@@ -45,10 +46,12 @@
     interrupted: Readable<boolean>;
     /** The Mac that holds the owner's music. Null in the demo. */
     studio: Pick<StudioWatch, 'subscribe' | 'download'> | null;
+    /** The way to other devices at home. Null in the demo. */
+    broadcast?: Pick<Broadcast, 'subscribe' | 'start' | 'stop'> | null;
     /** The name of the figure that was chosen, or `auto`. */
     figure: Writable<string | undefined>;
   }
-  const { session, board = null, interrupted, studio, figure }: Props = $props();
+  const { session, board = null, interrupted, studio, broadcast = null, figure }: Props = $props();
   // It lasts as long as the page.
   // svelte-ignore state_referenced_locally
   const downloads = studio && new Downloads(studio);
@@ -335,6 +338,7 @@
             {mac}
             {board}
             {downloads}
+            {broadcast}
             {queued}
             onqueue={queue}
             hasPads={!roomy}

@@ -2,10 +2,17 @@ import type { SoundCommand } from '../core/conductor/state.ts';
 import type { DeckId, Segment } from '../core/deck.ts';
 import type { LoopPlayer } from '../core/jam/ports.ts';
 import type { DeckStart, Mix } from '../core/plan.ts';
-import { SoundNotStarted, SourceUnreachable, type Mixer } from '../core/ports.ts';
+import {
+  SoundNotStarted,
+  SourceUnreachable,
+  type AnyPiece,
+  type Mixer,
+  type Recorder,
+} from '../core/ports.ts';
 import { clockReaches, clockRuns } from './clock.ts';
 import { createEngine, loadWorklets, type Engine } from './engine.ts';
 import { LoopRig } from './loop-rig.ts';
+import { recordNode } from './recorder.ts';
 
 /** Starts and stops the audio clock, and keeps the phone awake in between. */
 export interface Playback {
@@ -18,7 +25,7 @@ export interface Playback {
 const PAUSE_FADE_S = 0.05;
 
 /** The mixer you can hear. Everything it does is scheduled ahead on the audio clock. */
-export class WebMixer implements Mixer {
+export class WebMixer implements Mixer, Recorder {
   /** For the DJ who plays loops instead of songs, through the same rack. */
   readonly loops: LoopPlayer;
   private readonly ctx: BaseAudioContext;
@@ -118,6 +125,11 @@ export class WebMixer implements Mixer {
 
   hear(deck: DeckId): Float32Array | null {
     return this.engine?.ears.hear(deck) ?? null;
+  }
+
+  record(onPiece: AnyPiece): () => void {
+    if (!this.engine) throw new Error('Start the music first.');
+    return recordNode(this.engine.rack.output, onPiece);
   }
 
   lagS(): number {

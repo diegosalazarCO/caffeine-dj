@@ -366,6 +366,20 @@ Chosen for character, for their moods, and for a licence that lets us change a s
 - **Slow songs are counted double**: 34 Ghosts IV, Clay Heart, Politicold and Used. Otherwise a mix would last up to a minute.
 - **A recording of the screen can be claimed.** These songs are also sold, so YouTube may find them in a video of the demo.
 
+## Other speakers and devices
+
+The owner asked on 2026-12-24 for a simple way to send the sound to Bluetooth, AirPlay and other devices.
+
+- **The device chooses its speaker, and the settings say where.** A web page cannot do it for Web Audio on an iPhone or in
+  Safari: the AirPlay menu of a page needs an `<audio>` with a file or stream of its own. Chrome can (`setSinkId`), but
+  shows the names of the speakers only to a page that may use the microphone, and a DJ should not ask for that.
+- **Broadcast** plays the set on every device in the same Wi-Fi. The page records what it plays, the Mac turns
+  that into a live MP3, and the others open a link. A phone, a computer and most TVs can play that, and AirPlay and Cast
+  take it as well. It is a few seconds behind, so it is for other rooms and not for two speakers side by side.
+- **For this the Mac opens a port to the home network,** the only one besides Tailscale, because a TV or a guest has no
+  Tailscale. It is there only while a broadcast runs, offers nothing but the sound and its page, and only to somebody
+  with the link.
+
 ## Corrections: how it is built
 
 | The brief says                                            | We do                                                                       | Because                                                                                                                                                                               |
@@ -405,6 +419,8 @@ Chosen for character, for their moods, and for a licence that lets us change a s
   the `track-analysis` skill.
 - **The live Remixer has not been on an iPhone yet.** Several fingers at once, a locked screen, a call, heat and memory over an evening
   are open. What was measured is in the skills `audio-engine` and `conductor`.
+- **Broadcast has been tried between Chromium, Safari in the iPhone simulator and this Mac.** A real iPhone, a TV, AirPlay and
+  Cast are open.
 - **Not tested so far:** on the iPhone, playing over mobile data and from the Home Screen. Music from the Mac over
   Tailscale has played there, also with the phone locked, on 2026-12-23. That was before the DJ learned to hear a mix
   ahead.

@@ -118,6 +118,14 @@ export function createPlaybackGuard(
 - Never play the library through an `<audio>` element connected to Web Audio. In Safari, gain changes then have
   no effect on WebM Opus (276813), so the EQ and crossfader would do nothing. Fetch and `decodeAudioData`.
 
+### Speakers and other devices
+
+- The iPhone moves the sound of the page to AirPlay or Bluetooth from the box with the music, on the lock screen and in Control Center.
+  A page cannot open that menu for Web Audio: `webkitShowPlaybackTargetPicker` is reported to need an `<audio>` with a real address.
+- One page at a time plays. A second one that starts to play pauses the DJ, so the link of a broadcast is text and no link.
+- In the simulator (iOS 27.2) `MediaRecorder` gave MP4 pieces that ffmpeg reads as they come, also after a pause, on the Home Screen and
+  with the phone locked, each time at full speed.
+
 ## 4. Touch
 
 ```html
@@ -215,7 +223,7 @@ risk serving stale builds.
 2. Lock the phone mid-mix. Does it keep playing, and does the next transition happen?
 3. Take a call, come back. Does it recover?
 4. Add to Home Screen, open it twice. Sound both times?
-5. Choose AirPlay or Bluetooth while playing.
+5. Choose AirPlay or Bluetooth while playing. Tap Broadcast, open the link on another device, then lock the phone.
 6. Hold the build button for five seconds: no text selection, no menu.
 7. Play for an hour.
 8. Take a call while typing in "Find a song". Is "Tap to resume" there, and is the keyboard gone?

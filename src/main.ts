@@ -3,6 +3,7 @@
 import { mount } from 'svelte';
 import { get, writable } from 'svelte/store';
 import { Booth, HeldSource } from './app/booth.ts';
+import { Broadcast } from './app/broadcast.ts';
 import { DEMO_OPTIONS } from './app/demo.ts';
 import { Session } from './app/session.ts';
 import { STUDIO_OPTIONS, StudioWatch } from './app/studio.ts';
@@ -47,7 +48,7 @@ const publicUrl = document.querySelector<HTMLLinkElement>('link[rel=canonical]')
 const status = await findStudio(document.baseURI, publicUrl);
 clearTimeout(looking);
 target.className = target.textContent = '';
-const { session, board, studio, figure } = status ? openStudio(status) : openDemo();
+const { session, board, studio, broadcast, figure } = status ? openStudio(status) : openDemo();
 
 const lockScreen = createLockScreen({
   play: () => void session.setPaused(false),
@@ -56,7 +57,7 @@ const lockScreen = createLockScreen({
 });
 session.subscribe(({ live, paused }) => lockScreen.show(live?.track ?? null, !paused));
 
-mount(App, { target, props: { session, board, studio, interrupted, figure } });
+mount(App, { target, props: { session, board, studio, broadcast, interrupted, figure } });
 setInterval(() => {
   session.tick();
   studio?.tick();
@@ -65,7 +66,7 @@ setInterval(() => {
 function openDemo() {
   const source = new DemoSource(new URL('demo-manifest.json', document.baseURI).href);
   const session = new Session({ mixer, source }, DEMO_OPTIONS);
-  return { session, board: null, studio: null, figure: writable<string>() };
+  return { session, board: null, studio: null, broadcast: null, figure: writable<string>() };
 }
 
 function openStudio(status: StudioStatus) {
@@ -96,5 +97,7 @@ function openStudio(status: StudioStatus) {
     () => performance.now() / 1000,
   );
   studio.subscribe(({ offline }) => offline && booth.lose());
-  return { session: booth, board: booth, studio, figure };
+  const broadcast = new Broadcast(mixer, source);
+  addEventListener('pagehide', () => broadcast.stop());
+  return { session: booth, board: booth, studio, broadcast, figure };
 }

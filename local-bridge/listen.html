@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>caffeine-dj, live</title>
+    <style>
+      body {
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 16px;
+        min-height: 100vh;
+        min-height: 100dvh;
+        margin: 0;
+        background: #e9e8e0;
+        color: #12303c;
+        font:
+          500 20px/1.4 system-ui,
+          sans-serif;
+        text-align: center;
+      }
+      button {
+        min-width: 220px;
+        padding: 18px 28px;
+        border: 0;
+        border-radius: 999px;
+        background: #12303c;
+        color: #fff;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      #speakers {
+        background: none;
+        color: inherit;
+        text-decoration: underline;
+      }
+      [hidden] {
+        display: none;
+      }
+      p {
+        min-height: 1.4em;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <button id="listen">Listen</button>
+    <button id="speakers" hidden>AirPlay or Cast</button>
+    <p role="status"></p>
+    <audio x-webkit-airplay="allow"></audio>
+    <script>
+      const audio = document.querySelector('audio');
+      const listen = document.querySelector('#listen');
+      const speakers = document.querySelector('#speakers');
+      const status = document.querySelector('[role=status]');
+      const live = location.pathname + '.mp3';
+      let wanted = false;
+
+      function show(words) {
+        listen.textContent = wanted ? 'Stop' : 'Listen';
+        status.textContent = words;
+      }
+      function start() {
+        // A new address each time, or it would go on where it was stopped, minutes behind the others.
+        audio.src = live + '?' + Date.now();
+        audio.play().catch((error) => {
+          if (error.name === 'NotAllowedError') stop('');
+        });
+      }
+      function stop(words) {
+        wanted = false;
+        audio.removeAttribute('src');
+        audio.load();
+        show(words);
+      }
+      function broken() {
+        if (wanted) stop('The sound has stopped. Tap Listen to try again.');
+      }
+      listen.onclick = () => {
+        if (wanted) return stop('');
+        wanted = true;
+        show('One moment…');
+        start();
+      };
+      audio.onplaying = () => show('Live');
+      audio.onended = broken;
+      audio.onerror = broken;
+
+      // The speakers that this browser can reach by itself. AirPlay in Safari, Cast in Chrome.
+      if (audio.webkitShowPlaybackTargetPicker) {
+        audio.addEventListener('webkitplaybacktargetavailabilitychanged', (event) => {
+          speakers.hidden = event.availability !== 'available';
+        });
+        speakers.onclick = () => audio.webkitShowPlaybackTargetPicker();
+      } else if (audio.remote) {
+        audio.src = live;
+        audio.preload = 'none';
+        audio.remote.watchAvailability((found) => (speakers.hidden = !found)).catch(() => {});
+        speakers.onclick = () => audio.remote.prompt().catch(() => {});
+      }
+    </script>
+  </body>
+</html>

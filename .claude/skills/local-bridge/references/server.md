@@ -1,6 +1,6 @@
 # Server
 
-Contents: [routes](#routes) · [sending files](#sending-files) · [ranges](#ranges) · [request guard](#request-guard)
+Contents: [routes](#routes) · [broadcast](#the-broadcast) · [sending files](#sending-files) · [ranges](#ranges) · [request guard](#request-guard)
 · [names and URLs](#names-and-urls)
 
 Ran on Node 22.24 with curl and Chromium 159. Twenty-five downloads aborted midway left no open handles.
@@ -17,6 +17,8 @@ Ran on Node 22.24 with curl and Chromium 159. Twenty-five downloads aborted midw
 | `POST api/sync`               | `{ url, crate? }`. 202 started, 409 already running, 400 with a sentence to show                                                                                          |
 | `GET api/pads`                | `pack.json` of the live Remixer, or `null` with 200 when there is none that can be used, also for a moment while a new one takes its place                                |
 | `GET api/pads/:id`            | A sound of the pack as `audio/webm`, `immutable`: its id is a hash of the file, so a phone never asks again. 404 for an id that the pack does not list                    |
+| `POST api/broadcast`          | Begins a broadcast in the place of any other. 201 with `{ code, link }`, 409 with a sentence when the Mac is in no home network                                           |
+| `POST api/broadcast/:code/:n` | Piece `n` of the recording, from 0, as `application/octet-stream`. One that is already there is not taken twice. An empty one ends it. 404 when it is over                |
 | anything else, `GET`          | The built site from `dist/`                                                                                                                                               |
 
 `POST api/sync` answers before the playlist is opened. `sync.crate` in the status is null until its title is known, and
@@ -45,6 +47,19 @@ invisible frame and trick the owner into pressing the sync button.
 
 In development Vite serves the page and forwards `/api` here. The guard then sees Vite's address, so add
 `localhost:5173` to `hosts` in development only. The string form of `server.proxy` keeps the original `Host`.
+
+## The broadcast
+
+`Broadcast` pipes the pieces that a page records into ffmpeg, and its MP3 to everybody who listens. Learned on the way:
+
+- The pieces are only of use in order and complete, because only the first holds the header. Chromium sends WebM and Safari
+  fragmented MP4, and ffmpeg reads both from a pipe.
+- MP3, because a device can join it at any byte. Whoever joins gets the last 4 seconds at once, or players wait for them.
+- ffmpeg ignores `SIGTERM` while it waits for its input, and a listener that is paused never picks up the end. Either one kept
+  the studio from stopping, so `stop` uses `SIGKILL` and closes all connections after half a second.
+- Forget the listeners before the encoder is quiet. A write to an answer that has ended is an `error` that nobody hears, and Node
+  ends the whole studio.
+- While the music is paused nothing arrives, and it goes on afterwards. After 10 minutes without a piece it ends.
 
 ## Sending files
 

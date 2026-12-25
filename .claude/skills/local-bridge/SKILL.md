@@ -39,10 +39,13 @@ yt-dlp breaks whenever YouTube changes, and the usual fix is `brew upgrade yt-dl
   MP3 stay as they are. Not Ogg, the PRD's choice: Safari misreads Ogg Opus durations (WebKit bug 293310)
   and older iPhones cannot open it. Changing the container was measured not to move the audio by a single
   sample. Cover art goes beside the file as `.jpg`, because WebM cannot embed it.
-- **Server.** Plain `node:http`, no framework. Eight routes do not need one, and framework stream helpers
+- **Server.** Plain `node:http`, no framework. Ten routes do not need one, and framework stream helpers
   leaked file handles in testing when a phone hung up mid-song.
 - **Same origin.** The bridge serves the built site and the library together, so there are no CORS headers
   to get wrong. It listens on `127.0.0.1` only; Tailscale is the way in from the phone.
+- **Broadcast** (`broadcast.ts`) is the one exception: a second server on `BROADCAST_PORT`, bound to the Mac's address in the home network, there
+  only while a broadcast runs. It serves `listen.html` and the live MP3 under a random code, and 404 for everything else. Never add a route
+  of the library to it. See `references/server.md`.
 - **One sync at a time**, held by a port rather than a lock file. See `references/sync.md`.
 - **Quota.** 40,000,000,000 bytes counting everything under the library, room for the owner's goal of 5,000 songs and
   more. It counts as nearly full from 90 %. The Mac's own free disk counts too. Check before each

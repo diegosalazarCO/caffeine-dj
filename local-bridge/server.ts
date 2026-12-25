@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createBridge } from './bridge.ts';
-import { openLibrary, PORT } from './config.ts';
+import { BROADCAST_PORT, openLibrary, PORT } from './config.ts';
 import { measureAndReport, Measurer } from './measure.ts';
 import { Problem } from './problem.ts';
 import { StudioSync } from './studio-sync.ts';
@@ -23,6 +23,7 @@ await runCommand(async (signal) => {
     site,
     port: PORT,
     tailscaleHost: process.env.TS_HOST,
+    broadcastPort: BROADCAST_PORT,
     sync,
     measurer,
   });

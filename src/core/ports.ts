@@ -1,4 +1,4 @@
-import type { StudioStatus, SyncRequest } from './bridge-api.ts';
+import type { OpenBroadcast, StudioStatus, SyncRequest } from './bridge-api.ts';
 import type { SoundCommand } from './conductor/state.ts';
 import type { DeckId } from './deck.ts';
 import type { TrackProfile } from './profile.ts';
@@ -59,6 +59,26 @@ export interface Studio {
   status(): Promise<StudioStatus>;
   /** Starts a download on the Mac. Rejects with a sentence to show when the Mac refuses. */
   startSync(request: SyncRequest): Promise<void>;
+}
+
+/** Gets a recording piece by piece. Each one is only of use after all those before it. */
+export type AnyPiece = (piece: ArrayBuffer) => void;
+
+/** Records what the listener hears. */
+export interface Recorder {
+  /** Returns how to stop it. Throws before there is any sound. */
+  record(onPiece: AnyPiece): () => void;
+}
+
+/** The way from this page to other devices. */
+export interface Antenna {
+  /** Rejects with a sentence to show when it cannot begin. */
+  open(): Promise<OpenBroadcast>;
+  /**
+   * Pieces are counted from 0, so that one may be sent again. An empty one ends the broadcast. Rejects with
+   * SourceUnreachable when another try may help.
+   */
+  send(code: string, number: number, piece: ArrayBuffer): Promise<void>;
 }
 
 export interface Crate {

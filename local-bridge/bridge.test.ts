@@ -48,7 +48,9 @@ beforeEach(async () => {
   sync = new StudioSync(mac.library, measurer, mac.port - 1);
   const { port, library } = mac;
   const tailscaleHost = 'Studio.tail1.ts.net';
-  server = createBridge({ library, site, port, tailscaleHost, sync, measurer });
+  server = createBridge({
+    ...{ library, site, port, tailscaleHost, broadcastPort: 0, sync, measurer },
+  });
   server.listen(port, '127.0.0.1');
   await once(server, 'listening');
 });

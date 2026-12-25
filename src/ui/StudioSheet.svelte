@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Broadcast } from '../app/broadcast.ts';
   import type { Board } from '../app/player.ts';
   import type { StudioView } from '../app/studio.ts';
   import type { SessionView } from '../app/view.ts';
@@ -24,6 +25,7 @@
     /** The pads of the live Remixer. */
     board: Board | null;
     downloads: Downloads;
+    broadcast: Pick<Broadcast, 'subscribe' | 'start' | 'stop'> | null;
     queued: readonly string[];
     /** They are not on the main screen. */
     hasPads: boolean;
@@ -42,6 +44,7 @@
     mac,
     board,
     downloads,
+    broadcast,
     queued,
     hasPads,
     onwish,
@@ -174,6 +177,7 @@
       {figure}
       {onfigure}
       report={view.jam?.report ?? null}
+      {broadcast}
     />
   {/if}
 </Sheet>

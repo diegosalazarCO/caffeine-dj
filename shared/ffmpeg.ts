@@ -1,5 +1,5 @@
 // The one place that runs ffmpeg and ffprobe. Used by scripts/ and local-bridge/.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { programEnv } from './programs.ts';
 
 export interface Excerpt {
@@ -32,6 +32,32 @@ function run(program: 'ffmpeg' | 'ffprobe', args: string[]): { stdout: Buffer; l
 
 export function ffmpeg(args: string[]): { stdout: Buffer; log: string } {
   return run('ffmpeg', ['-nostdin', '-nostats', ...args]);
+}
+
+/**
+ * Turns a recording that is still being made into an MP3, which a device can join at any moment. It takes
+ * whatever a browser records, WebM or MP4, on its standard input.
+ */
+export function startLiveMp3(): ChildProcessWithoutNullStreams {
+  const soon = ['-fflags', 'nobuffer', '-probesize', '32768', '-analyzeduration', '0'];
+  const mp3 = ['-c:a', 'libmp3lame', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-f', 'mp3'];
+  const bare = ['-write_xing', '0', '-id3v2_version', '0', '-flush_packets', '1'];
+  return spawn(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-v',
+      'error',
+      ...soon,
+      '-i',
+      'pipe:0',
+      ...FIRST_AUDIO,
+      ...mp3,
+      ...bare,
+      'pipe:1',
+    ],
+    { env: programEnv() },
+  );
 }
 
 export interface FileFacts {

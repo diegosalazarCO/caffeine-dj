@@ -9,6 +9,9 @@ export const LIMIT_BYTES = 40_000_000_000;
 /** The server's port. */
 export const PORT = Number(process.env.PORT ?? 8765);
 
+/** Open to the home network, and only while a broadcast runs. */
+export const BROADCAST_PORT = PORT + 1;
+
 /**
  * The first of the two ports that are locks; see lock.ts. Never worked out from PORT: a studio moved to
  * another port would no longer see a sync, and both would write the cache. The tests move it.

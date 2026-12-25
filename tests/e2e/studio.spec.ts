@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { FakeMac, type RunningCommand } from '../../local-bridge/testing/fake-mac.ts';
-import { ffmpeg } from '../../shared/ffmpeg.ts';
+import { decodeMono, ffmpeg } from '../../shared/ffmpeg.ts';
 import { encodeWav } from '../../shared/wav.ts';
 import { ANALYSIS_RATE } from '../../src/core/analysis.ts';
 import { renderSong, steadyBeats, STYLES } from '../../src/core/analysis/fake-songs.ts';
@@ -90,6 +90,33 @@ test("plays the owner's songs, and mixes them without a gap", async ({ page }) =
   }).toPass({ timeout: 70_000, intervals: [250] });
   expect(Math.min(...peaks)).toBeGreaterThan(0.05);
   expect(problems).toEqual([]);
+});
+
+test('lets another device hear what this page plays', async ({ page }) => {
+  await page.goto(studio);
+  await page.getByRole('button', { name: /Start Set/ }).click();
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await page.getByRole('button', { name: /^(Moods|Songs)$/ }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByText('Settings', { exact: true }).click();
+  await sheet.getByRole('button', { name: 'Broadcast' }).click();
+  const link = await sheet.getByText(/^http:/).innerText();
+
+  const live = (await fetch(`${link}.mp3`)).body!.getReader();
+  const heard: Uint8Array[] = [];
+  // Six seconds, at 24 KB each.
+  for (let bytes = 0; bytes < 144_000; bytes += heard.at(-1)!.length)
+    heard.push((await live.read()).value!);
+  const file = test.info().outputPath('heard.mp3');
+  writeFileSync(file, Buffer.concat(heard));
+  const samples = decodeMono(file, 8000);
+  const loudest = (fromS: number) =>
+    samples.slice(fromS * 8000, (fromS + 1) * 8000).reduce((a, b) => Math.max(a, Math.abs(b)), 0);
+  for (const second of [2, 3, 4]) expect(loudest(second)).toBeGreaterThan(0.1);
+
+  await sheet.getByRole('button', { name: 'Stop' }).click();
+  await expect(sheet.getByRole('button', { name: 'Broadcast' })).toBeVisible();
+  await expect(fetch(link)).rejects.toThrow();
 });
 
 test('remembers the figure behind the player when the page is opened again', async ({ page }) => {

@@ -23,6 +23,14 @@ it.each([
   ['a form', 'POST', { ...local, ...json, 'content-type': 'text/plain' }, 415],
 ])('%s', (_name, method, headers, expected) => expect(status(method, headers)).toBe(expected));
 
+it('takes the pieces of a broadcast, and nothing else that is not JSON', () => {
+  const piece = { ...local, ...json, 'content-type': 'application/octet-stream' };
+  expect(status('POST', piece, '/api/broadcast/abc')).toBe('passes');
+  expect(status('POST', { ...local, ...json }, '/api/broadcast')).toBe('passes');
+  expect(status('POST', piece, '/api/sync')).toBe(415);
+  expect(status('POST', { ...piece, origin: 'https://evil.test' }, '/api/broadcast/abc')).toBe(403);
+});
+
 it('lets a link on another site open the page, but not the API', () => {
   const link = { ...local, 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' };
   expect(status('GET', link, '/')).toBe('passes');
