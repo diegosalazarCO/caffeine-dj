@@ -53,7 +53,7 @@
     display: flex;
     align-items: center;
     gap: 16px;
-    border-top: 1.5px solid var(--ink);
+    border-top: 1.5px solid var(--rule);
   }
   button {
     flex: 1;

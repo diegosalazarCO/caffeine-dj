@@ -47,10 +47,6 @@
 
 <style>
   .sheet {
-    /* Nothing is quieter than ink here: on the blue it has a contrast of 5.2, and grey only 2.1. */
-    --quiet: var(--ink);
-    --line: var(--ink);
-    --on-line: var(--page);
     box-sizing: border-box;
     height: 100%;
     overflow-y: auto;
@@ -66,7 +62,7 @@
     justify-content: space-between;
     align-items: center;
     padding: 8px 0;
-    background: var(--blue);
+    background: var(--sheet);
   }
   button {
     padding-left: 24px;

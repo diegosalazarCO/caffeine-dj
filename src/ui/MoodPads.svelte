@@ -132,6 +132,7 @@
     display: none;
     border-radius: 8px;
     background: var(--blank);
+    box-shadow: inset 0 0 0 1.5px var(--rule);
   }
   /* As large as two pads, because it is not one more mood: it decides what all of them are made of. */
   .section {

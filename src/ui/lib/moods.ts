@@ -4,28 +4,35 @@ import { MOODS, type Mood } from '../../core/mood.ts';
 
 export interface Tile {
   readonly label: string;
+  /** For CSS. The colours themselves are in `palette.css`, each under the name `--tile-…`. */
   readonly colour: string;
-  /** Too dark for ink, so the words on it have the colour of the page. */
-  readonly dark?: true;
+  /** Lit by the listener and not by a genre: the colour of words, with the page for the words on it. */
+  readonly inverse?: true;
 }
 
-/** One family of flat colours. The browser tests measure that the words on each can be read. */
+/** The pad with this name in `palette.css`. */
+export const tileOf = (label: string, name: string): Tile => ({
+  label,
+  colour: `var(--tile-${name})`,
+});
+
+/** One family of flat colours. The words on every one of them have the same colour, `--on-tile`. */
 export const TILES: Record<Mood, Tile> = {
-  hacker: { label: 'Hacker', colour: '#26b05e' },
-  underground: { label: 'Underground', colour: '#5b3563', dark: true },
-  heavy: { label: 'Heavy', colour: '#f2604a' },
-  training: { label: 'Training', colour: '#ff9436' },
-  party: { label: 'Party', colour: '#f583ba' },
-  sunny: { label: 'Sunny', colour: '#ffcf3a' },
-  indie: { label: 'Indie', colour: '#8a4b2f', dark: true },
-  melancholic: { label: 'Melancholic', colour: '#8ea4c8' },
-  late: { label: 'Late Night', colour: '#2b4192', dark: true },
-  chill: { label: 'Chill', colour: '#8fd6c8' },
+  hacker: tileOf('Hacker', 'hacker'),
+  underground: tileOf('Underground', 'underground'),
+  heavy: tileOf('Heavy', 'heavy'),
+  training: tileOf('Training', 'training'),
+  party: tileOf('Party', 'party'),
+  sunny: tileOf('Sunny', 'sunny'),
+  indie: tileOf('Indie', 'indie'),
+  melancholic: tileOf('Melancholic', 'melancholic'),
+  late: tileOf('Late Night', 'late'),
+  chill: tileOf('Chill', 'chill'),
 };
 
-export const SECTION_TILE: Tile = { label: SECTION.label, colour: '#b5213c', dark: true };
+export const SECTION_TILE: Tile = tileOf(SECTION.label, 'latina');
 
-export const REMIXER_TILE: Tile = { label: 'Remixer', colour: '#0f5c5c', dark: true };
+export const REMIXER_TILE: Tile = tileOf('Remixer', 'remixer');
 
 /** What is chosen, for where the tiles themselves have no room. */
 export function chosenTiles({ section, wish }: Pick<SessionView, 'section' | 'wish'>): Tile[] {

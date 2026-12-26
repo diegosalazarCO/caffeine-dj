@@ -42,7 +42,7 @@ export interface PadLook {
 /** The colour runs through a pad in so many steps. */
 const STEPS = 4;
 /** Of a button that was pressed, as on Hold to Build. */
-const INK: Tile = { label: '', colour: 'var(--ink)', dark: true };
+const INK: Tile = { label: '', colour: 'var(--ink)', inverse: true };
 
 const PLAIN: Omit<PadLook, 'name' | 'spoken'> = {
   ...{ word: '', ground: 'blank', tile: null, lit: 0, count: null },

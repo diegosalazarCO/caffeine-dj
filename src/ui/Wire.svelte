@@ -45,7 +45,7 @@
   svg {
     display: block;
     fill: none;
-    stroke: var(--blue);
+    stroke: var(--cable);
     stroke-width: 1.5;
   }
   .heard {

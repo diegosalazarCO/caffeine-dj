@@ -67,5 +67,6 @@
     height: calc(clamp(0, var(--columns) * var(--rows) - var(--i), 1) * var(--high));
     border-radius: 8px;
     background: var(--blank);
+    box-shadow: inset 0 0 0 1.5px var(--rule);
   }
 </style>

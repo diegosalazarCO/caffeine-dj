@@ -206,7 +206,7 @@
     margin-top: 4px;
   }
   .field::placeholder {
-    color: #4c636e;
+    color: var(--quiet);
     opacity: 1;
   }
   .field::-webkit-search-cancel-button {

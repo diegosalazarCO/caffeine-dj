@@ -40,7 +40,6 @@
     --unit: calc(var(--plug, 104px) / 104);
     /* The gap and the length of the metal: how far the plug goes to be all the way in. */
     --travel: calc(136 * var(--unit));
-    --cable: var(--blue);
     display: flex;
     align-items: center;
     width: 100%;
@@ -48,8 +47,8 @@
     outline: none;
   }
   button:disabled {
-    --cable: var(--pale);
-    color: var(--quiet);
+    --cable: var(--cable-dim);
+    --on-cable: var(--quiet);
     cursor: default;
   }
   .everywhere::after {
@@ -89,12 +88,13 @@
     padding: 0 calc(24 * var(--unit));
     border-radius: 12px 4px 4px 12px;
     background: var(--cable);
+    color: var(--on-cable);
     font-size: calc(34 * var(--unit));
     font-weight: 700;
     letter-spacing: -0.02em;
   }
   button:focus-visible .grip {
-    outline: 3px solid var(--ink);
+    outline: 3px solid var(--on-cable);
     outline-offset: -8px;
   }
   svg {

@@ -318,8 +318,8 @@ test.describe('the leg behind the page', () => {
       const { data } = context.getImageData(0, 0, image.width, image.height);
       let [left, right, top, bottom, count] = [Infinity, 0, Infinity, 0, 0];
       for (let i = 0; i < data.length; i += 4) {
-        // The page is light and warm, and the ink has little red.
-        if (data[i] > 120) continue;
+        // The page is dark, and the cables are orange, which is mostly red: the page and the cable of palette.css.
+        if (data[i] < 120) continue;
         const [x, y] = [(i / 4) % image.width, Math.floor(i / 4 / image.width)];
         left = Math.min(left, x);
         right = Math.max(right, x + 1);

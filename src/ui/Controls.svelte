@@ -190,7 +190,7 @@
   .mix svg {
     height: 36px;
     margin-left: -1px;
-    fill: var(--blue);
+    fill: var(--cable);
   }
   .mix:active span {
     background: var(--ink);
@@ -201,11 +201,11 @@
   }
   .mix:disabled span,
   .build[aria-disabled='true'] {
-    background: var(--pale);
+    background: var(--cable-dim);
     color: var(--quiet);
   }
   .mix:disabled svg {
-    fill: var(--pale);
+    fill: var(--cable-dim);
   }
   .mix:disabled,
   .build[aria-disabled='true'] {

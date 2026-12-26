@@ -6,16 +6,20 @@ description: The caffeine-dj interface and how it behaves on a phone - XY pad, t
 # Interface and phone behaviour
 
 The person holding this has never used DJ gear. Everything they press should sound intentional, and
-nothing should need explaining. Light, calm, one thumb.
+nothing should need explaining. Dark, calm, one thumb.
 
 ## Screen
 
 Full height (`100dvh`), no scrolling, safe-area padding.
 
-The look is the owner's ("The look" in `docs/decisions.md`): one flat blue, `#009FD4`, on a warm off-white
-page, `#E9E8E0`, with much empty space. A leg and foot made of audio cables moves behind the whole page.
-It is one component of its own and nothing else depends on it. The blue has a contrast of
-only 2.5 on the page. Use it for shapes and large graphics; text needs ink at 4.5, controls 3.
+The look is the owner's ("The look" in `docs/decisions.md`): one flat orange, `#F7931A`, on a page that is nearly
+black, `#0F1115`, with much empty space. A leg and foot made of audio cables moves behind the whole page.
+It is one component of its own and nothing else depends on it.
+
+Every colour has one name in `src/ui/palette.css`, and no colour is written anywhere else. `--cable` is the orange,
+`--on-cable` the words on it, `--ink` and `--quiet` the words on `--page` and on `--sheet`, the drawer. White on the orange
+has only 2.3, so words on a solid button are dark. `palette.test.ts` measures every pair, and that `index.html`, the manifest
+and the icon agree with the file. Text needs 4.5, controls 3. To try another palette, change that file and run the test.
 
 - **Before the first tap**: the moods and Start Set (`StartBay.svelte`), in the demo and in the studio. Start Set unlocks the sound.
 - **Left and right**: the current song on the left, the next one on the right, on a phone too. Each with title,
@@ -115,7 +119,7 @@ chooses one that stays. The work is in `src/ui/leg/`:
   bottom (`sparesWords` of the design, `hintsBelow` of the pad).
 - Anything new on the page is in front of the leg. Words need the class `clear` (`page.css`), around which the cables fade
   out. Only the words in the corner have a box instead, because in a low room they lie on the cables of the pad too.
-  A drawing in the same blue needs a rim in `--rim`: `.space` in `Wire.svelte` and `Pad.svelte`, or the filter in
+  A drawing in the same orange needs a rim in `--rim`: `.space` in `Wire.svelte` and `Pad.svelte`, or the filter in
   `Joint.svelte`.
 
 ## The pad
@@ -166,9 +170,11 @@ moods, left-out playlists, Latina and the figure included (`src/platform/setting
 The listener picks moods, and the app mixes from everything there is. Playlists only bring songs in.
 
 - **Moods** (`MoodPads.svelte`): a grid of tiles like the pads of a Launchpad, the one place with more colours.
-  `src/ui/lib/moods.ts` holds the name and colour of each. All are in full colour while everything plays; once
-  some are chosen, those keep it and get a plug, heavier letters and a cable, and the others turn pale. State is
-  never colour alone. A browser test measures that every tile can be read in every state.
+  `src/ui/lib/moods.ts` holds the name of each, and `palette.css` its colour, as `--tile-…`: the slates, browns and sand of
+  the owner's picture, with white words on every one. Two slates differ by a shade only, so a pad is known by its name. All
+  are in full colour while everything plays; once some are chosen, those keep it and get a plug, heavier letters, a cable and an
+  orange line below, and the others turn dark, with grey words and an edge in their own colour. A pad with nothing behind it is
+  hollow. State is never colour alone. A browser test measures that every tile can be read in every state.
 - The place around the pads gives them `--across` and `--down`, and the size follows from the number of tiles, not from
   any text. So nothing moves while songs arrive, and 6 to 12 tiles fit: three columns on a phone held upright, two
   rows elsewhere, one row on the main screen. Blank pads fill the last row. The font is 15% of a tile, at which "Underground"
@@ -217,7 +223,7 @@ Before the start `JamStart.svelte` shows the genres and the same card with what 
 
 - `src/ui/lib/board.ts` says what each pad and the card show, in words, colours and numbers. The components only draw it, so look there first.
 - **A pad wears the colour of the genre its loop comes from,** so a guest of another genre has its own. One of the genre that plays has
-  the same, and then its pad shows the title of its song in place of the genre. Grey means silent. The small word says the state: the song, `add`,
+  the same, and then its pad shows the title of its song in place of the genre. Hollow means silent. The small word says the state: the song, `add`,
   `out`, `loading`, `none fits`, or `in 3 bars` for a part that comes, up to its last 4 beats. Never colour alone.
 - **It counts the beats:** 4 3 2 1, while the colour runs in from the left, one step for each beat, and is full when the sound is there.
 - **A jack plug marks what the listener did.** It goes when their loop had to go and the DJ plays its own one there, or nothing. The narrower the pad, the less of it shows, so that it never lies on a word.

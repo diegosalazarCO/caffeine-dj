@@ -205,13 +205,13 @@
     position: absolute;
     overflow: visible;
     fill: none;
-    stroke: var(--blue);
+    stroke: var(--cable);
   }
   .ends {
     stroke-width: 5;
   }
   circle {
-    fill: var(--blue);
+    fill: var(--cable);
     stroke: none;
   }
   /* Keeps the figure away from the cables and the handle that stand in front of it. */
@@ -223,7 +223,7 @@
   }
   .ring {
     fill: none;
-    stroke: var(--blue);
+    stroke: var(--cable);
     stroke-width: 3;
     opacity: 0;
   }
