@@ -114,7 +114,7 @@ share one strip into `drummer.output`, so the pad, Build, the limiter and the ea
   fades out just before its first beat.
 - **Native loop points, rate 1.** A beat is a whole number of frames, and a start gets 1/4096 of a frame more, or rounding would begin it one frame early.
   Over ten minutes with three changes of tempo all 1152 beats were on their frame.
-- **An edge ends on the line:** 5 ms for most layers, 8 for a kick, 12 for bass, 30 for a voice. A riff or a voice before another voice leaves earlier, where the pickup of that voice begins (`goneFor`). With 5 ms a kick that a tap took out while it rang clicked at 4.4e-4. The old sound is silent when the new one is at full level.
+- **An edge ends on the line:** 5 ms for most layers, 8 for a kick, 12 for bass, 30 for a voice. A riff or a voice before another voice leaves earlier, where the pickup of that voice begins (`goneFor`). The same voice in its next round begins over its own last word, if that takes half a second at most (`mayFinish`). With 5 ms a kick that a tap took out while it rang clicked at 4.4e-4. The old sound is silent when the new one is at full level.
 - **What is less than 20 ms away is late.** It starts in the middle, in phase with the others, and counts in `report.late`.
 - **Chromium decodes Opus in WebM 24 frames short and 24 frames early,** Safari's engine does not. Each file has 0.1 s on both sides for that. A decoded loop has to hold
   `lead + beats`, and nothing may rely on the frames after it.

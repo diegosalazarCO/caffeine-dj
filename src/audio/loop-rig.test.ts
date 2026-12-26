@@ -224,6 +224,34 @@ it('ends a riff that the new score leaves out where the pickup of its voice begi
   expect(sources[0]!.stopS * SAMPLE_RATE - SAMPLE_RATE).toBeCloseTo(6 * BEAT + 1440, 2);
 });
 
+it.each([
+  ['sung', 'lets a voice say its last word also when its next round is told later', 9600 + 4800],
+  ['other', 'ends a voice where the pickup of another one begins that is told later', 1440 - 9600],
+])('%s: %s', async (next, _, endFrame) => {
+  const { rig, at } = openRig();
+  const edges = { once: true, lead: 4800 + 9600, tail: 4800 + 9600 };
+  const sounds = ['sung', 'other'].map((id) => ({ ...loop(id), ...edges }));
+  await Promise.all(sounds.map((sound) => rig.load(sound, fileOf(sound))));
+  rig.play(score([{ ...clip('voice', 'sung'), to: 8 }]));
+  at(7);
+  rig.play(score([{ ...clip('voice', next, 8), to: 16 }], 8));
+  expect(sources[0]!.stopS * SAMPLE_RATE - SAMPLE_RATE - 8 * BEAT).toBeCloseTo(endFrame, 2);
+});
+
+it('goes by the end that a voice has now, and not by the one that was planned first', async () => {
+  const { rig, at } = openRig();
+  const sung = { ...loop('sung'), once: true, lead: 4800 + 2 * BEAT, tail: 4800 + 2 * BEAT };
+  await rig.load(sung, fileOf(sung));
+  const first = clip('voice', 'sung');
+  // It is told to stop early, then to finish, and then to sing once more.
+  rig.play(score([{ ...first, to: 6 }]));
+  at(1);
+  rig.play(score([{ ...first, to: 8 }]));
+  at(4);
+  rig.play(score([{ ...clip('voice', 'sung', 8), to: 16 }], 8));
+  expect(sources[0]!.stopS * SAMPLE_RATE - SAMPLE_RATE).toBeCloseTo(6 * BEAT + 1440, 2);
+});
+
 it('counts once what is not there or comes too late, and plays it as soon as it can', async () => {
   const { rig, at } = openRig();
   await rig.load(loop('a'), fileOf(loop('a')));

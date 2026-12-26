@@ -68,6 +68,8 @@ const BLOCK_FRAMES = 128;
 const SILENT_FRAMES = 4800;
 /** A singer does not begin at once. */
 const BREATH_FRAMES = 2400;
+/** 30 ms, as in `edges()` of the tool that cuts the loops. */
+const CUT_FRAMES = 1440;
 const DRUM_S = 0.25;
 
 /** The whole file: lead, beats and tail. */
@@ -81,6 +83,10 @@ export function samplesOf(sound: MadeSound): Samples[] {
     // Between the pickup or the ending and the silence around it.
     const inside = Math.min(i, lead + frames + tail - 1 - i) - SILENT_FRAMES;
     const isBody = i >= lead && i < lead + frames;
+    // Without an ending the Mac fades the last beat, or the file itself would click. In steps, so that sums of noise stay exact.
+    const left = lead + frames - 1 - i;
+    if (tail === SILENT_FRAMES && isBody && left < CUT_FRAMES)
+      return (x * Math.floor((4096 * left) / CUT_FRAMES)) / 4096;
     return isBody ? x : x * smoothStep(0, BREATH_FRAMES, inside);
   });
   return Array.from({ length: channels }, () => side);

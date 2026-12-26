@@ -15,7 +15,14 @@ import { touchOf } from '../core/touches.ts';
 import { clockReaches } from './clock.ts';
 import type { DeckStrip } from './deck-strip.ts';
 import type { Pad } from './pad.ts';
-import { EDGE_FRAMES, goneFor, nameOf, strandsOf, type StrandPlan } from './strand-plan.ts';
+import {
+  EDGE_FRAMES,
+  goneFor,
+  mayFinish,
+  nameOf,
+  strandsOf,
+  type StrandPlan,
+} from './strand-plan.ts';
 import { LEAD_FRAMES, Strand } from './strand.ts';
 
 /** A sound that is decoded, or on its way there. */
@@ -129,8 +136,10 @@ export class Evening {
       if (going.has(strand)) continue;
       this.cut(strand, lineFrame, nowFrame);
       // A riff plays up to its line, and the last word of a voice that is over even longer.
-      if (voice && liesOver(strand.plan.layer) && strand.endFrame > goneFor(voice))
-        strand.endAt(goneFor(voice), nowFrame);
+      const { plan, endFrame } = strand;
+      // Its end can have moved since it was planned.
+      const isInTheWay = voice && liesOver(plan.layer) && !mayFinish({ ...plan, endFrame }, voice);
+      if (isInTheWay && endFrame > goneFor(voice)) strand.endAt(goneFor(voice), nowFrame);
     }
     const started = fresh.map((plan) => this.start(plan, held.get(plan.sound)!.buffer!, nowFrame));
     this.strands = [

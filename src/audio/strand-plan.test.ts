@@ -16,6 +16,20 @@ const SOUNDS: Readonly<Record<string, Sound>> = {
     ...{ id: 'sung', room: 'fast', beats: 32, channels: 1, once: true },
     ...{ lead: 4800 + BEAT, tail: 4800 + 2 * BEAT },
   },
+  // It is heard a quarter of a second before its line, and rings on for as long.
+  short: {
+    ...{ id: 'short', room: 'fast', beats: 32, channels: 1, once: true },
+    ...{ lead: 4800 + 12_000, tail: 4800 + 12_000 },
+  },
+  other: {
+    id: 'other',
+    room: 'fast',
+    beats: 32,
+    lead: 4800 + BEAT,
+    tail: 4800,
+    channels: 1,
+    once: true,
+  },
 };
 const clip = (layer: Layer, sound: string, from: Beat, to: Beat | null, anchor = from): Clip => ({
   ...{ layer, sound, from, to, anchor },
@@ -47,15 +61,34 @@ describe('strandsOf', () => {
     expect(bass).toMatchObject({ lineFrame: at(24), readFrame: 4800 + 24 * BEAT });
   });
 
-  it('starts each pass of a voice for itself, with its pickup, and lets only the last one end', () => {
+  it('starts each pass of a voice for itself, with its pickup, and lets the last one end', () => {
     const [first, second, ...rest] = plan([clip('voice', 'sung', 0, 64)]);
     expect(rest).toEqual([]);
     expect(first).toMatchObject({ lineFrame: at(0), readFrame: 4800 + BEAT, loop: null });
     expect(first!.earlyFrames).toBe(4800 + BEAT);
-    // The next pickup is heard a beat before its line, and there the last word makes room for it.
+    // The next pickup is heard a beat before its line.
     expect(second!.heardFrame).toBe(at(31));
-    expect(first!.endFrame).toBe(at(31) + EDGE_FRAMES.voice);
     expect(second!.endFrame).toBe(at(64) + 4800 + 2 * BEAT);
+  });
+
+  it('lets a voice say its last word while its next round begins, but not a whole line', () => {
+    const [word, next] = plan([clip('voice', 'short', 0, 64)]);
+    expect(next!.heardFrame).toBe(at(32) - 12_000);
+    expect(word!.endFrame).toBe(at(32) + 4800 + 12_000);
+    // Three beats of both at once are no last word.
+    const [line] = plan([clip('voice', 'sung', 0, 64)]);
+    expect(line!.endFrame).toBe(at(31) + EDGE_FRAMES.voice);
+    // Nor is there a last word where it is cut short and begins again.
+    const [cut] = plan([clip('voice', 'short', 0, 16), clip('voice', 'short', 16, 48)]);
+    expect(cut!.endFrame).toBe(at(16) - 12_000 + EDGE_FRAMES.voice);
+  });
+
+  it('ends a voice where the pickup of another one begins', () => {
+    const [first, other] = plan([clip('voice', 'sung', 0, 32), clip('voice', 'sung', 40, 72)]);
+    expect(first!.endFrame).toBe(at(32) + 4800 + 2 * BEAT);
+    const [cut] = plan([clip('voice', 'sung', 0, 32), clip('voice', 'other', 32, 64)]);
+    expect(cut!.endFrame).toBe(at(31) + EDGE_FRAMES.voice);
+    expect(other!.heardFrame).toBe(at(39));
   });
 
   it('ends a riff where the pickup of the next voice begins', () => {

@@ -29,7 +29,7 @@ changes, a `Score`: which sound of which layer goes from which beat to which. `s
 They are filters and not chances: a stack that breaks one is never among the options (`stacks.ts`).
 
 1. One loop in each layer. A loop that joins in bar 5 of a phrase plays its own bar 5, or its own bar 1 if it has 4 bars.
-2. Riff and voice never sound together: a riff leaves where the pickup of the next voice begins. Only the last word of a voice may ring on over a riff. A voice has at most 16 bars, and then rests for at least 8.
+2. Riff and voice never sound together: a riff leaves where the pickup of the next voice begins. Only the last word of a voice may ring on over a riff, and over the pickup of the same voice when it sings a second round (`mayFinish` in `strand-plan.ts`): a cut word is worse. Where ending and pickup lie over each other for more than half a second, whole lines would be sung at once, so there the first round leaves. A voice has at most 16 bars, and then rests for at least 8.
 3. The percussion never sounds with the snare or the hats of its own song, because it already contains them. Riff and band are never from the same bars.
 4. The same stack lasts 8 bars at most, and on a line two layers change at most: more at once sounds like another song.
    Exempt are a drop or a cut, the way into another variation up to its own bed, and the hinge.
@@ -53,6 +53,9 @@ Each choice is a draw with chances, multiplied by a temper that is drawn once fo
   it is away, and turning back counts 0.35. A tempo is not entered for the last variation of a style, because it would be gone at once.
 - **Next hand** (`hand.ts`): a base first. Every song that the style has in this tempo is the base once before one is it again. Then the kick, snare and hats of one
   song, rather of the base itself, the percussion of another one, the voice and the riff of the base where they fit, and at most one guest. That makes 2 to 4 songs.
+  People know a song by its singer, so of the beds of the base those that its own voice fits come first three times as often (`OWN_VOICE`), and over a bed for which
+  there is a voice that was sung over these very bars, the DJ takes no other (`voicesOver` in `arrange.ts`). Only in a turn the voice of one
+  variation sounds over the bed of the other, a guest goes on after it, and what the listener taps in is always heard.
   A guest never joins the base's own voice, because the card names one song for each part. One guest in five may be of a near genre, and more where only those fit.
   Loops of the last three nights are rare, and so are those of tonight: the more often and the shorter ago, the rarer, over eight variations.
 - **Phrases** (`arrange.ts`): groove, sing, thin, break, and after each break a peak. In a break kick and bass leave first. Endings: a gap in the drums,
@@ -106,7 +109,8 @@ A live tap throws away what was planned from its line on, and plans anew around 
 - One tap must not undo another that is not heard yet: `withoutLosses` looks at the very line on which that one was due, and asks again if it is not there.
 - `canBringIn` says whether a tap would do anything. The pads ask it, so a pad that says "none fits" and the DJ can never disagree.
 - A tap whose loops are not decoded yet waits in `state.waiting` and counts later. A second tap on that pad takes it back. The pad says `loading`.
-- Taking out the last layer is allowed: up to 4 bars of silence, then the drums come back.
+- Taking out the last layer is allowed: up to 4 bars of silence, then the drums come back. A voice or a riff that the next phrase would bring into that silence
+  waits until they are back and comes in over them, in bar 5 of that phrase at the earliest: alone it would play on without the drums.
 
 ## Contract
 

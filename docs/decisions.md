@@ -331,6 +331,24 @@ splitting of layers that can be had, and "a wider range of tempos, so it could g
 - **The DJ does not go back to the genre before the last one** while another near one is free. With more genres near each other, two of them could take turns for half
   an hour. Of genres that are locked in, each has its turn anyway.
 - **800 bars between two hard cuts instead of 700,** because at 156 BPM four of them would fit into an hour.
+- **Loops of loud songs come from their clearest bars.** The owner listened on 2026-12-25 and found the layers of Metal poor "until leads enter in or voice", and
+  those of Rave and Electronic much better. Three things were behind it. Most of what Rave plays was never split, because it is put together from GarageBand's loops.
+  The bars that repeat most steadily were chosen, and in metal these are walls of guitar under cymbals and a voice, where the split takes the most away: known guitars
+  came out of the clearest bars of the same songs at 16.0 dB instead of 10.1. And the levels of each song were pushed to those of its genre by up to 6 dB. Now rock, metal and
+  metalcore take the bars in which a line can be followed, beats whose cymbals do not hiss through, and keep the balance of their own song.
+- **In rock, metal and metalcore, voices are the first verse and the first chorus, from the first word.** Before, it was what repeats most exactly, often the
+  last chorus, and it was sung over any bars of its song that did not rub. The owner heard that in Vermilion: "voice is not really the first part of the song",
+  and it "doesn't match too much on the verses it plays". Now a voice of these genres is sung over its own bars, or over others of its song in which all bars
+  but one at most have the same chords. The owner likes the other genres as they are, so there the choice of the bars stays, and a singer may also sing over
+  other bars of the own song on the terms of a guest from another one. With the strict rule alone, the songs that can sing over their own band fell from 26 to
+  18 in Tropical and from 15 to 8 in Vallenato.
+- **A voice may finish its last word while it begins again,** because a cut word is worse than two takes of a singer. But only for half a second: some pickups
+  are three beats long, and in Reggaeton and Dembow whole lines were sung at once for up to two seconds.
+- **A beat of a loud song needs highs.** The search for beats whose cymbals do not hiss first chose breaks on toms: Spit It Out lost 23 dB of its highs, and Chop Suey! had
+  no hats at all. Now a beat has to be within 4 dB of what is usual in its song.
+- **No song is stretched by more than one and a half semitones beyond its new speed.** A faster song is higher by itself. Faint was made 3 % faster and two semitones lower at the
+  same time, and its guitars wavered. Such a song now takes a key near that of its speed, and has fewer guests. Over 40 songs this is the smallest gain of the three:
+  what changed most is which bars are cut and how they are levelled. The error of the highs against the split layer fell from 1.63 to 0.60 dB, and the tone came nearer in all 40.
 - **The new pack has a folder of its own, `.pads-3`,** because every loop names its tempo now and an older app cannot read that. So the app from before goes on with
   its own loops until the owner starts the new one.
 - **Fourteen genres lie in 4 by 4, 5 by 3 or 7 by 2.** Under 340 px of width they go behind the button, because five names do not fit in a row. Salsa keeps its

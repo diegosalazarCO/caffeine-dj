@@ -4,7 +4,7 @@ import { chapterAt, endOf, phraseAt, phrasesOf } from './course.ts';
 import { FakeEvening } from './fake-evening.ts';
 import { goUpTo, momentOf, SlowEvening } from './fake-moments.ts';
 import { fakePack } from './fake-pack.ts';
-import { soundsOf } from './hand.ts';
+import { fitsOver, soundsOf } from './hand.ts';
 import { nextVariation } from './jam.ts';
 import { ROOMS, STYLES, type RoomId, type StyleId } from './loops.ts';
 
@@ -149,5 +149,46 @@ describe('the phrase at a beat', () => {
     expect(chapters.length).toBeGreaterThan(25);
     phraseAt({ ...state, chapters }, state.writtenTo - 1);
     expect(looks).toBeLessThan(6);
+  });
+});
+
+describe('the voice over a bed', () => {
+  const nights = STYLES.flatMap((style) => [1, 2, 3].map((seed) => played(seed, [style], 1800)));
+  const phrasesOfAll = nights.flatMap(({ state }) =>
+    state.chapters.slice(0, -1).flatMap(({ hand, way, phrases }) =>
+      phrases.map((phrase, i) => ({
+        ...{ state, hand, way, i, phrase },
+        before: state.lines.findLast(({ from }) => from < phrase.from),
+        lines: state.lines.filter(({ from }) => from >= phrase.from && from < endOf(phrase)),
+      })),
+    ),
+  );
+
+  it('is the one that was sung over these very bars, if there is one in the hand', () => {
+    let count = 0;
+    for (const { hand, way, i, lines } of phrasesOfAll) {
+      // In a turn the voice of one variation sounds over the band of the other, and a guest goes on after it.
+      if (i === 0 || (i === 1 && way === 'guest')) continue;
+      for (const { bed, stack } of lines) {
+        const own = hand.voice.filter((id) => pack.loops.get(id)!.bed === bed);
+        if (!own.length || !stack.voice) continue;
+        expect(own).toContain(stack.voice);
+        count++;
+      }
+    }
+    expect(count).toBeGreaterThan(100);
+  });
+
+  it('goes on as a guest when the new band comes, also where that has a voice of its own', () => {
+    const next = phrasesOfAll.filter(({ i, way }) => i === 1 && way === 'guest');
+    const cases = next.flatMap(({ hand, before, lines }) => {
+      const guest = before?.stack.voice;
+      const { bed, stack } = lines[0]!;
+      const own = hand.voice.filter((id) => pack.loops.get(id)!.bed === bed);
+      if (!guest || !hand.voice.includes(guest) || !fitsOver(pack, guest, bed)) return [];
+      return own.length && !own.includes(guest) ? [stack.voice === guest] : [];
+    });
+    expect(cases.length).toBeGreaterThan(3);
+    expect(cases.filter(Boolean).length / cases.length).toBeGreaterThan(0.6);
   });
 });

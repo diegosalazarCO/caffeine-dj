@@ -12,6 +12,7 @@ import {
   loopsIn,
   loopsOf,
   mateOf,
+  isSungByItself,
   ownLeads,
   songOf,
   songsIn,
@@ -96,7 +97,10 @@ function withSong(deal: Deal, hand: Hand, part: Part, song: string, random: Rand
     }
     case 'bed': {
       const base = basesOf(pack, deal).find(({ songId }) => songId === song);
-      const [first, second = first] = base ? bedsAtHand(deal, base) : [];
+      const isSung = (bed: string) => Number(isSungByItself(deal, bed));
+      const [first, second = first] = (base ? bedsAtHand(deal, base) : []).toSorted(
+        (a, b) => isSung(b) - isSung(a),
+      );
       if (!first || !second) return null;
       const beds = [first, second] as const;
       const leads = (layer: 'voice' | 'riff') => leadsOver(deal, beds, layer, hand[layer], random);

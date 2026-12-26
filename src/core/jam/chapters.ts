@@ -6,6 +6,7 @@ import { choiceOf } from './hand.ts';
 import { diceFor, draw, drawLength, steadyDiceFor, temperOf, type Random } from './journey.ts';
 import {
   BAR_BEATS,
+  liesOver,
   LOOP_BEATS,
   type Effect,
   type Home,
@@ -15,7 +16,18 @@ import {
 } from './loops.ts';
 import { canOpen, dealNext } from './next.ts';
 import { frameOf, type Beat, type Clip } from './score.ts';
-import { BACK, HALF_BEATS, heldIn, isSilent, settle, spareDrums, type Scene } from './stacks.ts';
+import {
+  BACK,
+  HALF_BEATS,
+  heldIn,
+  isSilent,
+  layersIn,
+  NOTHING,
+  settle,
+  spareDrums,
+  stackBefore,
+  type Scene,
+} from './stacks.ts';
 import type { Chapter, Hold, JamState, Line, NextChapter, Phrase, Way } from './state.ts';
 import { drawHinge, drawTurn, guestOver, HINGE_BEATS } from './ways.ts';
 
@@ -98,6 +110,8 @@ export function addPhrase(
 /** The steps of a phrase, and what happens between them: a voice that has sung enough, and drums that come back. */
 function linesOf(scene: Scene, { bed, beats, steps }: Draft, anchor: Beat): readonly Line[] {
   const { holds } = scene;
+  const drums = spareDrums(scene);
+  let isBack = false;
   return steps.flatMap(([beat, stack], i) => {
     const from = scene.at + beat;
     const to = scene.at + (steps[i + 1]?.[0] ?? beats);
@@ -106,10 +120,20 @@ function linesOf(scene: Scene, { bed, beats, steps }: Draft, anchor: Beat): read
     const holdOn = (...layers: readonly PadLayer[]) =>
       holds.find((hold) => layers.includes(hold.layer) && endsHere(hold));
 
-    // The listener took out the last layer.
-    const drumsBack = isSilent(stack) ? holdOn(...BACK)?.until : undefined;
-    const drums = spareDrums(scene);
-    if (drumsBack && !isSilent(drums)) return [line, { ...line, from: drumsBack, stack: drums }];
+    // The listener took out the last layer. A voice or a riff that would come next cannot carry alone, so the drums go first.
+    const isAsked = (layer: PadLayer) => heldIn(holds, layer, from, stack) !== undefined;
+    const isBare = layersIn(stack).every((layer) => liesOver(layer) && !isAsked(layer));
+    const isEmpty = i === 0 && isSilent(stackBefore(scene));
+    const drumsBack = isBare && isEmpty ? holdOn(...BACK)?.until : undefined;
+    if (drumsBack && !isSilent(drums)) {
+      isBack = true;
+      return [
+        { ...line, stack: NOTHING },
+        { ...line, from: drumsBack, stack: drums },
+      ];
+    }
+    // The rest of the phrase was drawn as if the lead had carried alone until here.
+    if (isBack && isBare) return [{ ...line, stack: { ...drums, ...stack } }];
 
     const voiceEnd = heldIn(holds, 'voice', from, stack) ? holdOn('voice')?.until : undefined;
     if (!voiceEnd) return [line];

@@ -161,10 +161,16 @@ export function dealHand(deal: Deal, random: Random): Hand | null {
   const base = drawBase(deal, chanceOf, random);
   const beat = base && drawBeat(deal, base.songId, chanceOf, random);
   if (!beat) return null;
-  const [first, second = first] = drawnInTurn(bedsAtHand(deal, base), () => 1, random);
+  const chanceOfBed = (bed: string) => (isSungByItself(deal, bed) ? OWN_VOICE : 1);
+  const [first, second = first] = drawnInTurn(bedsAtHand(deal, base), chanceOfBed, random);
   const beds = [first!, second!] as const;
   return lean(pack, { beds, ...beat, ...drawLeads(deal, beds, chanceOf, random) });
 }
+
+/** People know a song by its singer, so a bed over which its own voice fits comes first more often. */
+const OWN_VOICE = 3;
+export const isSungByItself = (deal: Deal, bed: string): boolean =>
+  ownOver(deal, bed, 'voice').length > 0;
 
 type Chances = (id: SoundId) => number;
 
@@ -276,18 +282,21 @@ function drawLeads(
   return { voice, riff: riff.length || random() >= GUEST_RIFF ? riff : guest('riff') };
 }
 
+/** The voices or riffs of the song of a bed that fit over it, and first what was sung over these very bars. */
+function ownOver(deal: Deal, bed: string, layer: 'voice' | 'riff'): readonly Loop[] {
+  const { pack } = deal;
+  const base = songOf(pack, bedOf(pack, bed).band);
+  return loopsIn(deal, layer)
+    .filter(({ id, songId }) => songId === base && fitsOver(pack, id, bed))
+    .toSorted((a, b) => Number(b.bed === bed) - Number(a.bed === bed));
+}
+
 /** Two at most, and first the one that fits the first bed. */
-export function ownLeads(
+export const ownLeads = (
   deal: Deal,
   beds: Hand['beds'],
   layer: 'voice' | 'riff',
-): readonly SoundId[] {
-  const { pack } = deal;
-  const base = songOf(pack, bedOf(pack, beds[0]).band);
-  const fits = (bed: string) =>
-    loopsIn(deal, layer).filter(({ id, songId }) => songId === base && fitsOver(pack, id, bed));
-  return idsOf(...beds.flatMap(fits)).slice(0, 2);
-}
+): readonly SoundId[] => idsOf(...beds.flatMap((bed) => ownOver(deal, bed, layer))).slice(0, 2);
 
 /** Voices or riffs of other songs over the first bed. */
 export function guestsOver(

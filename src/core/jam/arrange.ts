@@ -308,8 +308,12 @@ export function canBreak(scene: Scene): boolean {
 const isInReach = (scene: Scene, kind: Common): boolean =>
   stacksAt(scene, placeOf(scene, bedNow(scene), kind), FIRST[kind]).best.length > 0;
 
-const voicesOver = ({ pack, choice }: Scene, bed: string) =>
-  choice.voice.filter((id) => fitsOver(pack, id, bed));
+/** Where there is a voice that was sung over these very bars, no other one. */
+function voicesOver({ pack, choice }: Scene, bed: string): readonly SoundId[] {
+  const all = choice.voice.filter((id) => fitsOver(pack, id, bed));
+  const own = all.filter((id) => pack.loops.get(id)?.bed === bed);
+  return own.length ? own : all;
+}
 const riffsOver = ({ pack, choice }: Scene, bed: string) =>
   choice.riff.filter((id) => fitsOver(pack, id, bed));
 
@@ -439,9 +443,12 @@ export function drawPhrase(scene: Scene, order: Order, random: Random): Draft {
 function placeOf(scene: Scene, bed: string, kind: Common, voiceStays = false): Place {
   const { voice } = stackBefore(scene);
   const voices = canSing(scene) ? voicesOver(scene, bed) : [];
+  // A guest goes on, even where the bed has a voice of its own.
+  const isStaying =
+    voiceStays && voice && scene.choice.voice.includes(voice) && fitsOver(scene.pack, voice, bed);
   return {
     bed,
-    voices: voiceStays && voice && voices.includes(voice) ? [voice] : [undefined, ...voices],
+    voices: isStaying && canSing(scene) ? [voice] : [undefined, ...voices],
     // Everything comes back at once. That is what a drop is.
     mostChanges: kind === 'peak' ? Infinity : MOST_CHANGES,
     end: scene.at + HALF_BEATS,

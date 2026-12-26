@@ -103,6 +103,13 @@ describe.each(homesIn(pack))('a variation of $style in $room', ({ style, room })
     }
   });
 
+  it('sings over a bed first what was sung over these bars in the song', () => {
+    for (const { voice, beds } of hands) {
+      const own = voice.map(loopOf).find(({ bed }) => bed === beds[0]);
+      if (own) expect(voice[0]).toBe(own.id);
+    }
+  });
+
   it('has voices of one song only, the one that the card names', () => {
     for (const { voice } of hands)
       expect(new Set(voice.map((id) => songOf(pack, id))).size).toBeLessThanOrEqual(1);
@@ -175,6 +182,23 @@ describe('a Mac that is away', () => {
       expect(openingOf(pack, hand).every((id) => atHand.has(id))).toBe(true);
     }
   });
+});
+
+it('begins with the bars that its own singer fits over, about three times as often', () => {
+  const voices = [...pack.loops.values()].filter(({ layer }) => layer === 'voice');
+  const hands = homesIn(pack).flatMap((home) =>
+    [1, 2, 3, 4].flatMap((seed) => deals(home, 40, seed)),
+  );
+  const isSung = (hand: Hand, bed: string) =>
+    voices.some(({ id, songId }) => songId === baseOf(pack, hand) && fitsOver(pack, id, bed));
+  // Only one of the two beds has a voice of its own.
+  const open = hands.filter(({ beds: [a, b], ...hand }) => {
+    const whole = { ...hand, beds: [a, b] as const };
+    return isSung(whole, a) !== isSung(whole, b);
+  });
+  const first = open.filter((hand) => isSung(hand, hand.beds[0])).length;
+  expect(open.length).toBeGreaterThan(20);
+  expect(first / open.length).toBeGreaterThan(0.6);
 });
 
 it('never plays a riff over the very bars of the band that it was cut from', () => {

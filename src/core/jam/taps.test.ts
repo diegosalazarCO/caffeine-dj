@@ -46,11 +46,11 @@ const pack = fakePack();
 const night = (seed: number) => ({ pack, seed, nights: [] });
 const most = (values: readonly number[]) => values.reduce((a, b) => Math.max(a, b), 0);
 
-describe('1,000 taps on layers at any moment', () => {
+describe('1,100 taps on layers at any moment', () => {
   const random = seededRandom(1);
   // Changes of tempo are rare, so a part of them is between genres that have none in common.
   const [any, far] = [night(100), { ...night(2000), locked: ['metal', 'cumbia'] as const }];
-  const all = [...moments(any, 800, random), ...moments(far, 200, random)];
+  const all = [...moments(any, 800, random), ...moments(far, 300, random)];
   const tries = all.map((moment) => {
     const { beat, bar } = moment;
     const layer = PAD_LAYERS[Math.floor(PAD_LAYERS.length * random())]!;
@@ -256,10 +256,10 @@ describe('a tap in the rest before a line', () => {
 
 describe('taking out one layer after the other', () => {
   /** Until nothing is left that sounds. */
-  function emptied(seed: number) {
+  function emptied(seed: number, afterS = 20 + 7 * seed, pauseS = () => 0.05) {
     const evening = new FakeEvening(night(seed));
     evening.start();
-    evening.goOn(20 + 7 * seed);
+    evening.goOn(afterS);
     let last = momentOf(evening);
     for (let i = 0; i < 12; i++) {
       last = momentOf(evening);
@@ -267,7 +267,7 @@ describe('taking out one layer after the other', () => {
       const layer = PAD_LAYERS.findLast((each) => stack[each]);
       if (!layer) break;
       evening.tap({ type: 'layer', layer });
-      evening.goOn(0.05);
+      evening.goOn(pauseS());
     }
     return { ...last, evening };
   }
@@ -289,6 +289,55 @@ describe('taking out one layer after the other', () => {
       expect([riff, bass, band]).toEqual([undefined, undefined, undefined]);
     },
   );
+
+  it('never ends the silence without drums', () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const random = seededRandom(9000 + seed);
+      const pauseS = () => (random() < 0.7 ? 0.05 : 2 * random());
+      const { evening, beat } = emptied(seed, 20 + 400 * random(), pauseS);
+      evening.goOn(20);
+      const heard = heardIn(evening.scores);
+      const layersAt = (at: Beat) =>
+        Object.keys(soundsAt(heard, at)).filter((each) => each !== 'fx');
+      const back = firstBeat(beat, (at) => layersAt(at).length > 0);
+      const drumsAt = (at: Beat) =>
+        layersAt(at).filter((each) => ['kick', 'snare', 'hats'].includes(each));
+      expect(drumsAt(back), `night ${seed}`).not.toEqual([]);
+      // A lead that comes next has them under it.
+      for (let at = back; at < back + 16; at += 4)
+        expect(drumsAt(at), `night ${seed}, beat ${at}`).not.toEqual([]);
+    }
+  });
+
+  it('does not silence a riff that was left alone', () => {
+    let count = 0;
+    for (let seed = 1; count < 12 && seed <= 200; seed++) {
+      const evening = new FakeEvening(night(seed));
+      evening.start();
+      evening.goOn(40 + 7 * seed);
+      const { beat } = momentOf(evening);
+      if (!lineAt(evening.state, beat).stack.riff) continue;
+      for (const layer of PAD_LAYERS.filter((each) => each !== 'riff')) {
+        if (lineAt(evening.state, momentOf(evening).beat).stack[layer])
+          evening.tap({ type: 'layer', layer });
+        evening.goOn(0.08);
+      }
+      const from = momentOf(evening).beat;
+      evening.goOn(95);
+      const heard = heardIn(evening.scores);
+      const isSounding = (at: Beat) =>
+        Object.keys(soundsAt(heard, at)).some((each) => each !== 'fx');
+      let silent = 0;
+      let longest = 0;
+      for (let at = Math.ceil(from) + 4; at < momentOf(evening).beat; at++) {
+        silent = isSounding(at) ? 0 : silent + 1;
+        longest = Math.max(longest, silent);
+      }
+      expect(longest, `night ${seed}`).toBeLessThanOrEqual(4);
+      count++;
+    }
+    expect(count).toBe(12);
+  });
 });
 
 describe('drums that came back by themselves', () => {

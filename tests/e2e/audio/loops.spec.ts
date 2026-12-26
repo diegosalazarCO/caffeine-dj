@@ -146,16 +146,19 @@ test('every beat of ten minutes is on its frame, through all five tempos', async
   expect(apart).toEqual({ bare: 0, heard: 0 });
 });
 
-for (const [layer, lowHz, highHz] of [
+for (const [name, layer, lowHz, highHz, pickup, ending] of [
   // The body of a kick that rings on and on, which is the worst that can be cut off.
-  ['kick', 45, 60],
-  ['band', 110, 440],
-  ['bass', 110, 440],
-  ['voice', 110, 440],
+  ['kick', 'kick', 45, 60, 0, 0],
+  ['band', 'band', 110, 440, 0, 0],
+  ['bass', 'bass', 110, 440, 0, 0],
+  // Its next round takes its place, or begins while it ends, after its last beat or right on it.
+  ['voice', 'voice', 110, 440, 31_000, 0],
+  ['voice with a last word', 'voice', 110, 440, 12_000, 12_000],
+  ['voice without one', 'voice', 110, 440, 20_000, 0],
 ] as const)
-  test(`comes, goes round and goes without a click: ${layer}`, async ({ page }, info) => {
-    const isVoice = layer === 'voice';
-    const options = { beats: 8, once: isVoice, ...(isVoice && { lead: 4800 + 31_000 }) };
+  test(`comes, goes round and goes without a click: ${name}`, async ({ page }, info) => {
+    const edges = { lead: 4800 + pickup, tail: 4800 + ending };
+    const options = { beats: 8, once: layer === 'voice', ...edges };
     const sounds = [tone('low', lowHz, options), tone('high', highHz, options)];
     const c = (id: SoundId, from: Beat, to: Beat | null, anchor?: Beat) =>
       clip(layer, id, from, to, anchor);

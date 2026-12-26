@@ -15,8 +15,8 @@ import {
   SlowEvening,
   soundsAt,
 } from './fake-moments.ts';
-import { fakePack } from './fake-pack.ts';
-import { baseOf, basesOf, openingOf, songOf, soundOf } from './hand.ts';
+import { fakePack, fakePackFile } from './fake-pack.ts';
+import { baseOf, basesOf, bedOf, fitsOver, openingOf, songOf, soundOf } from './hand.ts';
 import {
   againOf,
   canBrowse,
@@ -31,7 +31,7 @@ import {
   type Tap,
   type Variation,
 } from './jam.ts';
-import { homesIn, isOneHome, PARTS, STYLES, type Part, type StyleId } from './loops.ts';
+import { homesIn, isOneHome, parsePack, PARTS, STYLES, type Part, type StyleId } from './loops.ts';
 import { heardIn, misfits } from './measures.ts';
 import type { Beat } from './score.ts';
 
@@ -398,6 +398,42 @@ describe('a song that was swapped in', () => {
       expect(missing.length, missing.join()).toBeLessThanOrEqual(0.02 * count);
     },
   );
+
+  it('begins with the bars that its own singer fits over, also where the pack lists others first', () => {
+    const file = fakePackFile();
+    const bands = file.loops.filter(({ layer }) => layer === 'band');
+    const isFirst = (bed: string) => {
+      const { songId } = bands.find((band) => band.bed === bed)!;
+      const all = bands.filter((band) => band.songId === songId).map((band) => band.bed);
+      return new Set(all).size > 1 && all[0] === bed;
+    };
+    const loops = file.loops.map((loop) => {
+      const later = loop.over?.filter((bed) => !isFirst(bed)) ?? [];
+      return loop.layer === 'voice' && later.length ? { ...loop, over: later } : loop;
+    });
+    const others = parsePack({ ...file, loops })!;
+    const voices = [...others.loops.values()].filter(({ layer }) => layer === 'voice');
+    const isSung = (song: string, bed: string) =>
+      voices.some(({ id, songId }) => songId === song && fitsOver(others, id, bed));
+    let count = 0;
+    for (const seed of seeds(60)) {
+      const locked = [STYLES[seed % STYLES.length]!];
+      const evening = new FakeEvening({ pack: others, seed, nights: [], locked });
+      evening.start();
+      evening.goOn(20);
+      const songNow = () => songOf(others, bedOf(others, shownIn(evening).hand.beds[0]).band);
+      for (let i = 0; i < 6; i++) {
+        const before = songNow();
+        evening.tap({ type: 'swap', part: 'bed' });
+        const [first, second] = shownIn(evening).hand.beds;
+        const song = songNow();
+        if (song === before || isSung(song, first) === isSung(song, second)) continue;
+        expect(isSung(song, first), `night ${seed}`).toBe(true);
+        count++;
+      }
+    }
+    expect(count).toBeGreaterThan(20);
+  });
 
   it('is remembered as chosen by the listener, also on the way back from another variation', () => {
     const evening = begun(7);

@@ -20,6 +20,9 @@ export const EDGE_FRAMES: Readonly<Record<Layer, number>> = {
 /** The Mac leaves so much silence before the pickup of a voice and after its ending. */
 const SILENT_FRAMES = 4_800;
 
+/** The ending of a voice and the pickup of its next round may lie over each other for so long: a last word, but no whole line. */
+const TOGETHER_FRAMES = 24_000;
+
 /** A clip without an end that does not go round by itself is planned so far ahead: more than a voice ever sings. */
 const ROUNDS_AHEAD_BEATS = 64;
 
@@ -66,7 +69,9 @@ export function strandsOf(
   const others = strands.filter(({ layer }) => layer !== 'voice');
   return [
     ...others.map((one) => (one.layer === 'riff' ? makeRoom(one, voiceAfter(one, voices)) : one)),
-    ...voices.map((voice, i) => makeRoom(voice, voices[i + 1])),
+    ...voices.map((voice, i) =>
+      mayFinish(voice, voices[i + 1]) ? voice : makeRoom(voice, voices[i + 1]),
+    ),
   ];
 }
 
@@ -128,6 +133,15 @@ function passOf(
 /** The first one that comes when a riff is over. Where a score wants both at once, the riff stays. */
 const voiceAfter = ({ endFrame }: StrandPlan, voices: readonly StrandPlan[]) =>
   voices.find(({ lineFrame }) => lineFrame >= endFrame);
+
+/**
+ * Whether a voice may say its last word while its own next round begins, like a second take of a singer: a cut word is worse.
+ * But where the two would sing over each other for longer, the first one leaves as for any other voice.
+ */
+export const mayFinish = (voice: StrandPlan, next: StrandPlan | undefined): boolean =>
+  next?.sound === voice.sound &&
+  next.lineFrame === voice.bodyEndFrame &&
+  voice.endFrame - SILENT_FRAMES - next.heardFrame <= TOGETHER_FRAMES;
 
 /** Nothing else sings during the pickup of a voice, so what comes before it leaves there and not on its line. */
 const makeRoom = (strand: StrandPlan, voice: StrandPlan | undefined): StrandPlan =>
