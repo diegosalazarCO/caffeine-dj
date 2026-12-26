@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, expect, it } from 'vitest';
@@ -125,4 +125,26 @@ it('leaves no film behind when the pictures fail half way', async () => {
   film.drop();
   await expect(film.finish()).rejects.toThrow(/given up/);
   expect(existsSync(out) || existsSync(`${out}.part`)).toBe(false);
+});
+
+it('refuses a film before its first picture when the sound ends before the asked end', () => {
+  const sound = path.join(dir, 'second.wav');
+  ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=220:duration=1', '-y', sound]);
+  const out = path.join(dir, 'short.mp4');
+  // A picture and a half too short, which ffmpeg alone would pass.
+  expect(() => startFilm(out, 30, sound, { to: 1.05 })).toThrow(/ends at 1\.00 s, before/);
+  expect(existsSync(`${out}.part`)).toBe(false);
+});
+
+it('does not write a film through a link that lies where the unfinished one goes', async () => {
+  const sound = path.join(dir, 'tone.wav');
+  ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=220:duration=2', '-y', sound]);
+  const out = path.join(dir, 'linked.mp4');
+  const elsewhere = path.join(dir, 'elsewhere.mp4');
+  symlinkSync(elsewhere, `${out}.part`);
+  const film = startFilm(out, 12, sound, { to: 1 });
+  await film.add(picturesFor(1));
+  await film.finish();
+  expect(existsSync(elsewhere)).toBe(false);
+  expect(lstatSync(out).isFile()).toBe(true);
 });

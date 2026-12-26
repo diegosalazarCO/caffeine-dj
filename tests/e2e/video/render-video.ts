@@ -12,10 +12,10 @@ import { parseArgs } from 'node:util';
 import { chromium, type Browser } from '@playwright/test';
 import { checkoutOf } from '../../../scripts/checkout-of.ts';
 import { readSketch } from '../../../scripts/sketch-sheet.ts';
-import { startFilm } from '../../../shared/ffmpeg.ts';
+import { startFilm, type Film } from '../../../shared/ffmpeg.ts';
 import { minutes } from '../../../src/core/lib/time.ts';
 import { browserOptions } from '../browser.ts';
-import { startDevServer } from '../dev-server.ts';
+import { startDevServer, type DevServer } from '../dev-server.ts';
 
 /** What the page for videos offers. See `src/ui/video/`. */
 declare global {
@@ -50,6 +50,8 @@ if (!folder || !out)
   throw new Error(
     'Use: npm run render-video -- <folder of the sketch> out.mp4 [--from 60 --to 90]',
   );
+// The guard and `.gitignore` know a film by this ending.
+if (!/\.mp4$/i.test(out)) throw new Error('The film is an MP4: name it so');
 const checkout = checkoutOf(out);
 if (checkout)
   throw new Error(
@@ -70,10 +72,13 @@ if (values.figure) query.set('figure', values.figure);
 
 // First, because without a browser there is nothing to serve and nobody to stop the server.
 const browser = await launch();
-const server = await startDevServer();
-mkdirSync(dirname(out), { recursive: true });
-const film = startFilm(out, fps, sound, { from: fromS, to: toS });
+let server: DevServer | undefined;
+let film: Film | undefined;
 try {
+  server = await startDevServer();
+  mkdirSync(dirname(out), { recursive: true });
+  // To the end of the last picture, so that a sound which is too short is refused before the first one.
+  film = startFilm(out, fps, sound, { from: fromS, to: fromS + frames / fps });
   const page = await browser.newPage({ viewport: { width: width!, height: height! } });
   page.on('pageerror', (error) => console.error(error.message));
   await page.goto(`${server.at('src/ui/video/video.html')}?${query}`);
@@ -105,15 +110,15 @@ try {
   console.log(out);
 } catch (error) {
   // Half a film would play, and look like a whole one.
-  film.drop();
+  film?.drop();
   // If ffmpeg has stopped, what it said is the reason, and not the pipe that broke after it.
-  await film.finish().catch((why: Error) => {
+  await film?.finish().catch((why: Error) => {
     if (!/given up/.test(why.message)) console.error(why.message);
   });
   throw error;
 } finally {
   await browser.close();
-  await server.close();
+  await server?.close();
 }
 
 async function launch(): Promise<Browser> {

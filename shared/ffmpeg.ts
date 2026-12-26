@@ -73,7 +73,8 @@ export interface Film {
 
 /**
  * Makes an MP4 out of PNG pictures that arrive one by one, so many a second, with the sound of a file under them. H.264
- * and AAC, as every phone and YouTube can play them. The sound has to be as long as the pictures or longer.
+ * and AAC, as every phone and YouTube can play them. The sound has to be as long as the pictures or longer: with an end
+ * in `excerpt` that is checked before the first picture, to half a picture.
  *
  * The file gets its name only when it is whole. A film that broke off half way would play, and look finished.
  */
@@ -85,7 +86,17 @@ export function startFilm(out: string, fps: number, sound: string, excerpt?: Exc
   // Thin lines on a plain page: a slow search and little loss keep them sharp, and the file stays small.
   const video = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '15', ...look, ...tags];
   const audio = ['-c:a', 'aac', '-b:a', '256k', '-ar', '48000'];
+  // ffmpeg stops by itself where the sound ends, and it reads pictures ahead: up to half a second can go missing unseen.
+  if (excerpt?.to !== undefined) {
+    const soundS = probe(sound).durationS;
+    if (soundS < excerpt.to - 0.5 / fps)
+      throw new Error(
+        `The sound ends at ${soundS.toFixed(2)} s, before the pictures do at ${excerpt.to.toFixed(2)} s`,
+      );
+  }
   const unfinished = `${out}.part`;
+  // Not through a link that somebody left under this name: it would lead the film elsewhere.
+  rmSync(unfinished, { force: true });
   const child = spawn(
     'ffmpeg',
     [

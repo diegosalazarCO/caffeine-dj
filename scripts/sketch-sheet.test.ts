@@ -171,5 +171,7 @@ describe('readSketch', () => {
     expect(() => readSketch(sketch('wrong', wrong))).toThrow(/row 0 needs bars/);
     const none = { 'plan.json': plan, 'mix.wav': '', 'curve.json': { rows: [] } };
     expect(() => readSketch(sketch('none', none))).toThrow(/has no curve/);
+    const nothing = { 'plan.json': plan, 'mix.wav': '', 'curve.json': 'null' };
+    expect(() => readSketch(sketch('nothing', nothing))).toThrow(/has no curve/);
   });
 });

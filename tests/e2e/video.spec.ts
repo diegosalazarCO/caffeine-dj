@@ -89,3 +89,33 @@ test('refuses a figure that there is not', async ({ page }) => {
   await open(page, '?figure=elbow');
   await expect(load(page)).rejects.toThrow(/No figure is called "elbow"/);
 });
+
+test('draws the score alone, and other pictures than with the body', async ({ page }) => {
+  await open(page);
+  await load(page);
+  const withBody = await pictureAt(page, 2);
+  await open(page, '?layout=score');
+  await load(page);
+  const alone = await pictureAt(page, 2);
+  expect(alone.equals(withBody)).toBe(false);
+  // The score moves with the song.
+  expect((await pictureAt(page, 2.25)).equals(alone)).toBe(false);
+  await open(page, '?layout=figure');
+  await load(page);
+  const figure = await pictureAt(page, 2);
+  expect(figure.equals(withBody) || figure.equals(alone)).toBe(false);
+});
+
+test('draws an upright picture for a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await open(page);
+  await load(page);
+  const early = await pictureAt(page, 2);
+  expect((await pictureAt(page, 2.25)).equals(early)).toBe(false);
+  await expect(page.getByText(WORDS.title)).toBeVisible();
+});
+
+test('refuses a layout that there is not', async ({ page }) => {
+  await open(page, '?layout=sideways');
+  await expect(load(page)).rejects.toThrow(/No layout is called "sideways"/);
+});

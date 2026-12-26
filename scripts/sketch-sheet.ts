@@ -121,7 +121,7 @@ function drawn(
 
 /** Says what is wrong with a curve that was read from a file, as the Producer's tools may change what they write. */
 function asCurve(value: unknown): SketchCurve {
-  const { curve, firstS } = value as Partial<SketchCurve>;
+  const { curve, firstS } = (value ?? {}) as Partial<SketchCurve>;
   if (!Array.isArray(curve)) throw new Error('curve.json has no curve');
   curve.forEach((row: Partial<SketchCurve['curve'][number]> | null, i) => {
     const isRow =
