@@ -108,14 +108,25 @@
     white-space: nowrap;
     transition: scale 120ms ease-out;
   }
+  /*
+   * Not chosen: nearly the page, with grey words, and an edge in its own colour. Without the edge a dark slate is gone
+   * on the drawer, which is as dark as that.
+   */
   .pale button {
     background: color-mix(in srgb, var(--tile) 30%, var(--page));
+    box-shadow: inset 0 0 0 1.5px var(--tile);
+    color: var(--quiet);
     font-weight: 500;
   }
   .none:not(.on) button {
     background: var(--blank);
+    box-shadow: inset 0 0 0 1.5px var(--rule);
     color: var(--on-blank);
     font-weight: 500;
+  }
+  /* Chosen: a thick orange line, as under a way to mix. A dark slate would not stand out by its colour. */
+  .on button {
+    box-shadow: inset 0 -4px 0 var(--cable);
   }
   .here button::after {
     content: '';

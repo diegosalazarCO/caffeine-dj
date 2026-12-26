@@ -76,7 +76,7 @@ describe('words', () => {
     ['--cable', '--page', 8],
     ['--cable', '--sheet', 7],
     ['--on-cable', '--cable', 8],
-    ['--on-blank', '--blank', 6],
+    ['--on-blank', '--blank', 6.5],
     ['--quiet', '--cable-dim', 4.5],
     // A button that is held, and what the listener set going.
     ['--page', '--ink', 18],
@@ -88,13 +88,17 @@ describe('words', () => {
   it('can be read on every pad, chosen or not', () => {
     for (const { label, colour } of PADS) {
       expect(contrast('--on-tile', colour), label).toBeGreaterThan(4.5);
-      expect(contrast('--on-tile', paleOf(colour)), `${label}, not chosen`).toBeGreaterThan(4.5);
+      // Grey on a mood that is not chosen, white on a part of the board that is on its way.
+      for (const words of ['--quiet', '--on-tile'])
+        expect(contrast(words, paleOf(colour)), `${label}, not chosen`).toBeGreaterThan(4.5);
     }
   });
 });
 
 describe('pads', () => {
-  it('give each genre a colour that is told apart from all others', () => {
+  // The owner chose the slate greys of their picture over colours that are told apart at a glance: "Slate like the
+  // picture", 2026-12-26. So a genre is known by its name, and its colour only has to be its own.
+  it('give each genre a colour of its own, if only by a shade', () => {
     const pairs = STYLES.flatMap((one, i) =>
       STYLES.slice(i + 1).map((other): [StyleId, StyleId] => [one, other]),
     );
@@ -102,18 +106,23 @@ describe('pads', () => {
       expect(
         apart(STYLE_TILES[one].colour, STYLE_TILES[other].colour),
         `${one} and ${other}`,
-      ).toBeGreaterThan(0.1);
+      ).toBeGreaterThan(0.03);
   });
 
-  it('stand out from the page and from the drawer, also the one for nothing', () => {
-    for (const { label, colour } of [...PADS, { label: 'blank', colour: '--blank' }])
-      for (const under of ['--page', '--sheet'])
-        expect(apart(colour, under), `${label} on ${under}`).toBeGreaterThan(0.045);
-  });
-
-  it('are darker where they are not chosen, so that the chosen ones stand out', () => {
+  it('stand out from the page and from the drawer', () => {
     for (const { label, colour } of PADS)
-      expect(apart(colour, paleOf(colour)), label).toBeGreaterThan(0.06);
+      for (const under of ['--page', '--sheet'])
+        expect(apart(colour, under), `${label} on ${under}`).toBeGreaterThan(0.04);
+  });
+
+  it('are hollow where nothing is behind them, darker than any pad and with an edge that shows', () => {
+    for (const { label, colour } of PADS)
+      expect(
+        seen(lightOf(hexOf(colour)))[0] - seen(lightOf(hexOf('--blank')))[0],
+        label,
+      ).toBeGreaterThan(0.04);
+    for (const under of ['--page', '--sheet', '--blank'])
+      expect(apart('--rule', under), under).toBeGreaterThan(0.1);
   });
 });
 

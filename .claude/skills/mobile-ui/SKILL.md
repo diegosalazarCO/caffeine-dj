@@ -166,9 +166,11 @@ moods, left-out playlists, Latina and the figure included (`src/platform/setting
 The listener picks moods, and the app mixes from everything there is. Playlists only bring songs in.
 
 - **Moods** (`MoodPads.svelte`): a grid of tiles like the pads of a Launchpad, the one place with more colours.
-  `src/ui/lib/moods.ts` holds the name of each, and `palette.css` its colour, as `--tile-…`: a muted family with white
-  words on every one. All are in full colour while everything plays; once some are chosen, those keep it and get a plug,
-  heavier letters and a cable, and the others turn dark. State is never colour alone. A browser test measures that every tile can be read in every state.
+  `src/ui/lib/moods.ts` holds the name of each, and `palette.css` its colour, as `--tile-…`: the slates, browns and sand of
+  the owner's picture, with white words on every one. Two slates differ by a shade only, so a pad is known by its name. All
+  are in full colour while everything plays; once some are chosen, those keep it and get a plug, heavier letters, a cable and an
+  orange line below, and the others turn dark, with grey words and an edge in their own colour. A pad with nothing behind it is
+  hollow. State is never colour alone. A browser test measures that every tile can be read in every state.
 - The place around the pads gives them `--across` and `--down`, and the size follows from the number of tiles, not from
   any text. So nothing moves while songs arrive, and 6 to 12 tiles fit: three columns on a phone held upright, two
   rows elsewhere, one row on the main screen. Blank pads fill the last row. The font is 15% of a tile, at which "Underground"
@@ -217,7 +219,7 @@ Before the start `JamStart.svelte` shows the genres and the same card with what 
 
 - `src/ui/lib/board.ts` says what each pad and the card show, in words, colours and numbers. The components only draw it, so look there first.
 - **A pad wears the colour of the genre its loop comes from,** so a guest of another genre has its own. One of the genre that plays has
-  the same, and then its pad shows the title of its song in place of the genre. Grey means silent. The small word says the state: the song, `add`,
+  the same, and then its pad shows the title of its song in place of the genre. Hollow means silent. The small word says the state: the song, `add`,
   `out`, `loading`, `none fits`, or `in 3 bars` for a part that comes, up to its last 4 beats. Never colour alone.
 - **It counts the beats:** 4 3 2 1, while the colour runs in from the left, one step for each beat, and is full when the sound is there.
 - **A jack plug marks what the listener did.** It goes when their loop had to go and the DJ plays its own one there, or nothing. The narrower the pad, the less of it shows, so that it never lies on a word.

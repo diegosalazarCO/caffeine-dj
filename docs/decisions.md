@@ -179,11 +179,22 @@ picture shows the page that we had, in other colours.
 - **The skin still hides what is behind it,** because it was always painted in the colour of the page and never in white. The
   cables still fade out around words, in the dark of the page. Both were looked at with all three figures on a phone, a
   tablet and a Mac. White on a cable would have 2.3, where ink on the blue had 5.2, so the fade now carries more than it did.
-- **The pads are one muted family, and the orange stays the one loud colour.** In the picture most pads are slate grey and
-  could not be told apart. Ours keep the hue that each mood had, green for Hacker, purple for Underground, sand for Sunny,
-  much darker and greyer. All have white words, at 4.7 or more, so no pad needs dark words any longer. The fourteen genres
-  are still 0.1 apart in OKLab, which a search over lightness, colourfulness and hue made sure of. A pad that is not chosen
-  keeps 30 percent of its colour on the dark page, so the chosen one is the light one, as the sand pad is in the picture.
+- **The pads are the slates of the picture.** A first version kept the hue that each mood had, green for Hacker, purple
+  for Underground, much darker and greyer, so that the fourteen genres stayed 0.1 apart in OKLab. The owner saw both and
+  chose, on 2026-12-26: "Slate like the picture". So the colours are read out of the picture: slate greys from dark to
+  light, two browns, a sand, a brick red for Latina. The three genres that are close to no mood get a slate with a little
+  violet, olive and wine. What that costs and how it is paid for:
+  - Two slates next to each other are only 0.03 apart, so a genre is known by its name and no longer by its colour.
+    `palette.test.ts` now asks only that no two are the same. The name was always on the pad.
+  - All have white words, at 4.7 or more. For that the sand and the light grey are darker than in the picture, where white
+    has 3.4 and 3.3 on them.
+  - The two darkest pads of the picture, `#1C1D21` and `#17181C`, are 0.03 from the page. Ours are a little lighter, so
+    that they are still pads.
+  - A pad with nothing behind it was a dark grey, which is now what a pad with songs looks like. It is hollow instead: as
+    dark as the drawer, with a thin edge.
+  - A dark slate that is chosen is no lighter than one that is not. So a chosen pad has a thick orange line at its lower
+    edge, as a chosen way to mix has, besides the plug, the cable and the heavier white letters. One that is not chosen
+    has grey words, at 5.3 or more, and a thin edge in its own colour, without which it was gone on the drawer.
 - **Counts on the pads are in fixed-width digits,** as in the picture, in the font for that which every device brings along.
 - **The drawer of songs is a slightly lighter dark, `#171A20`, not a sheet in the one colour.** It was all blue. All orange it
   would be the loudest thing on the page, with a list of songs on it to read, and the pads would lie on orange. Lines between

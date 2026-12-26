@@ -25,35 +25,36 @@
   /* A cable without current: a button that cannot be pressed. Quiet words have 4.7 on it. */
   --cable-dim: #4d3413;
 
-  /* A pad with nothing behind it, or one that is silent. The words on it have 6.1. */
-  --blank: #22262e;
+  /* A pad with nothing behind it, or one that is silent: hollow, with a thin edge in `--rule`. The words on it have 6.9. */
+  --blank: #181b21;
   --on-blank: #a0a5ae;
-  /* Thin lines that only divide. */
+  /* Thin lines that only divide, and the edge of a hollow pad. */
   --rule: #3b404a;
   /* What keeps the figure away from the words and drawings in front of it. */
   --rim: var(--page);
 
   /*
-   * The pads of the moods and genres: one muted family, so that the orange stays the one loud colour. Each is dark enough
-   * for white words (4.7 at least) and can be told from every other (0.1 apart in OKLab at least).
+   * The pads of the moods and genres, in the colours of the owner's picture: slate greys from dark to light, two browns,
+   * a sand, a brick red. The orange stays the one loud colour. Each is dark enough for white words (4.7 at least). They
+   * are told apart by their words, not by their colour: two slates next to each other are only 0.03 apart in OKLab.
    */
   --on-tile: #ffffff;
-  --tile-hacker: #2e643f;
-  --tile-underground: #4a1d4c;
-  --tile-heavy: #673601;
-  --tile-training: #8f4e00;
-  --tile-party: #a05773;
-  --tile-sunny: #7c725d;
-  --tile-indie: #3e2412;
-  --tile-melancholic: #395270;
-  --tile-late: #0e2551;
-  --tile-chill: #277e8d;
-  --tile-latina: #730327;
-  --tile-remixer: #064949;
+  --tile-hacker: #2e333d;
+  --tile-underground: #363c47;
+  --tile-heavy: #5b3a21;
+  --tile-training: #48515c;
+  --tile-party: #302a25;
+  --tile-sunny: #7b7261;
+  --tile-indie: #4a3226;
+  --tile-melancholic: #3e4650;
+  --tile-late: #23252b;
+  --tile-chill: #6d747d;
+  --tile-latina: #6a2a19;
+  --tile-remixer: #2c4447;
   /* Three genres are close to no mood. */
-  --tile-dubstep: #69509c;
-  --tile-rave: #547f28;
-  --tile-funk: #732e67;
+  --tile-dubstep: #4c4661;
+  --tile-rave: #555b47;
+  --tile-funk: #55303e;
 }
 
 /* Whoever asks for more contrast gets lighter grey words and stronger lines. */

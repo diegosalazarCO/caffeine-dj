@@ -92,6 +92,7 @@
     padding: 0 12px;
     border-radius: 8px;
     background: var(--blank);
+    box-shadow: inset 0 0 0 1.5px var(--rule);
     font-weight: 700;
     white-space: nowrap;
   }

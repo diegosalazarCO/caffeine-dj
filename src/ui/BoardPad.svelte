@@ -105,6 +105,7 @@
   }
   .blank {
     background: var(--blank);
+    box-shadow: inset 0 0 0 1.5px var(--rule);
     color: var(--on-blank);
   }
   .pale {

@@ -76,7 +76,13 @@
   /* All of them play until some are chosen. Then only those keep their colour. */
   .choosing button:not(.on) {
     background: color-mix(in srgb, var(--tile) 30%, var(--page));
+    box-shadow: inset 0 0 0 1.5px var(--tile);
+    color: var(--quiet);
     font-weight: 500;
+  }
+  /* Chosen: the same orange line as on a mood. */
+  .on {
+    box-shadow: inset 0 -4px 0 var(--cable);
   }
   /* On the main screen. The end of a name can be all that tells two remixes apart, so it has a second line. */
   .row {
