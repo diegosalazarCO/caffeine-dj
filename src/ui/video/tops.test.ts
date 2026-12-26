@@ -11,7 +11,7 @@ import { newTops, TOP } from './drawing.ts';
 import { INK_NAMES, ROLE_INKS, strandInks } from './inks.ts';
 import { linesOf } from './score.ts';
 import { note, partOf, sheetOf } from './testing.ts';
-import { BodyTops, dress } from './tops.ts';
+import { BodyTops, dress, topOf } from './tops.ts';
 
 describe.each(FIGURES)('the tops of the $label', ({ design }) => {
   const figure = new Figure(MAC, showingNotes(design, true));
@@ -57,6 +57,54 @@ describe.each(FIGURES)('the tops of the $label', ({ design }) => {
         );
       // At the first point of the cable, or at the tip of the plug that sits on it.
       expect(Math.min(...near)).toBeLessThan(0.08 * figure.scene.box.height);
+    }
+  });
+});
+
+describe.each(FIGURES)('the cable of each strand of the $label', ({ design }) => {
+  const figure = new Figure(MAC, showingNotes(design, true));
+  const cables = figure.limbs.flatMap((limb) => limb.cables);
+  const beginsAt = ({ rows }: (typeof cables)[number]) => PLACES[rows[0]!]!;
+  /** Those into which a line could go at all: on the limb from their first point on, and seen. */
+  const mayTake = (strand: number) =>
+    cables.filter(
+      ({ spec }) =>
+        spec.voice === strand && !spec.thrown && !spec.hidden && !spec.hangs && !spec.crosses,
+    );
+
+  it('begins at the top of a limb wherever the strand has one that does, however thick the others are', () => {
+    let lower = 0;
+    for (let strand = 0; strand < STRAND_COUNT; strand++) {
+      const top = topOf(figure, strand);
+      const atTheTop = mayTake(strand).filter((cable) => beginsAt(cable) <= 0.15);
+      if (!atTheTop.length) continue;
+      expect(beginsAt(top!.cable)).toBeLessThanOrEqual(0.15);
+      // The thickest of them.
+      expect(top!.cable.spec.width).toBeGreaterThanOrEqual(
+        Math.max(
+          ...atTheTop
+            .filter(({ spec }) => spec.kind === top!.cable.spec.kind)
+            .map(({ spec }) => spec.width),
+        ) - 1,
+      );
+      if (
+        mayTake(strand).some(
+          (cable) => beginsAt(cable) > 0.15 && cable.spec.width > top!.cable.spec.width,
+        )
+      )
+        lower++;
+    }
+    // Or this would say nothing: some strand has a thicker cable that begins further down.
+    if (design === ONE_LEG) expect(lower).toBeGreaterThan(0);
+  });
+
+  it('is the one that begins highest where none begins at the top, and none where no cable listens', () => {
+    for (let strand = 0; strand < STRAND_COUNT; strand++) {
+      const all = mayTake(strand);
+      const top = topOf(figure, strand);
+      if (!all.length) expect(top).toBeNull();
+      else if (all.every((cable) => beginsAt(cable) > 0.15))
+        expect(beginsAt(top!.cable)).toBe(Math.min(...all.map(beginsAt)));
     }
   });
 });
@@ -134,5 +182,29 @@ describe('the inks of a body', () => {
     for (let i = 0; i < styles.length; i++) if (i % STYLE !== 7) expect(styles[i]).toBe(before[i]);
     for (const { cables } of figure.limbs)
       for (const { id, spec } of cables) expect(styles[id * STYLE + 7]).toBe(inks[spec.voice]);
+  });
+
+  it('gives a plug the ink of the cable it sits on', () => {
+    const figure = new Figure(MAC, showingNotes(ONE_LEG, true));
+    // An ink of its own for each strand, so that no plug has the right one by chance.
+    const own = Array.from({ length: STRAND_COUNT }, (_, strand) => 1 + (strand % 6));
+    dress(figure, own);
+    let plugs = 0;
+    for (const { plugs: sitting } of figure.limbs)
+      sitting.parts.forEach(({ cable }, i) => {
+        if (!cable) return;
+        plugs++;
+        const ink = figure.scene.styles[(sitting.firstStyle + i) * STYLE + 7];
+        expect(ink).toBe(own[cable.spec.voice]);
+      });
+    expect(plugs).toBeGreaterThan(5);
+  });
+
+  it('leaves the first strand in the ink of the figure, though a kick plays on it: its cables draw the outline', () => {
+    const kick = linesOf(new Strands(sheetOf([partOf('kick', [note(0, 0.1), note(1, 0.1)])])));
+    expect(kick[0]!.strand).toBe(0);
+    expect(strandInks(kick)[0]).toBe(0);
+    const high = linesOf(new Strands(sheetOf([partOf('cymbal', [note(0, 0.1)])])));
+    expect(strandInks(high)[high[0]!.strand]).toBe(ROLE_INKS.cymbal);
   });
 });

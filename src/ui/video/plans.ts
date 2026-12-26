@@ -23,8 +23,11 @@ export interface Plan {
 const AHEAD_BARS = 2;
 /** In the picture of the score alone, now is so far from the edge at which the notes leave. */
 const NOW_AT = 0.6;
-/** A line leaves the score so long before it sounds, in seconds, to bend into the body. */
-const JOIN_S = 0.9;
+/**
+ * A line leaves the score so long before it sounds, in seconds, to bend into the body. Never for more than this share
+ * of what is seen of it: a song with very short bars would have no score left.
+ */
+const [JOIN_S, JOIN_MOST] = [0.9, 0.4];
 /** What is to come shows this much, against what sounds. */
 const PALE = 0.62;
 /** Air around the picture, and below the score for the words, as shares of the shorter side. */
@@ -43,7 +46,7 @@ export function planOf(layout: Layout, { width, height }: Size, barS: number): P
   const unit = short / 1080;
   const isWide = width >= height;
   const hasBody = layout === 'body';
-  const joinS = hasBody ? JOIN_S : 0;
+  const joinS = hasBody ? Math.min(JOIN_S, JOIN_MOST * aheadS) : 0;
   const pale = `rgb(0 0 0 / ${PALE})`;
   if (isWide) {
     // Time runs from right to left, and high notes are above.

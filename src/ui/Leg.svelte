@@ -10,7 +10,7 @@
   import { Figure } from './leg/figure.ts';
   import { designOf, figureAfter, type ChosenFigure, type FigureName } from './leg/figures.ts';
   import { Hearing } from './leg/hearing.ts';
-  import { coloursOf, createPainter, type Painter } from './leg/painter.ts';
+  import { coloursOf, createPainter, onScreen, type Painter } from './leg/painter.ts';
 
   interface Props {
     /** The figure that stays, or `auto`. */
@@ -82,8 +82,6 @@
     painter.paint();
   });
 
-  /** The canvas begins and ends on whole pixels of the screen, or the browser would blur it to make it fit. */
-  const onScreen = (pixels: number) => `${Math.round(pixels * perPixel) / perPixel}px`;
   const box = $derived(figure?.scene.box);
 
   $effect(() => {
@@ -142,10 +140,10 @@
   <canvas
     bind:this={canvas}
     hidden={!painter || !figure}
-    style:left={box && onScreen(box.x)}
-    style:top={box && onScreen(box.y)}
-    style:width={box && onScreen(box.width)}
-    style:height={box && onScreen(box.height)}
+    style:left={box && onScreen(box.x, perPixel)}
+    style:top={box && onScreen(box.y, perPixel)}
+    style:width={box && onScreen(box.width, perPixel)}
+    style:height={box && onScreen(box.height, perPixel)}
   ></canvas>
 </div>
 

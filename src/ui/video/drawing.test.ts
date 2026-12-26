@@ -137,6 +137,102 @@ describe('the score alone', () => {
   });
 });
 
+describe('the lanes of a score', () => {
+  /** Where the bead of the hit at a time lies across the score: the middle of what is wide there. */
+  function laneAt(scene: Scene, ink: number, x: number): number {
+    const beads = pointsIn(scene, ink).filter(
+      (point) => halfOf(scene, point) > 1 && Math.abs(scene.points[point * POINT]! - x) < 12,
+    );
+    expect(beads.length).toBeGreaterThan(0);
+    return beads.reduce((sum, point) => sum + scene.points[point * POINT + 1]!, 0) / beads.length;
+  }
+
+  it('has the cymbals at the very top in the order of the sheet, the other drums next to them, and the kick at the very bottom', () => {
+    const { drawing, plan } = drawingOf('score', [
+      partOf('drum', [note(4, 0.1)], 'clap'),
+      partOf('kick', [note(4.5, 0.1)]),
+      partOf('cymbal', [note(5, 0.1)], 'hats'),
+      partOf('tune', [note(5.5, 0.4, 50), note(6, 0.4, 70)]),
+      partOf('cymbal', [note(6.5, 0.1)], 'ride'),
+    ]);
+    drawing.write(7, null);
+    const xOf = (atS: number) => plan.now.x - (7 - atS - 0.05) * plan.perS;
+    const { scene } = drawing;
+    const [clap, kick, hats, ride] = [4, 4.5, 5, 6.5].map((atS) =>
+      laneAt(scene, ROLE_INKS.drum, xOf(atS)),
+    );
+    const [low, high] = [5.5, 6].map((atS) => laneAt(scene, ROLE_INKS.tune, xOf(atS + 0.1)));
+    // From the top of the picture down.
+    expect([hats, ride, clap, high, low, kick]).toEqual(
+      [hats, ride, clap, high, low, kick].sort((a, b) => a! - b!),
+    );
+    expect(new Set([hats, ride, clap, high, low, kick]).size).toBe(6);
+  });
+
+  it('gives a voice that only speaks a lane above the kick and below every pitch, with beads as wide as its notes', () => {
+    const { drawing, plan } = drawingOf('score', [
+      partOf('voice', [note(4, 0.3)], 'words'),
+      partOf('kick', [note(5, 0.1)]),
+      partOf('tune', [note(6, 0.4, 40)]),
+    ]);
+    drawing.write(7, null);
+    const xOf = (atS: number) => plan.now.x - (7 - atS - 0.05) * plan.perS;
+    const { scene } = drawing;
+    const words = laneAt(scene, ROLE_INKS.voice, xOf(4.1));
+    expect(words).toBeLessThan(laneAt(scene, ROLE_INKS.kick, xOf(5)));
+    expect(words).toBeGreaterThan(laneAt(scene, ROLE_INKS.tune, xOf(6.1)));
+    expect(widest(scene, ROLE_INKS.voice)).toBeGreaterThan(5);
+  });
+});
+
+describe('a score that is hard to draw', () => {
+  it('draws a song of 200 beats a minute with one beat in a bar into a body', () => {
+    const strands = new Strands({
+      ...sheetOf([partOf('tune', [note(1, 0.2, 60), note(1.3, 0.2, 64)])]),
+      ...{ bpm: 200, beatsPerBar: 1 },
+    });
+    const plan = planOf('body', WIDE, 0.3).score!;
+    const drawing = new Drawing(strands, plan, WIDE);
+    const tops = newTops();
+    for (let strand = 0; strand < STRAND_COUNT; strand++) tops.set([300, 100, 0, 1], strand * TOP);
+    drawing.write(1.1, tops);
+    expect(drawing.scene.points.every(Number.isFinite)).toBe(true);
+    expect(widest(drawing.scene, ROLE_INKS.tune)).toBeGreaterThan(5);
+  });
+
+  const twenty = Array.from({ length: 20 }, (_, i) =>
+    partOf(
+      'chords',
+      [48, 52, 55, 59].map((midi) => note(1, 6, midi + (i % 12))),
+      `pad ${i}`,
+    ),
+  );
+
+  it('draws twenty parts with chords of four in a picture of 3840 by 2160, with as many points as in a small one', () => {
+    const large = drawingOf('score', twenty, { width: 3840, height: 2160 });
+    large.drawing.write(4, null);
+    expect(large.lines).toHaveLength(80);
+    expect(widest(large.drawing.scene, ROLE_INKS.chords)).toBeCloseTo(2 * 5.2, 1);
+    const small = drawingOf('score', twenty);
+    expect(large.drawing.scene.points.length).toBe(small.drawing.scene.points.length);
+    expect(large.drawing.scene.points.length / POINT).toBeLessThanOrEqual(65535);
+  });
+
+  it('gives each line fewer points when there are more lines than a scene has room for', () => {
+    const many = Array.from({ length: 5 }, () => twenty).flat();
+    const { drawing, plan } = drawingOf('score', many);
+    drawing.write(4, null);
+    expect(drawing.scene.points.length / POINT).toBeLessThanOrEqual(65535);
+    expect(widest(drawing.scene, ROLE_INKS.chords)).toBeCloseTo(5.2, 1);
+    expect(longOf(drawing.scene, ROLE_INKS.chords, 4)).toBeGreaterThan(2.5 * plan.perS);
+  });
+
+  it('says so when there are more lines than could ever be drawn', () => {
+    const tooMany = Array.from({ length: 60 }, () => twenty).flat();
+    expect(() => drawingOf('score', tooMany)).toThrow('Too many lines for one score');
+  });
+});
+
 describe('the score of a body', () => {
   const tops = newTops();
   for (let strand = 0; strand < STRAND_COUNT; strand++)

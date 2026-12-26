@@ -15,6 +15,13 @@ export const THREAD_S = 0.45;
 /** Notes that begin within this time of each other are struck together, in seconds. */
 const TOGETHER_S = 0.03;
 /**
+ * A line is over when so little of its last note is left, as a share of its length: one voice often holds a note a
+ * little into the next. With up to the second share left it may still take a new note, the nearest in pitch, but its
+ * note is cut short for that only when no other line is over and the part has all its lines. A note that has more
+ * left is held, and the new one is left out.
+ */
+const [OVER_SHARE, CUT_SHARE] = [0.1, 0.5];
+/**
  * A note swells over the first of these times and closes over the second, in seconds, but never over more than a third
  * of its length: a hit is a bead with round ends, and a held note a long bulge.
  */
@@ -28,7 +35,7 @@ const [STRAY_SHARE, AIR] = [0.05, 2];
 export interface Played {
   readonly atS: number;
   readonly endS: number;
-  /** None for a drum. */
+  /** None on a lane. */
   readonly midi: number | null;
   readonly strength: number;
   /** The strand of the figure on which it sounds. */
@@ -45,6 +52,11 @@ export interface Line {
   readonly strand: number;
   /** Which line of its part it is, from 0. The others branch off the first where they begin, and go back to it. */
   readonly nth: number;
+  /**
+   * Its notes have no pitch, so it has a lane of its own in place of a height, with a bead for each hit: what keeps
+   * time, and a voice that only speaks. On a lane a new hit ends the one before, so every hit shows.
+   */
+  readonly isLane: boolean;
   /** In the order of time. None begins before the one before it has ended. */
   readonly notes: readonly Played[];
 }
@@ -85,68 +97,120 @@ function match(pitches: readonly number[], lines: readonly number[]): number[] {
   return pitches.map((_, i) => best.indexOf(i));
 }
 
+/** The roles that have no pitch, whatever their notes say. */
+export const KEEPS_TIME: readonly Role[] = ['kick', 'drum', 'cymbal'];
+
+/** A note of the sheet, and the pitch at which it is drawn. */
+interface Struck {
+  readonly note: Note;
+  readonly midi: number | null;
+}
+
 /** The lines of all parts, in the order of the sheet. */
 export function linesOf(strands: Strands): Line[] {
   const { sheet } = strands;
   return sheet.parts.flatMap((part) => {
-    const most =
-      part.role === 'kick' || part.role === 'drum' || part.role === 'cymbal' ? 1 : MOST_LINES;
-    const notes = [...part.notes].sort((a, b) => a.atS - b.atS || (a.midi ?? 0) - (b.midi ?? 0));
+    const isLane = KEEPS_TIME.includes(part.role) || part.notes.every(({ midi }) => midi === null);
+    const notes = isLane
+      ? [...part.notes].sort((a, b) => a.atS - b.atS).map((note) => ({ note, midi: null }))
+      : pitched(part.notes);
     const lines: Played[][] = [];
     for (let from = 0, to = 0; from < notes.length; from = to) {
-      while (to < notes.length && notes[to]!.atS - notes[from]!.atS <= TOGETHER_S) to++;
-      placeChord(notes.slice(from, to), lines, most, (note) => strands.strandOf(part, note));
+      while (to < notes.length && notes[to]!.note.atS - notes[from]!.note.atS <= TOGETHER_S) to++;
+      const chord = notes.slice(from, to);
+      const strandOf = ({ note }: Struck) => strands.strandOf(part, note);
+      if (isLane) placeHit(chord[0]!, (lines[0] ??= []), strandOf);
+      else placeChord(chord, lines, strandOf);
     }
     return lines.map((played, nth) => {
       const sounds = new Map<number, number>();
       for (const { strand, atS, endS } of played)
         sounds.set(strand, (sounds.get(strand) ?? 0) + endS - atS);
       const strand = [...sounds].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
-      return { part, role: part.role, strand, nth, notes: played };
+      return { part, role: part.role, strand, nth, isLane, notes: played };
     });
   });
 }
 
+/**
+ * The notes of a part that has pitches, in the order of time and then of pitch. One without a pitch among them is
+ * drawn where the part is just then: at the pitch of the note before it, or of the first one that has any.
+ */
+function pitched(notes: readonly Note[]): Struck[] {
+  const inOrder = [...notes].sort((a, b) => a.atS - b.atS || (a.midi ?? 0) - (b.midi ?? 0));
+  let last = inOrder.find(({ midi }) => midi !== null)?.midi ?? null;
+  return inOrder.map((note) => ({ note, midi: (last = note.midi ?? last) }));
+}
+
+const playedOf = ({ note, midi }: Struck, strand: number): Played => ({
+  ...{ atS: note.atS, endS: note.atS + note.lengthS, midi, strength: note.strength, strand },
+});
+
+/** A hit on a lane. Hits that are struck together are one, and a hit ends the one before it. */
+function placeHit(hit: Struck, line: Played[], strandOf: (struck: Struck) => number): void {
+  const last = line.at(-1);
+  if (last && last.endS > hit.note.atS) line[line.length - 1] = { ...last, endS: hit.note.atS };
+  line.push(playedOf(hit, strandOf(hit)));
+}
+
+/** Of more notes than a part has lines, the lowest, the highest and those spread evenly between them. */
+function thinned(chord: readonly Struck[]): readonly Struck[] {
+  if (chord.length <= MOST_LINES) return chord;
+  return Array.from(
+    { length: MOST_LINES },
+    (_, i) => chord[Math.round((i * (chord.length - 1)) / (MOST_LINES - 1))]!,
+  );
+}
+
 /** Puts notes that are struck together on the lines of their part, lowest first. */
 function placeChord(
-  chord: readonly Note[],
+  chord: readonly Struck[],
   lines: Played[][],
-  most: number,
-  strandOf: (note: Note) => number,
+  strandOf: (struck: Struck) => number,
 ): void {
-  const atS = chord[0]!.atS;
-  // A line is free when its last note is over, or nearly: one voice often holds a note into the next.
-  const isFree = (line: readonly Played[]) => {
-    const last = line.at(-1)!;
-    return last.endS - atS <= Math.max(TOGETHER_S, 0.5 * (last.endS - last.atS));
+  const atS = chord[0]!.note.atS;
+  const struck = thinned(chord);
+  /** What is left of the last note of a line, as a share of its length. None of a line that is new. */
+  const leftOf = (line: readonly Played[]) => {
+    const last = line.at(-1);
+    if (!last || last.endS - atS <= TOGETHER_S) return 0;
+    return (last.endS - atS) / (last.endS - last.atS);
   };
-  // With one line there is nothing to choose: a hit over a hit is one hit.
-  const struck = most === 1 ? chord.slice(0, 1) : chord.slice(0, most);
-  const free = lines.flatMap((line, i) => (isFree(line) ? [i] : []));
-  while (free.length < struck.length && lines.length < most) free.push(lines.push([]) - 1);
+  // A line may take a note when its last one is over, or nearly. Then a new one, while the part may have more.
+  const free = lines.flatMap((line, i) => (leftOf(line) <= CUT_SHARE ? [i] : []));
+  while (free.length < struck.length && lines.length < MOST_LINES) free.push(lines.push([]) - 1);
   // The lines in the order of their height. A new one has none, and takes what the others leave.
   free.sort((a, b) => (lines[a]!.at(-1)?.midi ?? Infinity) - (lines[b]!.at(-1)?.midi ?? Infinity));
   const heights = free.map((i) => lines[i]!.at(-1)?.midi ?? Number.NaN);
   const places = match(
-    struck.map((note) => note.midi ?? 0),
+    struck.map(({ midi }) => midi ?? 0),
     heights,
   );
+  const taken = new Set(places.flatMap((place) => (place >= 0 ? [free[place]!] : [])));
   struck.forEach((note, i) => {
     // More notes than lines: the others are held, and this one is left out.
     if (places[i] === undefined || places[i]! < 0) return;
-    const line = lines[free[places[i]!]!]!;
+    let line = lines[free[places[i]!]!]!;
+    if (leftOf(line) > OVER_SHARE) {
+      // Its note would be cut short. Not while another line is over, the nearest in pitch, or the part may have one more.
+      const over = lines
+        .filter((other) => !taken.has(lines.indexOf(other)) && leftOf(other) <= OVER_SHARE)
+        .sort((a, b) => farFrom(a, note) - farFrom(b, note))[0];
+      const other = over ?? (lines.length < MOST_LINES ? lines[lines.push([]) - 1] : undefined);
+      if (other) {
+        taken.add(lines.indexOf(other));
+        line = other;
+      }
+    }
     const last = line.at(-1);
-    if (last && last.endS > note.atS) line[line.length - 1] = { ...last, endS: note.atS };
-    const endS = note.atS + note.lengthS;
-    line.push({
-      atS: note.atS,
-      endS,
-      midi: note.midi,
-      strength: note.strength,
-      strand: strandOf(note),
-    });
+    if (last && last.endS > atS) line[line.length - 1] = { ...last, endS: note.note.atS };
+    line.push(playedOf(note, strandOf(note)));
   });
 }
+
+/** How far the last note of a line is from a note, in semitones. */
+const farFrom = (line: readonly Played[], { midi }: Struck): number =>
+  Math.abs((line.at(-1)?.midi ?? 0) - (midi ?? 0));
 
 /** The pitches between which nearly all notes of the song lie, with some air, lowest and highest. */
 export function rangeOf(lines: readonly Line[]): { readonly low: number; readonly high: number } {

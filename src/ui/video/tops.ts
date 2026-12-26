@@ -18,7 +18,8 @@ const AT_THE_TOP = 0.15;
 /** Plugs have a tip, into which a line goes. A clip sits around its cable. */
 const TIPPED = ['jack', 'usb', 'pins'] as const;
 
-interface Top {
+export interface Top {
+  readonly cable: Cable;
   /** The first point of the cable, and the point of the plug at its top, if it has one. */
   readonly first: number;
   readonly plug: { readonly point: number; readonly reach: number } | null;
@@ -62,7 +63,11 @@ export class BodyTops {
   }
 }
 
-function topOf(figure: Figure, strand: number): Top | null {
+/**
+ * The cable into which the lines of a strand go: the thickest of those that begin at the top of a limb. Without one at
+ * the top, the one that begins highest. None if no cable listens to the strand.
+ */
+export function topOf(figure: Figure, strand: number): Top | null {
   let best: Top | null = null;
   let most = -Infinity;
   for (const { cables, plugs } of figure.limbs)
@@ -84,6 +89,7 @@ function topOf(figure: Figure, strand: number): Top | null {
       );
       const kind = plugs.parts[at]?.kind as (typeof TIPPED)[number] | undefined;
       best = {
+        cable,
         first,
         plug: kind ? { point: plugs.firstPoint + 2 * at, reach: REACHES[kind] } : null,
       };
@@ -94,8 +100,10 @@ function topOf(figure: Figure, strand: number): Top | null {
 const isTipped = (kind: string): boolean => (TIPPED as readonly string[]).includes(kind);
 
 /**
- * Gives each cable of the figure the ink of the instruments that play on its strand, and what sits on it the same. So
- * a line of the score goes into a cable of its own colour. `inks` has one for each strand.
+ * Gives each cable of the figure the ink of the instruments that play on its strand for the longest, and what sits on
+ * it the same. `inks` has one for each strand. So most lines of the score go into a cable of their own colour, and not
+ * all: a strand that two kinds of instrument share has the ink of one of them, and the first strand, which draws the
+ * outline of the body, keeps the figure's own.
  */
 export function dress(figure: Figure, inks: readonly number[]): void {
   const { styles } = figure.scene;

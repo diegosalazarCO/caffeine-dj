@@ -25,10 +25,17 @@ export function coloursOf(canvas: Element): Colours {
 }
 
 /** Of `rgb(0, 159, 212)`. */
-function numbersIn(colour: string): Colour {
+export function numbersIn(colour: string): Colour {
   const [red = 0, green = 0, blue = 0] = (colour.match(/[\d.]+/g) ?? []).map(Number);
   return [red, green, blue];
 }
+
+/**
+ * A length for the style of a canvas, in CSS pixels. `density` is in pixels of the screen for each of them. The canvas
+ * begins and ends on whole pixels of the screen, or the browser would blur it to make it fit.
+ */
+export const onScreen = (pixels: number, density: number): string =>
+  `${Math.round(pixels * density) / density}px`;
 
 export interface Painter {
   /** Takes a figure, or the same with a new size or colour. `density` is in pixels per point. */

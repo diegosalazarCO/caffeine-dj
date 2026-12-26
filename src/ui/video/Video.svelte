@@ -12,7 +12,14 @@
   import { Strands } from '../../core/sheet/strands.ts';
   import type { Figure } from '../leg/figure.ts';
   import { designOf, type FigureName } from '../leg/figures.ts';
-  import { coloursOf, createPainter, type Colours, type Painter } from '../leg/painter.ts';
+  import {
+    coloursOf,
+    createPainter,
+    numbersIn,
+    onScreen,
+    type Colours,
+    type Painter,
+  } from '../leg/painter.ts';
   import type { Scene } from '../leg/scene.ts';
   import '../page.css';
   import { showingNotes } from './beads.ts';
@@ -123,8 +130,7 @@
     canvas.after(probe);
     const more = INK_NAMES.map((name) => {
       probe.style.color = `var(${name})`;
-      const [red = 0, green = 0, blue = 0] = getComputedStyle(probe).color.match(/[\d.]+/g) ?? [];
-      return [Number(red), Number(green), Number(blue)] as const;
+      return numbersIn(getComputedStyle(probe).color);
     });
     probe.remove();
     return { ...colours, inks: more };
@@ -145,25 +151,25 @@
     );
   }
 
-  /** A canvas begins and ends on whole pixels of the screen, or the browser would blur it to make it fit. */
-  const onScreen = (pixels: number) =>
-    `${Math.round(pixels * devicePixelRatio) / devicePixelRatio}px`;
+  /** The glow is so wide in a picture that is 1080 high, in pixels, and as wide for its size in any other. */
+  const GLOW = 5;
+  const glow = $derived(GLOW * (plan?.score?.unit ?? 1));
 </script>
 
 <main bind:this={picture} class={{ glows: !!plan?.score }}>
   <canvas
     bind:this={bodyCanvas}
     hidden={!plan?.figure || !box}
-    style:left={plan?.figure && box && onScreen(plan.figure.x + box.x)}
-    style:top={plan?.figure && box && onScreen(plan.figure.y + box.y)}
-    style:width={box && onScreen(box.width)}
-    style:height={box && onScreen(box.height)}
+    style:left={plan?.figure && box && onScreen(plan.figure.x + box.x, devicePixelRatio)}
+    style:top={plan?.figure && box && onScreen(plan.figure.y + box.y, devicePixelRatio)}
+    style:width={box && onScreen(box.width, devicePixelRatio)}
+    style:height={box && onScreen(box.height, devicePixelRatio)}
   ></canvas>
   <canvas class="score" bind:this={scoreCanvas} hidden={!plan?.score} style:mask-image={plan?.fade}
   ></canvas>
   <svg class="filters" aria-hidden="true">
     <filter id="glow" x="-2%" y="-2%" width="104%" height="104%" color-interpolation-filters="sRGB">
-      <feGaussianBlur stdDeviation="5" result="soft" />
+      <feGaussianBlur stdDeviation={glow} result="soft" />
       <feColorMatrix
         in="soft"
         type="matrix"

@@ -118,7 +118,74 @@ describe('a part that plays several notes at once', () => {
   });
 });
 
+describe('a part with more to play than one line holds', () => {
+  const linesFor = (...parts: Part[]) => linesOf(new Strands(sheetOf(parts)));
+  const lengthsOf = (lines: ReturnType<typeof linesFor>) =>
+    lines.flatMap(({ notes }) => notes.map(({ atS, endS }) => Number((endS - atS).toFixed(3))));
+
+  it('keeps the lowest and the highest note of a chord that has more notes than lines', () => {
+    const [chord] = [[48, 52, 55, 59, 62, 66].map((midi) => note(0, 1, midi))];
+    const lines = linesFor(partOf('chords', chord));
+    expect(lines.map(({ notes }) => notes[0]!.midi)).toEqual([48, 55, 59, 66]);
+  });
+
+  it('cuts no note short while the part may have another line', () => {
+    // Each note sounds on while the next begins, for four tenths of its length.
+    const held = Array.from({ length: 12 }, (_, i) => note(0.6 * i, 1, 60 + (i % 3)));
+    const lines = linesFor(partOf('voice', held));
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lengthsOf(lines)).toEqual(new Array(12).fill(1));
+  });
+
+  it('takes a line that is over before it cuts another short', () => {
+    // Two lines are there. The third note finds the low one over, and the high one in the middle of its note.
+    const lines = linesFor(partOf('chords', [note(0, 1, 50), note(0, 2.4, 70), note(1.4, 1, 69)]));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]!.notes.map(({ midi }) => midi)).toEqual([50, 69]);
+    expect(lengthsOf(lines)).toEqual([1, 1, 2.4]);
+  });
+
+  it('keeps a voice that holds each note a little into the next on one line', () => {
+    const legato = Array.from({ length: 12 }, (_, i) => note(0.95 * i, 1, 60 + (i % 3)));
+    const lines = linesFor(partOf('voice', legato));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.notes).toHaveLength(12);
+  });
+
+  it('holds the notes of four full lines, and leaves out one that comes in their middle', () => {
+    const lines = linesFor(
+      partOf('chords', [...[50, 55, 60, 65].map((midi) => note(0, 4, midi)), note(1, 1, 70)]),
+    );
+    expect(lengthsOf(lines)).toEqual([4, 4, 4, 4]);
+  });
+});
+
 describe('what keeps time', () => {
+  it('shows every hit, though each is written longer than the next is away: a hit ends the one before', () => {
+    const hats = Array.from({ length: 200 }, (_, i) => note(0.125 * i, 0.5));
+    const [line, ...others] = linesOf(new Strands(sheetOf([partOf('cymbal', hats)])));
+    expect(others).toHaveLength(0);
+    expect(line!.notes).toHaveLength(200);
+    line!.notes.slice(0, -1).forEach(({ atS, endS }, i) => {
+      expect(atS).toBe(0.125 * i);
+      expect(endS).toBe(0.125 * (i + 1));
+    });
+    const [reading] = readingsOf([line!], BAR_S);
+    for (let i = 0; i < 199; i++) {
+      expect(at(reading!, 0.125 * i + 0.06).body).toBe(1);
+      expect(at(reading!, 0.125 * (i + 1)).body).toBe(0);
+    }
+  });
+
+  it('has a lane and no height, whatever its notes say, and stays out of the range', () => {
+    const lines = linesOf(
+      new Strands(sheetOf([partOf('drum', [note(0, 0.1, 100)]), partOf('tune', [note(0, 1, 60)])])),
+    );
+    expect(lines.map(({ isLane }) => isLane)).toEqual([true, false]);
+    expect(lines[0]!.notes[0]!.midi).toBeNull();
+    expect(rangeOf(lines)).toEqual({ low: 58, high: 63 });
+  });
+
   it('has one line, without a pitch, and a hit over a hit is one hit', () => {
     const [kick, ...others] = readingsFor(
       partOf('kick', [note(1, 0.1), note(1, 0.1), note(1.5, 0.1)]),
@@ -126,6 +193,28 @@ describe('what keeps time', () => {
     expect(others).toHaveLength(0);
     expect(kick!.line.notes).toHaveLength(2);
     expect(at(kick!, 1.05)).toMatchObject({ midi: 0, there: 1 });
+  });
+});
+
+describe('a note without a pitch in a part that sings', () => {
+  it('gives a voice that only speaks a lane, on which every word shows', () => {
+    const words = Array.from({ length: 20 }, (_, i) => note(0.3 * i, 0.5));
+    const lines = linesOf(new Strands(sheetOf([partOf('voice', words)])));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ isLane: true, role: 'voice' });
+    expect(lines[0]!.notes).toHaveLength(20);
+  });
+
+  it('is drawn where the part is just then: at the pitch before it, or at the first there is', () => {
+    const [line] = linesOf(
+      new Strands(
+        sheetOf([
+          partOf('voice', [note(0, 0.5), note(1, 0.5, 64), note(2, 0.5), note(3, 0.5, 67)]),
+        ]),
+      ),
+    );
+    expect(line!.isLane).toBe(false);
+    expect(line!.notes.map(({ midi }) => midi)).toEqual([64, 64, 64, 67]);
   });
 });
 

@@ -11,6 +11,7 @@ import type { Point, Size } from '../lib/pad.ts';
 import { NOW_INK, ROLE_INKS, STAFF_INK } from './inks.ts';
 import {
   heightOf,
+  KEEPS_TIME,
   linesOf,
   newMoment,
   rangeOf,
@@ -70,8 +71,12 @@ const ORDER: readonly Role[] = ['cymbal', 'drum', 'kick', 'chords', 'bass', 'tun
 /** A whole turn of a rope and of a sleeve is so long, in halves of its width. The rope turns slower than on the figure: a row of short notes is busy enough. */
 const PITCH: Readonly<Record<number, number>> = { [CABLES.rope]: 12, [CABLES.braid]: 8.1 };
 
-/** A point of a line every so many pixels: fine enough for the pinch between two hits that follow each other. */
+/**
+ * A point of a line every so many pixels of a picture that is 1080 high: fine enough for the pinch between two hits
+ * that follow each other. A scene counts its points in 16 bits, and a line needs at least a few to be one.
+ */
 const STEP = 2.5;
+const [MOST_POINTS, FEWEST] = [65535, 12];
 /** Half the width of a thread between two notes. */
 const THREAD = 0.55;
 /** How far a note that is still to come is open, against one that sounds. */
@@ -137,12 +142,17 @@ export class Drawing {
     this.range = rangeOf(lines);
     const readings = readingsOf(lines, this.barS);
 
-    // The kick lies at the very bottom, the cymbals at the very top and the other drums next to them.
+    // The kick lies at the very bottom, the cymbals at the very top and the other drums next to them. A voice whose
+    // notes have no pitch speaks, and has a lane above the kick: at no height, where nobody takes it for a low note.
     const long = Math.hypot(plan.across.x, plan.across.y);
     const step = (LANE * plan.unit) / long;
     const away = (LANES_AWAY * plan.unit) / long;
-    const below = lines.filter(({ role }) => role === 'kick');
-    const above = [...lines.filter(isRole('cymbal')), ...lines.filter(isRole('drum'))];
+    const lanes = lines.filter(({ isLane }) => isLane);
+    const below = [
+      ...lanes.filter(isRole('kick')),
+      ...lanes.filter(({ role }) => !KEEPS_TIME.includes(role)),
+    ];
+    const above = [...lanes.filter(isRole('cymbal')), ...lanes.filter(isRole('drum'))];
     const laneOf = (line: Line): number | null => {
       if (below.includes(line)) return (below.indexOf(line) + 0.5) * step;
       return above.includes(line) ? 1 - (above.indexOf(line) + 0.5) * step : null;
@@ -152,13 +162,18 @@ export class Drawing {
       1 - (above.length ? above.length * step + away : 0),
     ];
 
-    this.stepS = STEP / plan.perS;
-    this.count = Math.ceil((plan.behindS + plan.aheadS) / this.stepS) + 2;
     const staff = staffOf(lines, this.range);
     const keynotes = staff.filter(({ isKeynote }) => isKeynote);
-    const bars = Math.ceil((plan.behindS + plan.aheadS) / this.barS) + 1;
+    const seenS = plan.behindS + plan.aheadS;
+    const bars = Math.ceil(seenS / this.barS) + 1;
     const fixed = staff.length + keynotes.length * bars + (plan.hasNowLine ? 1 : 0);
+    // A scene has room for so many points. With more lines than that allows, each has fewer points, further apart.
+    const room = Math.floor((MOST_POINTS - fixed * 6) / Math.max(1, lines.length)) - 6;
+    if (room < FEWEST) throw new RangeError('Too many lines for one score');
+    this.stepS = Math.max((STEP * plan.unit) / plan.perS, seenS / (room - 2));
+    this.count = Math.ceil(seenS / this.stepS) + 2;
     const each = this.count + 6;
+    const apart = this.stepS * plan.perS;
     const points = new Float32Array((fixed * 6 + lines.length * each) * POINT);
 
     // A style for the staff, one for its keynotes, one for the line of now, and one for each kind of instrument.
@@ -200,7 +215,7 @@ export class Drawing {
           hidden: false,
         });
         // So far apart at rest, which is what the painter orders the gaps of its pieces by.
-        for (let k = 0; k < each; k++) points[(at + k) * POINT + 3] = k * STEP;
+        for (let k = 0; k < each; k++) points[(at + k) * POINT + 3] = k * apart;
         addCable(at, each, 3 + i);
         at += each;
       }
@@ -212,7 +227,6 @@ export class Drawing {
       writeStroke(points, nowAt, fromX, fromY, this.x, this.y, NOW * unit);
       addCable(nowAt, 6, 2);
     }
-    if (at > 65535) throw new RangeError('Too many points for one score');
     this.drawn = drawn;
     this.scene = {
       box: { x: 0, y: 0, width: size.width, height: size.height },

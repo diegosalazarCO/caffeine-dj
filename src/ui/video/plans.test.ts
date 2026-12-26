@@ -56,6 +56,17 @@ describe('the plan of a film', () => {
     expect(planOf('figure', WIDE, BAR_S).figure).toMatchObject({ width: 1920 - 2 * 32.4 });
   });
 
+  it('has a score left for a song with very short bars, as 200 beats a minute with one beat in a bar', () => {
+    for (const size of [WIDE, UPRIGHT]) {
+      const { score } = planOf('body', size, 0.3);
+      expect(score!.joinS).toBeGreaterThan(0);
+      expect(score!.joinS).toBeLessThan(0.5 * score!.aheadS);
+      expect(score!.perS).toBeGreaterThan(0);
+      expect(Number.isFinite(score!.perS)).toBe(true);
+    }
+    expect(planOf('body', WIDE, BAR_S).score!.joinS).toBe(0.9);
+  });
+
   it('draws as thick in a small picture as in a large one, for its size', () => {
     expect(planOf('score', WIDE, BAR_S).score!.unit).toBe(1);
     expect(planOf('score', { width: 640, height: 360 }, BAR_S).score!.unit).toBeCloseTo(1 / 3);
