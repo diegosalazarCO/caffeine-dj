@@ -25,7 +25,8 @@ interface Skin {
 
 export class Figure {
   readonly scene: Scene;
-  private readonly limbs: readonly Limb[];
+  /** Its limbs, for whoever has to know where a cable is in the scene, as the score of a video does. */
+  readonly limbs: readonly Limb[];
   private readonly skins: readonly Skin[];
   private readonly sounds = new Sounds();
   private readonly handover: Handover;

@@ -10,7 +10,17 @@ export const RUN_S = 0.5;
 /** What swings answers softly, or it would flicker: a sound rises in twice the first time, and fades in the second. */
 const [RISES_S, LASTS_S] = [0.04, 0.15];
 /** What the leg asks of its ears. */
-export type Ears = Pick<Hearing, 'level' | 'thrill'>;
+export interface Ears extends Pick<Hearing, 'level' | 'thrill'> {
+  /**
+   * Their sounds need so many times as long down a limb as `RUN_S`, if not once: the notes of a sheet, which are there
+   * to be read. Then the limb has a time of its own, which passes so many times slower than the song, and the `agoS` of
+   * `level` counts in it. So whoever asks for a moment inside a step has to count that in the time of the limb too, or
+   * the song would be read back and forth.
+   */
+  readonly slower?: number;
+}
+/** How many times slower than the song the time of a limb passes for these ears. For all that is heard, once. */
+export const slowerOf = (ears: Ears): number => ears.slower ?? 1;
 
 /** The waves are asked for at so many places, and are smooth between them. */
 const PROBES = 26;
@@ -115,7 +125,8 @@ export class Song {
   /** `crossed` is 0 for the song that plays, and 1 for the one that comes in. */
   hear(ears: Ears, crossed: 0 | 1, energy: number, dtS: number): void {
     const { passage, counts, swings, loud, levels } = this;
-    passage.hear(energy && ears.thrill(crossed), dtS);
+    // In the time of the limb, so that a sound keeps the passage in which it began all the way down.
+    passage.hear(energy && ears.thrill(crossed), dtS / slowerOf(ears));
     for (let row = 0; row < ROWS; row++) {
       const agoS = RUN_S * PLACES[row]!;
       counts[row] = energy * passage.countsAgo(agoS);

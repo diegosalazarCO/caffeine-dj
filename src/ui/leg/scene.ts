@@ -85,8 +85,11 @@ export interface Scene {
    * a braid has turned, in turns; turns for each pixel along it.
    *
    * Then the break that runs down a cable when it goes over to the next song: where along the cable it begins and
-   * where it ends, in pixels. Equal is no break. In it nothing shows, not even a gap. Last, 0. At its beginning, at
-   * its end and on both sides of the break a cable has a round end, as a pen with a round tip would leave it.
+   * where it ends, in pixels. Equal is no break. In it nothing shows, not even a gap. At its beginning, at its end
+   * and on both sides of the break a cable has a round end, as a pen with a round tip would leave it.
+   *
+   * Last, its ink: 0 is the figure's own, and the player has no other. From 1 on it is one of the inks that a page
+   * gives its painter besides (`Colours.inks`).
    */
   readonly styles: Float32Array;
   /**

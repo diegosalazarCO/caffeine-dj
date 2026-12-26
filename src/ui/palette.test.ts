@@ -126,6 +126,31 @@ describe('pads', () => {
   });
 });
 
+describe('the strands of a score', () => {
+  /** The voice wears the colour of the cables. */
+  const STRANDS = [
+    '--cable',
+    '--strand-tune',
+    '--strand-chords',
+    '--strand-bass',
+    '--strand-drums',
+  ];
+
+  it.each(STRANDS)('%s shows on the page as a thin line does', (strand) => {
+    expect(contrast(strand, '--page')).toBeGreaterThan(3);
+  });
+
+  it('can be told apart, each from every other', () => {
+    for (const [i, one] of STRANDS.entries())
+      for (const other of STRANDS.slice(i + 1))
+        expect(apart(one, other), `${one} and ${other}`).toBeGreaterThan(0.1);
+  });
+
+  it('are louder than the lines of the staff behind them', () => {
+    for (const strand of STRANDS) expect(apart(strand, '--rule')).toBeGreaterThan(0.15);
+  });
+});
+
 describe('what cannot read the palette', () => {
   const page_ = hexOf('--page');
 

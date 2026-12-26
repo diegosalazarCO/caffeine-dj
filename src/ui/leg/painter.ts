@@ -1,13 +1,18 @@
 // Paints a scene in one call to the graphics chip: back to front, each cable and plug with a narrow
 // gap in the colour of the page around it, as in an engraving.
 import { PARTS, PIECE, POINT, STYLE, type Scene } from './scene.ts';
-import { COLUMNS, CORNERS, FRAGMENT, VERTEX } from './shaders.ts';
+import { COLUMNS, CORNERS, FRAGMENT, INKS, VERTEX } from './shaders.ts';
 
 /** Red, green and blue, from 0 to 255. */
 type Colour = readonly [number, number, number];
 export interface Colours {
   readonly ink: Colour;
   readonly page: Colour;
+  /**
+   * More inks, for a drawing with more than one colour, as the score of a video has for its instruments. A style names
+   * the first of them with a 1 as its last number, and the figure's own ink with 0, which is what the player has.
+   */
+  readonly inks?: readonly Colour[];
 }
 
 /**
@@ -205,7 +210,12 @@ function setUniforms(gl: WebGL2RenderingContext, program: WebGLProgram, shown: S
   gl.uniform1i(at('styles'), STYLES);
   gl.uniform2f(at('room'), gl.canvas.width / density, gl.canvas.height / density);
   gl.uniform1f(at('density'), density);
-  gl.uniform3fv(at('ink'), asShares(colours.ink));
+  // A place without an ink of its own has the figure's.
+  const inks = Array.from({ length: INKS }, (_, i) => [colours.ink, ...(colours.inks ?? [])][i]);
+  gl.uniform3fv(
+    at('inks'),
+    inks.flatMap((ink) => asShares(ink ?? colours.ink)),
+  );
   gl.uniform3fv(at('page'), asShares(colours.page));
 }
 

@@ -8,7 +8,7 @@ import { finenessOf, type Cable } from './lay.ts';
 import { POINT, REACHES } from './scene.ts';
 import { PLACES, rowAt } from './shape.ts';
 import { skinAt, type Skin } from './skin.ts';
-import { RUN_S, type Ears, type Sounds } from './sounds.ts';
+import { RUN_S, slowerOf, type Ears, type Sounds } from './sounds.ts';
 import { WORDS } from './stand.ts';
 import { NODES, Pendulum, Spring, STEP_S, stepsIn, type Pull, type Side } from './swing.ts';
 
@@ -134,7 +134,7 @@ export class Hanging {
     const steps = stepsIn(passedS, energy);
     const stepS = energy > 0 ? passedS / steps : STEP_S;
     for (let i = 1; i <= steps; i++) {
-      const agoS = passedS * (1 - i / steps);
+      const agoS = (passedS * (1 - i / steps)) / slowerOf(ears);
       const kick = loud * sounds.level(ears, 0, RUN_S * PLACES[this.row]! + agoS, crossed);
       pull.push = (HELD_OFF + this.throws * kick) * pull.gravity;
       pull.x = partWay(fromX, toX, i / steps);

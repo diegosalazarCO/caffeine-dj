@@ -4,6 +4,7 @@ import { STRAND_COUNT, Strands } from '../../core/sheet/strands.ts';
 import { VOICE_COUNT } from './hearing.ts';
 import { Passage } from './passage.ts';
 import { EMPTY_THRILL, runOf, SheetEars } from './sheet-ears.ts';
+import { PLACES, ROWS } from './shape.ts';
 import { RUN_S, Song } from './sounds.ts';
 
 const note = (atS: number, lengthS: number, strength = 1): Note => ({
@@ -116,5 +117,48 @@ describe('how full the passage is', () => {
     expect(full).toBeGreaterThan(0.65);
     expect(alone).toBeGreaterThan(0.6 * full);
     expect(alone).toBeLessThan(full);
+  });
+});
+
+describe('on its way down a limb', () => {
+  const KICK = 0;
+  /** An empty passage until 10 s, and the fullest one from then on. */
+  const fullness: Sheet['fullness'] = [
+    [0, 0],
+    [9.99, 0],
+    [10, 1],
+  ];
+  /** The levels of the kick down the limb at `timeS`, of a song that was heard from 6 s on in the steps of a screen. */
+  function levelsAt(timeS: number, sheet: Sheet): Float32Array {
+    const ears = earsAt(6, sheet);
+    const song = new Song();
+    for (let step = 1; 6 + step / 60 <= timeS + 1e-9; step++) {
+      ears.timeS = 6 + step / 60;
+      song.hear(ears, 0, 1, 1 / 60);
+    }
+    return song.levels.slice(KICK * ROWS, (KICK + 1) * ROWS);
+  }
+  const rowAt = (place: number) => PLACES.findIndex((s) => s >= place);
+  const run = runOf({ bpm: 120, beatsPerBar: 4 });
+
+  it('a note keeps the fullness of the moment it sounded', () => {
+    // It began in the empty passage, and is half way down when the song has long been full.
+    const early = levelsAt(9.6 + run / 2, sheetOf('kick', [note(9.5, 0.3)], { fullness }));
+    const late = levelsAt(11.6 + run / 2, sheetOf('kick', [note(11.5, 0.3)], { fullness }));
+    const row = rowAt(0.5);
+    expect(late[row]).toBeGreaterThan(0.6);
+    expect(early[row]! / late[row]!).toBeCloseTo(passageOf(EMPTY_THRILL).counts, 1);
+    // A note at the top has the fullness of now.
+    expect(levelsAt(10.6, sheetOf('kick', [note(10.5, 0.3)], { fullness }))[0]).toBeCloseTo(
+      late[row]!,
+      1,
+    );
+  });
+
+  it('a change of fullness runs down as fast as the notes', () => {
+    // A note that is held through the change: full above the place where the change is, and empty below it.
+    const levels = levelsAt(10 + run / 2, sheetOf('kick', [note(8, 6)], { fullness }));
+    const [above, below] = [levels[rowAt(0.3)]!, levels[rowAt(0.7)]!];
+    expect(below / above).toBeCloseTo(passageOf(EMPTY_THRILL).counts, 1);
   });
 });

@@ -10,6 +10,8 @@ const CUTS = 4;
 export const CORNERS = (CUTS + 3) * 2;
 /** The numbers of a scene are kept in tables with this many columns, four numbers in each place. */
 export const COLUMNS = 512;
+/** A style names its ink by a number below this. The first is the figure's own. */
+export const INKS = 8;
 
 export const VERTEX = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
@@ -18,12 +20,14 @@ layout(location = 0) in uvec4 piece;
 uniform sampler2D points, styles;
 uniform vec2 room;     // in CSS pixels
 uniform float density; // real pixels in one of those
+uniform vec3 inks[${INKS}];
 // Of a cable: along it at rest, across it, half its width now, and pixels here for one at rest.
 // Of a plug: along it, across it, half its height, and how long it looks. Of skin: nothing.
 out vec4 place;
 out vec2 past;      // pixels before the start of the cable, and beyond its end
 flat out vec4 look; // kind, half its width at rest, page beside it, turns that it has made
 flat out vec4 more; // turns for each pixel, begin and end of the break, 1 for ink and 0 for page
+flat out vec3 ink;
 
 vec4 numbers(sampler2D table, uint i) {
   return texelFetch(table, ivec2(i % ${COLUMNS}u, i / ${COLUMNS}u), 0);
@@ -36,7 +40,9 @@ float startOf(uint i) {
 void main() {
   uint style = piece.y >> 1u;
   look = numbers(styles, 2u * style);
-  more = vec4(numbers(styles, 2u * style + 1u).xyz, float(piece.y & 1u));
+  vec4 rest = numbers(styles, 2u * style + 1u);
+  more = vec4(rest.xyz, float(piece.y & 1u));
+  ink = inks[clamp(int(rest.w + 0.5), 0, ${INKS} - 1)];
   int cut = (gl_VertexID >> 1) - 1;
   float side = float(gl_VertexID & 1) * 2.0 - 1.0;
   bool isPlug = look.x > 9.5, isInk = more.w > 0.5;
@@ -100,8 +106,8 @@ float box(vec2 p, vec2 halfSize, float corner) {
 
 export const FRAGMENT = `#version 300 es
 precision highp float; precision highp int;
-in vec4 place; in vec2 past; flat in vec4 look; flat in vec4 more;
-uniform float density; uniform vec3 ink, page;
+in vec4 place; in vec2 past; flat in vec4 look; flat in vec4 more; flat in vec3 ink;
+uniform float density; uniform vec3 page;
 out vec4 color;
 ${EDGES}
 ${PLUGS}

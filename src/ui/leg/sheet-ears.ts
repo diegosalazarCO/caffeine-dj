@@ -39,16 +39,16 @@ export function runOf({ bpm, beatsPerBar }: Pick<Sheet, 'bpm' | 'beatsPerBar'>):
 export class SheetEars implements Ears {
   /** The time of the song that is seen at the top of a limb, in seconds. */
   timeS = 0;
-  private readonly strands: Strands;
   /** The figure asks how far down a limb a sound is, as the time that a heard one needs. A note takes so many times as long. */
-  private readonly slower: number;
+  readonly slower: number;
+  private readonly strands: Strands;
 
   constructor(strands: Strands) {
     this.strands = strands;
     this.slower = runOf(strands.sheet) / RUN_S;
   }
 
-  /** There is one song and no mix, so nothing ever crosses over. */
+  /** `agoS` is in the time of the limb. There is one song and no mix, so nothing ever crosses over. */
   level(voice: number, agoS: number): number {
     return this.strands.levelAt(voice, this.timeS - this.slower * agoS);
   }

@@ -4,6 +4,7 @@ import { CROSSED_LEGS } from '../leg/crossed-legs.ts';
 import { Figure } from '../leg/figure.ts';
 import { ONE_LEG } from '../leg/one-leg.ts';
 import { STYLE } from '../leg/scene.ts';
+import { Spring } from '../leg/swing.ts';
 import { outlineOf, pointsOf } from '../leg/testing.ts';
 import { roomOf } from './layout.ts';
 import { LEAD_S, LONGEST_STEP_S, Playing } from './playing.ts';
@@ -176,6 +177,33 @@ describe('on its cable', () => {
     const playing = new Playing(sheetOf('kick', [note(10, 1.5)]), ROOM, ONE_LEG);
     playing.moveTo(11.6);
     expect(openShare(playing)).toBeGreaterThan(0.6);
+  });
+});
+
+describe('one kick', () => {
+  /** All blows that the limb got while this note passed, as speeds. */
+  function blowsOf(lengthS: number): number[] {
+    const push = vi.spyOn(Spring.prototype, 'push');
+    framesTo(new Playing(sheetOf('kick', [note(10, lengthS)]), ROOM, ONE_LEG), 9, 12);
+    const blows = push.mock.calls.map(([speed]) => speed).filter((speed) => speed > 0);
+    push.mockRestore();
+    return blows;
+  }
+  const sum = (blows: readonly number[]) => blows.reduce((a, b) => a + b, 0);
+  const { speed } = ONE_LEG.limbs[0]!.steps.kick;
+
+  it('is one blow: the limb is pushed while the note rises, and by no more than its level', () => {
+    const blows = blowsOf(0.1);
+    // In an empty passage a note counts by less than 1, and never by more.
+    expect(sum(blows)).toBeGreaterThan(0.5 * speed);
+    expect(sum(blows)).toBeLessThanOrEqual(speed);
+    // It rises in a fiftieth of a second: two pictures at most, each in two steps.
+    expect(blows.length).toBeLessThanOrEqual(4);
+  });
+
+  it('that is held pushes once, and not again where it ends', () => {
+    expect(sum(blowsOf(0.5))).toBeCloseTo(sum(blowsOf(0.1)), 6);
+    expect(blowsOf(0.5)).toHaveLength(blowsOf(0.1).length);
   });
 });
 

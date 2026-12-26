@@ -15,7 +15,7 @@ import type { Room, Walls } from './room.ts';
 import { CABLES, POINT, STYLE } from './scene.ts';
 import { ROWS } from './shape.ts';
 import { skinAt, type Bend, type Skin } from './skin.ts';
-import { RUN_S, type Ears, type Sounds } from './sounds.ts';
+import { RUN_S, slowerOf, type Ears, type Sounds } from './sounds.ts';
 import { Spring, stepsIn } from './swing.ts';
 import { Ties } from './ties.ts';
 
@@ -213,8 +213,10 @@ export class Limb {
     for (const { spec, id } of this.cables)
       if (spec.toe !== undefined && handover.landed[id]) this.keys[spec.toe]!.push(LANDS);
     const steps = dtS > 0 ? stepsIn(dtS) : 0;
+    const slower = slowerOf(ears);
     for (let step = 1; step <= steps; step++) {
-      const agoS = dtS * (1 - step / steps);
+      // How long before the end of this picture, in the time of the limb.
+      const agoS = (dtS * (1 - step / steps)) / slower;
       const kick = sounds.level(ears, KICK, agoS, mixed);
       this.kicked.push(blow.speed * Math.max(0, kick - this.kick));
       this.kicked.step(blow.bass * sounds.level(ears, BASS, agoS, mixed), dtS / steps);
@@ -223,7 +225,7 @@ export class Limb {
       for (let toe = 0; toe < tips.length; toe++) {
         const cable = this.toeCables[toe]!;
         const crossed = handover.crossedAt(cable.id, cable.long);
-        const heardS = RUN_S + KEYS.laterS * toe + agoS;
+        const heardS = RUN_S + (KEYS.laterS * toe) / slower + agoS;
         this.heard[toe] = sounds.level(ears, tips[toe]!.voice, heardS, crossed);
         loudest = Math.max(loudest, this.heard[toe]!);
       }

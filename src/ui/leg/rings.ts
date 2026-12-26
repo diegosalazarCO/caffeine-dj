@@ -6,7 +6,7 @@ import { keepIn, type Walls } from './room.ts';
 import { POINT } from './scene.ts';
 import { PLACES } from './shape.ts';
 import type { Skin } from './skin.ts';
-import { RUN_S, type Ears, type Sounds } from './sounds.ts';
+import { RUN_S, slowerOf, type Ears, type Sounds } from './sounds.ts';
 import { stepsIn } from './swing.ts';
 
 /** Below this a sound is no hit, and in a passage with less thrill than this no hit throws lines. */
@@ -47,6 +47,8 @@ export class Rings {
   private readonly strengths = new Float64Array(HITS);
   /** How loud this side has been of late. */
   private loudest = 0;
+  /** How many times slower than the song the time of the limb passes for the ears that were heard last. */
+  private slower = 1;
   /** For each point the first one near it, and what all near ones count, one after the other. */
   private readonly near: Int16Array;
   private readonly counts: Float64Array;
@@ -95,7 +97,7 @@ export class Rings {
   }
 
   get isStill(): boolean {
-    return this.ages[HITS - 1]! > GONE_S + RUN_S;
+    return this.ages[HITS - 1]! > GONE_S + this.slower * RUN_S;
   }
 
   /** Hears what happened in the last `dtS`, and lets the lines fly on. */
@@ -105,9 +107,11 @@ export class Rings {
     const { voice } = this.lines[0]!.spec;
     const tiredS = this.side < 0 ? TIRED_S.front : TIRED_S.behind;
     const thrills = ears.thrill(crossed) > THRILLS;
+    this.slower = slowerOf(ears);
     for (let step = 1; step <= steps; step++) {
       for (let k = 0; k < HITS; k++) ages[k]! += dtS / steps;
-      const level = sounds.level(ears, voice, dtS * (1 - step / steps), crossed);
+      const agoS = (dtS * (1 - step / steps)) / this.slower;
+      const level = sounds.level(ears, voice, agoS, crossed);
       const share = level / Math.max(HEARD, this.loudest);
       this.loudest = Math.max(level, this.loudest * Math.exp(-dtS / steps / FORGETS_S));
       const sinceS = ages[HITS - 1]!;
@@ -167,7 +171,7 @@ export class Rings {
       let out = 0;
       let wide = 0;
       for (let k = 0; k < HITS; k++) {
-        const sinceS = ages[k]! - RUN_S * place - FLIES.laterS * which;
+        const sinceS = ages[k]! - this.slower * (RUN_S * place) - FLIES.laterS * which;
         if (sinceS <= 0 || sinceS > GONE_S) continue;
         const left = smoothStep(0, LEAVES_S, sinceS);
         const flown = left * (1 + (FURTHER * sinceS) / GONE_S);

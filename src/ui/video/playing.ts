@@ -59,6 +59,11 @@ export class Playing {
     return this.figure.scene;
   }
 
+  /** The figure that plays. Another one after it began anew. */
+  get body(): Figure {
+    return this.figure;
+  }
+
   /**
    * Moves the figure to a time of the song, from where it was. The first time, and for a time before the last one, it
    * begins anew a little earlier, so that what runs down its limbs is already on its way.

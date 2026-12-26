@@ -1,0 +1,218 @@
+import { describe, expect, it } from 'vitest';
+import type { Part } from '../../core/sheet/sheet.ts';
+import { STRAND_COUNT, Strands } from '../../core/sheet/strands.ts';
+import { POINT, STYLE, type Scene } from '../leg/scene.ts';
+import { Drawing, newTops, staffOf, TOP } from './drawing.ts';
+import { NOW_INK, ROLE_INKS, STAFF_INK } from './inks.ts';
+import { planOf } from './plans.ts';
+import { linesOf, rangeOf } from './score.ts';
+import { BAR_S, note, partOf, sheetOf } from './testing.ts';
+
+const WIDE = { width: 1920, height: 1080 };
+const drawingOf = (layout: 'body' | 'score', parts: Part[], size = WIDE) => {
+  const strands = new Strands(sheetOf(parts));
+  const plan = planOf(layout, size, BAR_S).score!;
+  return { drawing: new Drawing(strands, plan, size), plan, lines: linesOf(strands) };
+};
+/** The points of all cables that are drawn in one ink, in the order of the scene. */
+function pointsIn(scene: Scene, ink: number): number[] {
+  const found = new Set<number>();
+  for (let i = 0; i < scene.pieces.length; i += 2)
+    if (scene.styles[scene.pieces[i + 1]! * STYLE + 7] === ink)
+      for (let k = 0; k < 4; k++) found.add(scene.pieces[i]! + k);
+  return [...found].sort((a, b) => a - b);
+}
+const halfOf = (scene: Scene, point: number) => scene.points[point * POINT + 2]!;
+const widest = (scene: Scene, ink: number) =>
+  Math.max(...pointsIn(scene, ink).map((point) => halfOf(scene, point)));
+/** How far the part of a line reaches that is wider than so much, in pixels along the way of time. */
+function longOf(scene: Scene, ink: number, wider: number, way: 0 | 1 = 0): number {
+  const places = pointsIn(scene, ink)
+    .filter((point) => halfOf(scene, point) > wider)
+    .map((point) => scene.points[point * POINT + way]!);
+  return places.length ? Math.max(...places) - Math.min(...places) : 0;
+}
+
+/** A tune that hits a note at 3 s and holds one from 4 s to 6 s, over a kick on every beat. */
+const SONG = [
+  partOf('tune', [note(3, 0.1, 60), note(4, 2, 67)]),
+  partOf(
+    'kick',
+    Array.from({ length: 40 }, (_, i) => note(i / 2, 0.1)),
+  ),
+];
+
+describe('the score alone', () => {
+  it('draws a held note as a long bulge and a hit as a short bead', () => {
+    const { drawing, plan } = drawingOf('score', [partOf('tune', [note(4, 2, 67)])]);
+    drawing.write(7, null);
+    const held = longOf(drawing.scene, ROLE_INKS.tune, 4);
+    expect(held).toBeGreaterThan(1.8 * plan.perS);
+    expect(held).toBeLessThan(2 * plan.perS);
+    const hit = drawingOf('score', [partOf('tune', [note(4, 0.1, 67)])]);
+    hit.drawing.write(7, null);
+    const bead = longOf(hit.drawing.scene, ROLE_INKS.tune, 4);
+    expect(bead).toBeGreaterThan(0);
+    expect(bead).toBeLessThan(0.1 * plan.perS);
+  });
+
+  it('opens a note as it reaches now, and keeps what has sounded nearly as open', () => {
+    const { drawing } = drawingOf('score', [partOf('tune', [note(4, 2, 67)])]);
+    const { scene } = drawing;
+    drawing.write(1, null);
+    const coming = widest(scene, ROLE_INKS.tune);
+    drawing.write(5, null);
+    const sounding = widest(scene, ROLE_INKS.tune);
+    drawing.write(8, null);
+    const sounded = widest(scene, ROLE_INKS.tune);
+    expect(sounding).toBeCloseTo(7.6, 1);
+    expect(coming).toBeLessThan(0.55 * sounding);
+    expect(coming).toBeGreaterThan(2);
+    expect(sounded).toBeLessThan(sounding);
+    expect(sounded).toBeGreaterThan(0.8 * sounding);
+  });
+
+  it('puts a high note above a low one, and what keeps time at the very bottom', () => {
+    const { drawing } = drawingOf('score', SONG);
+    const { scene } = drawing;
+    drawing.write(6.5, null);
+    const heightsOf = (ink: number, wider: number) =>
+      pointsIn(scene, ink)
+        .filter((point) => halfOf(scene, point) > wider)
+        .map((point) => ({ x: scene.points[point * POINT]!, y: scene.points[point * POINT + 1]! }));
+    const tune = heightsOf(ROLE_INKS.tune, 4).sort((a, b) => a.x - b.x);
+    // Time runs to the left, so the hit lies left of the held note, and lower.
+    expect(tune[0]!.y).toBeGreaterThan(tune.at(-1)!.y);
+    const kick = heightsOf(ROLE_INKS.kick, 1);
+    expect(kick.length).toBeGreaterThan(0);
+    for (const { y } of kick) expect(y).toBeGreaterThan(tune[0]!.y);
+    expect(widest(scene, ROLE_INKS.kick)).toBeLessThan(0.5 * widest(scene, ROLE_INKS.tune));
+  });
+
+  it('shows nothing of a line that rests for longer than a bar', () => {
+    const { drawing } = drawingOf('score', [partOf('tune', [note(1, 0.1, 60), note(25, 0.1, 60)])]);
+    drawing.write(14, null);
+    expect(widest(drawing.scene, ROLE_INKS.tune)).toBe(0);
+    drawing.write(24, null);
+    expect(widest(drawing.scene, ROLE_INKS.tune)).toBeGreaterThan(0);
+  });
+
+  it('gives the same picture for the same time, whatever was drawn before', () => {
+    const { drawing } = drawingOf('score', SONG);
+    drawing.write(5, null);
+    const first = drawing.scene.points.slice();
+    drawing.write(17, null);
+    drawing.write(0, null);
+    drawing.write(5, null);
+    expect(drawing.scene.points).toEqual(first);
+    expect(drawingOf('score', SONG).drawing.scene.pieces).toEqual(drawing.scene.pieces);
+  });
+
+  it('moves a note by the same way for every second, and never moves the staff or the line of now', () => {
+    const { drawing, plan } = drawingOf('score', [partOf('tune', [note(4, 2, 67)])]);
+    const { scene } = drawing;
+    const middle = () => {
+      const open = pointsIn(scene, ROLE_INKS.tune)
+        .filter((point) => halfOf(scene, point) > 4)
+        .map((point) => scene.points[point * POINT]!);
+      return (Math.max(...open) + Math.min(...open)) / 2;
+    };
+    const still = [...pointsIn(scene, NOW_INK), ...pointsIn(scene, STAFF_INK).slice(0, 6)];
+    const placesOf = () => still.map((point) => scene.points[point * POINT]!);
+    drawing.write(6.5, null);
+    const [from, fixed] = [middle(), placesOf()];
+    drawing.write(7, null);
+    expect(from - middle()).toBeCloseTo(0.5 * plan.perS, 0);
+    expect(placesOf()).toEqual(fixed);
+    expect(pointsIn(scene, NOW_INK)).toHaveLength(6);
+    expect(scene.points[pointsIn(scene, NOW_INK)[0]! * POINT]).toBeCloseTo(0.6 * WIDE.width);
+  });
+
+  it('lets the notes fall from above in an upright picture', () => {
+    const size = { width: 1080, height: 1920 };
+    const { drawing, plan } = drawingOf('score', [partOf('tune', [note(4, 2, 67)])], size);
+    drawing.write(6.3, null);
+    expect(longOf(drawing.scene, ROLE_INKS.tune, 4, 1)).toBeGreaterThan(1.8 * plan.perS);
+    expect(longOf(drawing.scene, ROLE_INKS.tune, 4, 0)).toBeLessThan(1);
+  });
+});
+
+describe('the score of a body', () => {
+  const tops = newTops();
+  for (let strand = 0; strand < STRAND_COUNT; strand++)
+    tops.set([300 + 20 * strand, 100 + 5 * strand, 0, 1], strand * TOP);
+
+  it('ends each line at the top of the cable of its strand while it sounds', () => {
+    const { drawing, lines } = drawingOf('body', [partOf('tune', [note(4, 2, 67)])]);
+    const { scene } = drawing;
+    drawing.write(5, tops);
+    const { strand } = lines[0]!;
+    const open = pointsIn(scene, ROLE_INKS.tune).filter((point) => halfOf(scene, point) > 0);
+    const last = open.at(-1)! * POINT;
+    expect(scene.points[last]).toBeCloseTo(tops[strand * TOP]!, 3);
+    expect(scene.points[last + 1]).toBeCloseTo(tops[strand * TOP + 1]!, 3);
+    expect(halfOf(scene, open.at(-1)!)).toBeCloseTo(7.6, 1);
+    // And goes on into the cable, the way the cable goes.
+    expect(scene.points[last + POINT]).toBeCloseTo(tops[strand * TOP]!, 3);
+    expect(scene.points[last + POINT + 1]).toBeGreaterThan(tops[strand * TOP + 1]!);
+  });
+
+  it('leaves the score at the height of its pitch, and nothing of it lies beyond the body', () => {
+    const { drawing, plan } = drawingOf('body', [partOf('tune', [note(4, 2, 67)])]);
+    const { scene } = drawing;
+    drawing.write(5, tops);
+    const open = pointsIn(scene, ROLE_INKS.tune).filter((point) => halfOf(scene, point) > 0);
+    const flat = open.filter((point) => scene.points[point * POINT]! >= plan.now.x);
+    expect(flat.length).toBeGreaterThan(10);
+    for (const point of flat)
+      expect(scene.points[point * POINT + 1]).toBeCloseTo(scene.points[flat[0]! * POINT + 1]!, 3);
+    for (const point of open) expect(scene.points[point * POINT]).toBeGreaterThanOrEqual(299.99);
+  });
+
+  it('has no line for now, and a staff only where the score is', () => {
+    const { drawing, plan } = drawingOf('body', SONG);
+    expect(pointsIn(drawing.scene, NOW_INK)).toHaveLength(0);
+    for (const point of pointsIn(drawing.scene, STAFF_INK).slice(0, 6))
+      expect(drawing.scene.points[point * POINT]).toBeGreaterThanOrEqual(plan.now.x - 1e-3);
+  });
+});
+
+describe('the staff', () => {
+  it('has a line for each pitch that sounds much, and marks the one that sounds most', () => {
+    const lines = linesOf(
+      new Strands(
+        sheetOf([
+          partOf('tune', [note(0, 4, 60), note(4, 2, 67), note(6, 1, 72), note(7, 0.01, 61)]),
+        ]),
+      ),
+    );
+    const staff = staffOf(lines, rangeOf(lines));
+    expect(staff).toEqual([
+      { midi: 60, isKeynote: true },
+      { midi: 67, isKeynote: false },
+      { midi: 72, isKeynote: true },
+    ]);
+  });
+
+  it('carries a mark for each bar, which runs with the notes', () => {
+    const { drawing, plan } = drawingOf('score', [
+      partOf('tune', [note(0, 4, 60), note(4, 2, 67)]),
+    ]);
+    const { scene } = drawing;
+    const marksAt = () => {
+      // After the lines of the staff, six points for each mark, all in the ink of the staff.
+      const points = pointsIn(scene, STAFF_INK).slice(2 * 6);
+      const places = new Set<number>();
+      for (const point of points)
+        if (halfOf(scene, point) > 0) places.add(Math.round(scene.points[point * POINT]!));
+      return [...places].sort((a, b) => a - b);
+    };
+    drawing.write(10, null);
+    const before = marksAt();
+    expect(before.length).toBeGreaterThanOrEqual(4);
+    expect(before[1]! - before[0]!).toBeCloseTo(BAR_S * plan.perS, -1);
+    expect(before).toContain(Math.round(plan.now.x));
+    drawing.write(10.5, null);
+    expect(marksAt()).toContain(Math.round(plan.now.x - 0.5 * plan.perS));
+  });
+});

@@ -103,6 +103,10 @@ chooses one that stays. The work is in `src/ui/leg/`:
   `src/core/sheet/`. The page is `src/ui/video/`: `Playing` moves the figure to a time of the song, `showingNotes` (`beads.ts`) makes thin cables
   swell where a note is, and `video.load(sheet, words)` and `video.frame(timeS)` on the window are what `npm run render-video` calls. No clock decides
   anything there. `createPainter(canvas, { patient: true })` paints without a graphics chip too, for that page only.
+- That page draws a score made of cables beside the figure (`score.ts`, `drawing.ts`, `plans.ts`, `tops.ts`): `?layout=body` (the score flows into
+  the body), `score` (the score alone, with a line for now) or `figure`. A style's eighth number picks one of eight inks of the painter, and 0 is the
+  figure's own (`inks.ts`, the `--strand-*` colours). Ears with `slower` run in a slower time than the limb, and limb, hang and rings divide by it: the
+  player's ears have none.
 - A WebGL context that was lost comes back without its extensions: ask for each one again. The test browser has no
   `KHR_parallel_shader_compile`, so `player.spec.ts` plays that part itself.
 - Without a graphics chip there is no leg, because software would hold up the buttons. Most test browsers have none, so

@@ -55,6 +55,18 @@
   --tile-dubstep: #4c4661;
   --tile-rave: #555b47;
   --tile-funk: #55303e;
+
+  /*
+   * The strands of a score, in the film of a song of our own: one colour for each kind of instrument, so that the eye
+   * can follow a part across the picture. The voice has `--cable`, which stays the one loud colour. The others are the
+   * warm colours of the owner's picture, each at least 3 on the page and 0.1 apart from every other in OKLab: a warm
+   * white for the tune, a sand for chords, a brick red for the bass, and a grey for kick, drums and cymbals, which
+   * only keep time.
+   */
+  --strand-tune: #f4ead7;
+  --strand-chords: #cdb58a;
+  --strand-bass: #c9553e;
+  --strand-drums: #737985;
 }
 
 /* Whoever asks for more contrast gets lighter grey words and stronger lines. */

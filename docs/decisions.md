@@ -442,9 +442,31 @@ render-video -- <sketch> <file>` makes one.
   note by note. So only sheets of songs made of our own sounds may lie in this repository, and the tests use invented ones. The film holds the song, so
   the script refuses to write it into any git checkout (it goes by where the file really is), the guard refuses a film in git, and `--credit` writes
   into the picture whose song it is.
-- **Not done yet:** strands do not braid on a chord, and the tension of the plan is read and not used. One figure plays the whole song. On the one leg the
-  strands 4, 6 and 7 have only short or thin cables, so a tune and a voice show on part of the way. The toes are struck a bar after the sound. A song of the
-  library has no notes and cannot be drawn like this. No eye but ours has judged a film.
+- **The film reads as music first: a score made of cables.** The first film was the leg dancing, and single notes could not be followed in it. The owner,
+  2026-12-26, with a picture of a score in which each instrument is a glowing strand, its pitch its height, and time runs across to a bright line for now:
+  "this concept idea was born because of visual representation of music and a mix with organic parts and bio, use the new palette". So the page draws a
+  score with the figure's own painter and cable kinds (`score.ts`, `drawing.ts`): time across, pitch up, one strand for each part. A held note is a long
+  open stretch of its cable and a hit a short bead, between notes the strand glides as a thin line, and after a rest of a bar it ends. A part that plays a
+  chord gets up to four lines, each note on the line nearest in pitch. Drums have no pitch and lie as beads on hair-thin wires at the edges, the kick at
+  the bottom. What is to come is thin and pale, and a note opens as it sounds. Two bars of the future show.
+- **Three layouts, `?layout=`.** `body`, the default, is the mix: the figure stands on the left and is now, the score is the future on the right, and each
+  strand leaves its pitch 0.9 s before it sounds and bends into the top of a cable that listens to it, read from the moving figure for every picture.
+  Upright, the body stands below and the notes fall from above. `score` is the score alone with a line for now at 60 percent of the width and the past
+  fading to the left. `figure` is the first film.
+- **A role has a colour and a kind of cable,** so that parts can be told apart: the voice is the one orange (`--cable`, a strong cable), the tune a warm
+  white, the bass a brick red rope, chords a sand braid, drums grey. The four new colours are named in `palette.css` (`--strand-*`), each over 3 to 1 on
+  the page. A style of the painter picks one of eight inks, and ink 0 is the figure's own, so the player paints as before. A soft glow lies under the
+  sharp picture in `body` and `score`.
+- **On the one leg the voice got cables that begin at the top,** in `body` only: strands 7 and 8 had a twig and hairs there. Two strong cables now hear 7
+  and 8, the great rope 6 and the small rope 5. A line enters the body at the strand on which it sounds longest, or it would whip between cables.
+- **One kick is one blow.** Ears say how much slower their time runs than the limb's (`slower`), and limb, hang and rings count the time inside a step by
+  it. Before, the slowed song was read back and forth inside a step: a kick pushed the limb three times, and a change of fullness ran down four times as
+  fast as the notes.
+- **Not done yet:** strands do not braid on a chord, and the tension of the plan is read and not used. All cables begin at the top of the leg, so the lines
+  cross each other in their last second, and the bass comes from the bottom of the score across everything. Only the one leg is tuned for `body`: on the
+  hand the lines cut across the palm. A voice line enters at one cable while its notes run down the cables of their own strands. The toes are struck a bar
+  after the sound. A film that begins in the middle differs slightly in the body from the same moment of the whole film, because the figure began
+  elsewhere. A song of the library has no notes and cannot be drawn like this. Only stills were judged by us, and the owner has not answered yet.
 
 ## Corrections: how it sounds
 
