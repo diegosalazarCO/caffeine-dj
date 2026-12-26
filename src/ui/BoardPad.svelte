@@ -108,8 +108,10 @@
     box-shadow: inset 0 0 0 1.5px var(--rule);
     color: var(--on-blank);
   }
+  /* With an edge in its own colour, as a mood that is not chosen: without it a dark slate is gone on the drawer. */
   .pale {
     background: color-mix(in srgb, var(--tile) 30%, var(--page));
+    box-shadow: inset 0 0 0 1.5px var(--tile);
     color: var(--on-tile);
   }
   .action {

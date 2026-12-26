@@ -9,7 +9,7 @@ const own = (style: StyleId): Tile => tileOf(STYLE[style].name, style);
 
 /**
  * Most have the colour of a mood that they are close to, so that there is one family of colours on the page. There are more
- * genres than moods, so three have one of their own, far from all others, under their own name in `palette.css`.
+ * genres than moods, so three have one of their own, a shade away from the others, under their own name in `palette.css`.
  */
 export const STYLE_TILES: Readonly<Record<StyleId, Tile>> = {
   rock: styled('rock', TILES.heavy),

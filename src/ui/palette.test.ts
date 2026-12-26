@@ -1,4 +1,4 @@
-// Measures the palette: every pair of words and what is behind them, and that the pads can be told apart.
+// Measures the palette: every pair of words and what is behind them, and that each pad has a colour of its own.
 import { describe, expect, it } from 'vitest';
 import { STYLES, type StyleId } from '../core/jam/loops.ts';
 import { REMIXER_TILE, SECTION_TILE, TILES } from './lib/moods.ts';
@@ -115,7 +115,7 @@ describe('pads', () => {
         expect(apart(colour, under), `${label} on ${under}`).toBeGreaterThan(0.04);
   });
 
-  it('are hollow where nothing is behind them, darker than any pad and with an edge that shows', () => {
+  it('are hollow where nothing is behind them, darker than any pad in full colour and with an edge that shows', () => {
     for (const { label, colour } of PADS)
       expect(
         seen(lightOf(hexOf(colour)))[0] - seen(lightOf(hexOf('--blank')))[0],
