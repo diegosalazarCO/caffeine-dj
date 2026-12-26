@@ -89,7 +89,8 @@ core never holds an audio node, and the audio layer never decides when to mix.
 `src/core/sheet/` holds a `Sheet`, a song of our own written down as notes, with `asSheet` for data out of a file, and `Strands`, which says how strong each
 of twelve strands is at any moment. The figure plays it in a music video: `SheetEars` in `src/ui/leg/` and the page in `src/ui/video/`, which only the dev
 server has. `scripts/sketch-sheet.ts` makes a sheet out of a sketch of the Producer, and `tests/e2e/video/render-video.ts` the film. A sheet has no sound
-and no words, so it may be in the repository. A sketch and its film may not.
+and no words, but the sheet of a sketch holds the tune of its borrowed voice. So only sheets of songs made of our own sounds may be in the repository,
+and tests use invented ones. A sketch and its film may not: `checkoutOf` in `scripts/checkout-of.ts` says whether a file would lie in a git checkout.
 
 ## Two DJs, one app
 

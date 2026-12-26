@@ -1,10 +1,6 @@
 // The page that a script turns into a music video, in a real browser: `src/ui/video/`. Only the dev server has it.
-import { mkdtempSync, rmSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { createServer, type ViteDevServer } from 'vite';
+import { startDevServer, type DevServer } from './dev-server.ts';
 
 /** Small, as a browser for tests draws with its processor. */
 test.use({ viewport: { width: 640, height: 360 } });
@@ -34,30 +30,18 @@ const SHEET = {
 };
 const WORDS = { title: 'A song of ours', credit: 'A remix of somebody' };
 
-const cacheDir = mkdtempSync(join(tmpdir(), 'video-'));
-let server: ViteDevServer;
-let address: string;
+let server: DevServer;
 test.beforeAll(async ({ browser }) => {
-  server = await createServer({
-    cacheDir,
-    logLevel: 'error',
-    server: { host: '127.0.0.1', port: 0, hmr: false },
-  });
-  await server.listen();
-  const { port } = server.httpServer!.address() as AddressInfo;
-  address = `http://127.0.0.1:${port}/src/ui/video/video.html`;
+  server = await startDevServer();
   // The first visit makes Vite prepare the packages.
   const page = await browser.newPage();
   await open(page);
   await page.close();
 });
-test.afterAll(async () => {
-  await server.close();
-  rmSync(cacheDir, { recursive: true });
-});
+test.afterAll(() => server.close());
 
 async function open(page: Page, query = '') {
-  await page.goto(address + query);
+  await page.goto(server.at('src/ui/video/video.html') + query);
   await page.waitForFunction('"video" in globalThis');
 }
 const load = (page: Page, sheet: unknown = SHEET) =>
@@ -87,7 +71,7 @@ test('paints the same picture for the same moment, and another one for another',
   expect((await pictureAt(again, 2)).equals(early)).toBe(true);
 });
 
-test('names the song and whose it is, away from the figure', async ({ page }) => {
+test('names the song and whose it is', async ({ page }) => {
   await open(page, '?figure=hand');
   await load(page);
   await expect(page.getByText(WORDS.title)).toBeVisible();

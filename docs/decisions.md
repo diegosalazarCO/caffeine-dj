@@ -438,8 +438,10 @@ render-video -- <sketch> <file>` makes one.
 - **It is drawn picture by picture and not recorded from a screen.** The page (`src/ui/video/`, served only by the dev server and not in the build) is
   asked for one moment of the song after the other, and a picture is taken of each. So no picture is ever late, and the same sketch gives the same film. On
   this Mac a picture of 1920 by 1080 takes 19 ms with the graphics chip, so 32 seconds of film took 21.
-- **The sheet is public, the sketch is not.** A `Sheet` holds no sound and no words. The film holds the song, so the script refuses to write it inside
-  this repository, and `--credit` writes into the picture whose song it is.
+- **A sheet is as private as its song.** A `Sheet` holds no sound and no words, but the sheet of a sketch still holds the tune of its borrowed voice,
+  note by note. So only sheets of songs made of our own sounds may lie in this repository, and the tests use invented ones. The film holds the song, so
+  the script refuses to write it into any git checkout (it goes by where the file really is), the guard refuses a film in git, and `--credit` writes
+  into the picture whose song it is.
 - **Not done yet:** strands do not braid on a chord, and the tension of the plan is read and not used. One figure plays the whole song. On the one leg the
   strands 4, 6 and 7 have only short or thin cables, so a tune and a voice show on part of the way. The toes are struck a bar after the sound. A song of the
   library has no notes and cannot be drawn like this. No eye but ours has judged a film.

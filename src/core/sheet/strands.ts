@@ -30,7 +30,7 @@ export const ROLE_STRANDS: Readonly<
 export const RISE_S = 0.02;
 /** A held note sinks to this share of its strength, so that its head stands out from its body and two notes in a row are two. */
 export const HELD_SHARE = 0.8;
-/** It takes so long to sink there. A sound runs down a limb in 0.5 s, so the head is less than half of what is seen. */
+/** It takes so long to sink there, so the head is the bright front of a held note and not all of it, however fast a sound runs down a limb. */
 export const SINK_S = 0.2;
 /** A note is gone so long after its end. Slower than it came, as a string rings out, and its end does not flicker. */
 export const FALL_S = 0.08;
@@ -44,10 +44,10 @@ export const SHORTEST_S = 0.06;
  */
 export const NOTCH_SHARE = 0.15;
 /**
- * The sinking takes so long before the beginning. With the rise after it the gap is 0.05 s wide: three
- * pictures at 60 a second, and a tenth of a limb, down which a sound runs in 0.5 s. Sixteenths at 122.5 BPM
- * are 0.122 s apart, so two fifths of each is gap and the rest is stroke, and a run of them is a row of
- * beads. Notes half as long, 0.061 s apart, still have a head and a gap each.
+ * The sinking takes so long before the beginning. With the rise after it the gap is 0.05 s wide, three
+ * pictures at 60 a second, whatever length of a limb that is in a picture. Sixteenths at 122.5 BPM are
+ * 0.122 s apart, so two fifths of each is gap and the rest is stroke, and a run of them is a row of beads.
+ * Notes half as long, 0.061 s apart, still have a head and a gap each.
  */
 export const NOTCH_S = 0.03;
 /**

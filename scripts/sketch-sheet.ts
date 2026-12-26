@@ -36,6 +36,8 @@ interface PlanNote {
 
 /** The plan of a whole song, drawn before it was made: how much sounds and how much one waits, from 0 to 10, bar by bar. */
 export interface SketchCurve {
+  /** Where its bar 0 begins, if not with the file. */
+  readonly firstS?: number;
   readonly curve: readonly {
     readonly bars: readonly [from: number, to: number];
     readonly intensity: number;
@@ -43,16 +45,23 @@ export interface SketchCurve {
   }[];
 }
 
-/** A drum is the kick, a cymbal or one of the others, by the name of its layer. */
-const KICK = /kick/;
-const CYMBAL = /hat|cymbal|hiss|tick|grain|metal|shaker/;
+/** The words of a layer's name, as "far-words" and "Voice Heavy" have two. A word may end in an s. */
+const wordsOf = (name: string) => name.toLowerCase().match(/[a-z]+/g) ?? [];
+const says = (name: string, words: readonly string[]) =>
+  wordsOf(name).some((word) => words.includes(word) || words.includes(word.replace(/s$/, '')));
+
+/** A drum is the kick, a cymbal or one of the others, by the words of its layer's name. */
+const KICK = ['kick'];
+const CYMBAL = ['hat', 'cymbal', 'hiss', 'tick', 'grain', 'shaker'];
+/** Among drums `metal` is the cymbals of a kit. Elsewhere it is a kind of guitar. */
+const CYMBAL_OF_A_KIT = [...CYMBAL, 'metal'];
 /** Layers that are drums or voices also where an older plan does not list them. */
-const DRUM = /snare|clap|tom|knock|hands|drum/;
-const VOICE = /voice|vowel|words/;
+const DRUM = ['snare', 'clap', 'tom', 'knock', 'hand', 'drum'];
+const VOICE = ['voice', 'vowel', 'word'];
 /** What the other layers are, by their names. The first that fits counts. */
-const NAMED: readonly (readonly [RegExp, Role])[] = [
-  [/sub|bass|floor|ground/, 'bass'],
-  [/figure|tune|lead|riff|pulse/, 'tune'],
+const NAMED: readonly (readonly [readonly string[], Role])[] = [
+  [['sub', 'bass', 'floor', 'ground'], 'bass'],
+  [['figure', 'tune', 'lead', 'riff', 'pulse'], 'tune'],
 ];
 /** A layer without a telling name that plays mostly below this note is a bass. It is the E of a bass guitar an octave up. */
 const BASS_BELOW_MIDI = 40;
@@ -63,13 +72,14 @@ const USUAL_STRENGTH = 0.7;
 
 /** What a layer is in the song: by the lists of the plan, then by its name, then by how low it plays. */
 export function roleOf(name: string, notes: readonly PlanNote[], plan: SketchPlan): Role {
-  const isDrum = plan.drums?.includes(name) ?? false;
-  if (isDrum || KICK.test(name) || CYMBAL.test(name) || DRUM.test(name)) {
-    if (KICK.test(name)) return 'kick';
-    return CYMBAL.test(name) ? 'cymbal' : 'drum';
-  }
-  if (plan.voices?.includes(name) || VOICE.test(name)) return 'voice';
-  const named = NAMED.find(([pattern]) => pattern.test(name));
+  // What the plan says stands above any name: a voice may be called "hands".
+  if (plan.voices?.includes(name)) return 'voice';
+  const isListed = plan.drums?.includes(name) ?? false;
+  if (says(name, KICK)) return 'kick';
+  if (says(name, isListed ? CYMBAL_OF_A_KIT : CYMBAL)) return 'cymbal';
+  if (isListed || says(name, DRUM)) return 'drum';
+  if (says(name, VOICE)) return 'voice';
+  const named = NAMED.find(([words]) => says(name, words));
   if (named) return named[1];
   const pitches = notes.flatMap(({ midi }) => (typeof midi === 'number' ? [midi] : []));
   return pitches.length && quantile(pitches, 0.5) < BASS_BELOW_MIDI ? 'bass' : 'chords';
@@ -94,19 +104,34 @@ function partOf(name: string, notes: readonly PlanNote[], plan: SketchPlan): Par
 
 /** The curve of the plan, held through each of its rows and gone over to the next one in its last beat. */
 function drawn(
-  { curve }: SketchCurve,
+  { curve, firstS = 0 }: SketchCurve,
   { barS, beatsPerBar }: SketchPlan,
   what: 'intensity' | 'tension',
 ): Points {
   const beatS = barS / beatsPerBar;
   return curve.flatMap((row) => {
-    const [from, to] = row.bars;
+    const [fromS, toS] = [firstS + row.bars[0] * barS, firstS + row.bars[1] * barS];
     const share = asShare(row[what] / 10);
     return [
-      [from * barS, share],
-      [Math.max(from * barS, to * barS - beatS), share],
+      [fromS, share],
+      [Math.max(fromS, toS - beatS), share],
     ] as const;
   });
+}
+
+/** Says what is wrong with a curve that was read from a file, as the Producer's tools may change what they write. */
+function asCurve(value: unknown): SketchCurve {
+  const { curve, firstS } = value as Partial<SketchCurve>;
+  if (!Array.isArray(curve)) throw new Error('curve.json has no curve');
+  curve.forEach((row: Partial<SketchCurve['curve'][number]> | null, i) => {
+    const isRow =
+      Array.isArray(row?.bars) &&
+      [row.bars[0], row.bars[1], row.intensity, row.tension].every(Number.isFinite);
+    if (!isRow) throw new Error(`curve.json: row ${i} needs bars, intensity and tension`);
+  });
+  if (firstS !== undefined && !Number.isFinite(firstS))
+    throw new Error('curve.json: firstS is no time');
+  return { curve, ...(firstS === undefined ? {} : { firstS }) };
 }
 
 /** Without a drawn plan: how loud each passage was measured, against the loudest. */
@@ -155,7 +180,7 @@ export interface Sketch {
 export function readSketch(folder: string, title = basename(folder)): Sketch {
   const read = (name: string) => JSON.parse(readFileSync(join(folder, name), 'utf8')) as unknown;
   if (!existsSync(join(folder, 'plan.json'))) throw new Error(`${folder} has no plan.json`);
-  const curve = existsSync(join(folder, 'curve.json')) ? (read('curve.json') as SketchCurve) : null;
+  const curve = existsSync(join(folder, 'curve.json')) ? asCurve(read('curve.json')) : null;
   const sheet = sheetOf(title, read('plan.json') as SketchPlan, curve);
   const sound = ['mix.wav', `${basename(folder)}.m4a`]
     .map((name) => join(folder, name))

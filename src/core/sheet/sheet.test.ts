@@ -60,6 +60,47 @@ describe('asSheet', () => {
     expect(asSheet(changed((sheet) => (sheet.lengthS = LONGEST_S))).lengthS).toBe(3600);
   });
 
+  it('takes every number at its bounds', () => {
+    const atBounds =
+      (change: (sheet: any) => void): (() => unknown) =>
+      () =>
+        asSheet(changed(change));
+    expect(atBounds((sheet) => (sheet.bpm = 20))).not.toThrow();
+    expect(atBounds((sheet) => (sheet.bpm = 400))).not.toThrow();
+    expect(atBounds((sheet) => (sheet.beatsPerBar = 1))).not.toThrow();
+    expect(atBounds((sheet) => (sheet.beatsPerBar = 32))).not.toThrow();
+    expect(atBounds((sheet) => (sheet.firstBeatS = -8))).not.toThrow();
+    expect(atBounds((sheet) => (sheet.firstBeatS = 16))).not.toThrow();
+    expect(atBounds((sheet) => (sheet.parts[0].notes[0].atS = -8))).not.toThrow();
+    expect(atBounds((sheet) => (sheet.parts[0].notes[0].atS = 16))).not.toThrow();
+    expect(atBounds((sheet) => (sheet.parts[1].notes[0].lengthS = 3600))).not.toThrow();
+    expect(atBounds((sheet) => (sheet.parts[1].notes[0].midi = 0))).not.toThrow();
+    expect(atBounds((sheet) => (sheet.parts[1].notes[0].midi = 127))).not.toThrow();
+    expect(atBounds((sheet) => (sheet.chords[0].notes = [0, 127]))).not.toThrow();
+    expect(atBounds((sheet) => (sheet.chords[1].atS = 16))).not.toThrow();
+    expect(
+      atBounds(
+        (sheet) =>
+          (sheet.fullness = [
+            [-8, 0],
+            [16, 1],
+          ]),
+      ),
+    ).not.toThrow();
+  });
+
+  it('refuses the two pitches without measure that broke the strands', () => {
+    const wild = changed((sheet) => {
+      sheet.parts[1].notes = [
+        { atS: 1, lengthS: 1, midi: -1e308, strength: 1 },
+        { atS: 2, lengthS: 1, midi: 1e308, strength: 1 },
+      ];
+    });
+    expect(() => asSheet(wild)).toThrow(
+      'Not a sheet: parts[1].notes[0].midi has to be from 0 to 127, and is -1e+308.',
+    );
+  });
+
   it('leaves out what a sheet does not have', () => {
     const sheet = asSheet(
       changed((sheet) => {
@@ -116,7 +157,26 @@ describe('asSheet', () => {
       (sheet) => (sheet.title = 7),
       'Not a sheet: title has to be a text, and is 7.',
     ],
-    ['a tempo of 0', (sheet) => (sheet.bpm = 0), 'Not a sheet: bpm has to be above 0, and is 0.'],
+    [
+      'a tempo of 0',
+      (sheet) => (sheet.bpm = 0),
+      'Not a sheet: bpm has to be from 20 to 400, and is 0.',
+    ],
+    [
+      'a tempo below any music',
+      (sheet) => (sheet.bpm = 19.5),
+      'Not a sheet: bpm has to be from 20 to 400, and is 19.5.',
+    ],
+    [
+      'a tempo above any music',
+      (sheet) => (sheet.bpm = 401),
+      'Not a sheet: bpm has to be from 20 to 400, and is 401.',
+    ],
+    [
+      'a tempo without measure',
+      (sheet) => (sheet.bpm = 1e308),
+      'Not a sheet: bpm has to be from 20 to 400, and is 1e+308.',
+    ],
     [
       'a tempo as text',
       (sheet) => (sheet.bpm = '120'),
@@ -125,7 +185,91 @@ describe('asSheet', () => {
     [
       'a bar of -4 beats',
       (sheet) => (sheet.beatsPerBar = -4),
-      'Not a sheet: beatsPerBar has to be above 0, and is -4.',
+      'Not a sheet: beatsPerBar has to be from 1 to 32, and is -4.',
+    ],
+    [
+      'a bar without beats',
+      (sheet) => (sheet.beatsPerBar = 0),
+      'Not a sheet: beatsPerBar has to be from 1 to 32, and is 0.',
+    ],
+    [
+      'a bar of half a beat',
+      (sheet) => (sheet.beatsPerBar = 0.5),
+      'Not a sheet: beatsPerBar has to be from 1 to 32, and is 0.5.',
+    ],
+    [
+      'a bar of 33 beats',
+      (sheet) => (sheet.beatsPerBar = 33),
+      'Not a sheet: beatsPerBar has to be from 1 to 32, and is 33.',
+    ],
+    [
+      'a first beat without measure',
+      (sheet) => (sheet.firstBeatS = -1e308),
+      'Not a sheet: firstBeatS has to be from -8 to 16, no further outside the song than it is long, and is -1e+308.',
+    ],
+    [
+      'a first beat more than the length of the song before it',
+      (sheet) => (sheet.firstBeatS = -8.5),
+      'Not a sheet: firstBeatS has to be from -8 to 16, no further outside the song than it is long, and is -8.5.',
+    ],
+    [
+      'a first beat more than the length of the song after it',
+      (sheet) => (sheet.firstBeatS = 16.5),
+      'Not a sheet: firstBeatS has to be from -8 to 16, no further outside the song than it is long, and is 16.5.',
+    ],
+    [
+      'a note long before the song',
+      (sheet) => (sheet.parts[0].notes[0].atS = -9),
+      'Not a sheet: parts[0].notes[0].atS has to be from -8 to 16, no further outside the song than it is long, and is -9.',
+    ],
+    [
+      'a note long after the song, as in milliseconds',
+      (sheet) => (sheet.parts[1].notes[0].atS = 1000),
+      'Not a sheet: parts[1].notes[0].atS has to be from -8 to 16, no further outside the song than it is long, and is 1000.',
+    ],
+    [
+      'a note of more than an hour',
+      (sheet) => (sheet.parts[1].notes[0].lengthS = 1e308),
+      'Not a sheet: parts[1].notes[0].lengthS has to be 3600 or less, an hour, and is 1e+308.',
+    ],
+    [
+      'a note below those of MIDI',
+      (sheet) => (sheet.parts[1].notes[0].midi = -1),
+      'Not a sheet: parts[1].notes[0].midi has to be from 0 to 127, and is -1.',
+    ],
+    [
+      'a note above those of MIDI',
+      (sheet) => (sheet.parts[1].notes[0].midi = 127.5),
+      'Not a sheet: parts[1].notes[0].midi has to be from 0 to 127, and is 127.5.',
+    ],
+    [
+      'a note as a frequency without measure',
+      (sheet) => (sheet.parts[1].notes[0].midi = -1e308),
+      'Not a sheet: parts[1].notes[0].midi has to be from 0 to 127, and is -1e+308.',
+    ],
+    [
+      'a chord with a note above those of MIDI',
+      (sheet) => (sheet.chords[0].notes = [48, 55, 128]),
+      'Not a sheet: chords[0].notes[2] has to be from 0 to 127, and is 128.',
+    ],
+    [
+      'a chord long after the song',
+      (sheet) => (sheet.chords[1].atS = 17),
+      'Not a sheet: chords[1].atS has to be from -8 to 16, no further outside the song than it is long, and is 17.',
+    ],
+    [
+      'a point long before the song',
+      (sheet) => (sheet.fullness[0] = [-1e308, 0.2]),
+      'Not a sheet: fullness[0][0] has to be from -8 to 16, no further outside the song than it is long, and is -1e+308.',
+    ],
+    [
+      'a point long after the song',
+      (sheet) =>
+        (sheet.tension = [
+          [0, 0],
+          [16.5, 1],
+        ]),
+      'Not a sheet: tension[1][0] has to be from -8 to 16, no further outside the song than it is long, and is 16.5.',
     ],
     [
       'a missing first beat',

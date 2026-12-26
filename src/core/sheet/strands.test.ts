@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../lib/random.ts';
-import { ROLES } from './sheet.ts';
+import { asSheet, ROLES } from './sheet.ts';
 import type { Note, Part, Role, Sheet } from './sheet.ts';
 import {
   FALL_S,
@@ -593,7 +593,7 @@ describe('a whole song', () => {
   const NOTES = 5000;
 
   /** 5,000 notes in 6 minutes: fast drums, a bass, chords of four held notes, a tune and a voice. */
-  function wholeSong(): Sheet {
+  function wholeSong(count = NOTES, lengthS = LENGTH_S): Sheet {
     const random = seededRandom(7);
     const shares: readonly [string, Role, number, number][] = [
       ['kick', 'kick', 0.16, 0.05],
@@ -606,7 +606,7 @@ describe('a whole song', () => {
     ];
     const parts = shares.map(([name, role, share, lengthS]) => {
       const hasPitch = !['kick', 'drum', 'cymbal'].includes(role);
-      const notes = Array.from({ length: Math.round(share * NOTES) }, () =>
+      const notes = Array.from({ length: Math.round(share * count) }, () =>
         note(
           random() * LENGTH_S,
           lengthS * (0.5 + random()),
@@ -616,32 +616,51 @@ describe('a whole song', () => {
       );
       return part(name, role, notes);
     });
-    return sheetOf(parts, { lengthS: LENGTH_S });
+    return sheetOf(parts, { lengthS });
   }
 
-  it('is worked out in well under 100 ms, and read 100,000 times in less', () => {
-    const sheet = wholeSong();
-    expect(sheet.parts.reduce((sum, each) => sum + each.notes.length, 0)).toBe(NOTES);
-    const tookMs: number[] = [];
-    let strands = new Strands(sheet);
+  /** The best of five times, which a busy machine spoils least: one quiet run is enough. */
+  function bestMs(work: () => unknown): number {
+    let best = Infinity;
     for (let time = 0; time < 5; time++) {
       const startMs = performance.now();
-      strands = new Strands(sheet);
-      tookMs.push(performance.now() - startMs);
+      work();
+      best = Math.min(best, performance.now() - startMs);
     }
-    const buildMs = tookMs.sort((a, b) => a - b)[2]!;
+    return best;
+  }
 
-    // What the figure asks for one picture, about ten times over: every strand at times up to 0.6 s back.
-    const startMs = performance.now();
+  it('is worked out and read in a time that only a fault makes long', () => {
+    const sheet = wholeSong();
+    expect(sheet.parts.reduce((sum, each) => sum + each.notes.length, 0)).toBe(NOTES);
+    const strands = new Strands(sheet);
+    const buildMs = bestMs(() => new Strands(sheet));
+
+    // What the figure asks for one picture, about ten times over: every strand at times shortly before.
     let sum = 0;
-    for (let ask = 0; ask < 100_000; ask++)
-      sum += strands.levelAt(ask % STRAND_COUNT, 200 - (ask % 600) / 1000);
-    const readMs = performance.now() - startMs;
+    const readMs = bestMs(() => {
+      for (let ask = 0; ask < 100_000; ask++)
+        sum += strands.levelAt(ask % STRAND_COUNT, 200 - (ask % 600) / 1000);
+    });
 
     expect(sum).toBeGreaterThan(0);
-    // Generous, for a busy machine. Measured here: 11 ms to work it out and 1 ms to read.
-    expect(buildMs).toBeLessThan(250);
-    expect(readMs).toBeLessThan(250);
+    // Measured here: 11 ms to work it out, against the 100 ms that a picture may wait, and 1 ms to read.
+    // The limits are a hundred times that, so no busy machine reaches them, only a loop that hangs. What
+    // a slower fault would cost is held by the next test, which compares two times of the same machine.
+    expect(buildMs).toBeLessThan(2000);
+    expect(readMs).toBeLessThan(2000);
+  });
+
+  it('takes no longer for a longer song, and ten times as long for ten times the notes', () => {
+    const usualMs = bestMs(() => new Strands(wholeSong()));
+    // The same notes in a song of an hour. Measured here: as long as in one of 6 minutes. Work for each
+    // note that went over the whole song would take ten times as long.
+    const hour = wholeSong(NOTES, 3600);
+    expect(bestMs(() => new Strands(hour))).toBeLessThan(4 * usualMs + 20);
+    // 50,000 notes in the 6 minutes. Measured here: ten times as long. Work for each note that went
+    // over all the others would take a hundred times as long.
+    const crowded = wholeSong(10 * NOTES);
+    expect(bestMs(() => new Strands(crowded))).toBeLessThan(40 * usualMs + 20);
   });
 
   it('never leaves 0 to 1', () => {
@@ -652,5 +671,54 @@ describe('a whole song', () => {
         expect(level >= 0 && level <= 1).toBe(true);
       }
     }
+  });
+});
+
+describe('a sheet at the bounds that asSheet allows', () => {
+  // The fastest tempo, the first beat and notes as far outside as they may be, the lowest and the highest note.
+  const strands = new Strands(
+    asSheet({
+      title: 'Bounds',
+      bpm: 400,
+      beatsPerBar: 32,
+      firstBeatS: -10,
+      lengthS: 10,
+      parts: [
+        {
+          name: 'lead',
+          role: 'tune',
+          notes: [
+            { atS: -10, lengthS: 3600, midi: 0, strength: 1e308 },
+            { atS: 20, lengthS: 3600, midi: 127, strength: -1e308 },
+            { atS: 5, lengthS: 0, midi: 127, strength: 0.5 },
+          ],
+        },
+      ],
+      fullness: [
+        [-10, 0],
+        [20, 1],
+      ],
+      tension: [],
+      chords: [{ atS: -10, notes: [0, 127] }],
+    }),
+  );
+
+  it('gives numbers everywhere', () => {
+    for (const timeS of [-1e308, -10, 0, 5, 5.02, 10, 20, 1e308]) {
+      for (let strand = 0; strand < STRAND_COUNT; strand++)
+        expect(Number.isFinite(strands.levelAt(strand, timeS))).toBe(true);
+      expect(Number.isFinite(strands.fullnessAt(timeS))).toBe(true);
+      expect(Number.isFinite(strands.tensionAt(timeS))).toBe(true);
+    }
+    expect([strands.beatAt(-10), strands.beatAt(0), strands.beatAt(10)].map(Math.round)).toEqual([
+      0, 67, 133,
+    ]);
+  });
+
+  it('draws them as any others', () => {
+    expect(strands.levelAt(4, 5)).toBeCloseTo(0.8, 6);
+    expect(strands.levelAt(7, 5.02)).toBeCloseTo(0.5, 6);
+    expect(strands.fullnessAt(5)).toBeCloseTo(0.5, 12);
+    expect(strands.chordAt(0)?.notes).toEqual([0, 127]);
   });
 });

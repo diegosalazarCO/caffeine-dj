@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { roleOf, sheetOf, type SketchPlan } from './sketch-sheet.ts';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { readSketch, roleOf, sheetOf, type SketchPlan } from './sketch-sheet.ts';
 
 const note = (atS: number, midi: number | null = 60, lengthS = 0.25, strength?: number) => ({
   ...{ atS, lengthS, midi },
@@ -41,8 +44,24 @@ describe('roleOf', () => {
     // An older plan lists neither its drums nor its voices.
     ...[['snare', 'drum'] as const, ['cymbals', 'cymbal'] as const, ['toms', 'drum'] as const],
     ...[['voice heavy', 'voice'] as const, ['far-words', 'voice'] as const],
+    ...[['Kick', 'kick'] as const, ['Voice-Dark', 'voice'] as const],
+    // A word inside another one says nothing.
+    ...[
+      ['background', 'chords'] as const,
+      ['atom', 'chords'] as const,
+      ['what', 'chords'] as const,
+    ],
+    ...[['bottom', 'chords'] as const, ['metal guitar', 'chords'] as const],
   ])('takes %s for %s', (name, role) => {
     expect(roleOf(name, [note(0, 60)], plan)).toBe(role);
+  });
+
+  it('believes the lists of the plan before a name', () => {
+    const listed = { ...plan, voices: ['that voice', 'hands'], drums: ['light metal', 'thing'] };
+    expect(roleOf('that voice', [note(0, 60)], listed)).toBe('voice');
+    expect(roleOf('hands', [note(0, 60)], listed)).toBe('voice');
+    expect(roleOf('light metal', [note(0, 60)], listed)).toBe('cymbal');
+    expect(roleOf('thing', [note(0, 60)], listed)).toBe('drum');
   });
 
   it('takes a layer without a telling name for a bass where it plays low', () => {
@@ -96,9 +115,61 @@ describe('sheetOf', () => {
     expect(drawn.tension.map(([, share]) => share)).toEqual([0.2, 0.2, 1, 1]);
   });
 
+  it('begins the curve where the curve says its first bar is', () => {
+    const rows = [{ bars: [0, 4] as const, intensity: 5, tension: 5 }];
+    const late = sheetOf('A song', plan, { firstS: 1.5, curve: rows });
+    expect(late.fullness).toEqual([
+      [1.5, 0.5],
+      [9, 0.5],
+    ]);
+  });
+
   it('says what a plan lacks', () => {
     expect(() => sheetOf('A song', { ...plan, notes: undefined })).toThrow(/no notes/);
     expect(() => sheetOf('A song', { ...plan, bpm: 0 })).toThrow(/no bpm/);
     expect(() => sheetOf('A song', { ...plan, notes: { empty: [] } })).toThrow(/No layer/);
+  });
+});
+
+describe('readSketch', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sketch-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const sketch = (name: string, files: Record<string, unknown>) => {
+    const folder = join(dir, name);
+    mkdirSync(folder);
+    for (const [file, content] of Object.entries(files))
+      writeFileSync(
+        join(folder, file),
+        typeof content === 'string' ? content : JSON.stringify(content),
+      );
+    return folder;
+  };
+
+  it('reads the plan, the curve and the sound of a folder', () => {
+    const rows = [{ bars: [0, 8], intensity: 3, tension: 1 }];
+    const folder = sketch('whole', {
+      'plan.json': plan,
+      'curve.json': { curve: rows },
+      'mix.wav': '',
+    });
+    const { sheet, sound } = readSketch(folder);
+    expect(sheet.title).toBe('whole');
+    expect(sheet.fullness[0]).toEqual([0, 0.3]);
+    expect(sound).toBe(join(folder, 'mix.wav'));
+    expect(readSketch(folder, 'Its Name').sheet.title).toBe('Its Name');
+  });
+
+  it('takes the packed song where the plain one is gone', () => {
+    const folder = sketch('packed', { 'plan.json': plan, 'packed.m4a': '' });
+    expect(readSketch(folder).sound).toBe(join(folder, 'packed.m4a'));
+  });
+
+  it('says what a folder lacks, and what is wrong with a curve', () => {
+    expect(() => readSketch(sketch('empty', {}))).toThrow(/no plan\.json/);
+    expect(() => readSketch(sketch('silent', { 'plan.json': plan }))).toThrow(/neither mix\.wav/);
+    const wrong = { 'plan.json': plan, 'mix.wav': '', 'curve.json': { curve: [{ bars: [0] }] } };
+    expect(() => readSketch(sketch('wrong', wrong))).toThrow(/row 0 needs bars/);
+    const none = { 'plan.json': plan, 'mix.wav': '', 'curve.json': { rows: [] } };
+    expect(() => readSketch(sketch('none', none))).toThrow(/has no curve/);
   });
 });

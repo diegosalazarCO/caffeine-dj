@@ -15,6 +15,8 @@ const KIT_DIR = 'public/kits/';
 export const KIT_LIMIT_BYTES = 750_000;
 const KITS_LIMIT_BYTES = 4_000_000;
 const AUDIO = /\.(mp3|ogg|oga|opus|m4a|m4b|aac|wav|aiff?|flac|webm|wma)$/i;
+/** A film that we render has a song of the library under it. A film of our own sounds is not kept in git either. */
+const FILM = /\.(mp4|m4v|mov|mkv|avi)$/i;
 const PRIVATE =
   /(^|\/)(local-crates|DJ-Crates|\.pads(-\d+)?(-new)?)\/|(^|\/)(pack\.json|bpm-cache\.jsonl?|\.playlist\.json|\.download-archive\.txt|\.env[^/]*)$/;
 const DOWNLOADER = /yt-dlp|youtube-dl|sync-playlist/i;
@@ -40,6 +42,7 @@ export function checkGuardrails(root: string): string[] {
   for (const path of files) {
     if (AUDIO.test(path) && !path.startsWith(DEMO_DIR) && !path.startsWith(KIT_DIR))
       problems.push(`${path}: audio outside ${DEMO_DIR} and ${KIT_DIR}`);
+    if (FILM.test(path)) problems.push(`${path}: a film must not be in git`);
     if (PRIVATE.test(path)) problems.push(`${path}: private file must not be in git`);
     if (path.startsWith('.github/workflows/') && DOWNLOADER.test(read(path)))
       problems.push(`${path}: the downloader must never run in GitHub Actions`);

@@ -1,6 +1,6 @@
 // The one place that runs ffmpeg and ffprobe. Used by scripts/ and local-bridge/.
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { once } from 'node:events';
+import { renameSync, rmSync } from 'node:fs';
 import { programEnv } from './programs.ts';
 
 export interface Excerpt {
@@ -63,15 +63,19 @@ export function startLiveMp3(): ChildProcessWithoutNullStreams {
 
 /** A film that is being made out of pictures. */
 export interface Film {
-  /** Takes the next picture, as a PNG, and waits while ffmpeg is behind. */
+  /** Takes the next picture, as a PNG, and waits while ffmpeg is behind. Rejects once ffmpeg has stopped. */
   add(png: Uint8Array): Promise<void>;
-  /** Resolves when the file is whole, and rejects with what ffmpeg said if it is not. */
+  /** Resolves when the file is whole, and rejects with what ffmpeg said if it is not. Then there is no file. */
   finish(): Promise<void>;
+  /** Gives up, where the pictures have failed. No file is left. */
+  drop(): void;
 }
 
 /**
- * Makes an MP4 out of PNG pictures that arrive one by one, so many a second, with the sound of a file under them. It is as
- * long as the shorter of the two. H.264 and AAC, as every phone and YouTube can play them.
+ * Makes an MP4 out of PNG pictures that arrive one by one, so many a second, with the sound of a file under them. H.264
+ * and AAC, as every phone and YouTube can play them. The sound has to be as long as the pictures or longer.
+ *
+ * The file gets its name only when it is whole. A film that broke off half way would play, and look finished.
  */
 export function startFilm(out: string, fps: number, sound: string, excerpt?: Excerpt): Film {
   const pictures = ['-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', 'pipe:0'];
@@ -81,6 +85,7 @@ export function startFilm(out: string, fps: number, sound: string, excerpt?: Exc
   // Thin lines on a plain page: a slow search and little loss keep them sharp, and the file stays small.
   const video = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '15', ...look, ...tags];
   const audio = ['-c:a', 'aac', '-b:a', '256k', '-ar', '48000'];
+  const unfinished = `${out}.part`;
   const child = spawn(
     'ffmpeg',
     [
@@ -90,30 +95,57 @@ export function startFilm(out: string, fps: number, sound: string, excerpt?: Exc
       ...['-map', '0:v:0', '-map', '1:a:0'],
       ...video,
       ...audio,
-      ...['-movflags', '+faststart', '-shortest', out],
+      ...['-movflags', '+faststart', '-shortest', '-f', 'mp4', unfinished],
     ],
     { env: programEnv(), stdio: ['pipe', 'ignore', 'pipe'] },
   );
   let log = '';
   child.stderr.on('data', (words: Buffer) => (log += words.toString()));
+  /** Whether all pictures were handed over before ffmpeg stopped. */
+  let isWhole = false;
+  let isDropped = false;
   const ended = new Promise<void>((resolve, reject) => {
-    child.on('error', (error) => reject(new Error(`Could not start ffmpeg: ${error.message}`)));
-    child.on('close', (status) =>
-      status === 0 ? resolve() : reject(new Error(`ffmpeg failed:\n${log}`)),
-    );
+    const fail = (why: string) => {
+      rmSync(unfinished, { force: true });
+      reject(new Error(why));
+    };
+    child.on('error', (error) => fail(`Could not start ffmpeg: ${error.message}`));
+    child.on('close', (status) => {
+      if (isDropped) return fail('The film was given up');
+      if (status !== 0) return fail(`ffmpeg failed:\n${log}`);
+      // It stops by itself where the sound ends.
+      if (!isWhole) return fail('The sound is shorter than the pictures, so the film would be cut');
+      renameSync(unfinished, out);
+      resolve();
+    });
   });
-  // Nobody may wait for it yet, and a failure must not end the program before `finish` is asked.
+  // Nobody may wait for it yet, and a failure must not end the program before somebody asks.
   ended.catch(() => {});
-  // It may close its end first, when it fails. `finish` says why.
-  child.stdin.on('error', () => {});
+  const { stdin } = child;
+  /** Until it takes more, or has closed its end, which it does first when it stops. `ended` says why. */
+  const takesMore = () =>
+    new Promise<void>((resolve) => {
+      const done = () => {
+        for (const event of ['drain', 'close', 'error']) stdin.off(event, done);
+        resolve();
+      };
+      for (const event of ['drain', 'close', 'error']) stdin.on(event, done);
+    });
+  stdin.on('error', () => {});
   return {
     async add(png) {
-      if (!child.stdin.writable) return ended;
-      if (!child.stdin.write(png)) await Promise.race([once(child.stdin, 'drain'), ended]);
+      if (stdin.writable && !stdin.write(png)) await takesMore();
+      if (!stdin.writable) return ended;
     },
     finish() {
-      child.stdin.end();
+      // Asked a second time, it is as whole as it was.
+      isWhole ||= stdin.writable;
+      stdin.end();
       return ended;
+    },
+    drop() {
+      isDropped = true;
+      child.kill('SIGKILL');
     },
   };
 }

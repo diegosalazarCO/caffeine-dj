@@ -26,5 +26,9 @@ pack.json
 *.aiff
 *.flac
 *.webm
+*.mp4
+*.m4v
+*.mov
+*.mkv
 !public/demo-tracks/*.webm
 !public/kits/*.webm

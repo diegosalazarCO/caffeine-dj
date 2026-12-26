@@ -38,6 +38,8 @@ describe('checkGuardrails', () => {
 
   it.each([
     ['audio outside the demo folder', 'src/song.mp3', 'audio outside'],
+    ['a music video', 'public/song.mp4', 'a film must not'],
+    ['a recording of the screen', 'docs/Look.MOV', 'a film must not'],
     ['the BPM cache', 'local-bridge/bpm-cache.jsonl', 'private file'],
     ['the address of a playlist', 'House/.playlist.json', 'private file'],
     ['a crate folder', 'DJ-Crates/house/notes.txt', 'private file'],
