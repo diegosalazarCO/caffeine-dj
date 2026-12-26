@@ -81,3 +81,23 @@ it('ends quietly while somebody listens, whatever the encoder still had to say',
   encoder.stdout.emit('data', Buffer.alloc(4000));
   expect((await live.arrayBuffer()).byteLength).toBe(0);
 });
+
+it('shows its page in the colours of the app, which it cannot read', () => {
+  const coloursOf = (file: string) =>
+    Object.fromEntries(
+      [
+        ...readFileSync(path.join(import.meta.dirname, file), 'utf8').matchAll(
+          /(--[\w-]+): (#\w+);/g,
+        ),
+      ].map(([, name, colour]) => [name, colour]),
+    );
+  const palette = coloursOf('../src/ui/palette.css');
+  const page = coloursOf('listen.html');
+  expect(Object.keys(page)).toEqual(['--page', '--ink', '--cable', '--on-cable']);
+  for (const [name, colour] of Object.entries(page)) expect(colour, name).toBe(palette[name]);
+  expect(
+    /name="theme-color" content="(#\w+)"/.exec(
+      readFileSync(path.join(import.meta.dirname, 'listen.html'), 'utf8'),
+    )?.[1],
+  ).toBe(palette['--page']);
+});

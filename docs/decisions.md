@@ -195,6 +195,10 @@ picture shows the page that we had, in other colours.
   - A dark slate that is chosen is no lighter than one that is not. So a chosen pad has a thick orange line at its lower
     edge, as a chosen way to mix has, besides the plug, the cable and the heavier white letters. One that is not chosen
     has grey words, at 5.3 or more, and a thin edge in its own colour, without which it was gone on the drawer.
+- **The page for listeners of a broadcast is dark too.** `local-bridge/listen.html` is served alone, to guests in the home
+  network, and was still the off-white page with a dark blue button. The owner said on 2026-12-26: "Make it dark". It has
+  the page, white words and the orange button with dark words. It cannot read `palette.css`, so `broadcast.test.ts`
+  compares its four colours with it.
 - **Counts on the pads are in fixed-width digits,** as in the picture, in the font for that which every device brings along.
 - **The drawer of songs is a slightly lighter dark, `#171A20`, not a sheet in the one colour.** It was all blue. All orange it
   would be the loudest thing on the page, with a list of songs on it to read, and the pads would lie on orange. Lines between

@@ -1,7 +1,8 @@
 /*
- * Every colour of the page, each with one name. A new palette is a change here and nowhere else, except for the three
- * places that cannot read this file: `index.html`, the web app manifest and the icon. `palette.test.ts` measures the
- * contrast of every pair below, and that those three agree with `--page` and `--cable`.
+ * Every colour of the page, each with one name. A new palette is a change here and nowhere else, except for the four
+ * places that cannot read this file: `index.html`, the web app manifest, the icon, and the page for listeners of a
+ * broadcast, `local-bridge/listen.html`. `palette.test.ts` measures the contrast of every pair below, and that the first
+ * three agree with `--page` and `--cable`; `local-bridge/broadcast.test.ts` does that for the fourth.
  *
  * The owner's look of 2026-12-26: a page that is nearly black, and one orange. See "The look" in `docs/decisions.md`.
  */
