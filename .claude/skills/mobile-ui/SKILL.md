@@ -95,6 +95,10 @@ chooses one that stays. The work is in `src/ui/leg/`:
   time, so a test with even ones proves little: `figure-music.test.ts` also uses 16, 17, 17 ms.
 - The loop stops once the music is paused or interrupted and the leg has come to rest, while the page is hidden, and when
   less movement is asked for.
+- In a music video the figure plays the notes of a song instead of hearing it: `SheetEars` (`sheet-ears.ts`) answers from a `Sheet` of
+  `src/core/sheet/`. The page is `src/ui/video/`: `Playing` moves the figure to a time of the song, `showingNotes` (`beads.ts`) makes thin cables
+  swell where a note is, and `video.load(sheet, words)` and `video.frame(timeS)` on the window are what `npm run render-video` calls. No clock decides
+  anything there. `createPainter(canvas, { patient: true })` paints without a graphics chip too, for that page only.
 - A WebGL context that was lost comes back without its extensions: ask for each one again. The test browser has no
   `KHR_parallel_shader_compile`, so `player.spec.ts` plays that part itself.
 - Without a graphics chip there is no leg, because software would hold up the buttons. Most test browsers have none, so

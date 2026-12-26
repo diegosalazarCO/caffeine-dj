@@ -38,6 +38,7 @@ Pages, and their personal website has a project and a post about it.
 | `npm run score-mixes -- <cache> <folder>`    | Render real pairs of a library and measure how their mixes are heard                     |
 | `npm run score-jam -- <pack.json>`           | Play simulated evenings of the live Remixer and check that they differ and break no rule |
 | `npm run render-jam -- <pack folder> <file>` | Play an evening of the live Remixer into a WAV and measure it                            |
+| `npm run render-video -- <sketch> <file>`    | Draw a sketch of the Producer as a music video: the figure plays its notes               |
 | `node scripts/listen.ts <file>`              | Measure audio and draw its spectrogram                                                   |
 
 If `node_modules` is missing or older than `package-lock.json`, run `npm ci --ignore-scripts`.

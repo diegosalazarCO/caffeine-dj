@@ -10,7 +10,7 @@
   import { Figure } from './leg/figure.ts';
   import { designOf, figureAfter, type ChosenFigure, type FigureName } from './leg/figures.ts';
   import { Hearing } from './leg/hearing.ts';
-  import { createPainter, type Painter } from './leg/painter.ts';
+  import { coloursOf, createPainter, type Painter } from './leg/painter.ts';
 
   interface Props {
     /** The figure that stays, or `auto`. */
@@ -78,21 +78,13 @@
     if (!painter || !figure || !canvas) return;
     // They are other ones in a high contrast mode.
     void contrast.current;
-    const { color, outlineColor } = getComputedStyle(canvas);
-    const colours = { ink: numbersIn(color), page: numbersIn(outlineColor) };
-    painter.show(figure.scene, colours, perPixel);
+    painter.show(figure.scene, coloursOf(canvas), perPixel);
     painter.paint();
   });
 
   /** The canvas begins and ends on whole pixels of the screen, or the browser would blur it to make it fit. */
   const onScreen = (pixels: number) => `${Math.round(pixels * perPixel) / perPixel}px`;
   const box = $derived(figure?.scene.box);
-
-  /** Of `rgb(0, 159, 212)`. */
-  function numbersIn(colour: string): readonly [number, number, number] {
-    const [red = 0, green = 0, blue = 0] = (colour.match(/[\d.]+/g) ?? []).map(Number);
-    return [red, green, blue];
-  }
 
   $effect(() => {
     // While the sound stands still, so do the beats, and the clocks would learn from that.

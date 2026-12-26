@@ -362,6 +362,36 @@ splitting of layers that can be had, and "a wider range of tempos, so it could g
   public.
 - **What holds here:** nothing made with a voice or a loop of the library goes into git or the demo, and whether a sketch goes into a video is the owner's choice.
 
+## Music videos
+
+- **A sketch can be drawn as a film in which the figure plays its notes.** The owner's idea of 2026-12-26, "for music videos": time travels through the
+  body like circulation, "each individual wire or tendon represents a specific note range or instrument", "a sustained note becomes a long, smooth bulge" and
+  "quick staccato hits become tiny plugs, connectors, or beads shooting through the wires", and strands braid where instruments lock into a chord. `npm run
+render-video -- <sketch> <file>` makes one.
+- **Notes take the place of ears.** The figure hears twelve voices, which are bands of a mixed sound, and each cable listens to one. For a song of our own
+  every note is known. So `src/core/sheet/` has a `Sheet`, the song as notes, and `Strands`, which says how strong each of twelve strands is at any moment,
+  and `SheetEars` hands that to the figure where its hearing was. Nothing of the figure was redrawn: a held note is a long opening of its cable and a hit a
+  short one because that is what a cable does with any sound.
+- **A strand is an instrument first and a pitch second.** Each role has its strands, in the order that the voices have, low and heavy first: kick 0, bass 1
+  to 2, chords 2 to 5, tune 4 to 7, voice 5 to 8, drums 8 to 9, cymbals 10 to 11. Inside its role a note lies by its pitch, between the 5th and the 95th
+  percentile of what that role plays, so one stray note does not push all others onto one strand. Roles share strands where they meet, as a leg has
+  twelve voices and a song more parts than that.
+- **Every stroke shows.** At first the strongest note on a strand counted, and sixteenths on one note were a ripple from 0.8 to 1. Now the level sinks to
+  0.15 of itself in the 0.03 s before each new beginning, and a held note under a strike is back after it.
+- **A sound needs one bar down the limb in a film,** not the half second of the player, where a hit was 40 percent of the limb and flickered. Thin cables
+  swell to four times their width where a note is (`beads.ts`), because in a film of 1920 by 1080 a bead under that was lost.
+- **How much sounds comes from the plan of the song,** the curve that a whole song is drawn with before it is made, and not from loudness. A sketch without
+  one gets it from how loud each passage was measured. A part that plays alone in the calmest passage still counts 0.63 of a full one, as the film is there
+  to show notes.
+- **It is drawn picture by picture and not recorded from a screen.** The page (`src/ui/video/`, served only by the dev server and not in the build) is
+  asked for one moment of the song after the other, and a picture is taken of each. So no picture is ever late, and the same sketch gives the same film. On
+  this Mac a picture of 1920 by 1080 takes 19 ms with the graphics chip, so 32 seconds of film took 21.
+- **The sheet is public, the sketch is not.** A `Sheet` holds no sound and no words. The film holds the song, so the script refuses to write it inside
+  this repository, and `--credit` writes into the picture whose song it is.
+- **Not done yet:** strands do not braid on a chord, and the tension of the plan is read and not used. One figure plays the whole song. On the one leg the
+  strands 4, 6 and 7 have only short or thin cables, so a tune and a voice show on part of the way. The toes are struck a bar after the sound. A song of the
+  library has no notes and cannot be drawn like this. No eye but ours has judged a film.
+
 ## Corrections: how it sounds
 
 | The brief says                                  | We do                                                                                                                                          | Because                                                                                                                                                                                                                                                                                  |

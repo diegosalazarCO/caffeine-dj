@@ -10,11 +10,26 @@ export interface Colours {
   readonly page: Colour;
 }
 
+/**
+ * The two colours as the styles of the page give them to the canvas of a figure: its `color` is the ink, and its
+ * `outline-color` the page that shows around each cable. So no colour is written down where a figure is painted.
+ */
+export function coloursOf(canvas: Element): Colours {
+  const { color, outlineColor } = getComputedStyle(canvas);
+  return { ink: numbersIn(color), page: numbersIn(outlineColor) };
+}
+
+/** Of `rgb(0, 159, 212)`. */
+function numbersIn(colour: string): Colour {
+  const [red = 0, green = 0, blue = 0] = (colour.match(/[\d.]+/g) ?? []).map(Number);
+  return [red, green, blue];
+}
+
 export interface Painter {
   /** Takes a figure, or the same with a new size or colour. `density` is in pixels per point. */
   show(scene: Scene, colours: Colours, density: number): void;
-  /** Paints its points and styles as they are now. */
-  paint(): void;
+  /** Paints its points and styles as they are now. False while it has nothing to paint with: no shaders yet, or no context. */
+  paint(): boolean;
   /** Gives everything back. This canvas can never be painted on again. */
   stop(): void;
 }
@@ -47,16 +62,28 @@ interface Tables {
 /** Programs that draw with the processor because there is no graphics chip, by their names. */
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software/i;
 
+/** What a page may ask of its painter. */
+export interface PainterWishes {
+  /**
+   * For a page on which nobody waits for a button, as the one that makes the pictures of a video: it is painted without a
+   * graphics chip too, and the page waits for the shaders, so that the first picture is there when this returns.
+   */
+  readonly patient?: boolean;
+}
+
 /** Null without WebGL2 on a graphics chip. Then the page has to do without the leg. */
-export function createPainter(canvas: HTMLCanvasElement): Painter | null {
+export function createPainter(
+  canvas: HTMLCanvasElement,
+  { patient = false }: PainterWishes = {},
+): Painter | null {
   const gl = canvas.getContext('webgl2', {
     antialias: false,
     depth: false,
     stencil: false,
     powerPreference: 'low-power',
-    failIfMajorPerformanceCaveat: true,
+    failIfMajorPerformanceCaveat: !patient,
   });
-  if (!gl || isSoftware(gl)) return null;
+  if (!gl || (!patient && isSoftware(gl))) return null;
   let program: WebGLProgram | null = null;
   let isReady = false;
   let aside: { readonly COMPLETION_STATUS_KHR: number } | null = null;
@@ -75,19 +102,20 @@ export function createPainter(canvas: HTMLCanvasElement): Painter | null {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   };
   const paint = () => {
-    if (!shown || !tables) return;
+    if (!shown || !tables || gl.isContextLost()) return false;
     fillTable(gl, POINTS, shown.scene.points);
     fillTable(gl, STYLES, shown.scene.styles);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, CORNERS, tables.count);
+    return true;
   };
 
   // The first time a phone may need half a second for the program, just when the set starts. So the page goes on, and
   // the leg is there once it is ready. A leg that stands still gets no new frame, so it is painted here.
   const build = () => {
     // With it the browser says when the program is ready. Without it, asking makes the page wait until it is.
-    // A context that was lost comes back without it, so it is asked for each time.
-    aside = gl.getExtension('KHR_parallel_shader_compile');
+    // A context that was lost comes back without it, so it is asked for each time. A patient page does wait.
+    aside = patient ? null : gl.getExtension('KHR_parallel_shader_compile');
     program = startProgram(gl);
     look();
   };

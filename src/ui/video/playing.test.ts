@@ -1,0 +1,189 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Note, Role, Sheet } from '../../core/sheet/sheet.ts';
+import { CROSSED_LEGS } from '../leg/crossed-legs.ts';
+import { Figure } from '../leg/figure.ts';
+import { ONE_LEG } from '../leg/one-leg.ts';
+import { STYLE } from '../leg/scene.ts';
+import { outlineOf, pointsOf } from '../leg/testing.ts';
+import { roomOf } from './layout.ts';
+import { LEAD_S, LONGEST_STEP_S, Playing } from './playing.ts';
+
+const ROOM = roomOf({ width: 1920, height: 1080 });
+
+const sheetOf = (role: Role, notes: readonly Note[], lengthS = 30): Sheet => ({
+  ...{ title: 'Test', bpm: 120, beatsPerBar: 4, firstBeatS: 0, lengthS },
+  parts: [{ name: role, role, notes }],
+  ...{ fullness: [], tension: [], chords: [] },
+});
+const note = (atS: number, lengthS: number, midi: number | null = null): Note => ({
+  ...{ atS, lengthS, midi },
+  strength: 1,
+});
+/** A kick on every beat, a bass that holds a note for each bar, and something in between. */
+const SONG: Sheet = {
+  ...sheetOf('kick', []),
+  parts: [
+    { name: 'kick', role: 'kick', notes: Array.from({ length: 60 }, (_, i) => note(i / 2, 0.1)) },
+    {
+      name: 'sub',
+      role: 'bass',
+      notes: Array.from({ length: 15 }, (_, i) => note(2 * i, 1.8, 36)),
+    },
+    {
+      name: 'riff',
+      role: 'tune',
+      notes: Array.from({ length: 120 }, (_, i) => note(i / 4, 0.12, 60 + (i % 5))),
+    },
+  ],
+};
+
+const framesTo = (playing: Playing, fromS: number, toS: number, perSecond = 30): Playing => {
+  for (let i = 0; fromS + i / perSecond <= toS + 1e-9; i++) playing.moveTo(fromS + i / perSecond);
+  return playing;
+};
+const pointsAt = (playing: Playing): Float32Array => playing.scene.points.slice();
+/** The furthest that a point of one picture is from the same point of another, in pixels. */
+function furthest(one: Float32Array, other: Float32Array): number {
+  let most = 0;
+  for (let i = 0; i < one.length; i++) most = Math.max(most, Math.abs(one[i]! - other[i]!));
+  return most;
+}
+
+/** Of the cable that draws the front edge, from the top to the toes: how many times as wide as at rest each point is. */
+function openings(playing: Playing): number[] {
+  const { scene } = playing;
+  const [front] = outlineOf(scene) as [number];
+  const rest = scene.styles[front * STYLE + 1]!;
+  return pointsOf(scene, front).map(({ half }) => half / rest);
+}
+const openShare = (playing: Playing) => {
+  const wide = openings(playing);
+  return wide.filter((times) => times > 1.3).length / wide.length;
+};
+
+describe('the same sheet and the same times', () => {
+  it('give the same figure to the last bit', () => {
+    const [one, other] = [0, 1].map(() =>
+      framesTo(new Playing(SONG, ROOM, CROSSED_LEGS), 3, 6),
+    ) as [Playing, Playing];
+    expect(pointsAt(other)).toEqual(pointsAt(one));
+    expect(other.scene.styles).toEqual(one.scene.styles);
+  });
+
+  it('give it again after a time before the last one, with a figure that is new', () => {
+    const fresh = framesTo(new Playing(SONG, ROOM, ONE_LEG), 3, 4);
+    const again = framesTo(new Playing(SONG, ROOM, ONE_LEG), 8, 9);
+    const before = again.scene;
+    framesTo(again, 3, 4);
+    expect(again.scene).not.toBe(before);
+    expect(pointsAt(again)).toEqual(pointsAt(fresh));
+    expect(again.scene.styles).toEqual(fresh.scene.styles);
+  });
+
+  it('keep the figure that was made first, so that what was painted before the first picture stays', () => {
+    const playing = new Playing(SONG, ROOM, ONE_LEG);
+    const first = playing.scene;
+    framesTo(playing, 3, 4);
+    expect(playing.scene).toBe(first);
+  });
+});
+
+describe('a step', () => {
+  /** How long each step of the figure was, for pictures at so many a second from 3 s to 5 s of the song. */
+  function stepsAt(perSecond: number): number[] {
+    const move = vi.spyOn(Figure.prototype, 'move');
+    const playing = new Playing(SONG, ROOM, ONE_LEG);
+    playing.moveTo(3);
+    move.mockClear();
+    framesTo(playing, 3, 5, perSecond);
+    const steps = move.mock.calls.map(([, , dtS]) => dtS);
+    move.mockRestore();
+    return steps;
+  }
+
+  // The springs and strings of a figure are made for the pictures of a screen.
+  it.each([
+    { perSecond: 60, each: 1 },
+    { perSecond: 30, each: 2 },
+    { perSecond: 25, each: 3 },
+    { perSecond: 24, each: 3 },
+    { perSecond: 0.5, each: 120 },
+  ])('is never longer than a 60th of a second, at $perSecond pictures a second', (wanted) => {
+    const steps = stepsAt(wanted.perSecond);
+    expect(steps).toHaveLength(2 * wanted.perSecond * wanted.each);
+    for (const dtS of steps) {
+      expect(dtS).toBeLessThanOrEqual(LONGEST_STEP_S + 1e-9);
+      expect(dtS).toBeCloseTo(1 / wanted.perSecond / wanted.each, 9);
+    }
+  });
+
+  it('refuses what is no time', () => {
+    expect(() => new Playing(SONG, ROOM, ONE_LEG).moveTo(Number.NaN)).toThrow(RangeError);
+  });
+});
+
+describe('a figure that begins in the middle of a song', () => {
+  it('stands as one that came all the way', () => {
+    const whole = framesTo(new Playing(SONG, ROOM, ONE_LEG), 0, 21);
+    const part = new Playing(SONG, ROOM, ONE_LEG);
+    part.moveTo(21);
+    // The leg turns slowly all the time. Its edge shows how it stands.
+    const [front] = outlineOf(whole.scene) as [number];
+    const [all, late] = [pointsOf(whole.scene, front), pointsOf(part.scene, front)];
+    all.forEach(({ x, y }, i) => {
+      expect(late[i]!.x).toBeCloseTo(x, 2);
+      expect(late[i]!.y).toBeCloseTo(y, 2);
+    });
+  });
+
+  it(`has danced for ${LEAD_S} seconds, so its limbs are full of what was played`, () => {
+    const whole = framesTo(new Playing(SONG, ROOM, ONE_LEG), 0, 12);
+    const part = new Playing(SONG, ROOM, ONE_LEG);
+    part.moveTo(12);
+    const [all, late] = [openings(whole), openings(part)];
+    all.forEach((times, i) => expect(late[i]).toBeCloseTo(times, 1));
+  });
+
+  it('dances from its first picture on, at the very beginning too', () => {
+    const playing = new Playing(SONG, ROOM, ONE_LEG);
+    const rest = pointsAt(playing);
+    playing.moveTo(0);
+    expect(furthest(pointsAt(playing), rest)).toBeGreaterThan(2);
+  });
+});
+
+describe('on its cable', () => {
+  it('a hit is a short bead, and it runs down the limb in a bar', () => {
+    const playing = new Playing(sheetOf('kick', [note(10, 0.1)]), ROOM, ONE_LEG);
+    const middles: number[] = [];
+    for (const timeS of [10.3, 11, 11.7]) {
+      playing.moveTo(timeS);
+      const wide = openings(playing);
+      const open = wide.flatMap((times, i) => (times > 1.3 ? [i / wide.length] : []));
+      expect(open.length / wide.length).toBeGreaterThan(0.03);
+      expect(open.length / wide.length).toBeLessThan(0.3);
+      middles.push(open[open.length >> 1]!);
+    }
+    expect(middles[0]).toBeLessThan(0.3);
+    expect(middles[1]).toBeGreaterThan(0.35);
+    expect(middles[1]).toBeLessThan(0.65);
+    expect(middles[2]).toBeGreaterThan(0.7);
+    playing.moveTo(12.4);
+    expect(openShare(playing)).toBe(0);
+  });
+
+  it('a held note is a long opening', () => {
+    const playing = new Playing(sheetOf('kick', [note(10, 1.5)]), ROOM, ONE_LEG);
+    playing.moveTo(11.6);
+    expect(openShare(playing)).toBeGreaterThan(0.6);
+  });
+});
+
+describe('after the song', () => {
+  it('the figure comes to rest', () => {
+    const playing = framesTo(new Playing(sheetOf('kick', [note(1, 0.1)], 4), ROOM, ONE_LEG), 2, 8);
+    const still = pointsAt(playing);
+    framesTo(playing, 8, 9);
+    expect(pointsAt(playing)).toEqual(still);
+  });
+});

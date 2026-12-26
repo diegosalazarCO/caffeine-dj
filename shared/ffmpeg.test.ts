@@ -2,7 +2,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { decodeChannels, decodeMono, decodeMonoWithLog, ffmpeg, filterLog } from './ffmpeg.ts';
+import {
+  decodeChannels,
+  decodeMono,
+  decodeMonoWithLog,
+  ffmpeg,
+  filterLog,
+  probe,
+  startFilm,
+} from './ffmpeg.ts';
 import { loudnessFilter, readLoudness } from './loudness.ts';
 import { decodeWav, encodeWav } from './wav.ts';
 
@@ -57,4 +65,29 @@ it.each(
   const loudness = readLoudness(log);
   expect(loudness.integratedLufs).toBeGreaterThan(-40);
   expect(loudness).toEqual(readLoudness(filterLog(file, filter)));
+});
+
+it('makes a film out of pictures, with the sound of a file under them', async () => {
+  const sound = path.join(dir, 'under.wav');
+  ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=220:duration=3', '-y', sound]);
+  // Twelve small pictures, one after the other in one stream, as a browser would hand them over.
+  const pictures = ffmpeg([
+    ...['-f', 'lavfi', '-i', 'testsrc=size=64x36:rate=12:duration=1'],
+    ...['-f', 'image2pipe', '-c:v', 'png', '-'],
+  ]).stdout;
+  const out = path.join(dir, 'film.mp4');
+  const film = startFilm(out, 12, sound, { from: 1 });
+  await film.add(pictures);
+  await film.finish();
+  // As long as its pictures, which are the shorter of the two.
+  expect(probe(out).durationS).toBeCloseTo(1, 1);
+  const streams = ffmpeg(['-i', out, '-map', '0:a:0', '-f', 'null', '-']).log;
+  expect(streams).toMatch(/Video: h264.*yuv420p.*64x36/);
+  expect(streams).toMatch(/Audio: aac/);
+});
+
+it('says what ffmpeg said when a film cannot be made', async () => {
+  const film = startFilm(path.join(dir, 'none.mp4'), 12, path.join(dir, 'missing.wav'));
+  await film.add(Uint8Array.of(1, 2, 3));
+  await expect(film.finish()).rejects.toThrow(/missing\.wav/);
 });
