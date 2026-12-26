@@ -15,6 +15,11 @@ Pages, and their personal website has a project and a post about it.
   literally.
 - `docs/influences.md` is the owner's taste in music and `docs/producer.md` their ideas for making new songs. Read them
   before you choose sounds, genres or shapes. They are ideas and not decisions.
+- Before you make, change or check a song, a sketch or loops for the owner, load the `producer` skill. It holds what they
+  loved and turned down, and the faults that come back. For a sketch its reading list takes the place of
+  `docs/influences.md` and `docs/producer.md`. Write each new verdict there in the same turn, in their words with the date.
+  The skill is a private repository of its own, a submodule at `.claude/skills/producer`: commit and push it there first, then the new pointer here.
+  Decisions about new songs go into its `references/decisions.md`, not into `docs/`.
 - The skills in `.claude/skills/` hold what has been verified for each area. Load the matching one
   before you work there, and correct it when you learn it is wrong.
 
@@ -42,6 +47,9 @@ If `node_modules` is missing or older than `package-lock.json`, run `npm ci --ig
 - No audio in git except the demo songs in `public/demo-tracks/` and the six recordings of our own band in `public/kits/`. Each
   song has a Creative Commons licence that allows changes (`scripts/licenses.ts`) from whoever made it, and a credit in
   `CREDITS.md`. The band is made only from sounds under CC0, and they are credited there too.
+- Nothing made with a voice or a loop of the library goes into git or the demo. A sketch may go into a video as a remix, only
+  when the owner chooses it and puts it online themselves, with the song and its artist named. Lyrics are written nowhere.
+  Sketches live in `~/DJ-Packs/producer/`, outside this repo.
 - The downloader lives only in `local-bridge/` and runs only on the owner's Mac: never on GitHub
   Pages, in GitHub Actions or in a cloud session.
 - At most two decoded tracks in memory.
@@ -65,9 +73,12 @@ Each agent in `.claude/agents/` edits only its own files, so they can run at the
 - `ui-engineer`: `src/ui`, `src/sources`, `src/platform`, `index.html`, and the web app manifest, icons, fonts
   and `api/` in `public/`
 - `bridge-engineer`: `local-bridge`
+- `producer`: one sketch or one set of loops, in its own folder under `~/DJ-Packs/producer/`. Its prompt needs only the voice, the
+  world and the wish
 - main session: everything else, such as `shared/`, `scripts/`, `main.ts`, `package.json`, config files, the
   demo songs and `docs/`. An agent that needs a change there asks for it in its report.
 
 Settle the contract first: `core-engineer` writes the port types and the transition plan shape, then the
 others build against them in parallel. Give each agent its own git worktree. Run `reviewer`, which edits
-nothing, before merging.
+nothing, before merging. Run `sound-checker`, which edits nothing either, before a sketch goes to the owner,
+and again after each repair.

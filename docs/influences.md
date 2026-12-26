@@ -52,7 +52,7 @@ _Falling Away From Me_, _Can You Feel My Heart_, _Collider_, _Ruin_, _Watch The 
 
 - Two extremes meet with hardly a warning.
 - It opens with an eerie, narrow motif above 400 Hz and no sub-bass at all: a clean guitar, a music box, a breath of voice.
-- Then a heavy riff hits, with the kick, the sub-bass and the distorted middle on exactly the same accents.
+- Then a heavy riff hits, with the kick, the sub-bass and the distorted middle on exactly the same accents. That is one of two ways, see [Sleep Token](#what-sleep-token-adds).
 
 ## Four ways to get that sound
 
@@ -71,26 +71,89 @@ None of this needs much theory. The weight comes from voicing, tiny shifts in ti
 
 ## What the library says about these songs
 
-Of the 24 songs that the analysis names, 10 are in the library, by the names of the files. These are the tempos that our own analyser measured.
+Of the 24 songs that the analysis names, 18 are in the library, by the names of the files. The owner added eight of them on 2026-12-25. The tempos are those that our own
+analyser measured, except where the last column says otherwise.
 
-| Song                    | BPM | Nearest room  | Change | Loops of it in the pack of 2026-12-25      |
-| ----------------------- | --- | ------------- | ------ | ------------------------------------------ |
-| _Something About Us_    | 100 | 104.2         | +4 %   | None                                       |
-| _About You_             | 100 | 104.2         | +4 %   | None                                       |
-| _CHIHIRO_               | 110 | 104.2         | -5 %   | None                                       |
-| _Topdown_               | 120 | 125           | +4 %   | Funk, at 125                               |
-| _Ruin_                  | 126 | 125           | -1 %   | None. The analyser is only just sure of it |
-| _Can You Feel My Heart_ | 64  | 125, as twice | -2 %   | Dubstep, at 138.9                          |
-| _WHERE SHE GOES_        | 144 | 138.9         | -4 %   | None                                       |
-| _Nightcall_             | 91  | 93.75         | +3 %   | None                                       |
-| _Falling Away From Me_  | ?   |               |        | None. Its beat is a guess                  |
-| _Watch The World Burn_  | ?   |               |        | None. Its beat is a guess                  |
+| Song                            | BPM | Nearest room    | Change | Known about it                                                                                   |
+| ------------------------------- | --- | --------------- | ------ | ------------------------------------------------------------------------------------------------ |
+| _Something About Us_            | 100 | 104.2           | +4 %   |                                                                                                  |
+| _About You_                     | 100 | 104.2           | +4 %   |                                                                                                  |
+| _CHIHIRO_                       | 110 | 104.2           | -5 %   |                                                                                                  |
+| _Topdown_                       | 120 | 125             | +4 %   | Loops of it in Funk, at 125                                                                      |
+| _Ruin_                          | 126 | 125             | -1 %   | The analyser is only just sure of it                                                             |
+| _Can You Feel My Heart_         | 64  | 125, as twice   | -2 %   | Loops of it in Dubstep, at 138.9                                                                 |
+| _WHERE SHE GOES_                | 144 | 138.9           | -4 %   |                                                                                                  |
+| _Nightcall_                     | 91  | 93.75           | +3 %   |                                                                                                  |
+| _Open Eye Signal_               | 122 | 125             | +2 %   | 122.50, one tempo for the whole song                                                             |
+| _Collider_                      | 115 | 125             | +9 %   | 115.00 and steady. The analyser hears it wander, which is wrong                                  |
+| _Changes_, Harmonimix           | 139 | 138.9           | 0 %    | Felt as 69.5. The analyser says 96.6, which is wrong                                             |
+| _Never Be Like You_             | 120 | 125             | +4 %   | Felt as 60, with one snare in each bar                                                           |
+| _Money Trees_                   | 72  | 138.9, as twice | -4 %   |                                                                                                  |
+| _I Might Be Wrong_              | 103 | 104.2           | +1 %   | One riff of 4 beats carries the song. It falls away once, by 8 LU, near four fifths of it        |
+| _Everything In Its Right Place_ | 124 | 125             | +1 %   | Everything goes round every 10 beats                                                             |
+| _Pyramid Song_                  | ?   |                 |        | Five strokes in 16 parts, 3 3 4 3 3, and no drums for the first two minutes. Its beat is a guess |
+| _Falling Away From Me_          | ?   |                 |        | Its beat is a guess                                                                              |
+| _Watch The World Burn_          | ?   |                 |        | Its beat is a guess                                                                              |
 
 - **Not everything calm lies at 125.** The analysis put _CHIHIRO_ and _Something About Us_ there, but it would pull them by 14 and 25 %. The room at 104.2 is their home.
-- **14 of the songs are missing**, among them the ones that define the taste most: _Retrograde_, _Death of Love_, both Harmonimixes, _Collider_, _Open
-  Eye Signal_, _Everything In Its Right Place_, _Pyramid Song_, _I Might Be Wrong_, _Money Trees_, _Cocaine Model_, _Never Be Like You_, _Do Me a
-  Favour_ and _On My Knees_. There is nothing at all by Mingus or Jon Hopkins. A playlist of them would bring the DJ closer to this page than
-  any change of the code. Until then their tempos are not measured.
+- **6 of the songs are missing:** _Retrograde_, _Death of Love_, _Bills, Bills, Bills_, _Cocaine Model_, _Do Me a Favour_ and _On My Knees_. There is nothing at all by Mingus.
+- **Two songs show faults of our analyser**, the Harmonimix and _Collider_. It was unsure of both, and said so.
+
+## What Sleep Token adds
+
+On 2026-12-25 the owner asked for a heavy influence of Sleep Token, with _Chokehold_ as the example, and most of all for how their songs change in weight. Nine such changes in
+seven of their songs were measured. They make the third shape above more exact, and correct it in two places.
+
+| What happens at the change                  | Measured                                                                                     |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| It gets louder                              | By 6 to 15 LU, 10 in the middle case. By 23 out of a bare intro                              |
+| The floor goes away first                   | In 8 of 9 changes everything under 90 Hz lies 20 to 45 dB lower just before the blow         |
+| The middle gets rough and hardly any wider  | The width comes from above 4 kHz                                                             |
+| The tempo stays, and often the snare halves | It falls on beat 3 of each bar, so the same tempo is felt as 47 to 74 BPM                    |
+| The voice waits                             | It is silent or far behind for the first bars, and then sings under the wall and not over it |
+| Each state has time                         | About 30 s fragile, 36 s heavy. The first heavy part comes after more than two minutes       |
+
+- **The same accents for kick, sub and wall** hold in _Granite_ and _Caramel_. In _Chokehold_ the wall stands still while the kick plays inside it. Both work.
+- **_Caramel_ joins this world to the owner's Latin one.** Its light part has almost the drum pattern of _LA VILLA_ (3 + 3 + 2), at 94 BPM against 90, and its heavy part keeps that tempo.
+
+## The voices the owner wants to hear
+
+Four songs, named by the owner on 2026-12-25 for the songs of the Producer. All are in the library.
+
+| Song                                          | BPM | What the voice is like, as measured                                                                                                                                |
+| --------------------------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Ryan Castro and Kapo, _LA VILLA_              | 90  | Quick, right on the beat, on five notes, with hardly a gap. Good as a moving texture and for a hard stop                                                           |
+| Andrés Cepeda, _Besos Usados_                 | 86  | Long notes with real gaps, free in time. The best for new chords                                                                                                   |
+| Kaleth Morales, _Todo de Cabeza_              | 126 | One singer in the lines before the chorus, two in the chorus, a sixth or a third apart. Played without a click, so its beats wander                                |
+| Silvestre Dangond, _10000 Litros de Old Parr_ | 112 | Much is called out, but several lines are sung and end on a long held word. Then the accordion figure comes in, about every 21 s. The owner hears it as the chorus |
+
+They heard the first sketches and found the singing in _LA VILLA_ too urban for what they like. These are the voices of their own choice, all in the library:
+
+| Song                                            | Who sings                                                           |
+| ----------------------------------------------- | ------------------------------------------------------------------- |
+| Manuel Medrano, _Si Pudiera_, in a live session | Deep and warm, 80 BPM, steady                                       |
+| Manuel Medrano, _Afuera del Planeta_            | The same voice in a studio, 86 BPM                                  |
+| Zoé, _10 A.M._                                  | 77.5 BPM                                                            |
+| Nina Simone, _I Put a Spell on You_, live       | Free in time, piano and band around it                              |
+| Beéle, _No Tiene Sentido_                       | 122 BPM, exactly in tune, an echo in every rest                     |
+| Izal, _La Mujer de Verde_                       | 152 BPM, a wordless chant of 8 bars, and one man alone in the verse |
+
+## Three teachers of tension
+
+On 2026-12-26 the owner named three more influences: Nils Frahm for tension, synth sounds, melody, chords and progression, The Blaze for structure, sounds, instruments and above all voices and their pitch (_EYES_), and _Nada_ by Zoé with Enrique Bunbury for tension, emotion and voice. We measured the songs, _EYES_ from a live performance and not from the record. They teach how something works. No melody, chord sequence, riff or bass line of theirs goes into a song of ours.
+
+| Who        | What happens there                                                                                                                                                                        | What it means for our songs                                                         |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Nils Frahm | He keeps back one thing at a time. In _All Melody_ the kick comes at 2:14 and the bass at 3:50. The chord stands, and one day the ground under it moves                                   | Fewer events. The first new bass note is a moment of its own                        |
+| Nils Frahm | He cuts the kick on one beat, for whole rounds. At the summit it is gone, and its return is the reward                                                                                    | A peak may lose something instead of adding more                                    |
+| The Blaze  | In _EYES_ nothing pumps before the release and then everything does, though it gets only 3.8 LU louder. At its height there is no kick, and the music still breathes as if there were one | The pump can be kept back like a drop                                               |
+| The Blaze  | Voices lower and bigger than life, two at a time (one reading), in a long room that falls and is never cut to nothing                                                                     | A changed voice that sings in front keeps its slides, its breath and its consonants |
+| _Nada_     | The voice hovers between two neighbouring half tones while the chords move                                                                                                                | A tune can be two notes if the harmony travels                                      |
+| _Nada_     | Two singers take turns and sing together for the first time after two thirds of the song (one reading). Nobody fills their rests                                                          | Two voices may each have half of a song, and their meeting is the climax            |
+
+**How long they wait:** _Nada_ and Frahm more than two minutes (145 s in _Nada_, 198 in _All Melody_), The Blaze about one (67 and 64 s), like the owner's favourite of our sketches (64). A longer wait is a choice and no rule.
+
+**Where they disagree** a song has to choose. The Blaze sing in thirds and _Nada_ does not. _All Melody_ counts rounds of 18 beats, the others bars of four.
 
 ## What it could change in the DJ
 

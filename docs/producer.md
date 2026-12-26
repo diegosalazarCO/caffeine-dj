@@ -95,7 +95,8 @@ They build on each other, and each is of use by itself.
 - **There already:** kicks, basses and drum and bass are computed, the rest are 3.3 MB of CC0 recordings, peaks are rounded off.
 - **Missing:** sounds for the four ways in [influences.md](influences.md): an electric piano with sub-bass underneath, a bass in two layers that opens with
   the kick, a voice on pads, and one layer that may be late.
-- **Why it matters:** only this makes music that may be in the demo, on GitHub and in a video. Everything made of loops of the library stays on the Mac.
+- **Why it matters:** only this makes music that may be in the demo and on GitHub. What is made of loops of the library stays out of both. It
+  may go into a video only as a remix that the owner chooses.
 
 ### 4. The Producer itself
 
@@ -120,7 +121,10 @@ They build on each other, and each is of use by itself.
 
 ## Where to start
 
-A suggestion. The owner found the first recorded remixes fun but monotonous, so something short to listen to should come before anything on the page.
+The first suggestion, kept as it was. The plan that came out of it is in `references/plan.md` of the private `producer` skill, and changes the order: the sketches come first, and the
+heavy one uses synths, because the owner found the loops cut from metal songs poor.
+
+The owner found the first recorded remixes fun but monotonous, so something short to listen to should come before anything on the page.
 
 1. **The log of taps,** because it is small and is worth more with every evening that it has run.
 2. **Three sketches of a minute or two on the Mac,** from loops that are there: percussion of Vallenato under chords of Metal at 93.75 BPM, one ghost map of

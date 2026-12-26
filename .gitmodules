@@ -1,0 +1,3 @@
+[submodule ".claude/skills/producer"]
+	path = .claude/skills/producer
+	url = https://github.com/diegosalazarCO/caffeine-dj-producer.git

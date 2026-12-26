@@ -2,3 +2,4 @@ PRD.md
 dist
 package-lock.json
 src/audio/vendor/*.mjs
+.claude/worktrees

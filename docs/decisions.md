@@ -200,7 +200,8 @@ Asked for on 2026-12-24.
 - **Without remixes and without loops the Selector plays**, and nothing on the page tells of another one.
 - **Where remixes and loops come from:** for now from scripts outside this repository, in `~/DJ-Packs/remixer` on the owner's Mac. They are in
   Python because the splitter is. They move in once the owner has heard enough of their mixes.
-- **Private:** remixes and loops hold the owner's own library, so they never go into git, the demo or a video.
+- **Private:** remixes and loops hold the owner's own library, so they never go into git or the demo. Whether one goes into a video is the
+  owner's choice, as [New songs](#new-songs) says.
 
 ## The live Remixer
 
@@ -353,6 +354,13 @@ splitting of layers that can be had, and "a wider range of tempos, so it could g
   its own loops until the owner starts the new one.
 - **Fourteen genres lie in 4 by 4, 5 by 3 or 7 by 2.** Under 340 px of width they go behind the button, because five names do not fit in a row. Salsa keeps its
   place and says "None" as long as it has no loops, because leaving it out would save no row.
+
+## New songs
+
+- **What is decided about new songs is kept private,** in `references/decisions.md` of the `producer` skill. That skill is a private repository, joined
+  here as a submodule at `.claude/skills/producer`, so a public clone does not have it. The owner asked for that on 2026-12-26: most of the Producer is not
+  public.
+- **What holds here:** nothing made with a voice or a loop of the library goes into git or the demo, and whether a sketch goes into a video is the owner's choice.
 
 ## Corrections: how it sounds
 
