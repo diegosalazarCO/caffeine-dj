@@ -3,8 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0f1115" />
     <title>caffeine-dj, live</title>
     <style>
+      /*
+       * The colours of the app, from `src/ui/palette.css`: the page, white words, and the orange with dark words on it.
+       * This page is served alone and cannot read that file, so `broadcast.test.ts` compares the two.
+       */
+      :root {
+        color-scheme: dark;
+        --page: #0f1115;
+        --ink: #ffffff;
+        --cable: #f7931a;
+        --on-cable: #0f1115;
+      }
       body {
         display: grid;
         place-content: center;
@@ -13,8 +26,8 @@
         min-height: 100vh;
         min-height: 100dvh;
         margin: 0;
-        background: #e9e8e0;
-        color: #12303c;
+        background: var(--page);
+        color: var(--ink);
         font:
           500 20px/1.4 system-ui,
           sans-serif;
@@ -25,8 +38,8 @@
         padding: 18px 28px;
         border: 0;
         border-radius: 999px;
-        background: #12303c;
-        color: #fff;
+        background: var(--cable);
+        color: var(--on-cable);
         font: inherit;
         font-weight: 700;
         cursor: pointer;
@@ -35,6 +48,10 @@
         background: none;
         color: inherit;
         text-decoration: underline;
+      }
+      button:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 3px;
       }
       [hidden] {
         display: none;

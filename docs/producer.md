@@ -54,7 +54,7 @@ others' songs play, those are kept apart, and a guest comes only from a near gen
 - **A ghost map of a song you love.** Write down only what comes and goes at every line of 4 bars, and no notes: "Bar 1: dry machine kick and distorted bass.
   Bar 17: wide chords, and the hats at half speed." Then fill every place with sounds, chords and a tempo of your own. The pacing is
   a professional's, and the melody is nobody else's.
-- **A small palette.** The page works because it has one flat blue on warm off-white and nothing else. The same for sound: three kicks, a handful of Latin
+- **A small palette.** The page works because it has one flat orange on a dark page and nothing else. The same for sound: three kicks, a handful of Latin
   percussion through a tape, two basses, one melancholic synth or guitar. Five short pieces with nothing else. Limits make a style sooner than
   theory does.
 
