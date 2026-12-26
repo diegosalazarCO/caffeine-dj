@@ -61,7 +61,9 @@ The owner's idea, sent as a picture on 2026-12-22. It replaces the black interfa
 
 - A leg and foot drawn as a bundle of audio cables, thick and hair-thin, with jack plugs for toes. Waves
   run through the cables to the beat, and the cables play the music that is heard.
-- One flat blue on an empty, warm off-white page. No outlines, no shading.
+- One flat blue on an empty, warm off-white page. No outlines, no shading. Since 2026-12-26 the page is dark and the
+  one colour is orange, see "Dark, with one orange" at the end of this chapter. Where the points below say blue or the
+  colour of the page, they mean those two.
 - The current song on the left, the next one on the right, and few controls.
 
 The picture is a reference and may be somebody else's work, so it is not in this repository, and the figure
@@ -155,6 +157,45 @@ the leg that stands on the ball of its foot, with thinner lines, and suggested t
   Then it stays. `Auto` gives it back to the DJ, and is what a new listener has. Whoever asked for less movement sees no change
   that they did not choose. Where no figure can be drawn, there is nothing to choose.
 - **Not corrected:** the slowing down in a brake cut, where its dance goes on at full speed for that one bar.
+
+### Dark, with one orange
+
+On 2026-12-26 the owner asked: "in an parallel ssession redesign ui, palette", with one picture of the player on a Mac: a page
+that is nearly black, the same leg in orange, white titles, grey small words, muted pads and filled orange buttons with dark
+words. The picture is a reference and is not in this repository. The layout and every behaviour stay as they were, because the
+picture shows the page that we had, in other colours.
+
+- **Every colour has one name, in one file.** `src/ui/palette.css` holds the page, the words, the orange and every pad.
+  Before, the colours of the pads were in `moods.ts` and `styles.ts`, the page in `page.css` and one grey in a component. The
+  three places that cannot read that file, `index.html`, the manifest and the icon, are compared with it by
+  `palette.test.ts`, which also measures every pair of words and what is behind them. The next palette is a change of that file.
+- **The page is `#0F1115`, words are white, and the one colour is `#F7931A`.** White has 18.9 on the page, the grey of small
+  words 7.6, and the orange 8.2, so unlike the blue before it, which had 2.5, it could be words too. Words on an orange button
+  are in the colour of the page, at 8.2, as in the picture. White on orange would have 2.3.
+- **The figure is one flat orange, not orange to amber.** The picture shades it a little, from about `#F7931A` to `#FFB02E`.
+  The painter takes one colour for cables and one for the page, and the owner's first wish for this figure was one flat
+  colour without shading. Another session works on `src/ui/leg/` at the same time, so its files were not touched: the
+  figure gets its two colours from `Leg.svelte`, as before.
+- **The skin still hides what is behind it,** because it was always painted in the colour of the page and never in white. The
+  cables still fade out around words, in the dark of the page. Both were looked at with all three figures on a phone, a
+  tablet and a Mac. White on a cable would have 2.3, where ink on the blue had 5.2, so the fade now carries more than it did.
+- **The pads are one muted family, and the orange stays the one loud colour.** In the picture most pads are slate grey and
+  could not be told apart. Ours keep the hue that each mood had, green for Hacker, purple for Underground, sand for Sunny,
+  much darker and greyer. All have white words, at 4.7 or more, so no pad needs dark words any longer. The fourteen genres
+  are still 0.1 apart in OKLab, which a search over lightness, colourfulness and hue made sure of. A pad that is not chosen
+  keeps 30 percent of its colour on the dark page, so the chosen one is the light one, as the sand pad is in the picture.
+- **Counts on the pads are in fixed-width digits,** as in the picture, in the font for that which every device brings along.
+- **The drawer of songs is a slightly lighter dark, `#171A20`, not a sheet in the one colour.** It was all blue. All orange it
+  would be the loudest thing on the page, with a list of songs on it to read, and the pads would lie on orange. Lines between
+  songs are grey. "Tap to resume" is on the same sheet.
+- **What can be chosen has a thin grey line, and what is chosen a thick orange one,** as in the picture. Before, both were blue.
+- **A button that cannot be pressed is a cable without current,** a dark amber with grey words at 4.7.
+- **Whoever asks for more contrast gets it:** lighter grey words, 13.0 on the page, and stronger lines. In the mode in which
+  the system forces its own colours, the drawings in the colour of words take the system's colour too. Before, the pause
+  sign was dark on a dark forced page.
+- **The browser is told that the page is dark** (`color-scheme`), so that its own parts, the bars to scroll with and what is
+  typed, are dark too. The colour of the bar above the page, the manifest, the icons and the picture for links follow.
+- **Not tested:** a real iPhone, where the bar at the top and the page behind the home indicator take the colour of the page.
 
 ## Latina
 

@@ -10,10 +10,10 @@
     display: flex;
     align-items: center;
     height: 16px;
-    background: linear-gradient(var(--line), var(--line)) center / 100% 1.5px no-repeat;
+    background: linear-gradient(var(--cable), var(--cable)) center / 100% 1.5px no-repeat;
   }
   i {
     height: 7px;
-    background: var(--line);
+    background: var(--cable);
   }
 </style>

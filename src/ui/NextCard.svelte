@@ -31,7 +31,7 @@
 <!-- What comes next: which genre, when, and with which songs. A tap on a song takes another one. -->
 <div class="room">
   <div
-    class={['card', { dark: look.tile.dark, mine: next.mine }]}
+    class={['card', { mine: next.mine }]}
     role="group"
     aria-label="Next{next.mine ? ', your choice' : ''}"
     style:--tile={look.tile.colour}
@@ -85,8 +85,7 @@
   }
   /* The place around it says how high a song is, in `--song`. */
   .card {
-    --on: var(--ink);
-    --under: var(--page);
+    --on: var(--on-tile);
     position: relative;
     box-sizing: border-box;
     display: grid;
@@ -98,10 +97,6 @@
     background: var(--tile);
     color: var(--on);
     transition: background 160ms ease-out;
-  }
-  .dark {
-    --on: var(--page);
-    --under: var(--ink);
   }
   .top {
     display: flex;
@@ -146,7 +141,7 @@
     place-content: center;
     width: 44px;
     background: color-mix(in srgb, var(--tile) 30%, var(--page));
-    color: var(--ink);
+    color: var(--on-tile);
   }
   .step svg {
     width: 20px;
@@ -160,7 +155,7 @@
   .mix {
     padding: 0 12px;
     background: var(--on);
-    color: var(--under);
+    color: var(--page);
     font-weight: 700;
     white-space: nowrap;
   }
@@ -265,7 +260,7 @@
     top: 21px;
     left: 100%;
     height: 14px;
-    fill: var(--blue);
+    fill: var(--cable);
     clip-path: inset(0 100% 0 0);
     transition: clip-path 160ms ease-out;
   }

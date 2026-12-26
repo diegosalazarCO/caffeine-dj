@@ -49,7 +49,7 @@
 
 <svelte:window onpointerup={letGo} onpointercancel={letGo} />
 
-<div class={['tile', { on, pale, none, here, dark: tile.dark }]} style:--tile={tile.colour}>
+<div class={['tile', { on, pale, none, here }]} style:--tile={tile.colour}>
   <!-- Not `disabled`: songs may arrive while the finger is on its way. -->
   <button
     class={{ held: held && canPress }}
@@ -60,7 +60,7 @@
     onpointerdown={({ button }) => (held = button === 0)}
     {@attach pressing}
   >
-    <small>{small}</small>
+    <small class={{ count: /^\d/.test(small) }}>{small}</small>
     <span>{tile.label}</span>
     <svg viewBox="0 0 {JACK_BOX.width + 14} {JACK_BOX.height}" aria-hidden="true">
       <path d={JACK} transform="matrix(-1 0 0 1 {JACK_BOX.width + 0.5} 0)" />
@@ -99,7 +99,7 @@
     padding: min(var(--wide) * 0.07, var(--high) * 0.14);
     border-radius: 8px;
     background: var(--tile);
-    color: var(--ink);
+    color: var(--on-tile);
     /* The longest name just fits. */
     font-size: var(--name, min(var(--wide) * 0.15, var(--high) * 0.28));
     font-weight: 700;
@@ -108,24 +108,20 @@
     white-space: nowrap;
     transition: scale 120ms ease-out;
   }
-  .dark button {
-    color: var(--page);
-  }
   .pale button {
     background: color-mix(in srgb, var(--tile) 30%, var(--page));
-    color: var(--ink);
     font-weight: 500;
   }
   .none:not(.on) button {
     background: var(--blank);
-    color: var(--quiet-on-blank);
+    color: var(--on-blank);
     font-weight: 500;
   }
   .here button::after {
     content: '';
     position: absolute;
     inset: 0;
-    border: 2.5px solid var(--ink);
+    border: 2.5px solid var(--on-tile);
     border-radius: inherit;
   }
   [aria-disabled='true'] {
@@ -140,6 +136,11 @@
     font-size: clamp(12px, 0.75em, 17px);
     font-weight: 400;
     letter-spacing: 0;
+  }
+  /* A number is set like the display of a machine, in the fixed digits that every device brings along. */
+  .count {
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: clamp(11px, 0.68em, 15px);
   }
 
   svg {
@@ -163,7 +164,7 @@
     left: 100%;
     width: 100vw;
     height: var(--lead, 0px);
-    background: var(--blue);
+    background: var(--cable);
     scale: 0 1;
     transform-origin: left;
     transition: scale 200ms ease-out;

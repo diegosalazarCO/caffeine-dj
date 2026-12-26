@@ -163,10 +163,10 @@
     inset: 0;
     pointer-events: none;
   }
-  /* The painter reads its two colours from here: the ink, and the page that shows around each cable. */
+  /* The painter reads its two colours from here: the cables, and the page that shows around each of them. */
   canvas {
     position: absolute;
-    color: var(--blue);
+    color: var(--cable);
     outline-color: var(--rim);
     forced-color-adjust: none;
   }

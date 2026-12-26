@@ -1,0 +1,83 @@
+/*
+ * Every colour of the page, each with one name. A new palette is a change here and nowhere else, except for the three
+ * places that cannot read this file: `index.html`, the web app manifest and the icon. `palette.test.ts` measures the
+ * contrast of every pair below, and that those three agree with `--page` and `--cable`.
+ *
+ * The owner's look of 2026-12-26: a page that is nearly black, and one orange. See "The look" in `docs/decisions.md`.
+ */
+:root {
+  color-scheme: dark;
+
+  /* The page, and the skin of the figure, which hides what is behind it. */
+  --page: #0f1115;
+  /* The drawer of songs, which lies on the page. */
+  --sheet: #171a20;
+
+  /* Words: 18.9 on the page, 17.4 on the sheet. */
+  --ink: #ffffff;
+  /* Words that say less: 7.6 on the page, 7.0 on the sheet. */
+  --quiet: #a0a5ae;
+
+  /* The figure, every cable and plug, and solid buttons: 8.2 on the page, so it may be words too. */
+  --cable: #f7931a;
+  /* Words on it. White would have 2.3. */
+  --on-cable: #0f1115;
+  /* A cable without current: a button that cannot be pressed. Quiet words have 4.7 on it. */
+  --cable-dim: #4d3413;
+
+  /* A pad with nothing behind it, or one that is silent. The words on it have 6.1. */
+  --blank: #22262e;
+  --on-blank: #a0a5ae;
+  /* Thin lines that only divide. */
+  --rule: #3b404a;
+  /* What keeps the figure away from the words and drawings in front of it. */
+  --rim: var(--page);
+
+  /*
+   * The pads of the moods and genres: one muted family, so that the orange stays the one loud colour. Each is dark enough
+   * for white words (4.7 at least) and can be told from every other (0.1 apart in OKLab at least).
+   */
+  --on-tile: #ffffff;
+  --tile-hacker: #2e643f;
+  --tile-underground: #4a1d4c;
+  --tile-heavy: #673601;
+  --tile-training: #8f4e00;
+  --tile-party: #a05773;
+  --tile-sunny: #7c725d;
+  --tile-indie: #3e2412;
+  --tile-melancholic: #395270;
+  --tile-late: #0e2551;
+  --tile-chill: #277e8d;
+  --tile-latina: #730327;
+  --tile-remixer: #064949;
+  /* Three genres are close to no mood. */
+  --tile-dubstep: #69509c;
+  --tile-rave: #547f28;
+  --tile-funk: #732e67;
+}
+
+/* Whoever asks for more contrast gets lighter grey words and stronger lines. */
+@media (prefers-contrast: more) {
+  :root {
+    --quiet: #d3d6db;
+    --on-blank: #d3d6db;
+    --rule: #8b919c;
+    --cable-dim: #3a2a14;
+  }
+}
+
+/*
+ * There the system chooses the colours of words and of what is behind them, but not of drawings. So the drawings in the
+ * colour of words take the system's, or a white pause sign would stand on a white page. The figure keeps its orange, and
+ * keeps away from words in the colour that the system chose for the page.
+ */
+@media (forced-colors: active) {
+  :root {
+    --page: Canvas;
+    --sheet: Canvas;
+    --ink: CanvasText;
+    --quiet: CanvasText;
+    --rule: CanvasText;
+    --rim: Canvas;
+  }
+}

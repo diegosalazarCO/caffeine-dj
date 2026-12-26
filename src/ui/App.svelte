@@ -589,7 +589,7 @@
     grid-area: 3 / 1 / 5 / 2;
     z-index: 1;
     min-height: 0;
-    background: var(--blue);
+    background: var(--sheet);
   }
   /* The keyboard of a phone covers half the screen, so what was found needs all the rest. */
   @media (max-width: 699px), (max-height: 599px) {

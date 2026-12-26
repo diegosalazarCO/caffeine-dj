@@ -1,3 +1,6 @@
+/* The colours have a file of their own, and no colour is written anywhere else. */
+@import './palette.css';
+
 @font-face {
   font-family: 'Familjen Grotesk';
   src: url('/fonts/familjen-grotesk-latin.woff2') format('woff2');
@@ -13,22 +16,6 @@
 }
 
 :root {
-  --page: #e9e8e0;
-  /* Lines, shapes and large graphics. On the page it is too pale for text (2.5:1). */
-  --blue: #009fd4;
-  --pale: #b4d6dc;
-  /* 12.9:1 on the page and 5.2:1 on the blue. */
-  --ink: #0e2530;
-  /* 5.2:1 on the page. */
-  --quiet: #4c636e;
-  /* A pad with nothing behind it, or one that is silent. The words on it have a contrast of 4.6, on the blue sheet too. */
-  --blank: #dcdad0;
-  --quiet-on-blank: #4c636e;
-  /* Thin and thick lines, and solid buttons. The blue sheet turns them into ink. */
-  --line: var(--blue);
-  --on-line: var(--ink);
-  /* What keeps the figure away from the words and drawings in front of it. */
-  --rim: var(--page);
   --edge: 20px;
   --left: max(var(--edge), env(safe-area-inset-left));
   --right: max(var(--edge), env(safe-area-inset-right));
@@ -37,12 +24,6 @@
 @media (min-width: 700px) and (min-height: 600px) {
   :root {
     --edge: 40px;
-  }
-}
-
-@media (forced-colors: active) {
-  :root {
-    --rim: Canvas;
   }
 }
 
@@ -128,8 +109,8 @@ button {
 /* A button that weighs something. */
 .solid {
   border-radius: 6px;
-  background: var(--line);
-  color: var(--on-line);
+  background: var(--cable);
+  color: var(--on-cable);
   font-weight: 700;
   text-align: center;
   white-space: nowrap;
@@ -145,13 +126,13 @@ button {
   cursor: pointer;
   touch-action: manipulation;
 }
-/* A thin cable for what can be chosen, a thick one for what is. */
+/* A thin grey line for what can be chosen, a thick cable for what is. */
 .choice::after {
   content: '';
   position: absolute;
   inset: auto 0 9px;
   height: 1.5px;
-  background: var(--line);
+  background: var(--quiet);
 }
 .choice:has(:checked),
 .choice[aria-pressed='true'] {
@@ -161,6 +142,7 @@ button {
 .choice:has(:checked)::after,
 .choice[aria-pressed='true']::after {
   height: 5px;
+  background: var(--cable);
 }
 .choice:has(:focus-visible) {
   outline: 3px solid var(--ink);

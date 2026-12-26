@@ -67,7 +67,11 @@
   >
     <span class="face">{@render face()}</span>
     <!-- The same once more in colour. It is uncovered from the left, so every letter fits what is behind it. -->
-    <span class={['face lit', { dark: look.tile?.dark }]} style:--lit={look.lit} aria-hidden="true">
+    <span
+      class={['face lit', { inverse: look.tile?.inverse }]}
+      style:--lit={look.lit}
+      aria-hidden="true"
+    >
       {@render face()}
     </span>
   </button>
@@ -101,25 +105,25 @@
   }
   .blank {
     background: var(--blank);
-    color: var(--quiet-on-blank);
+    color: var(--on-blank);
   }
   .pale {
     background: color-mix(in srgb, var(--tile) 30%, var(--page));
-    color: var(--ink);
+    color: var(--on-tile);
   }
   .action {
-    background: var(--line);
-    color: var(--on-line);
+    background: var(--cable);
+    color: var(--on-cable);
   }
   .lit {
     background: var(--tile);
-    color: var(--ink);
+    color: var(--on-tile);
     clip-path: inset(0 calc(100% * (1 - var(--lit))) 0 0);
     transition:
       clip-path 160ms ease-out,
       background 160ms ease-out;
   }
-  .dark {
+  .inverse {
     color: var(--page);
   }
   /* One step for each beat, so that the colour has arrived when the sound does. */

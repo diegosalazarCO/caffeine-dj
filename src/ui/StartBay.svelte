@@ -85,10 +85,10 @@
     z-index: -1;
     inset: 0 0 0 auto;
     width: var(--rail);
-    background: var(--blue);
+    background: var(--cable);
   }
   .bay:has(:global(:disabled))::after {
-    background: var(--pale);
+    background: var(--cable-dim);
   }
   .pads {
     overflow: clip;

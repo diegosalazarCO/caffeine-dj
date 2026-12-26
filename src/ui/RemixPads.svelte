@@ -66,7 +66,7 @@
     padding: 10px 16px;
     border-radius: 8px;
     background: var(--tile);
-    color: var(--page);
+    color: var(--on-tile);
     font-size: clamp(16px, 5vw, 20px);
     font-weight: 700;
     line-height: 1.2;
@@ -76,7 +76,6 @@
   /* All of them play until some are chosen. Then only those keep their colour. */
   .choosing button:not(.on) {
     background: color-mix(in srgb, var(--tile) 30%, var(--page));
-    color: var(--ink);
     font-weight: 500;
   }
   /* On the main screen. The end of a name can be all that tells two remixes apart, so it has a second line. */

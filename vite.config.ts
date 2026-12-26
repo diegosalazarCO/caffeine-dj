@@ -16,5 +16,7 @@ export default defineConfig({
     // Many tests render or measure real audio with ffmpeg, which is slow on a busy machine.
     testTimeout: 30_000,
     include: ['{src,shared,scripts,local-bridge}/**/*.test.ts'],
+    // A test gets every stylesheet empty, except this one: `palette.test.ts` measures its colours.
+    css: { include: [/\/palette\.css/] },
   },
 });
