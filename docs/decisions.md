@@ -466,6 +466,10 @@ render-video -- <sketch> <file>` makes one.
 - **One kick is one blow.** Ears say how much slower their time runs than the limb's (`slower`), and limb, hang and rings count the time inside a step by
   it. Before, the slowed song was read back and forth inside a step: a kick pushed the limb three times, and a change of fullness ran down four times as
   fast as the notes.
+- **Every hit and every note shows.** On a lane of beads a new hit ends the one before; at first a hit that began in the first half of the one before was
+  left out, half of the hats in a made-up case. A chord with more notes than its four lines keeps its lowest and its highest and thins the middle. A note
+  is cut short only when the part has its four lines and none is free. A part of a voice or an instrument whose notes have no pitch gets a lane of its
+  own above the kick. The step of a line and the glow scale with the picture, so 3840 by 2160 draws as 1920 by 1080 does.
 - **Not done yet:** strands do not braid on a chord, and the tension of the plan is read and not used. All cables begin at the top of the leg, so the lines
   cross each other in their last second, and the bass comes from the bottom of the score across everything. Only the one leg is tuned for `body`: on the
   hand the lines cut across the palm. A voice line enters at one cable while its notes run down the cables of their own strands. The toes are struck a bar
