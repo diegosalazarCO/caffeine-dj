@@ -217,9 +217,9 @@ export class Limb {
     for (let step = 1; step <= steps; step++) {
       // How long before the end of this picture, in the time of the limb.
       const agoS = (dtS * (1 - step / steps)) / slower;
-      const kick = sounds.level(ears, KICK, agoS, mixed);
+      const kick = sounds.blow(ears, KICK, agoS, mixed);
       this.kicked.push(blow.speed * Math.max(0, kick - this.kick));
-      this.kicked.step(blow.bass * sounds.level(ears, BASS, agoS, mixed), dtS / steps);
+      this.kicked.step(blow.bass * sounds.blow(ears, BASS, agoS, mixed), dtS / steps);
       this.kick = kick;
       let loudest = 0;
       for (let toe = 0; toe < tips.length; toe++) {

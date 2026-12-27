@@ -18,6 +18,11 @@ export interface Ears extends Pick<Hearing, 'level' | 'thrill'> {
    * the song would be read back and forth.
    */
   readonly slower?: number;
+  /**
+   * What gives a limb a blow, where that is not what its cables show at their top: in a film a note comes into the
+   * body after it has sounded, and a kick still has to push the limb on the beat. Without it, `level`.
+   */
+  blow?(voice: number, agoS: number, crossed: number): number;
 }
 /** How many times slower than the song the time of a limb passes for these ears. For all that is heard, once. */
 export const slowerOf = (ears: Ears): number => ears.slower ?? 1;
@@ -192,5 +197,17 @@ export class Sounds {
       crossed,
     );
     return this.energy * counts * ears.level(voice, agoS, crossed);
+  }
+
+  /** How strong a voice is for what answers it at once, as the limb does a kick. See `Ears.blow`. */
+  blow(ears: Ears, voice: number, agoS: number, crossed: number): number {
+    if (!ears.blow) return this.level(ears, voice, agoS, crossed);
+    if (this.energy === 0) return 0;
+    const counts = partWay(
+      this.live.passage.countsAgo(agoS),
+      this.next.passage.countsAgo(agoS),
+      crossed,
+    );
+    return this.energy * counts * ears.blow(voice, agoS, crossed);
   }
 }

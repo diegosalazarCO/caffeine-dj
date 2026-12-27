@@ -65,6 +65,48 @@ describe('a note', () => {
   });
 });
 
+describe('a note that is seen in a score first', () => {
+  const KICK = 0;
+  const LATE_S = 0.5;
+  const sheet = sheetOf('kick', [note(4, 0.1)]);
+  const strands = new Strands(sheet);
+  const lateAt = (timeS: number): SheetEars => {
+    const ears = new SheetEars(strands, LATE_S);
+    ears.timeS = timeS;
+    return ears;
+  };
+
+  it('is at the top of a limb so long after it has sounded, and no sooner', () => {
+    for (const timeS of [4, 4.03, 4.2, 4.45]) expect(lateAt(timeS).level(KICK, 0)).toBe(0);
+    for (const timeS of [4.5, 4.51, 4.53, 4.6])
+      expect(lateAt(timeS).level(KICK, 0)).toBe(strands.levelAt(KICK, timeS - LATE_S));
+    expect(lateAt(4.53).level(KICK, 0)).toBeGreaterThan(0.9);
+    // And a bar later at the end of the limb, as late.
+    expect(lateAt(6.53).level(KICK, RUN_S)).toBeCloseTo(strands.levelAt(KICK, 4.03), 6);
+  });
+
+  it('still gives its blow when it sounds', () => {
+    for (const timeS of [3.99, 4, 4.01, 4.03, 4.1, 4.53])
+      expect(lateAt(timeS).blow(KICK, 0)).toBe(strands.levelAt(KICK, timeS));
+    expect(lateAt(4.03).blow(KICK, 0)).toBeGreaterThan(0.9);
+    expect(lateAt(4.53).blow(KICK, 0)).toBe(0);
+  });
+
+  it('comes with the passage that it sounded in', () => {
+    const emptyThenFull = { fullness: [[0, 0] as const, [10, 0] as const, [10, 1] as const] };
+    const ears = new SheetEars(new Strands(sheetOf('kick', [], emptyThenFull)), LATE_S);
+    ears.timeS = 10.2;
+    expect(ears.thrill()).toBe(EMPTY_THRILL);
+    ears.timeS = 10.6;
+    expect(ears.thrill()).toBe(1);
+  });
+
+  it('is not late at all in a film without a score, where a blow is what is seen', () => {
+    for (const timeS of [3.99, 4.01, 4.03, 4.2])
+      expect(earsAt(timeS, sheet).blow(KICK, 0)).toBe(earsAt(timeS, sheet).level(KICK, 0));
+  });
+});
+
 describe('the time down a limb', () => {
   it.each([
     { bpm: 120, beatsPerBar: 4, runS: 2, what: 'a bar' },

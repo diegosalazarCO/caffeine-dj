@@ -37,24 +37,35 @@ export function runOf({ bpm, beatsPerBar }: Pick<Sheet, 'bpm' | 'beatsPerBar'>):
 
 /** Answers from the notes at a time that the caller sets for each picture, and so the same every time. */
 export class SheetEars implements Ears {
-  /** The time of the song that is seen at the top of a limb, in seconds. */
+  /** The time of the song that sounds, in seconds. */
   timeS = 0;
   /** The figure asks how far down a limb a sound is, as the time that a heard one needs. A note takes so many times as long. */
   readonly slower: number;
   private readonly strands: Strands;
+  private readonly lateS: number;
 
-  constructor(strands: Strands) {
+  /**
+   * `lateS` is how long after it has sounded a note is seen at the top of a limb, in seconds: in a film with a score
+   * it lights up there first, and comes into the body then.
+   */
+  constructor(strands: Strands, lateS = 0) {
     this.strands = strands;
     this.slower = runOf(strands.sheet) / RUN_S;
+    this.lateS = lateS;
   }
 
   /** `agoS` is in the time of the limb. There is one song and no mix, so nothing ever crosses over. */
   level(voice: number, agoS: number): number {
+    return this.strands.levelAt(voice, this.timeS - this.lateS - this.slower * agoS);
+  }
+
+  /** A blow comes with the sound, however late its note is seen. */
+  blow(voice: number, agoS: number): number {
     return this.strands.levelAt(voice, this.timeS - this.slower * agoS);
   }
 
   /** How full the passage is, as how loud a heard one is: never calm, and at its fullest as loud as can be. */
   thrill(): number {
-    return partWay(EMPTY_THRILL, 1, this.strands.fullnessAt(this.timeS));
+    return partWay(EMPTY_THRILL, 1, this.strands.fullnessAt(this.timeS - this.lateS));
   }
 }

@@ -22,12 +22,10 @@
   } from '../leg/painter.ts';
   import type { Scene } from '../leg/scene.ts';
   import '../page.css';
-  import { showingNotes } from './beads.ts';
   import { Drawing, newTops } from './drawing.ts';
   import { INK_NAMES, strandInks } from './inks.ts';
-  import { roomOf } from './layout.ts';
   import { planOf, type Layout, type Plan } from './plans.ts';
-  import { Playing } from './playing.ts';
+  import { playingOf, type Playing } from './playing.ts';
   import { linesOf } from './score.ts';
   import { BodyTops, dress } from './tops.ts';
 
@@ -62,7 +60,7 @@
     const sheet = asSheet(value);
     words = wanted;
     const size = { width: picture!.clientWidth, height: picture!.clientHeight };
-    const laid = planOf(layout, size, (60 * sheet.beatsPerBar) / sheet.bpm);
+    const laid = planOf(layout, size, (60 * sheet.beatsPerBar) / sheet.bpm, 60 / sheet.bpm);
     plan = laid;
     flushSync();
     await typeArrives();
@@ -70,11 +68,7 @@
     [playing, drawing, shown, bodyTops] = [null, null, null, null];
     if (laid.figure) {
       bodyPainter ??= painterOn(bodyCanvas!);
-      playing = new Playing(
-        sheet,
-        roomOf(laid.figure),
-        showingNotes(designOf(figure), !!laid.score),
-      );
+      playing = playingOf(sheet, laid, designOf(figure));
     }
     if (laid.score) {
       scorePainter ??= painterOn(scoreCanvas!);

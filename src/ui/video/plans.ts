@@ -3,8 +3,8 @@ import type { Point, Size } from '../lib/pad.ts';
 import type { ScorePlan } from './drawing.ts';
 
 /**
- * - `body`: the figure and the score that it plays. The score is what is to come, and the body is now: each line bends
- *   into the top of one of its cables just before it sounds.
+ * - `body`: the score, and the figure into which it runs. A note lights up at the line of now, where it still lies
+ *   flat at its pitch, and then bends into the top of a cable of the figure: the body is the echo of the music.
  * - `score`: the score alone, with a line for now. What has sounded lies behind it.
  * - `figure`: the figure alone.
  */
@@ -24,20 +24,31 @@ const AHEAD_BARS = 2;
 /** In the picture of the score alone, now is so far from the edge at which the notes leave. */
 const NOW_AT = 0.6;
 /**
- * A line leaves the score so long before it sounds, in seconds, to bend into the body. Never for more than this share
- * of what is seen of it: a song with very short bars would have no score left.
+ * With a body, a line bends into its cable after it has sounded at now, for about so long in seconds: a beat of the
+ * song, or two, or half of one, whichever is nearest. So the bead of a hit goes into the body on a beat, while the
+ * next hit lights up in the score. Never for more than this share of what is seen of the score.
  */
-const [JOIN_S, JOIN_MOST] = [0.9, 0.4];
+const [JOIN_S, JOIN_MOST] = [0.45, 0.4];
 /** What is to come shows this much, against what sounds. */
 const PALE = 0.62;
 /** Air around the picture, and below the score for the words, as shares of the shorter side. */
 const [AIR, WORDS] = [0.03, 0.1];
 /** Beside each other, the body has this share of the width and the score begins here. On top of each other, of the height. */
 const BESIDE = { body: 0.5, score: 0.53 };
-const ABOVE = { body: 0.6, score: 0.37 };
+const ABOVE = { body: 0.6, score: 0.32 };
 
-/** `barS` is how long a bar of the song is, in seconds: the score runs by it. */
-export function planOf(layout: Layout, { width, height }: Size, barS: number): Plan {
+/** How long a line needs from now into the body, for a song with such beats. */
+export function joinOf(beatS: number, aheadS: number): number {
+  return Math.min(beatS * 2 ** Math.round(Math.log2(JOIN_S / beatS)), JOIN_MOST * aheadS);
+}
+
+/** `barS` and `beatS` are how long a bar and a beat of the song are, in seconds: the score runs by them. */
+export function planOf(
+  layout: Layout,
+  { width, height }: Size,
+  barS: number,
+  beatS: number = barS / 4,
+): Plan {
   const short = Math.min(width, height);
   const [air, words] = [AIR * short, WORDS * short];
   const whole = { x: air, y: air, width: width - 2 * air, height: height - 2 * air };
@@ -46,36 +57,35 @@ export function planOf(layout: Layout, { width, height }: Size, barS: number): P
   const unit = short / 1080;
   const isWide = width >= height;
   const hasBody = layout === 'body';
-  const joinS = hasBody ? Math.min(JOIN_S, JOIN_MOST * aheadS) : 0;
+  const joinS = hasBody ? joinOf(beatS, aheadS) : 0;
   const pale = `rgb(0 0 0 / ${PALE})`;
   if (isWide) {
     // Time runs from right to left, and high notes are above.
     const nowX = (hasBody ? BESIDE.score : NOW_AT) * width;
-    const perS = (width - nowX) / (aheadS - joinS);
+    const perS = (width - nowX) / aheadS;
     const now = { x: nowX, y: height - air - words };
     const score = {
       ...{ now, future: { x: 1, y: 0 }, across: { x: 0, y: air - now.y }, perS, aheadS, joinS },
-      ...{ behindS: hasBody ? 0 : nowX / perS, hasNowLine: !hasBody, unit },
+      ...{ behindS: hasBody ? joinS : nowX / perS, unit },
     };
     const at = (100 * nowX) / width;
-    const fade = hasBody
-      ? `linear-gradient(to right, #000 ${at - 6}%, ${pale} ${at + 10}%, ${pale} 90%, rgb(0 0 0 / 0.2))`
-      : `linear-gradient(to right, transparent, #000 22%, #000 ${at}%, ${pale} ${at}%, ${pale} 90%, rgb(0 0 0 / 0.2))`;
+    // What has sounded shows in full, from the line of now on: into the body, or to where the score alone fades out.
+    const past = hasBody ? '#000' : 'transparent, #000 22%';
+    const fade = `linear-gradient(to right, ${past}, #000 ${at}%, ${pale} ${at}%, ${pale} 90%, rgb(0 0 0 / 0.2))`;
     const figure = hasBody ? { ...whole, width: BESIDE.body * width - air } : null;
     return { figure, score, fade };
   }
   // On a phone held upright the notes fall from above, low ones on the left, as on a piano that plays by itself.
   const nowY = (hasBody ? ABOVE.score : NOW_AT) * height;
-  const perS = nowY / (aheadS - joinS);
+  const perS = nowY / aheadS;
   const score = {
     ...{ now: { x: air, y: nowY }, future: { x: 0, y: -1 }, across: { x: width - 2 * air, y: 0 } },
-    ...{ perS, aheadS, joinS, behindS: hasBody ? 0 : (height - nowY) / perS },
-    ...{ hasNowLine: !hasBody, unit },
+    ...{ perS, aheadS, joinS, behindS: hasBody ? joinS : (height - nowY) / perS },
+    unit,
   };
   const at = 100 * (1 - nowY / height);
-  const fade = hasBody
-    ? `linear-gradient(to top, #000 ${at + 6}%, ${pale} ${at + 16}%, ${pale} 92%, rgb(0 0 0 / 0.2))`
-    : `linear-gradient(to top, transparent 8%, #000 26%, #000 ${at}%, ${pale} ${at}%, ${pale} 92%, rgb(0 0 0 / 0.2))`;
+  const past = hasBody ? '#000' : 'transparent 8%, #000 26%';
+  const fade = `linear-gradient(to top, ${past}, #000 ${at}%, ${pale} ${at}%, ${pale} 92%, rgb(0 0 0 / 0.2))`;
   const top = (1 - ABOVE.body) * height;
   const figure = hasBody ? { ...whole, y: top, height: height - air - top } : null;
   return { figure, score, fade };

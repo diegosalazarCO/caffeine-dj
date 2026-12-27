@@ -1,6 +1,6 @@
 // Draws the score of a film with the cables of the figure: each line is a cable that lies flat at a note and is open
 // there, and glides to the next note as a fine thread. Time runs along one way of the picture and the pitch along the
-// other. With a body in the picture, each line bends into the top of a cable of the figure just before it sounds.
+// other. With a body in the picture, each line bends into the top of a cable of the figure after it has sounded.
 //
 // It is a `Scene` like the figure's, so the same painter paints it, and a test can look at every point.
 import { partWay, smoothStep } from '../../core/lib/share.ts';
@@ -22,7 +22,7 @@ import {
 
 /** Where the score lies in the picture, and how fast it runs. */
 export interface ScorePlan {
-  /** Where a note of the lowest lane is when it sounds, in pixels. With a body: when it leaves the score for the body. */
+  /** Where a note of the lowest lane is when it sounds, in pixels. */
   readonly now: Point;
   /** The way to what is to come, one pixel long. */
   readonly future: Point;
@@ -33,10 +33,8 @@ export interface ScorePlan {
   /** How much is seen of what is to come and of what has sounded, in seconds. */
   readonly aheadS: number;
   readonly behindS: number;
-  /** With a body: a line leaves the score so long before it sounds, and bends into its cable. Otherwise 0. */
+  /** With a body: a line that has sounded bends into its cable over this time, and is in it then. Otherwise 0. */
   readonly joinS: number;
-  /** A line across the score where now is. */
-  readonly hasNowLine: boolean;
   /** One pixel of a picture that is 1080 high, in pixels of this one. */
   readonly unit: number;
 }
@@ -81,8 +79,8 @@ const [MOST_POINTS, FEWEST] = [65535, 12];
 const THREAD = 0.55;
 /** How far a note that is still to come is open, against one that sounds. */
 const COMING = 0.3;
-/** A note opens over this time before it sounds, in seconds, and over this share of its way into the body. */
-const [OPENS_S, OPENS_JOIN] = [0.14, 0.7];
+/** A note opens over this time before it sounds, in seconds. */
+const OPENS_S = 0.14;
 /** What has sounded stays open so far, and settles there over this time, in seconds. */
 const [STAYS, SETTLES_S] = [0.82, 0.5];
 /** A weak note opens so much of what the strongest does. */
@@ -166,7 +164,8 @@ export class Drawing {
     const keynotes = staff.filter(({ isKeynote }) => isKeynote);
     const seenS = plan.behindS + plan.aheadS;
     const bars = Math.ceil(seenS / this.barS) + 1;
-    const fixed = staff.length + keynotes.length * bars + (plan.hasNowLine ? 1 : 0);
+    // And one more for the line of now.
+    const fixed = staff.length + keynotes.length * bars + 1;
     // A scene has room for so many points. With more lines than that allows, each has fewer points, further apart.
     const room = Math.floor((MOST_POINTS - fixed * 6) / Math.max(1, lines.length)) - 6;
     if (room < FEWEST) throw new RangeError('Too many lines for one score');
@@ -203,7 +202,7 @@ export class Drawing {
     this.marks = { first: at, lanes: keynotes.map(({ midi }) => height(midi)), bars };
     for (let i = 0; i < keynotes.length * bars; i++, at += 6) addCable(at, 6, 1);
     const nowAt = at;
-    if (plan.hasNowLine) at += 6;
+    at += 6;
     const drawn: Drawn[] = [];
     for (const [i, role] of ORDER.entries())
       for (const reading of readings.filter(({ line }) => line.role === role)) {
@@ -220,13 +219,11 @@ export class Drawing {
         at += each;
       }
     // In front of everything, so that the eye finds now at once.
-    if (plan.hasNowLine) {
-      this.place(0, 0, 0, null);
-      const [fromX, fromY] = [this.x, this.y];
-      this.place(0, 1, 0, null);
-      writeStroke(points, nowAt, fromX, fromY, this.x, this.y, NOW * unit);
-      addCable(nowAt, 6, 2);
-    }
+    this.place(0, 0, 0, null);
+    const [fromX, fromY] = [this.x, this.y];
+    this.place(0, 1, 0, null);
+    writeStroke(points, nowAt, fromX, fromY, this.x, this.y, NOW * unit);
+    addCable(nowAt, 6, 2);
     this.drawn = drawn;
     this.scene = {
       box: { x: 0, y: 0, width: size.width, height: size.height },
@@ -248,19 +245,19 @@ export class Drawing {
 
   /**
    * Where a point of a line is, so long before it sounds and so far across the score. Into `x` and `y`. With `tops`, it
-   * bends into the cable of a strand of the body.
+   * bends into the cable of a strand of the body once it has sounded, and is there after `joinS`.
    */
   private place(aheadS: number, across: number, strand: number, tops: Tops | null): void {
     const { now, future, across: over, perS, joinS } = this.plan;
     const fromX = now.x + over.x * across;
     const fromY = now.y + over.y * across;
-    if (!tops || joinS === 0 || aheadS >= joinS) {
-      const far = (aheadS - joinS) * perS;
+    if (!tops || joinS === 0 || aheadS >= 0) {
+      const far = aheadS * perS;
       this.x = fromX + future.x * far;
       this.y = fromY + future.y * far;
       return;
     }
-    const share = 1 - Math.max(0, aheadS) / joinS;
+    const share = Math.min(1, -aheadS / joinS);
     const top = strand * TOP;
     const [toX, toY] = [tops[top]!, tops[top + 1]!];
     // It leaves the score the way it ran there, and goes into the cable the way that goes on. Both pulls are as long as
@@ -287,7 +284,7 @@ export class Drawing {
     const { strand } = reading.line;
     const { unit, joinS, perS, future } = plan;
     const joins = joinS > 0 && tops !== null;
-    const fromS = joins ? nowS : nowS - plan.behindS - stepS;
+    const fromS = nowS - plan.behindS - stepS;
     const first = drawn.first + 3;
     if (!reading.isThere(fromS, nowS + plan.aheadS + stepS)) {
       if (!drawn.hidden)
@@ -297,18 +294,18 @@ export class Drawing {
     }
     drawn.hidden = false;
     const newest = Math.floor((nowS + plan.aheadS) / stepS);
-    const opensS = joins ? OPENS_JOIN * joinS : OPENS_S;
     const [thread, rest, full] = [THREAD * unit, look.rest * unit, look.full * unit];
     // From the oldest to the newest, which is from the last point to the first.
     for (let i = count - 1; i >= 0; i--) {
-      // With a body nothing is older than now: all that has sounded lies where the line goes into its cable.
-      const timeS = joins ? Math.max(nowS, (newest - i) * stepS) : (newest - i) * stepS;
+      // With a body nothing is older than its way there: all of that lies where the line goes into its cable.
+      const timeS = joins ? Math.max(nowS - joinS, (newest - i) * stepS) : (newest - i) * stepS;
       reading.at(timeS, moment);
       const aheadS = timeS - nowS;
       const across = lane ?? this.acrossOf(heightOf(moment.midi, this.range));
       this.place(aheadS, across, strand, tops);
-      const sounds = aheadS <= 0 ? 1 : 1 - smoothStep(0, opensS, aheadS);
-      const stays = aheadS >= 0 ? 1 : partWay(1, STAYS, smoothStep(0, SETTLES_S, -aheadS));
+      const sounds = aheadS <= 0 ? 1 : 1 - smoothStep(0, OPENS_S, aheadS);
+      // On its way into the body a note stays as open as it sounded: its cable there is as full.
+      const stays = joins || aheadS >= 0 ? 1 : partWay(1, STAYS, smoothStep(0, SETTLES_S, -aheadS));
       const open = partWay(COMING, 1, sounds) * stays * partWay(WEAK, 1, moment.strength);
       const half =
         lane === null
@@ -346,7 +343,7 @@ export class Drawing {
   /** A line of the staff, from where the score begins to where it ends. It never moves. */
   private writeStaff(points: Float32Array, first: number, across: number, half: number): void {
     const { joinS, behindS, aheadS, unit } = this.plan;
-    this.place(joinS > 0 ? joinS : -behindS, across, 0, null);
+    this.place(joinS > 0 ? 0 : -behindS, across, 0, null);
     const [fromX, fromY] = [this.x, this.y];
     this.place(aheadS, across, 0, null);
     writeStroke(points, first, fromX, fromY, this.x, this.y, half * unit);
@@ -357,7 +354,7 @@ export class Drawing {
     const { plan, barS, firstBeatS, marks } = this;
     const { points } = this.scene;
     const { joinS, behindS, aheadS, unit, across } = plan;
-    const fromS = nowS + (joinS > 0 ? joinS : -behindS);
+    const fromS = nowS + (joinS > 0 ? 0 : -behindS);
     const long = Math.hypot(across.x, across.y);
     const [markX, markY] = [(across.x / long) * MARK * unit, (across.y / long) * MARK * unit];
     const firstBar = Math.ceil((fromS - firstBeatS) / barS);

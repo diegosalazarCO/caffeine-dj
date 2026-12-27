@@ -453,10 +453,17 @@ render-video -- <sketch> <file>` makes one.
   open stretch of its cable and a hit a short bead, between notes the strand glides as a thin line, and after a rest of a bar it ends. A part that plays a
   chord gets up to four lines, each note on the line nearest in pitch. Drums have no pitch and lie as beads on hair-thin wires at the edges, the kick at
   the bottom. What is to come is thin and pale, and a note opens as it sounds. Two bars of the future show.
-- **Three layouts, `?layout=`.** `body`, the default, is the mix: the figure stands on the left and is now, the score is the future on the right, and each
-  strand leaves its pitch 0.9 s before it sounds and bends into the top of a cable that listens to it, read from the moving figure for every picture.
-  Upright, the body stands below and the notes fall from above. `score` is the score alone with a line for now at 60 percent of the width and the past
-  fading to the left. `figure` is the first film.
+- **Three layouts, `?layout=`.** `body`, the default, is the mix: the figure stands on the left, the score on the right. `score` is the score alone with
+  a line for now at 60 percent of the width and the past fading to the left. `figure` is the first film. Upright, the body stands below and the notes
+  fall from above.
+- **In `body` a note lights in the score when it is played, and the body is its echo.** At first the body was now: a strand left its pitch 0.9 s before
+  it sounded and opened while it bent into the leg, so the played moment lay in a bundle of crossing lines. The owner, 2026-12-27, having seen both
+  films: "i liked both, on the body, i know is more challenging, maybe as the score alone it should highligt when the note is played and not when it
+  enters in the organic form". So `body` has the same line for now as `score`, where strands still lie flat at their pitch, and a note opens there. From
+  the line the strand, already sounded, bends into the top of a cable that listens to it and runs down the limb. The join is one beat of the song,
+  doubled or halved into 0.32 to 0.64 s (0.49 s at 122.5 BPM), so a kick's bead goes into the body while the next beat lights in the score. What reads
+  as a blow stays with the sound: the push of the limb on a kick and the step on the bass read the true time (`blow` of the ears), and the dancer's tap
+  came from the beat already. Toes, rings and hanging cables show a bead arriving and follow the bead.
 - **A role has a colour and a kind of cable,** so that parts can be told apart: the voice is the one orange (`--cable`, a strong cable), the tune a warm
   white, the bass a brick red rope, chords a sand braid, drums grey. The four new colours are named in `palette.css` (`--strand-*`), each over 3 to 1 on
   the page. A style of the painter picks one of eight inks, and ink 0 is the figure's own, so the player paints as before. A soft glow lies under the
@@ -471,7 +478,8 @@ render-video -- <sketch> <file>` makes one.
   is cut short only when the part has its four lines and none is free. A part of a voice or an instrument whose notes have no pitch gets a lane of its
   own above the kick. The step of a line and the glow scale with the picture, so 3840 by 2160 draws as 1920 by 1080 does.
 - **Not done yet:** strands do not braid on a chord, and the tension of the plan is read and not used. All cables begin at the top of the leg, so the lines
-  cross each other in their last second, and the bass comes from the bottom of the score across everything. Only the one leg is tuned for `body`: on the
+  cross each other in the join, and bass and kick come from the bottom of the score across everything. The kick, the strongest beat, is the smallest
+  thing at the line for now. Only the one leg is tuned for `body`: on the
   hand the lines cut across the palm. A voice line enters at one cable while its notes run down the cables of their own strands. The toes are struck a bar
   after the sound. A film that begins in the middle differs slightly in the body from the same moment of the whole film, because the figure began
   elsewhere. A song of the library has no notes and cannot be drawn like this. Only stills were judged by us, and the owner has not answered yet.

@@ -10,6 +10,9 @@ import { Figure } from '../leg/figure.ts';
 import type { Room } from '../leg/room.ts';
 import type { Scene } from '../leg/scene.ts';
 import { SheetEars } from '../leg/sheet-ears.ts';
+import { showingNotes } from './beads.ts';
+import { roomOf } from './layout.ts';
+import type { Plan } from './plans.ts';
 
 /** The figure never moves further than this at once, in seconds: its springs and strings are made for a screen. */
 export const LONGEST_STEP_S = 1 / 60;
@@ -20,6 +23,20 @@ export const LONGEST_STEP_S = 1 / 60;
 export const LEAD_S = 2;
 /** The dancer is awake so long before the song begins, so that the first note finds a figure that dances. */
 const AWAKE_BEFORE_S = 0.6;
+
+/**
+ * The figure of a film that is laid out so, or none where the score is alone. Beside a score its cables show the notes
+ * of the parts, and they come into it as long after they have sounded as the score needs to let them go.
+ */
+export function playingOf(sheet: Sheet, plan: Plan, design: Design): Playing | null {
+  if (!plan.figure) return null;
+  return new Playing(
+    sheet,
+    roomOf(plan.figure),
+    showingNotes(design, !!plan.score),
+    plan.score?.joinS,
+  );
+}
 
 /** What the dancer wants to know of a deck, besides where the song is. */
 type Deck = Omit<NonNullable<Look['live']>, 'beat' | 'positionS'>;
@@ -35,9 +52,10 @@ export class Playing {
   /** The time of the song that the figure shows. Null before the first one. */
   private atS: number | null = null;
 
-  constructor(sheet: Sheet, room: Room, design: Design) {
+  /** `lateS` is how long after it has sounded a note comes into the body, in seconds: the way from a score into it. */
+  constructor(sheet: Sheet, room: Room, design: Design, lateS = 0) {
     this.strands = new Strands(sheet);
-    this.ears = new SheetEars(this.strands);
+    this.ears = new SheetEars(this.strands, lateS);
     this.room = room;
     this.design = design;
     this.deck = {

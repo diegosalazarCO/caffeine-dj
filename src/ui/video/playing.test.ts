@@ -7,7 +7,8 @@ import { STYLE } from '../leg/scene.ts';
 import { Spring } from '../leg/swing.ts';
 import { outlineOf, pointsOf } from '../leg/testing.ts';
 import { roomOf } from './layout.ts';
-import { LEAD_S, LONGEST_STEP_S, Playing } from './playing.ts';
+import { planOf } from './plans.ts';
+import { LEAD_S, LONGEST_STEP_S, Playing, playingOf } from './playing.ts';
 
 const ROOM = roomOf({ width: 1920, height: 1080 });
 
@@ -204,6 +205,90 @@ describe('one kick', () => {
   it('that is held pushes once, and not again where it ends', () => {
     expect(sum(blowsOf(0.5))).toBeCloseTo(sum(blowsOf(0.1)), 6);
     expect(blowsOf(0.5)).toHaveLength(blowsOf(0.1).length);
+  });
+});
+
+describe('a figure that a score runs into', () => {
+  /** A beat of the song: so long is the way of a note from the score into the body. */
+  const LATE_S = 0.5;
+  const one = sheetOf('kick', [note(10, 0.1)]);
+  /** At which pictures the limb was pushed, in seconds of the song. */
+  function pushedAt(lateS: number): number[] {
+    const push = vi.spyOn(Spring.prototype, 'push');
+    const playing = new Playing(one, ROOM, ONE_LEG, lateS);
+    const times: number[] = [];
+    let pushes = 0;
+    for (let timeS = 9; timeS <= 12; timeS += 1 / 30) {
+      playing.moveTo(timeS);
+      const now = push.mock.calls.filter(([speed]) => speed > 0).length;
+      if (now > pushes) times.push(timeS);
+      pushes = now;
+    }
+    push.mockRestore();
+    return times;
+  }
+  /** Where the bead of the kick is on the front cable, as shares of the way down, or nothing where there is none. */
+  function beadAt(lateS: number, timeS: number): number | undefined {
+    const playing = new Playing(one, ROOM, ONE_LEG, lateS);
+    playing.moveTo(timeS);
+    const wide = openings(playing);
+    const open = wide.flatMap((times, i) => (times > 1.3 ? [i / wide.length] : []));
+    return open[open.length >> 1];
+  }
+
+  it('is pushed by a kick when it sounds, as one without a score', () => {
+    const late = pushedAt(LATE_S);
+    expect(late).toEqual(pushedAt(0));
+    expect(late[0]).toBeGreaterThanOrEqual(10);
+    expect(late.at(-1)).toBeLessThan(10.07);
+  });
+
+  it('gets the bead of that kick at the top of its cable a beat later, and at the toes a beat later too', () => {
+    expect(beadAt(0, 10.3)).toBeLessThan(0.3);
+    expect(beadAt(LATE_S, 10.3)).toBeUndefined();
+    for (const timeS of [10.3, 11, 11.7])
+      expect(beadAt(LATE_S, timeS + LATE_S)).toBeCloseTo(beadAt(0, timeS)!, 6);
+    // So it is still above the toes when one without a score has let it go.
+    expect(beadAt(0, 12.2)).toBeUndefined();
+    expect(beadAt(LATE_S, 12.2)).toBeGreaterThan(0.7);
+  });
+});
+
+describe('the figure of a film', () => {
+  const WIDE = { width: 1920, height: 1080 };
+  const one = sheetOf('kick', [note(10, 0.1)]);
+  const planned = (layout: 'body' | 'score' | 'figure') => planOf(layout, WIDE, 2, 0.5);
+  const beadOf = (playing: Playing) => {
+    const wide = openings(playing);
+    const open = wide.flatMap((times, i) => (times > 1.3 ? [i / wide.length] : []));
+    return open[open.length >> 1];
+  };
+
+  it('gets its notes as late as the score beside it lets them go', () => {
+    const plan = planned('body');
+    expect(plan.score!.joinS).toBe(0.5);
+    const beside = playingOf(one, plan, ONE_LEG)!;
+    beside.moveTo(10.3);
+    expect(beadOf(beside)).toBeUndefined();
+    beside.moveTo(10.8);
+    expect(beadOf(beside)).toBeLessThan(0.3);
+  });
+
+  it('is the same alone as ever, with a note at the top of its cable when it sounds', () => {
+    const plan = planned('figure');
+    const alone = playingOf(one, plan, ONE_LEG)!;
+    const plain = new Playing(one, roomOf(plan.figure!), ONE_LEG);
+    for (const timeS of [10.3, 11]) {
+      alone.moveTo(timeS);
+      plain.moveTo(timeS);
+      expect(pointsAt(alone)).toEqual(pointsAt(plain));
+      expect(alone.scene.styles).toEqual(plain.scene.styles);
+    }
+    expect(beadOf(alone)).toBeGreaterThan(0.35);
+  });
+
+  it('is not there where the score is alone', () => {
+    expect(playingOf(one, planned('score'), ONE_LEG)).toBeNull();
   });
 });
 

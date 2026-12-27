@@ -238,16 +238,62 @@ describe('the score of a body', () => {
   for (let strand = 0; strand < STRAND_COUNT; strand++)
     tops.set([300 + 20 * strand, 100 + 5 * strand, 0, 1], strand * TOP);
 
-  it('ends each line at the top of the cable of its strand while it sounds', () => {
-    const { drawing, lines } = drawingOf('body', [partOf('tune', [note(4, 2, 67)])]);
-    const { scene } = drawing;
-    drawing.write(5, tops);
-    const { strand } = lines[0]!;
+  /** The points of the tune that are drawn with a width, and of those the ones in the score and on the way into the body. */
+  function partsOf(scene: Scene, nowX: number) {
     const open = pointsIn(scene, ROLE_INKS.tune).filter((point) => halfOf(scene, point) > 0);
-    const last = open.at(-1)! * POINT;
+    const isFlat = (point: number) => scene.points[point * POINT]! >= nowX - 1e-3;
+    return { open, flat: open.filter(isFlat), bent: open.filter((point) => !isFlat(point)) };
+  }
+  const widestOf = (scene: Scene, points: readonly number[]) =>
+    Math.max(0, ...points.map((point) => halfOf(scene, point)));
+
+  it('opens a note at now and not before, where the line still lies flat at its pitch', () => {
+    const { drawing, plan } = drawingOf('body', [partOf('tune', [note(4, 2, 67)])]);
+    const { scene } = drawing;
+    // A fifth of a second before it sounds, the note is as thin as all that is to come, and none of it has left the score.
+    drawing.write(3.8, tops);
+    const before = partsOf(scene, plan.now.x);
+    const coming = widestOf(scene, before.flat);
+    expect(coming).toBeGreaterThan(2);
+    expect(widestOf(scene, before.bent)).toBeLessThan(0.6);
+    // While it sounds it is open from the line of now on, and what is to come of it is as thin as before.
+    drawing.write(4.6, tops);
+    const during = partsOf(scene, plan.now.x);
+    const atNow = during.flat.at(-1)!;
+    expect(scene.points[atNow * POINT]! - plan.now.x).toBeLessThan(3);
+    expect(halfOf(scene, atNow)).toBeGreaterThan(7.4);
+    const ahead = during.flat.filter(
+      (point) => scene.points[point * POINT]! > plan.now.x + 0.2 * plan.perS,
+    );
+    expect(widestOf(scene, ahead)).toBeCloseTo(coming, 3);
+    expect(coming).toBeLessThan(0.55 * 7.6);
+    for (const point of during.flat)
+      expect(scene.points[point * POINT + 1]).toBeCloseTo(scene.points[atNow * POINT + 1]!, 3);
+  });
+
+  it('brings a note to the top of its cable so long after it has sounded as the plan says', () => {
+    const { drawing, plan, lines } = drawingOf('body', [partOf('tune', [note(4, 2, 67)])]);
+    const { scene } = drawing;
+    const { strand } = lines[0]!;
+    expect(plan.joinS).toBe(0.5);
+    const lastOf = () => partsOf(scene, plan.now.x).open.at(-1)!;
+    // Half of the way: the note is on it, and the end of the line at the cable is still a thread.
+    drawing.write(4.25, tops);
+    expect(halfOf(scene, lastOf())).toBeLessThan(0.6);
+    const onTheWay = partsOf(scene, plan.now.x).bent.filter((point) => halfOf(scene, point) > 5);
+    expect(widestOf(scene, onTheWay)).toBeCloseTo(7.6, 1);
+    const [topX, topY] = [tops[strand * TOP]!, tops[strand * TOP + 1]!];
+    const whole = Math.hypot(plan.now.x - topX, plan.now.y + plan.across.y / 2 - topY);
+    for (const point of onTheWay) {
+      const [x, y] = [scene.points[point * POINT]!, scene.points[point * POINT + 1]!];
+      expect(Math.hypot(x - topX, y - topY)).toBeGreaterThan(0.25 * whole);
+    }
+    // The whole way and a little more: the note is at the top of the cable, as open as it sounded.
+    drawing.write(4.7, tops);
+    const last = lastOf() * POINT;
     expect(scene.points[last]).toBeCloseTo(tops[strand * TOP]!, 3);
     expect(scene.points[last + 1]).toBeCloseTo(tops[strand * TOP + 1]!, 3);
-    expect(halfOf(scene, open.at(-1)!)).toBeCloseTo(7.6, 1);
+    expect(halfOf(scene, lastOf())).toBeCloseTo(7.6, 1);
     // And goes on into the cable, the way the cable goes.
     expect(scene.points[last + POINT]).toBeCloseTo(tops[strand * TOP]!, 3);
     expect(scene.points[last + POINT + 1]).toBeGreaterThan(tops[strand * TOP + 1]!);
@@ -257,17 +303,19 @@ describe('the score of a body', () => {
     const { drawing, plan } = drawingOf('body', [partOf('tune', [note(4, 2, 67)])]);
     const { scene } = drawing;
     drawing.write(5, tops);
-    const open = pointsIn(scene, ROLE_INKS.tune).filter((point) => halfOf(scene, point) > 0);
-    const flat = open.filter((point) => scene.points[point * POINT]! >= plan.now.x);
+    const { open, flat, bent } = partsOf(scene, plan.now.x);
     expect(flat.length).toBeGreaterThan(10);
+    expect(bent.length).toBeGreaterThan(10);
     for (const point of flat)
       expect(scene.points[point * POINT + 1]).toBeCloseTo(scene.points[flat[0]! * POINT + 1]!, 3);
     for (const point of open) expect(scene.points[point * POINT]).toBeGreaterThanOrEqual(299.99);
   });
 
-  it('has no line for now, and a staff only where the score is', () => {
+  it('has a line for now, and a staff only where the score is', () => {
     const { drawing, plan } = drawingOf('body', SONG);
-    expect(pointsIn(drawing.scene, NOW_INK)).toHaveLength(0);
+    const now = pointsIn(drawing.scene, NOW_INK);
+    expect(now.length).toBeGreaterThan(0);
+    for (const point of now) expect(drawing.scene.points[point * POINT]).toBeCloseTo(plan.now.x, 3);
     for (const point of pointsIn(drawing.scene, STAFF_INK).slice(0, 6))
       expect(drawing.scene.points[point * POINT]).toBeGreaterThanOrEqual(plan.now.x - 1e-3);
   });
