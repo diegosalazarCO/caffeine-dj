@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { steadyTrack } from '../core/fake-tracks.ts';
 import { chapterAt } from '../core/jam/course.ts';
-import { fakePack } from '../core/jam/fake-pack.ts';
+import { fakePack, fakePackFile } from '../core/jam/fake-pack.ts';
 import { openingOf, soundOf, soundsOf } from '../core/jam/hand.ts';
 import { momentAt, nextVariation } from '../core/jam/jam.ts';
 import {
   PAD_LAYERS,
+  parsePack,
   PARTS,
   ROOM_IDS,
   ROOMS,
@@ -614,8 +615,8 @@ describe('loops that the Mac has only later', () => {
     expect(loops.reads).toHaveLength(reads);
     const { sound } = player.scores.at(-1)!.clips[0]!;
     expect(fakePack().loops.has(sound) || fakePack().effects.has(sound)).toBe(true);
-    // The same ones again are no news.
-    loops.shelf = fakePack();
+    // The same ones again are no news, though the Mac sends them anew.
+    loops.shelf = parsePack(fakePackFile())!;
     await booth.refresh();
     await studio.wait(5);
     expect(studio.shown.view.phase).not.toBe('IDLE');

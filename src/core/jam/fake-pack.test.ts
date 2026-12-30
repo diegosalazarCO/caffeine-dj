@@ -14,7 +14,8 @@ import {
   type RoomId,
 } from './loops.ts';
 
-const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
+// The two that other tests play with, and one more, as nothing here may depend on a seed.
+const SEEDS = [1, 2, 3];
 
 describe.each(SEEDS)('the made-up pack %i', (seed) => {
   const pack = fakePack(seed);

@@ -45,6 +45,15 @@ describe('the signs of a bar', () => {
     const slow = read(endOf('urban', 180), ['x...x...........'], { from: 16, to: 24 });
     expect(slow.map(([, beat]) => beat)).toEqual([16, 18]);
   });
+
+  it('are refused where a bar has fewer than 16 of them, and not played as a note that nobody wrote', () => {
+    const rock = endOf('rock', 125);
+    expect(() => read(rock, ['x...x...x...x..'])).toThrow('15 signs');
+    expect(() => read(rock, ['x...............', ''], { from: 16, to: 24 })).toThrow('0 signs');
+    expect(() => read(rock, [])).toThrow();
+    // Only what is played is read, so a span that ends before the gap is as it was.
+    expect(read(rock, ['x...x...x...x..'], { from: 16, to: 19.5 }).length).toBe(4);
+  });
 });
 
 describe('the swing', () => {

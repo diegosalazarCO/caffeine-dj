@@ -1,7 +1,14 @@
 // Moments of made-up evenings at which a test can tap, and what would be heard then. The app never imports this.
 import { chapterAt, phraseAt } from './course.ts';
 import { anyTap, FakeEvening } from './fake-evening.ts';
-import { momentAt, type JamOptions, type JamState, type Moment, type Tap } from './jam.ts';
+import {
+  momentAt,
+  nextVariation,
+  type JamOptions,
+  type JamState,
+  type Moment,
+  type Tap,
+} from './jam.ts';
 import type { Random } from './journey.ts';
 import { SAMPLE_RATE, type Layer, type SoundId } from './loops.ts';
 import { heardAt, heardIn, type Heard } from './measures.ts';
@@ -72,11 +79,37 @@ export const isBetween = (state: JamState, bar: Beat): boolean =>
 /** Some loops are not decoded, although the Mac has them. */
 export class SlowEvening extends FakeEvening {
   missing: ReadonlySet<SoundId> = new Set();
+  private decoded: { readonly without: ReadonlySet<SoundId>; readonly ready: Set<SoundId> } | null =
+    null;
+  /** The same set until other loops are missing, as the real shelf has it. */
   override get ready(): ReadonlySet<SoundId> {
-    return new Set([...this.everything].filter((id) => !this.missing.has(id)));
+    const { missing } = this;
+    if (this.decoded?.without !== missing) {
+      const ready = new Set([...this.everything].filter((id) => !missing.has(id)));
+      this.decoded = { without: missing, ready };
+    }
+    return this.decoded.ready;
   }
 }
 
 /** The variation that plays at the beat at which a tap would count. */
 export const playing = (evening: FakeEvening) =>
   chapterAt(evening.state, momentAt(evening.state, evening.nowFrame).beat);
+
+/** The variation that the card shows as the next one. */
+export const shownIn = (evening: FakeEvening) =>
+  nextVariation(evening.state, momentAt(evening.state, evening.nowFrame).beat);
+
+/** The line on which the variation before the next one ends: two bars before the next one where the tempo changes. */
+export function lineOf(state: JamState, beat: Beat): Beat {
+  const next = nextVariation(state, beat);
+  const plays = state.chapters.findLast(({ from }) => from < next.from)!;
+  return next.from - (plays.room === next.room ? 0 : 8);
+}
+
+/** An evening that has played for so long. */
+export function playedFor(options: JamOptions, seconds: number): FakeEvening {
+  const evening = new FakeEvening(options);
+  evening.start();
+  return evening.goOn(seconds);
+}

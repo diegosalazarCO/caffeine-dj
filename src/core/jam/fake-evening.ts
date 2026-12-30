@@ -75,9 +75,11 @@ export class FakeEvening {
   nowS = 0;
   protected readonly everything: ReadonlySet<SoundId>;
 
-  constructor(options: JamOptions) {
-    this.state = newJam(options);
-    this.everything = new Set([...options.pack.loops.keys(), ...options.pack.effects.keys()]);
+  /** `from` is the evening that this one goes on from: nothing is dealt for it, which is most of the work. */
+  constructor(options: JamOptions, from?: FakeEvening) {
+    this.state = from?.state ?? newJam(options);
+    this.everything =
+      from?.everything ?? new Set([...options.pack.loops.keys(), ...options.pack.effects.keys()]);
   }
 
   get nowFrame(): number {
@@ -93,10 +95,10 @@ export class FakeEvening {
   /** The same evening, to try out what else could happen. */
   fork(): FakeEvening {
     const { pack, seed, nights } = this.state;
-    const other = new FakeEvening({ pack, seed, nights });
+    const other = new FakeEvening({ pack, seed, nights }, this);
     other.scores.push(...this.scores);
     other.outs.push(...this.outs);
-    return Object.assign(other, { state: this.state, nowS: this.nowS });
+    return Object.assign(other, { nowS: this.nowS });
   }
 
   happens(happening: Happening): Score | null {

@@ -10,7 +10,7 @@ import {
   type Loops,
 } from './chapters.ts';
 import { cutAt, endOf, phraseAt, phrasesOf, restFrom, type Moment } from './course.ts';
-import { BAR_BEATS, LOOP_BEATS, STYLES, type Part, type StyleId } from './loops.ts';
+import { BAR_BEATS, LOOP_BEATS, STYLES, type Part, type SoundId, type StyleId } from './loops.ts';
 import { browsed, dealNext, isAllowed, withSwap } from './next.ts';
 import type { Beat } from './score.ts';
 import type { Chapter, JamState, NextChapter, Shown, Tap, Wish } from './state.ts';
@@ -64,10 +64,33 @@ function changeBy(
 ): Shown | null {
   if (isTooLate(state, moment)) return null;
   const shown = nextVariation(state, moment.beat);
+  const known = answers.get(state);
+  const same = known?.shown === shown && known.atHand === atHand ? known : undefined;
+  const changes = same?.changes ?? new Map<string, Shown | null>();
+  if (!same) answers.set(state, { shown, atHand, changes });
+  const name = tap.type === 'browse' ? `browse ${tap.step}` : `swap ${tap.part}`;
+  const before = changes.get(name);
+  if (before !== undefined) return before;
   const tonight = upTo(state, shown);
-  return tap.type === 'browse'
-    ? browsed(tonight, shown, tap.step, atHand)
-    : withSwap(tonight, shown, tap.part, atHand);
+  const change =
+    tap.type === 'browse'
+      ? browsed(tonight, shown, tap.step, atHand)
+      : withSwap(tonight, shown, tap.part, atHand);
+  changes.set(name, change);
+  return change;
+}
+
+/**
+ * What these taps make of a state, for the variation that is shown as the next one and the loops that are at hand. The
+ * card asks about all six parts and both arrows with every tick, each answer deals a hand, and between two ticks nearly
+ * always nothing has changed. A state is never changed, only replaced, and so is a set of loops: `Shelf` makes a new one
+ * whenever something comes or goes. So the same three always give the same answer.
+ */
+const answers = new WeakMap<JamState, Answers>();
+interface Answers {
+  readonly shown: Shown;
+  readonly atHand: ReadonlySet<SoundId>;
+  readonly changes: Map<string, Shown | null>;
 }
 
 /** Whether the cell of this part, and each of the two arrows, would change the variation that is shown as the next one. */
