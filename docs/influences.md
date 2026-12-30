@@ -138,6 +138,21 @@ They heard the first sketches and found the singing in _LA VILLA_ too urban for 
 | Beéle, _No Tiene Sentido_                       | 122 BPM, exactly in tune, an echo in every rest                     |
 | Izal, _La Mujer de Verde_                       | 152 BPM, a wordless chant of 8 bars, and one man alone in the verse |
 
+## What makes them dance
+
+On 2026-12-27 the owner asked for a strong influence of Fred again, Kapo, Ryan Castro's _SANKA_, _LA VILLA_ and _Ba Ba Bad_ on songs to dance to. Four of these are in the library and were measured. Nothing by Fred
+again is, and _Ba Ba Bad_ is not.
+
+| Song                          | BPM | Deep bass, 20 to 60 Hz  | The lows in a bar                   |
+| ----------------------------- | --- | ----------------------- | ----------------------------------- |
+| Ryan Castro, Dongo, _SANKA_   | 94  | 32 % of all that sounds | A line that moves between the beats |
+| Ryan Castro, Kapo, _LA VILLA_ | 90  | 11 %                    | Off the beat                        |
+| Kapo, _UWAIE_                 | 103 | 12 %                    | A kick on every beat                |
+| Kapo, _OHNANA_                | 105 | 19 %                    | A kick on every beat                |
+
+All four are straight, between 90 and 105 BPM, and their high sounds strike 3 + 3 + 2 twice in every bar. In _SANKA_ and _LA VILLA_ the deep bass sounds in four seconds of five. So the weight is in the bass that
+does not stop and in that one rhythm on top, and not in a fast tempo.
+
 ## Three teachers of tension
 
 On 2026-12-26 the owner named three more influences: Nils Frahm for tension, synth sounds, melody, chords and progression, The Blaze for structure, sounds, instruments and above all voices and their pitch (_EYES_), and _Nada_ by Zoé with Enrique Bunbury for tension, emotion and voice. We measured the songs, _EYES_ from a live performance and not from the record. They teach how something works. No melody, chord sequence, riff or bass line of theirs goes into a song of ours.
