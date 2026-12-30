@@ -30,8 +30,10 @@
     "score-mixes": "npm run build:harness && node tests/score/score-mixes.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run check:site && vitest run local-bridge",
-    "check:site": "npm run format:check && npm run typecheck && npm run lint:arch && vitest run src shared scripts && npm run build && npm run guard"
+    "check": "npm run check:code && vitest run && npm run check:built",
+    "check:site": "npm run check:code && vitest run src shared scripts && npm run check:built",
+    "check:code": "npm run format:check && npm run typecheck && npm run lint:arch",
+    "check:built": "npm run build && npm run guard"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

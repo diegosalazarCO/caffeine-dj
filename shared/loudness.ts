@@ -7,16 +7,30 @@ export interface Loudness {
 }
 
 /** The measuring filter. Without `dualmono`, mono files read 3 LU too quiet. */
-export function loudnessFilter(peak: 'sample' | 'true', framelog: 'info' | 'quiet' = 'quiet') {
-  return `ebur128=peak=${peak}:dualmono=true:framelog=${framelog}`;
+export function loudnessFilter(
+  peak: 'sample' | 'true' | 'both',
+  framelog: 'info' | 'quiet' = 'quiet',
+) {
+  return `ebur128=peak=${peak === 'both' ? 'sample+true' : peak}:dualmono=true:framelog=${framelog}`;
 }
 
-/** Reads the summary the filter logs at the end. Digital silence has a peak of -Infinity. */
-export function readLoudness(log: string): Loudness {
+/** A number of the summary the filter logs at the end. Digital silence has a peak of -Infinity. */
+function read(log: string, label: string): number {
   const summary = log.slice(log.lastIndexOf('Summary:'));
-  const read = (label: string) => {
-    const text = summary.match(new RegExp(`${label}:\\s*(-inf|-?[\\d.]+)`))?.[1];
-    return text === '-inf' ? -Infinity : Number(text ?? NaN);
-  };
-  return { integratedLufs: read('I'), peakDb: read('Peak') };
+  const text = summary.match(new RegExp(`${label}:\\s*(-inf|-?[\\d.]+)`))?.[1];
+  return text === '-inf' ? -Infinity : Number(text ?? NaN);
+}
+
+/** Reads the summary. Of a filter that was asked for both peaks, `peakDb` is the highest sample. */
+export function readLoudness(log: string): Loudness {
+  return { integratedLufs: read(log, 'I'), peakDb: read(log, 'Peak') };
+}
+
+/**
+ * Both peaks of one pass with `loudnessFilter('both')`. The true peak is three quarters of the work of
+ * measuring a file, and the highest sample comes with it for nothing.
+ */
+export function readPeaks(log: string): { samplePeakDb: number; truePeakDb: number } {
+  const peak = (kind: string) => read(log, `${kind} peak:\\s*Peak`);
+  return { samplePeakDb: peak('Sample'), truePeakDb: peak('True') };
 }

@@ -2,7 +2,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { decodeChannels, decodeMono, decodeMonoWithLog, ffmpeg, filterLog } from './ffmpeg.ts';
+import {
+  decodeChannels,
+  decodeMono,
+  decodeMonoWithLog,
+  ffmpeg,
+  filterLog,
+  filterLogSoon,
+} from './ffmpeg.ts';
 import { loudnessFilter, readLoudness } from './loudness.ts';
 import { decodeWav, encodeWav } from './wav.ts';
 
@@ -57,4 +64,22 @@ it.each(
   const loudness = readLoudness(log);
   expect(loudness.integratedLufs).toBeGreaterThan(-40);
   expect(loudness).toEqual(readLoudness(filterLog(file, filter)));
+});
+
+it('measures without holding the process up as it does while holding it, and says why it failed', async () => {
+  const file = path.join(dir, 'soon.wav');
+  ffmpeg(['-f', 'lavfi', '-i', 'aevalsrc=0.2*sin(2*PI*330*t):s=48000:d=2', '-y', file]);
+  const filter = loudnessFilter('both');
+  const [soon, again] = await Promise.all([
+    filterLogSoon(file, filter),
+    filterLogSoon(file, filter),
+  ]);
+  expect(readLoudness(soon)).toEqual(readLoudness(filterLog(file, filter)));
+  expect(readLoudness(again)).toEqual(readLoudness(soon));
+  expect(readLoudness(await filterLogSoon(file, filter, { from: 1 })).integratedLufs).toBeLessThan(
+    0,
+  );
+  await expect(filterLogSoon(path.join(dir, 'missing.wav'), filter)).rejects.toThrow(
+    /ffmpeg failed:[^]*missing\.wav/,
+  );
 });
