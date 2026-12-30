@@ -1,3 +1,4 @@
+import { existsSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +13,10 @@ describe('with real files', () => {
   const analyse = backgroundAnalyser();
   let mac: FakeMac;
   beforeEach(() => (mac = new FakeMac()));
-  afterEach(() => mac.destroy());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    mac.destroy();
+  });
 
   it('leaves the server free to send music while it measures a track', async () => {
     const file = path.join(mac.root, 'song.webm');
@@ -27,10 +31,22 @@ describe('with real files', () => {
 
   it('gives up when it is told to stop, and works for whoever asks next', async () => {
     const file = path.join(mac.root, 'song.webm');
-    renderTone(file, 300);
+    renderTone(file, 3);
+    // The stop comes while ffmpeg runs: this one says that it has started, and goes on when the stop is given.
+    const [started, stopped] = ['started', 'stopped'].map((name) => path.join(mac.root, name));
+    const ffmpeg = realpathSync(path.join(mac.bin, 'ffmpeg'));
+    mac.install(
+      'ffmpeg',
+      `: > "${started}"\nuntil [ -e "${stopped}" ]; do /bin/sleep 0.02; done\nexec "${ffmpeg}" "$@"`,
+    );
+    vi.stubEnv('PATH', mac.bin);
+    const analyse = backgroundAnalyser(); // a thread finds its programs where they were when it began
     const stopping = new AbortController();
     const measuring = analyse(file, stopping.signal);
-    setTimeout(() => stopping.abort(), 200);
+    measuring.catch(() => {}); // looked at below
+    await vi.waitFor(() => expect(existsSync(started!)).toBe(true), 10_000);
+    stopping.abort();
+    writeFileSync(stopped!, '');
     await expect(measuring).rejects.toThrow();
     await expect(analyse(file, stopping.signal)).rejects.toThrow();
     renderTone(file, 1);

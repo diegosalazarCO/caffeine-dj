@@ -181,3 +181,17 @@ to paste.
 The rules are in the `local-bridge` skill. `npm test` needs ffmpeg but not yt-dlp:
 `testing/yt-dlp-stand-in.ts` plays its part, and `testing/fake-mac.ts` gives each test its own programs,
 library and ports. The beat comes from the analyser in `src/core`, the same one the scripts use.
+
+The tests are many small files, because files run at the same time and the slowest one decides how long
+`npm run check` takes. On 2026-12-30 each took under six seconds by itself on the owner's Mac. On a busy Mac
+they take two to three times as long, and `pads.test.ts`, which writes thousands of files, took 10 to 13
+seconds. What the files share is in `testing/`: `syncing.ts` runs a sync, `running-bridge.ts` the server and
+`launcher.ts` the launcher.
+
+Where it can, a test waits for what it wants to see, such as a line or a file, and not for a time. Some
+fixed waits are left: 300 ms before a running sync is interrupted, 300 ms for the server to close the files
+of phones that hung up, the tenth of a second that the stand-in for yt-dlp leaves around each error, and
+the waits in the tests of the analyser's threads. Where the launcher itself waits, a test gives it less:
+`STUDIO_ANSWER_S` is how long it waits for a studio to answer, and `STUDIO_SERVE_S` how long
+`tailscale serve` gets to fail. Without them, or with anything that is not a number, it is two seconds and
+one.
