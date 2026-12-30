@@ -153,6 +153,19 @@ again is, and _Ba Ba Bad_ is not.
 All four are straight, between 90 and 105 BPM, and their high sounds strike 3 + 3 + 2 twice in every bar. In _SANKA_ and _LA VILLA_ the deep bass sounds in four seconds of five. So the weight is in the bass that
 does not stop and in that one rhythm on top, and not in a fast tempo.
 
+## The bounce
+
+On 2026-12-30 the owner handed over a DJ set of Bapari at Boiler Room LA and Travis Scott's _FE!N_, for their bass, their percussion and their rhythms: "the bass is also repeatitive but more dynamic than what you gave me, the
+voice sync a lot with sub and bass. I think this is more latin, and could be a good mix with our synth and voices".
+
+| Record               | BPM        | Kick                                      | Bass                                                    | Under 60 Hz             |
+| -------------------- | ---------- | ----------------------------------------- | ------------------------------------------------------- | ----------------------- |
+| Bapari, the set      | 140 to 143 | Five in a bar, as 4 + 4 + 3 + 3 + 2       | Pure sub, strikes with every kick, falls in each stroke | 83 % of all that sounds |
+| Travis Scott, _FE!N_ | 148        | On the even steps, with a hole in the bar | Sub with body above it, long strokes                    | 46 %                    |
+
+The bass is dynamic because it strikes again with the kick, not because it gets louder and softer. The voice lands on the kick about twice as often as chance would have it, in short pieces, like a drum. Little
+else sounds, so there is room above for synthesizers and a far voice.
+
 ## Three teachers of tension
 
 On 2026-12-26 the owner named three more influences: Nils Frahm for tension, synth sounds, melody, chords and progression, The Blaze for structure, sounds, instruments and above all voices and their pitch (_EYES_), and _Nada_ by Zoé with Enrique Bunbury for tension, emotion and voice. We measured the songs, _EYES_ from a live performance and not from the record. They teach how something works. No melody, chord sequence, riff or bass line of theirs goes into a song of ours.
