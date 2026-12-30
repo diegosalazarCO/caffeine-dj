@@ -1,13 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import type { Point } from '../lib/pad.ts';
 import { STILL, type Movement } from './dance.ts';
-import type { Design } from './design.ts';
 import { Figure } from './figure.ts';
 import { HAND } from './hand.ts';
 import type { Cable } from './lay.ts';
 import { SHEET } from './ribbon.ts';
 import { PARTS, PIECE, STYLE } from './scene.ts';
-import { extentOf, laidIn, MAC, marksOf, placeIn, play, posed, ROOMS, Strikes } from './testing.ts';
+import {
+  SharedDance,
+  extentOf,
+  laidIn,
+  MAC,
+  marksOf,
+  placeIn,
+  play,
+  posed,
+  ROOMS,
+  Strikes,
+  type Mark,
+} from './testing.ts';
 
 const [ARM, , INDEX, MIDDLE, RING, PINKY, THUMB, CIGARETTE] = HAND.limbs.keys();
 type Room = (typeof ROOMS)[number];
@@ -39,11 +50,17 @@ const LANDMARKS: Readonly<Record<string, Point & { readonly limb: number }>> = {
   'the tip of the large jack': { limb: ARM!, x: 75, y: 1645 },
   'the tip of the uppermost jack': { limb: ARM!, x: 30, y: 1433 },
 };
-/** The hand with only one of its limbs. */
-const only = (limb: number): Design => ({
-  ...HAND,
-  layers: HAND.layers.filter((layer) => layer.limb === limb),
-});
+/** Everything that is drawn of a hand, for each of its limbs. */
+function marksByLimb(figure: Figure): Mark[][] {
+  const limbOf = new Map<number, number>();
+  figure['limbs'].forEach(({ cables, plugs }, limb) => {
+    for (const { id } of cables) limbOf.set(id, limb);
+    plugs.parts.forEach((_, i) => limbOf.set(plugs.firstStyle + i, limb));
+  });
+  const marks: Mark[][] = HAND.limbs.map(() => []);
+  for (const mark of marksOf(figure.scene)) marks[limbOf.get(mark.style)!]!.push(mark);
+  return marks;
+}
 
 /** Where the tips of some limbs are, one after the other: of a nail or of a jack. */
 const tipsOf = (figure: Figure, limbs: readonly (number | undefined)[]) =>
@@ -62,7 +79,7 @@ const FINGERS = [INDEX, MIDDLE, RING, PINKY];
 
 describe('the hand', () => {
   it.each(ROOMS)('has the proportions and the posture of the drawing on $on', (room) => {
-    const marks = [...HAND.limbs.keys()].map((limb) => marksOf(new Figure(room, only(limb)).scene));
+    const marks = marksByLimb(new Figure(room, HAND));
     for (const [name, place] of Object.entries(LANDMARKS)) {
       const at = inRoom(room, place);
       const beside = extentOf(marks[place.limb]!.map((mark) => far(mark, at) - mark.half)).from;
@@ -93,16 +110,22 @@ describe('the hand', () => {
     expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
   });
 
-  it('keeps its posture in the loudest music', () => {
-    const figure = new Figure(MAC, HAND);
+  /** The loudest music on a Mac. All tests that only look at it share this dance. */
+  const loud = new SharedDance(new Figure(MAC, HAND), (figure, look) =>
+    play(figure, new Strikes(0.5), 4, look),
+  );
+
+  {
+    const { figure } = loud;
     const all = () => [...tipsOf(figure, [...FINGERS, ARM]), burningIn(figure)];
     const rest = all();
-    let most = 0;
-    play(figure, new Strikes(0.5), 4, () => {
-      most = Math.max(most, ...all().map((tip, i) => far(tip, rest[i]!)));
+    const moved = loud.watch({ most: 0 }, (notes) => {
+      notes.most = Math.max(notes.most, ...all().map((tip, i) => far(tip, rest[i]!)));
     });
-    expect(most / centimetreIn(MAC)).toBeLessThan(3);
-  });
+    it('keeps its posture in the loudest music', () => {
+      expect(moved().most / centimetreIn(MAC)).toBeLessThan(3);
+    });
+  }
 
   /** How far some places of the hand go in one movement, in centimetres. */
   const movedBy = (movement: Partial<Movement>, places: (figure: Figure) => readonly Point[]) => {
@@ -143,43 +166,57 @@ describe('the hand', () => {
     expect(burning).toBeGreaterThan(0.15);
   });
 
-  it('bends no limb further than it says, as the canvas is made for that', () => {
-    const figure = new Figure(MAC, HAND);
-    // A spring goes a little beyond.
-    const beyond = 0.6;
-    play(figure, new Strikes(0.5), 4, () =>
-      HAND.limbs.forEach(({ steps }, i) => {
-        const { flex = 0 } = figure['limbs'][i]!['bend'];
-        const says = extentOf(steps.furthest.map((bend) => bend.flex ?? 0));
-        expect(flex, `limb ${i}`).toBeGreaterThan(says.from - beyond);
-        expect(flex, `limb ${i}`).toBeLessThan(says.to + beyond);
-      }),
+  {
+    const { figure } = loud;
+    const bent = loud.watch(
+      HAND.limbs.map(() => ({ least: Infinity, most: -Infinity })),
+      (notes) =>
+        notes.forEach((limb, i) => {
+          const { flex = 0 } = figure['limbs'][i]!['bend'];
+          limb.least = Math.min(limb.least, flex);
+          limb.most = Math.max(limb.most, flex);
+        }),
     );
-  });
+    it('bends no limb further than it says, as the canvas is made for that', () => {
+      // A spring goes a little beyond.
+      const beyond = 0.6;
+      HAND.limbs.forEach(({ steps }, i) => {
+        const { least, most } = bent()[i]!;
+        const says = extentOf(steps.furthest.map((bend) => bend.flex ?? 0));
+        expect(least, `limb ${i}`).toBeGreaterThan(says.from - beyond);
+        expect(most, `limb ${i}`).toBeLessThan(says.to + beyond);
+      });
+    });
+  }
 
-  it('never lets go of the cigarette', () => {
-    const edgeOf = (figure: Figure, limb: number) => figure['limbs'][limb]!.outline[0];
-    const at = (figure: Figure, limb: number, i: number) =>
-      placeIn(figure.scene, edgeOf(figure, limb), i);
-    const still = new Figure(MAC, HAND);
-    const [paper, finger] = [edgeOf(still, CIGARETTE!), edgeOf(still, MIDDLE!)];
+  {
+    const { figure } = loud;
+    const edgeOf = (of: Figure, limb: number) => of['limbs'][limb]!.outline[0];
+    const at = (of: Figure, limb: number, i: number) => placeIn(of.scene, edgeOf(of, limb), i);
+    const [paper, finger] = [edgeOf(figure, CIGARETTE!), edgeOf(figure, MIDDLE!)];
     const pairs = [...paper.rows.keys()].flatMap((i) => [...finger.rows.keys()].map((k) => [i, k]));
-    const apart = (figure: Figure, [i, k]: readonly number[]) =>
-      far(at(figure, CIGARETTE!, i!), at(figure, MIDDLE!, k!)) / centimetreIn(MAC);
-    const held = pairs.reduce((a, b) => (apart(still, b) < apart(still, a) ? b : a));
-    expect(apart(still, held)).toBeLessThan(0.2);
-    play(still, new Strikes(0.5), 4, () => expect(apart(still, held)).toBeLessThan(0.4));
+    const apart = (of: Figure, [i, k]: readonly number[]) =>
+      far(at(of, CIGARETTE!, i!), at(of, MIDDLE!, k!)) / centimetreIn(MAC);
+    const held = pairs.reduce((a, b) => (apart(figure, b) < apart(figure, a) ? b : a));
+    const atRest = apart(figure, held);
+    const dancing = loud.watch({ furthest: 0 }, (notes) => {
+      notes.furthest = Math.max(notes.furthest, apart(figure, held));
+    });
+    it('never lets go of the cigarette', () => {
+      expect(atRest).toBeLessThan(0.2);
+      expect(dancing().furthest).toBeLessThan(0.4);
 
-    // It goes with the fingers and with the wrist, to the same place and not only near it.
-    for (const movement of [{ slowNod: 1 }, { roll: 1 }]) {
-      const [there, along] = movedBy(movement, (figure) => [
-        at(figure, CIGARETTE!, held[0]!),
-        at(figure, MIDDLE!, held[1]!),
-      ]);
-      expect(along).toBeGreaterThan(0.1);
-      expect(there! / along!).toBeCloseTo(1, 1);
-    }
-  });
+      // It goes with the fingers and with the wrist, to the same place and not only near it.
+      for (const movement of [{ slowNod: 1 }, { roll: 1 }]) {
+        const [there, along] = movedBy(movement, (of) => [
+          at(of, CIGARETTE!, held[0]!),
+          at(of, MIDDLE!, held[1]!),
+        ]);
+        expect(along).toBeGreaterThan(0.1);
+        expect(there! / along!).toBeCloseTo(1, 1);
+      }
+    });
+  }
 
   it('lets a sound run up the cigarette and out of it as smoke', () => {
     const figure = new Figure(MAC, HAND);
@@ -204,8 +241,8 @@ describe('the hand', () => {
     for (const { wide } of widest.values()) expect(wide).toBeGreaterThan(1.2);
   });
 
-  it('opens the loops of the smoke when their voice sounds', () => {
-    const figure = new Figure(MAC, HAND);
+  {
+    const { figure } = loud;
     const smoke = laidIn(figure)[CIGARETTE!]!.find(({ spec }) => spec.loops)!;
     /** How long the line is, which grows with its loops. */
     const long = () => {
@@ -213,9 +250,14 @@ describe('the hand', () => {
       return points.slice(1).reduce((sum, point, i) => sum + far(point, points[i]!), 0);
     };
     const rest = long();
-    let most = 0;
-    play(figure, new Strikes(0.5), 2, () => (most = Math.max(most, long())));
-    expect(most / rest).toBeGreaterThan(1.25);
-    expect(most / rest).toBeLessThan(2);
-  });
+    // In its first two seconds.
+    const longest = loud.watch({ most: 0 }, (notes, nowS) => {
+      if (Math.round(nowS * 60) <= 120) notes.most = Math.max(notes.most, long());
+    });
+    it('opens the loops of the smoke when their voice sounds', () => {
+      const { most } = longest();
+      expect(most / rest).toBeGreaterThan(1.25);
+      expect(most / rest).toBeLessThan(2);
+    });
+  }
 });

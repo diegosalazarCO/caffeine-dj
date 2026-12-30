@@ -8,6 +8,7 @@ import { PARTS, PIECE, POINT, SKIN, STYLE, type Scene } from './scene.ts';
 import { PLACES } from './shape.ts';
 import {
   covered,
+  SharedDance,
   danceAt,
   laidIn,
   MAC,
@@ -61,9 +62,23 @@ const isUnder = (skin: ReturnType<typeof skinIn>, { x, y }: Spot) =>
 /** The skin of the leg below, and of the knee and the shin on top, among the layers of the crossed legs. */
 const [LOWER, UPPER] = [1, 2];
 
+/** The loudest music in two rooms. All tests that only look at these dances share them, each for as long as it says. */
+const LOUD = new Map(
+  [PHONE, MAC].map((room) => [
+    room,
+    new SharedDance(new Figure(room, CROSSED_LEGS), (figure, look) =>
+      play(figure, new Strikes(0.5), 5, look),
+    ),
+  ]),
+);
+/** Every so many pictures, for so many seconds. */
+const isLook = (every: number, seconds: number, nowS: number) =>
+  Math.round(nowS * 60) % every === 0 && Math.round(nowS * 60) <= seconds * 60;
+
 describe('the skin of the crossed legs', () => {
-  it.each([PHONE, MAC])('goes with the cables that draw its edges, on $on', (room) => {
-    const figure = new Figure(room, CROSSED_LEGS);
+  describe.each([PHONE, MAC])('on $on', (room) => {
+    const dance = LOUD.get(room)!;
+    const { figure } = dance;
     const { scene } = figure;
     const outlines = [UPPER, LOWER].map((layer, leg) => ({
       layer,
@@ -71,8 +86,9 @@ describe('the skin of the crossed legs', () => {
         laidIn(figure)[leg]!.find((cable) => cable.spec === spec)!,
       ),
     }));
-    play(figure, new Strikes(0.5), 3, (nowS) => {
-      if (Math.round(nowS * 60) % 6) return;
+    /** How far a cable that draws an edge is from the nearest corner of the skin, at the most, and where. */
+    const apart = dance.watch({ far: 0, where: '' }, (notes, nowS) => {
+      if (!isLook(6, 3, nowS)) return;
       for (const { layer, cables } of outlines) {
         const corners = skinIn(scene, layer).flat();
         for (const cable of cables)
@@ -80,74 +96,99 @@ describe('the skin of the crossed legs', () => {
             // Further up another leg covers it, and further down it goes to its toe.
             if (PLACES[row]! < 0.56 || PLACES[row]! > 0.9) continue;
             const { x, y } = placeIn(scene, cable, i);
-            const near = corners.map((corner) => Math.hypot(corner.x - x, corner.y - y));
-            expect(Math.min(...near), `${cable.spec.way} at ${PLACES[row]}`).toBeLessThan(0.01);
+            const near = Math.min(
+              ...corners.map((corner) => Math.hypot(corner.x - x, corner.y - y)),
+            );
+            if (near > notes.far || Number.isNaN(near))
+              Object.assign(notes, { far: near, where: `${cable.spec.way} at ${PLACES[row]}` });
           }
       }
     });
+    it('goes with the cables that draw its edges', () => {
+      const { far, where } = apart();
+      expect(far, where).toBeLessThan(0.01);
+    });
   });
 
-  it('is over the cables of the leg behind it', () => {
-    const figure = new Figure(MAC, CROSSED_LEGS);
+  {
+    const dance = LOUD.get(MAC)!;
+    const { figure } = dance;
     const { scene } = figure;
     /** How many points of this cable the layer hides, at the least. */
-    const hidden = [
-      { leg: 0, isIt: ({ way }: Spec) => way === '3/0 36/0', layer: LOWER },
-      { leg: 1, isIt: ({ way }: Spec) => way === '3/100 36/100', layer: UPPER },
-      { leg: 1, isIt: ({ kind, toe }: Spec) => kind === 'rope' && toe === 2, layer: UPPER },
-    ].map(({ leg, isIt, layer }) => ({
-      ...{ layer, least: Infinity },
-      cable: laidIn(figure)[leg]!.find(({ spec }) => isIt(spec)),
-    }));
-    play(figure, new Strikes(0.5), 3, (nowS) => {
-      if (Math.round(nowS * 60) % 6) return;
-      for (const one of hidden) {
-        const skin = skinIn(scene, one.layer);
-        const all = Array.from(one.cable!.rows, (_, i) => placeIn(scene, one.cable!, i));
-        one.least = Math.min(one.least, all.filter((spot) => isUnder(skin, spot)).length);
-      }
+    const hidden = dance.watch(
+      [
+        { leg: 0, isIt: ({ way }: Spec) => way === '3/0 36/0', layer: LOWER },
+        { leg: 1, isIt: ({ way }: Spec) => way === '3/100 36/100', layer: UPPER },
+        { leg: 1, isIt: ({ kind, toe }: Spec) => kind === 'rope' && toe === 2, layer: UPPER },
+      ].map(({ leg, isIt, layer }) => ({
+        ...{ layer, least: Infinity },
+        cable: laidIn(figure)[leg]!.find(({ spec }) => isIt(spec)),
+      })),
+      (notes, nowS) => {
+        if (!isLook(6, 3, nowS)) return;
+        for (const one of notes) {
+          const skin = skinIn(scene, one.layer);
+          const all = Array.from(one.cable!.rows, (_, i) => placeIn(scene, one.cable!, i));
+          one.least = Math.min(one.least, all.filter((spot) => isUnder(skin, spot)).length);
+        }
+      },
+    );
+    it('is over the cables of the leg behind it', () => {
+      for (const { least, cable } of hidden()) expect(least, cable!.spec.way).toBeGreaterThan(2);
     });
-    for (const { least, cable } of hidden) expect(least, cable!.spec.way).toBeGreaterThan(2);
-  });
 
-  it('hides the start of every strong cable that is not pointed there, however loud it is', () => {
-    const figure = new Figure(MAC, CROSSED_LEGS);
-    const { scene } = figure;
     const shin = laidIn(figure)[0]!.find(({ spec }) => spec === CROSSED_LEGS.limbs[0]!.outline[0])!;
     const blunt = laidIn(figure)
       .flatMap(strongIn)
       .filter(({ spec }) => !spec.thrown && !spec.tapers && !spec.top && !spec.startsUnder);
-    expect(blunt.length).toBeGreaterThan(1);
-    play(figure, new Strikes(0.5), 4, (nowS) => {
-      if (Math.round(nowS * 60) % 3) return;
+    /** Each time that the start of such a cable shows. */
+    const shown = dance.watch([] as string[], (notes, nowS) => {
+      if (!isLook(3, 4, nowS)) return;
       const skin = skinIn(scene, UPPER);
       const edge = Array.from(shin.rows, (_, i) => placeIn(scene, shin, i));
       for (const cable of blunt) {
         const start = placeIn(scene, cable, 0);
         const isHidden = isUnder(skin, start) || covered(start, edge) < 1.05;
-        expect(isHidden, `${cable.spec.way} after ${nowS} s`).toBe(true);
+        if (!isHidden) notes.push(`${cable.spec.way} after ${nowS} s`);
       }
     });
-  });
+    it('hides the start of every strong cable that is not pointed there, however loud it is', () => {
+      expect(blunt.length).toBeGreaterThan(1);
+      expect(shown()).toEqual([]);
+    });
+  }
 });
 
 describe('the loose cables of the leg below', () => {
-  it('hang beside the leg on top and not behind it, as their plugs would come and go', () => {
-    for (const room of [PHONE, MAC])
-      for (const ears of [new Strikes(0.5), null]) {
-        const figure = new Figure(room, CROSSED_LEGS);
-        const { scene } = figure;
-        const loose = laidIn(figure)[1]!.filter(({ spec }) => spec.hangs);
-        expect(loose.length).toBeGreaterThan(1);
-        play(figure, ears, 5, (nowS) => {
-          if (Math.round(nowS * 60) % 3) return;
-          const skin = skinIn(scene, UPPER);
-          for (const cable of loose) {
-            const end = placeIn(scene, cable, cable.count - 1);
-            expect(isUnder(skin, end), `${cable.spec.way} after ${nowS} s`).toBe(false);
-          }
-        });
+  /** Each time that the end of one is behind the leg on top, in five seconds of a dance. */
+  function behind(dance: SharedDance) {
+    const { scene } = dance.figure;
+    const loose = laidIn(dance.figure)[1]!.filter(({ spec }) => spec.hangs);
+    const seen = dance.watch([] as string[], (notes, nowS) => {
+      if (!isLook(3, 5, nowS)) return;
+      const skin = skinIn(scene, UPPER);
+      for (const cable of loose) {
+        const end = placeIn(scene, cable, cable.count - 1);
+        if (isUnder(skin, end)) notes.push(`${cable.spec.way} after ${nowS} s`);
       }
+    });
+    return { loose, seen };
+  }
+  const cases = [PHONE, MAC].flatMap((room) => [
+    behind(LOUD.get(room)!),
+    // And without a sound.
+    behind(
+      new SharedDance(new Figure(room, CROSSED_LEGS), (figure, look) =>
+        play(figure, null, 5, look),
+      ),
+    ),
+  ]);
+
+  it('hang beside the leg on top and not behind it, as their plugs would come and go', () => {
+    for (const { loose, seen } of cases) {
+      expect(loose.length).toBeGreaterThan(1);
+      expect(seen()).toEqual([]);
+    }
   });
 });
 

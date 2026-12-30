@@ -59,6 +59,9 @@ chooses one that stays. The work is in `src/ui/leg/`:
 | `scene.ts`                                                                      | What the figure hands to the painter                                                                                       |
 | `painter.ts`, `shaders.ts`, `wire-shapes.ts`, `plug-shapes.ts`                  | WebGL2: the scene as pixels, in one call. The page never waits for the shaders, and a lost context is made again           |
 
+- Its tests are the slowest of the interface, so they share their work (`testing.ts`): the tests of a file look at one dance with `SharedDance` and each judges its own notes, tests of poses share one
+  figure per room with `pose`, which refuses a figure that has danced, and a scene is read with `eachMark`, `edgesOf` and `roomLeftIn`. A test calls `expect` once per picture or once in all, with the worst value or
+  the offenders in it, never once per point. "Every figure in every room" is the suite `in-rooms.ts`, which three files run a third each.
 - To change the drawing, start in `cables.ts` or `crossed-legs.ts`: one line for each cable, in percent down and across the leg.
 - The crossed legs keep their pose. The lower legs swing at the knee (`sway`), and the feet move: `flex`, `swing` and the
   toes, which are keys as on the one leg (`stepsOf`). `sit.ts` leaves room for the furthest that `stepsOf` says.

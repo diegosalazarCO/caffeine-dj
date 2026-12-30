@@ -86,41 +86,97 @@ export interface Mark {
   readonly style: number;
 }
 
-/** Everything that is drawn of a scene, also where the skin of a leg in front hides it. */
-export function marksOf({ box, points, styles, pieces }: Scene): Mark[] {
-  const marks: Mark[] = [];
-  const add = (x: number, y: number, half: number, style: number) => {
-    if (half > 0) marks.push({ x: x + box.x, y: y + box.y, half, style });
-  };
+/** What each kind of part is called, and whether it sits around its cable. */
+const PART_NAMES = new Map(
+  (Object.keys(PARTS) as (keyof typeof PARTS)[]).map((name) => [
+    PARTS[name] as number,
+    { reach: REACHES[name], around: ['bead', 'ring', 'knob', 'cuff'].includes(name) },
+  ]),
+);
+const [AROUND, ALONG] = [
+  [-1, 0, 1],
+  [0, 0.4, 1],
+];
+
+/**
+ * Shows everything that is drawn of a scene, also where the skin of a leg in front hides it: x and y in pixels of the
+ * room, half the width and the style. It makes no list, so a test can look at every picture of a long dance.
+ */
+export function eachMark(
+  { box, points, styles, pieces }: Scene,
+  see: (x: number, y: number, half: number, style: number) => void,
+): void {
   for (let piece = 0; piece < pieces.length; piece += PIECE) {
-    const [first, style] = [pieces[piece]!, pieces[piece + 1]!];
-    const [kind, from, to] = [0, 5, 6].map((k) => styles[style * STYLE + k]!) as [
-      number,
-      number,
-      number,
-    ];
+    const first = pieces[piece]! * POINT;
+    const style = pieces[piece + 1]!;
+    const kind = styles[style * STYLE]!;
     if (kind === SKIN) continue;
-    const at = (point: number, k: number) => points[(first + point) * POINT + k]!;
     if (kind < PARTS.jack) {
-      for (const point of [1, 2])
-        if (at(point, 3) <= from || at(point, 3) >= to)
-          add(at(point, 0), at(point, 1), at(point, 2), style);
+      const from = styles[style * STYLE + 5]!;
+      const to = styles[style * STYLE + 6]!;
+      for (let at = first + POINT; at <= first + 2 * POINT; at += POINT)
+        if ((points[at + 3]! <= from || points[at + 3]! >= to) && points[at + 2]! > 0)
+          see(points[at]! + box.x, points[at + 1]! + box.y, points[at + 2]!, style);
       continue;
     }
-    const name = (Object.keys(PARTS) as (keyof typeof PARTS)[]).find(
-      (part) => PARTS[part] === kind,
-    )!;
-    const [half, look] = [at(1, 0), at(1, 1)];
-    const reach = 2 * half * look * REACHES[name];
-    const around = ['bead', 'ring', 'knob', 'cuff'].includes(name);
-    for (const share of around ? [-1, 0, 1] : [0, 0.4, 1]) {
+    // A kind that there is not gives marks that are nowhere. So the test that looks at them fails, and not its whole file.
+    const { reach: reaches, around } = PART_NAMES.get(kind) ?? { reach: NaN, around: false };
+    const [half, look] = [points[first + POINT]!, points[first + POINT + 1]!];
+    const reach = 2 * half * look * reaches;
+    for (const share of around ? AROUND : ALONG) {
       // The metal at the end of a plug is thinner than its grip.
       const wide = around || share < 1 ? half : 0.5 * half;
       const far = share * Math.max(0, reach - wide);
-      add(at(0, 0) + at(0, 2) * far, at(0, 1) + at(0, 3) * far, wide, style);
+      if (wide > 0)
+        see(
+          points[first]! + points[first + 2]! * far + box.x,
+          points[first + 1]! + points[first + 3]! * far + box.y,
+          wide,
+          style,
+        );
     }
   }
+}
+
+/** The same as a list. */
+export function marksOf(scene: Scene): Mark[] {
+  const marks: Mark[] = [];
+  eachMark(scene, (x, y, half, style) => marks.push({ x, y, half, style }));
   return marks;
+}
+
+/**
+ * How far everything that is drawn reaches to each side, in pixels of the room. `beside` is how far to the right it
+ * reaches between two heights, if they are given.
+ */
+export function edgesOf(scene: Scene, fromY = Infinity, toY = -Infinity) {
+  const edges = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+  let beside = -Infinity;
+  eachMark(scene, (x, y, half) => {
+    edges.left = Math.min(edges.left, x - half);
+    edges.right = Math.max(edges.right, x + half);
+    edges.top = Math.min(edges.top, y - half);
+    edges.bottom = Math.max(edges.bottom, y + half);
+    if (y > fromY && y < toY) beside = Math.max(beside, x + half);
+  });
+  return { ...edges, beside };
+}
+
+/**
+ * How much room a figure has left, in pixels: to each edge of the room and of the canvas, and to what the words of the pad
+ * need, below and to the right of its handle. With nothing or less at one of them, something is cut or lies on the words.
+ */
+export function roomLeftIn(scene: Scene, room: (typeof ROOMS)[number], sparesWords = true) {
+  const { box } = scene;
+  const edges = edgesOf(scene, room.handle + 10, room.handle + 88);
+  return {
+    left: edges.left - Math.max(0, box.x),
+    right: Math.min(room.width, box.x + box.width) - edges.right,
+    top: edges.top - Math.max(0, box.y),
+    bottom: Math.min(room.height, box.y + box.height) - edges.bottom,
+    // The lines that a strike throws off are held right there.
+    words: sparesWords ? room.width / 2 + 10.01 - edges.beside : Infinity,
+  };
 }
 
 export const extentOf = (values: readonly number[]) => ({
@@ -128,17 +184,29 @@ export const extentOf = (values: readonly number[]) => ({
   to: values.reduce((a, b) => Math.max(a, b), -Infinity),
 });
 
+/** For each style the first points of its pieces. A scene never changes them, so they are read once. */
+const PIECES = new WeakMap<Uint16Array, Map<number, readonly number[]>>();
+function piecesOf(pieces: Uint16Array, style: number): readonly number[] {
+  let all = PIECES.get(pieces);
+  if (!all) {
+    // Where one layer of the scene goes over into the next, a few pieces of a cable are drawn in both.
+    const once = new Map<number, Set<number>>();
+    for (let i = 0; i < pieces.length; i += PIECE) {
+      const its = once.get(pieces[i + 1]!) ?? new Set<number>();
+      once.set(pieces[i + 1]!, its.add(pieces[i]!));
+    }
+    all = new Map([...once].map(([of, its]) => [of, [...its]]));
+    PIECES.set(pieces, all);
+  }
+  return all.get(style) ?? [];
+}
+
 /** The points of one cable, from the thigh to the toes. */
 export function pointsOf({ points, pieces }: Scene, style: number) {
-  const of = [];
-  // Where one layer of the scene goes over into the next, a few pieces of a cable are drawn in both.
-  const its = new Set<number>();
-  for (let i = 0; i < pieces.length; i += PIECE) if (pieces[i + 1] === style) its.add(pieces[i]!);
-  for (const piece of its) {
+  return piecesOf(pieces, style).map((piece) => {
     const at = (piece + 1) * POINT;
-    of.push({ x: points[at]!, y: points[at + 1]!, half: points[at + 2]!, along: points[at + 3]! });
-  }
-  return of;
+    return { x: points[at]!, y: points[at + 1]!, half: points[at + 2]!, along: points[at + 3]! };
+  });
 }
 /** The cables of each leg, as they were laid. */
 export const laidIn = (figure: Figure) => figure['limbs'].map(({ cables }) => cables);
@@ -202,24 +270,40 @@ export function covered(
   { x, y }: { readonly x: number; readonly y: number },
   line: readonly { readonly x: number; readonly y: number; readonly half: number }[],
 ): number {
-  const shares = line.slice(1).map((to, i) => {
-    const from = line[i]!;
+  let nearest = Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const [from, to] = [line[i - 1]!, line[i]!];
     const [downX, downY] = [to.x - from.x, to.y - from.y];
     const along = ((x - from.x) * downX + (y - from.y) * downY) / (downX ** 2 + downY ** 2 || 1);
     const share = Math.min(1, Math.max(0, along));
-    return Math.hypot(x - from.x - share * downX, y - from.y - share * downY) / from.half;
-  });
-  return extentOf(shares).from;
+    const far = Math.hypot(x - from.x - share * downX, y - from.y - share * downY) / from.half;
+    nearest = Math.min(nearest, far);
+  }
+  return nearest;
 }
 
-/** A figure that has gone at once to one movement, without a sound. */
+/**
+ * Takes a figure at once to one movement, without a sound. No time passes, so nothing swings. A figure that has never
+ * danced is then the same to the last bit as a new one there, so tests that only look at poses can share one. One that
+ * has danced is not: what swung stays where it was, hundreds of pixels away. So it is refused.
+ */
+export function pose(figure: Figure, movement: Partial<Movement> = {}): Scene {
+  if (figure['timeS'] > 0)
+    throw new Error(
+      'This figure has danced, so a pose of it is not that of a new one: take a new figure',
+    );
+  figure.move({ ...STILL, energy: 1, ...movement }, SILENCE, 0);
+  return figure.scene;
+}
+
+/** A new figure that has gone at once to one movement. */
 export function posed(
   room: (typeof ROOMS)[number],
   movement: Partial<Movement>,
   design: Design = ONE_LEG,
 ): Figure {
   const figure = new Figure(room, design);
-  figure.move({ ...STILL, energy: 1, ...movement }, SILENCE, 0);
+  pose(figure, movement);
   return figure;
 }
 
@@ -236,5 +320,43 @@ export function play(
     if (ears) ears.nowS = nowS;
     figure.move(movementAt(nowS), ears ?? SILENCE, 1 / perSecond);
     look(nowS);
+  }
+}
+
+/**
+ * One dance that several tests look at, so that it is danced only once. Each test says beforehand what it looks at, and
+ * asks for what it saw: the figure dances when the first of them asks. A look only takes notes, and the test judges them.
+ */
+export class SharedDance {
+  readonly figure: Figure;
+  private readonly dance: (figure: Figure, look: (nowS: number) => void) => void;
+  private readonly looks: ((nowS: number) => void)[] = [];
+  private isOver = false;
+  /** What went wrong in it. Then no notes are whole, so every test that asks is told. */
+  private failure: unknown;
+
+  constructor(figure: Figure, dance: (figure: Figure, look: (nowS: number) => void) => void) {
+    this.figure = figure;
+    this.dance = dance;
+  }
+
+  /** `look` writes into `notes` after each picture. What comes back hands them over, after the whole dance. */
+  watch<Notes>(notes: Notes, look: (notes: Notes, nowS: number) => void): () => Notes {
+    if (this.isOver) throw new Error('The dance is over: say what to look at before any test asks');
+    this.looks.push((nowS) => look(notes, nowS));
+    return () => {
+      if (!this.isOver) {
+        this.isOver = true;
+        try {
+          this.dance(this.figure, (nowS) => {
+            for (const each of this.looks) each(nowS);
+          });
+        } catch (error) {
+          this.failure = error ?? new Error('The dance failed');
+        }
+      }
+      if (this.failure) throw this.failure;
+      return notes;
+    };
   }
 }
