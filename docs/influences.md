@@ -137,6 +137,10 @@ They heard the first sketches and found the singing in _LA VILLA_ too urban for 
 | Nina Simone, _I Put a Spell on You_, live       | Free in time, piano and band around it                              |
 | Beéle, _No Tiene Sentido_                       | 122 BPM, exactly in tune, an echo in every rest                     |
 | Izal, _La Mujer de Verde_                       | 152 BPM, a wordless chant of 8 bars, and one man alone in the verse |
+| Dekko, _Mapalé_                                 | Named on 2026-12-30 for the bounce. A higher voice, around D sharp  |
+| Manuel Medrano, _El Malo_                       | The same day. His deep voice, 90 BPM, very steady                   |
+
+How a voice should sound there, said the same day: "keep the voice in the low spectrum and if possible the voice effects and similar to Fontaines DC". They mean the cover of _Can You Feel My Heart_ for Like A Version. Measured: dark, wide, in a long dense room of 2 to 2.6 s, without an echo that stands out.
 
 ## What makes them dance
 
