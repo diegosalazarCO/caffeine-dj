@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { rippleOf, STILL, TURN, waveOf, type Movement } from './dance.ts';
+import { rippleOf, STILL, TURN, waveOf } from './dance.ts';
 import { Figure } from './figure.ts';
 import { FIGURES } from './figures.ts';
-import { HAND } from './hand.ts';
-import { ONE_LEG } from './one-leg.ts';
-import { CABLES, PARTS, PIECE, POINT, STYLE, type Scene } from './scene.ts';
+import { CABLES, PARTS, PIECE, STYLE } from './scene.ts';
 import {
-  danceAt,
+  edgesOf,
   extentOf,
   outlineOf,
   pointsOf,
@@ -15,112 +13,24 @@ import {
   marksOf,
   PHONE,
   play,
+  pose,
   posed,
   ROOMS,
   SILENCE,
   Strikes,
-  TIGHT_ROOMS,
   toesOf,
 } from './testing.ts';
 
-/** As far to one side, and as far up, as a figure ever goes: those that turn and tap, and those that move their feet. */
-const FURTHEST: readonly Partial<Movement>[] = [-1, 0, 1].flatMap((side) =>
-  [0, 1].map((up) => ({ turn: side * TURN, roll: side, lift: up, nod: up, slowNod: up })),
-);
-
-function expectInside(scene: Scene, room: (typeof ROOMS)[number], sparesWords = true): void {
-  const { box } = scene;
-  const marks = marksOf(scene);
-  const across = (sign: 1 | -1) => extentOf(marks.map(({ x, half }) => x + sign * half));
-  const up = (sign: 1 | -1) => extentOf(marks.map(({ y, half }) => y + sign * half));
-  // Neither the room nor the canvas cuts anything.
-  expect(across(-1).from).toBeGreaterThan(Math.max(0, box.x));
-  expect(across(1).to).toBeLessThan(Math.min(room.width, box.x + box.width));
-  expect(up(-1).from).toBeGreaterThan(Math.max(0, box.y));
-  expect(up(1).to).toBeLessThan(Math.min(room.height, box.y + box.height));
-  if (!sparesWords) return;
-  const besideWords = marks.filter(({ y }) => y > room.handle + 10 && y < room.handle + 88);
-  // The lines that a strike throws off are held right there.
-  expect(extentOf(besideWords.map(({ x, half }) => x + half)).to).toBeLessThan(
-    room.width / 2 + 10.01,
-  );
-}
-
-const EVERYWHERE = FIGURES.flatMap(({ label, design }) =>
-  ROOMS.map((room) => ({ label, on: room.on, room, design })),
-);
-describe.each(EVERYWHERE)('$label on $on', ({ room, design }) => {
-  it('fits however it moves, and leaves free what the words of the pad need', () => {
-    for (const movement of FURTHEST)
-      expectInside(posed(room, movement, design).scene, room, design.sparesWords);
-  });
-
-  it('fits with the strongest wave, the strongest sound and its loose cables thrown the furthest', () => {
-    // At this pace the loose cables swing further with each strike.
-    for (const everyS of [0.47, 0.95]) {
-      const figure = new Figure(room, design);
-      play(figure, new Strikes(everyS), 4, (nowS) => {
-        if (Math.round(nowS * 60) % 6 === 0) expectInside(figure.scene, room, design.sparesWords);
-      });
-    }
-  });
-
-  it('is as high as the page or as wide, and stands in the middle of it', () => {
-    const marks = marksOf(posed(room, {}, design).scene);
-    const [across, up] = [extentOf(marks.map(({ x }) => x)), extentOf(marks.map(({ y }) => y))];
-    // At rest it is not as wide, as the lower leg on top swings out to the right and needs room there.
-    const isWide = design !== ONE_LEG && across.to - across.from > 0.8 * room.width;
-    // The hand makes room for the names of the songs on an upright page.
-    const high = design === HAND && room.height > room.width ? 0.62 : 0.87;
-    if (!isWide) expect(up.to - up.from).toBeGreaterThan(high * room.height);
-    expect(Math.abs((across.from + across.to) / 2 - room.width / 2)).toBeLessThan(
-      0.08 * room.width,
-    );
-  });
-
-  it('has lines that can still be seen, fine and strong ones', () => {
-    const { styles, pieces } = posed(room, {}, design).scene;
-    const halves = [];
-    for (let i = 1; i < pieces.length; i += PIECE)
-      if (styles[pieces[i]! * STYLE]! < PARTS.jack) halves.push(styles[pieces[i]! * STYLE + 1]!);
-    const { from, to } = extentOf(halves);
-    expect(2 * from).toBeGreaterThanOrEqual(0.45);
-    expect(to).toBeGreaterThan(4 * from);
-  });
-
-  it('gives the painter only what is there', () => {
-    const { points, styles, pieces } = new Figure(room, design).scene;
-    expect(points.length / POINT).toBeLessThan(65_536);
-    for (let i = 0; i < pieces.length; i += PIECE) {
-      const [first, style] = [pieces[i]!, pieces[i + 1]!];
-      expect(style).toBeLessThan(styles.length / STYLE);
-      const takes = styles[style * STYLE]! < PARTS.jack ? 4 : 2;
-      expect(first + takes).toBeLessThanOrEqual(points.length / POINT);
-    }
-  });
-});
+// What each figure does in every room is in `in-rooms.ts`, and a mix at the edges in `mix-edges.test.ts`.
 
 describe.each(FIGURES)('$label', ({ design }) => {
-  it.each(TIGHT_ROOMS)('fits through a whole mix on $on', (room) => {
-    const figure = new Figure(room, design);
-    const movementAt = (nowS: number) => ({
-      ...danceAt(2 * nowS),
-      ...{ next: danceAt(2 * nowS, 'saints').live, mixed: Math.min(1, nowS / 6) },
-    });
-    const look = (nowS: number) => {
-      if (Math.round(nowS * 60) % 6 === 0) expectInside(figure.scene, room, design.sparesWords);
-    };
-    play(figure, new Strikes(0.5), 6.5, look, { movementAt });
-  });
-
   it('keeps its toes in a high window on a large screen, where they swing the furthest', () => {
     const room = { width: 1200, height: 2200, handle: 1430 };
     const figure = new Figure(room, design);
     play(figure, new Strikes(0.5), 8, () => {
-      const across = marksOf(figure.scene).flatMap(({ x, half }) => [x - half, x + half]);
-      const { from, to } = extentOf(across);
-      expect(from).toBeGreaterThan(0);
-      expect(to).toBeLessThan(room.width);
+      const { left, right } = edgesOf(figure.scene);
+      expect(left).toBeGreaterThan(0);
+      expect(right).toBeLessThan(room.width);
     });
   });
 
@@ -133,6 +43,19 @@ describe.each(FIGURES)('$label', ({ design }) => {
     };
     expect(cables(PHONE)).toBeGreaterThan(40);
     expect(cables(MAC)).toBeGreaterThan(cables(PHONE) + 10);
+  });
+
+  it('is the same in a pose that it goes to at once as a new one there, so tests of poses can share one that never danced', () => {
+    const figure = new Figure(PHONE, design);
+    for (const movement of [{ turn: TURN, roll: 1, lift: 1, nod: 1, slowNod: 1 }, {}]) {
+      pose(figure, movement);
+      expect(figure.scene.points).toEqual(posed(PHONE, movement, design).scene.points);
+    }
+    // After a dance its loose cables are elsewhere, so it can no longer stand in for a new one.
+    play(figure, new Strikes(0.5), 0.5);
+    const before = figure.scene.points.slice();
+    expect(() => pose(figure)).toThrow('has danced');
+    expect(figure.scene.points).toEqual(before);
   });
 });
 

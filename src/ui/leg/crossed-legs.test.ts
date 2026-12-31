@@ -6,6 +6,7 @@ import { Figure } from './figure.ts';
 import { CABLES, PARTS, PIECE, SKIN, STYLE, type Scene } from './scene.ts';
 import { ANKLE, KNEE, PLACES, RAD, TOES } from './shape.ts';
 import {
+  SharedDance,
   danceAt,
   extentOf,
   laidIn,
@@ -30,6 +31,12 @@ const feetOf = (figure: Figure) => {
 const posed = (movement: Partial<Movement>) => posedIn(MAC, movement, CROSSED_LEGS);
 
 describe('the crossed legs', () => {
+  /** The loudest music on a Mac. All tests that only look at it share this dance, each for as long as it says. */
+  const loud = new SharedDance(new Figure(MAC, CROSSED_LEGS), (figure, look) =>
+    play(figure, new Strikes(0.5), 6, look),
+  );
+  const isWithin = (seconds: number, nowS: number) => Math.round(nowS * 60) <= seconds * 60;
+
   it('have five toes on each foot, the big one on the inner side', () => {
     for (const room of [PHONE, MAC]) {
       const feet = feetOf(new Figure(room, CROSSED_LEGS));
@@ -81,33 +88,49 @@ describe('the crossed legs', () => {
     });
   });
 
-  it('dance with their lower legs and their feet, while the hips hardly move', () => {
-    for (const room of [PHONE, MAC]) {
-      const figure = new Figure(room, CROSSED_LEGS);
-      const { scale } = CROSSED_LEGS.bodiesIn(room)[0]!.stand;
-      const spots = laidIn(figure)
-        .flat()
-        .filter(({ spec }) => !spec.thrown && !spec.hangs)
-        .flatMap((cable) =>
-          Array.from(cable.rows, (row, i) => ({
-            ...{ cable, i, place: PLACES[row]!, sum: 0 },
-            rest: placeIn(figure.scene, cable, i),
-          })),
-        );
-      let looks = 0;
-      play(figure, new Strikes(0.5), 4, () => {
-        looks++;
-        for (const spot of spots) {
-          const { x, y } = placeIn(figure.scene, spot.cable, spot.i);
-          spot.sum += Math.hypot(x - spot.rest.x, y - spot.rest.y);
-        }
-      });
-      /** How far the cables between two places are from where they rest, on average and in centimetres. */
-      const movedIn = (from: number, to: number) => {
+  /** How far the hips, the shins and the feet are from where they rest in four seconds of a dance, on average and in centimetres. */
+  function movedIn(dance: SharedDance, room: typeof PHONE | typeof MAC) {
+    const { figure } = dance;
+    const { scale } = CROSSED_LEGS.bodiesIn(room)[0]!.stand;
+    const spots = laidIn(figure)
+      .flat()
+      .filter(({ spec }) => !spec.thrown && !spec.hangs)
+      .flatMap((cable) =>
+        Array.from(cable.rows, (row, i) => ({
+          ...{ cable, i, place: PLACES[row]!, sum: 0 },
+          rest: placeIn(figure.scene, cable, i),
+        })),
+      );
+    const seen = dance.watch({ looks: 0 }, (notes, nowS) => {
+      if (!isWithin(4, nowS)) return;
+      notes.looks++;
+      for (const spot of spots) {
+        const { x, y } = placeIn(figure.scene, spot.cable, spot.i);
+        spot.sum += Math.hypot(x - spot.rest.x, y - spot.rest.y);
+      }
+    });
+    return () => {
+      const { looks } = seen();
+      const between = (from: number, to: number) => {
         const those = spots.filter(({ place }) => place >= from && place < to);
         return those.reduce((sum, spot) => sum + spot.sum, 0) / those.length / looks / scale;
       };
-      const [hips, shins, feet] = [movedIn(0, 0.27), movedIn(0.52, 0.78), movedIn(0.87, 1)];
+      return [between(0, 0.27), between(0.52, 0.78), between(0.87, 1)] as const;
+    };
+  }
+  const moved = [
+    movedIn(
+      new SharedDance(new Figure(PHONE, CROSSED_LEGS), (figure, look) =>
+        play(figure, new Strikes(0.5), 4, look),
+      ),
+      PHONE,
+    ),
+    movedIn(loud, MAC),
+  ];
+
+  it('dance with their lower legs and their feet, while the hips hardly move', () => {
+    for (const inRoom of moved) {
+      const [hips, shins, feet] = inRoom();
       expect(hips).toBeLessThan(0.4);
       expect(shins).toBeGreaterThan(2 * hips);
       expect(feet).toBeGreaterThan(1.3 * shins);
@@ -190,23 +213,32 @@ describe('the crossed legs', () => {
     }
   });
 
-  it('let their loose cables swing away from the legs, on the left as on the right', () => {
-    const figure = new Figure(MAC, CROSSED_LEGS);
+  {
+    const { figure } = loud;
     const loose = laidIn(figure)
       .flat()
       .filter(({ spec }) => spec.hangs);
-    expect(loose.length).toBeGreaterThan(3);
-    play(figure, new Strikes(0.5), 5, () => {
-      for (const cable of loose) {
-        const isLeft = cable.spec.way.endsWith('/0');
-        const [pin, end] = [cable.rows.length - 1, cable.count - 1].map((i) =>
-          placeIn(figure.scene, cable, i),
-        );
-        const away = (isLeft ? -1 : 1) * (end!.x - pin!.x);
-        expect(away, cable.spec.way).toBeGreaterThan(-0.04 * cable.long);
-      }
+    /** How far the end of each is away from the legs, at the least. Towards them is less than nothing. */
+    const away = loud.watch(
+      loose.map(() => Infinity),
+      (notes, nowS) => {
+        if (!isWithin(5, nowS)) return;
+        loose.forEach((cable, which) => {
+          const isLeft = cable.spec.way.endsWith('/0');
+          const [pin, end] = [cable.rows.length - 1, cable.count - 1].map((i) =>
+            placeIn(figure.scene, cable, i),
+          );
+          notes[which] = Math.min(notes[which]!, (isLeft ? -1 : 1) * (end!.x - pin!.x));
+        });
+      },
+    );
+    it('let their loose cables swing away from the legs, on the left as on the right', () => {
+      expect(loose.length).toBeGreaterThan(3);
+      loose.forEach((cable, which) =>
+        expect(away()[which], cable.spec.way).toBeGreaterThan(-0.04 * cable.long),
+      );
     });
-  });
+  }
 
   it('have no plug that snaps to another place from one picture to the next', () => {
     const BPM = 128;
@@ -232,23 +264,25 @@ describe('the crossed legs', () => {
     }
   });
 
-  it('move their feet without a jerk while a drum strikes on every beat', () => {
-    const figure = new Figure(MAC, CROSSED_LEGS);
-    const paths: { x: number; y: number }[][] = [[], []];
-    play(figure, new Strikes(0.5), 6, () =>
-      feetOf(figure).forEach(([big], foot) => paths[foot]!.push({ x: big!.x, y: big!.y })),
+  {
+    const walked = loud.watch([[], []] as { x: number; y: number }[][], (paths) =>
+      feetOf(loud.figure).forEach(([big], foot) => paths[foot]!.push({ x: big!.x, y: big!.y })),
     );
-    for (const path of paths) {
-      const steps = path.slice(1).map(({ x, y }, i) => ({ x: x - path[i]!.x, y: y - path[i]!.y }));
-      const changes = steps
-        .slice(1)
-        .map(({ x, y }, i) => Math.hypot(x - steps[i]!.x, y - steps[i]!.y));
-      expect(extentOf(steps.map(({ x, y }) => Math.hypot(x, y))).to).toBeLessThan(6);
-      expect(extentOf(changes).to).toBeLessThan(2);
-      const heights = extentOf(path.map(({ y }) => y));
-      expect(heights.to - heights.from).toBeGreaterThan(8);
-    }
-  });
+    it('move their feet without a jerk while a drum strikes on every beat', () => {
+      for (const path of walked()) {
+        const steps = path
+          .slice(1)
+          .map(({ x, y }, i) => ({ x: x - path[i]!.x, y: y - path[i]!.y }));
+        const changes = steps
+          .slice(1)
+          .map(({ x, y }, i) => Math.hypot(x - steps[i]!.x, y - steps[i]!.y));
+        expect(extentOf(steps.map(({ x, y }) => Math.hypot(x, y))).to).toBeLessThan(6);
+        expect(extentOf(changes).to).toBeLessThan(2);
+        const heights = extentOf(path.map(({ y }) => y));
+        expect(heights.to - heights.from).toBeGreaterThan(8);
+      }
+    });
+  }
 
   /** The sharpest turn of any strong line, in degrees. Points so close together that an eye sees one do not count. */
   function sharpestIn(scene: Scene, strong: readonly number[]): number {
@@ -271,17 +305,18 @@ describe('the crossed legs', () => {
     return sharpest;
   }
 
-  it('have no strong line with a kink where the skin folds, and none that folds back on itself, however loud it is', () => {
-    const figure = new Figure(MAC, CROSSED_LEGS);
-    const { scene } = figure;
+  {
+    const { scene } = loud.figure;
     const strong = strongOf(scene);
-    expect(sharpestIn(scene, strong)).toBeLessThan(36);
-    let sharpest = 0;
-    play(figure, new Strikes(0.5), 3, () => {
-      sharpest = Math.max(sharpest, sharpestIn(scene, strong));
+    const atRest = sharpestIn(scene, strong);
+    const kinks = loud.watch({ sharpest: 0 }, (notes, nowS) => {
+      if (isWithin(3, nowS)) notes.sharpest = Math.max(notes.sharpest, sharpestIn(scene, strong));
     });
-    expect(sharpest).toBeLessThan(75);
-  });
+    it('have no strong line with a kink where the skin folds, and none that folds back on itself, however loud it is', () => {
+      expect(atRest).toBeLessThan(36);
+      expect(kinks().sharpest).toBeLessThan(75);
+    });
+  }
 
   it('hide each other where one lies in front of the other', () => {
     const { styles, pieces } = new Figure(MAC, CROSSED_LEGS).scene;

@@ -49,10 +49,19 @@ export class Clock {
       step++
     ) {
       const [bar, at] = [Math.floor(step / STEPS_PER_BAR), step % STEPS_PER_BAR];
-      const [, sign, held] = /^(.)(-*)/.exec(bars[bar % bars.length]!.slice(at))!;
+      // Read letter by letter: most steps are rests, and this is asked for every pattern of every bridge that is tried.
+      const row = bars[bar % bars.length] ?? '';
+      const sign = row[at];
+      // A sign that nobody wrote would be played as a full hit or as a note without a pitch.
+      if (sign === undefined)
+        throw new Error(
+          `A bar of a pattern has ${row.length} signs and not ${STEPS_PER_BAR}: "${row}"`,
+        );
       if (sign === '.' || sign === '-') continue;
-      const until = Math.min(to, this.swung(beatOf(step + 1 + held!.length)));
-      signs.push({ sign: sign!, bar, beat: this.swung(beatOf(step)), until });
+      let held = 0;
+      while (row[at + 1 + held] === '-') held++;
+      const until = Math.min(to, this.swung(beatOf(step + 1 + held)));
+      signs.push({ sign, bar, beat: this.swung(beatOf(step)), until });
     }
     return signs;
   }

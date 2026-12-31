@@ -11,6 +11,11 @@ import type { FakeTrack, Scenario } from './yt-dlp-stand-in.ts';
 const BRIDGE = path.join(import.meta.dirname, '..');
 const STAND_IN = path.join(import.meta.dirname, 'yt-dlp-stand-in.ts');
 
+/** A playlist, as far as `checkPlaylistUrl` can tell. The stand-in answers for any address. */
+export const LINK = 'https://music.youtube.com/playlist?list=PL1';
+/** What no sentence for the owner may look like. */
+export const STACK_TRACE = /\n\s+at |node:internal/;
+
 export interface Finished {
   code: number | null;
   /** Everything printed, in order. */
@@ -34,6 +39,8 @@ export class FakeMac {
   /** Three seconds of a quiet tone, in the format most downloads have. */
   readonly tone = path.join(this.root, 'tone.webm');
   readonly port: number;
+  /** What a test adds to the environment of the commands it starts from here on. */
+  readonly settings: Record<string, string> = {};
   #scenario = path.join(this.root, 'scenario.json');
   readonly #started: number[] = [];
 
@@ -102,6 +109,7 @@ export class FakeMac {
       DJ_CRATES: this.library,
       PORT: String(this.port),
       DJ_LOCK_PORT: String(this.port - 2),
+      ...this.settings,
     };
   }
 
@@ -175,16 +183,26 @@ export function isRunning(pid: number): boolean {
   }
 }
 
-/** Renders a 440 Hz tone. The file name decides the format. */
+/** The tones made so far, by what was asked for. */
+const rendered = new Map<string, Buffer>();
+
+/**
+ * Writes a 440 Hz tone. The file name decides the format. ffmpeg renders each kind of tone once for a
+ * test file, and whoever asks for it again gets the same bytes: starting ffmpeg takes 40 ms.
+ */
 export function renderTone(
   file: string,
   seconds: number,
   tags: Record<string, string> = {},
   gain = 1,
 ): void {
+  const asked = JSON.stringify([path.extname(file), seconds, tags, gain]);
+  const known = rendered.get(asked);
+  if (known) return writeFileSync(file, known);
   const metadata = Object.entries(tags).flatMap(([tag, value]) => ['-metadata', `${tag}=${value}`]);
   const tone = `sine=frequency=440:sample_rate=48000:duration=${seconds}`;
   ffmpeg(['-f', 'lavfi', '-i', tone, '-af', `volume=${gain}`, ...metadata, '-y', file]);
+  rendered.set(asked, readFileSync(file));
 }
 
 export const track = (id: string, more: Partial<FakeTrack> = {}): FakeTrack => ({

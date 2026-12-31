@@ -21,7 +21,7 @@ changed and why. Only the word of the owner stands above that, and what they sai
 - A finding of `check.py` goes into `meant` only if you want what it says, with a reason that answers the wish. It is not a way to come to 0. Name each one in the report.
 - `lines` of the plan names who really leads in each breath, the sub or an instrument too. A leader who is not named there is never judged, so say in the report if you left one out.
 - In a repair, first copy the version that was checked to `first/`, or to the next free name, with its `layers/`, or nobody can compare. Test each fault yourself before you believe
-  it. Afterwards measure both versions with the same script, at the fault and beside it, and report what the repair cost.
+  it. Afterwards measure both versions with the same ruler, at the fault and beside it (`ruler.py level ... --against first`, in one line), and report what the repair cost.
 - Start a render in the background, and never a second one into the same folder before the first has ended.
 
 What does not bend:

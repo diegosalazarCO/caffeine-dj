@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Change } from './change.ts';
-import { STILL } from './dance.ts';
+import { STILL, type Movement } from './dance.ts';
 import { Figure } from './figure.ts';
 import { FIGURES } from './figures.ts';
 import { HAND } from './hand.ts';
@@ -26,11 +26,13 @@ function visibleIn({ points, styles, pieces }: Scene) {
     const kind = styles[pieces[i + 1]! * STYLE]!;
     const [x, y] = [points[at]!, points[at + 1]!];
     if (kind === SKIN) continue;
-    if (kind >= PARTS.jack) seen.push({ x, y, wide: points[at + POINT]! });
     // A piece of a cable goes from its second point to its third, and all four bend it.
-    else for (let k = 0; k < 4; k++) seen.push({ x, y, wide: points[at + k * POINT + 2]! });
+    for (let k = 0; k < (kind >= PARTS.jack ? 1 : 4); k++) {
+      const wide = kind >= PARTS.jack ? points[at + POINT]! : points[at + k * POINT + 2]!;
+      if (wide > 0) seen.push({ x, y, wide });
+    }
   }
-  return seen.filter(({ wide }) => wide > 0);
+  return seen;
 }
 const inMix = (nowS: number) => ({
   ...danceAt(2 * nowS),
@@ -132,14 +134,18 @@ describe.each(FIGURES.map(({ label, design }) => [label, design] as const))('%s'
   });
 
   it('is the whole figure with a part of its lines, and nothing shows that is hidden otherwise', () => {
-    for (const movementAt of [(nowS: number) => danceAt(2 * nowS), inMix])
+    /** A short dance, so that nothing is where it rests. */
+    const dance = (figure: Figure, movementAt: (nowS: number) => Movement, way?: number) => {
+      for (let nowS = 0.5; nowS < 0.6; nowS += 0.02)
+        figure.move(movementAt(nowS), SILENCE, 0.02, way);
+      return figure;
+    };
+    for (const movementAt of [(nowS: number) => danceAt(2 * nowS), inMix]) {
+      // The whole one is the same for every way, and nothing changes it afterwards.
+      const whole = dance(new Figure(PHONE, design), movementAt);
+      const { points, styles, pieces } = whole.scene;
       for (const way of WAYS) {
-        const [figure, whole] = [new Figure(PHONE, design, way), new Figure(PHONE, design)];
-        for (let nowS = 0.5; nowS < 0.6; nowS += 0.02) {
-          figure.move(movementAt(nowS), SILENCE, 0.02, way);
-          whole.move(movementAt(nowS), SILENCE, 0.02);
-        }
-        const { points, styles, pieces } = whole.scene;
+        const figure = dance(new Figure(PHONE, design, way), movementAt, way);
         // The skin hides the same as ever.
         for (let i = 0; i < pieces.length; i += PIECE) {
           if (styles[pieces[i + 1]! * STYLE] !== SKIN) continue;
@@ -147,14 +153,20 @@ describe.each(FIGURES.map(({ label, design }) => [label, design] as const))('%s'
           expect(figure.scene.points.slice(from, to)).toEqual(points.slice(from, to));
         }
         for (const { cables, plugs } of sharesOf(figure, whole)) {
+          let [least, most, outOfOrder] = [Infinity, -Infinity, 0];
           for (const shares of cables.values()) {
             // The part that is there begins at the hip, or ends at the toes.
             const seen = shares.filter((share) => share !== null);
-            expect(Math.min(...seen)).toBeGreaterThanOrEqual(0);
-            expect(Math.max(...seen)).toBeLessThanOrEqual(1);
             const inOrder = [...seen].sort((a, b) => (way < 1 ? b - a : a - b));
-            seen.forEach((share, i) => expect(share).toBeCloseTo(inOrder[i]!, 4));
+            seen.forEach((share, i) => {
+              least = Math.min(least, share);
+              most = Math.max(most, share);
+              outOfOrder = Math.max(outOfOrder, Math.abs(share - inOrder[i]!));
+            });
           }
+          expect(least).toBeGreaterThanOrEqual(0);
+          expect(most).toBeLessThanOrEqual(1);
+          expect(outOfOrder).toBeLessThan(0.5e-4);
           // And each plug is there as far as its cable is at that place.
           for (const { on, at, cable, share } of plugs) {
             if (share === null) continue;
@@ -171,6 +183,7 @@ describe.each(FIGURES.map(({ label, design }) => [label, design] as const))('%s'
           }
         }
       }
+    }
   });
 
   it('comes and goes without a jump, on the largest screens too', () => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import manifest from '../../tests/fixtures/demo/demo-manifest.json';
+import manifest from '../../tests/fixtures/demo/demo-manifest.json' with { type: 'json' };
 import { SourceUnreachable, type TrackFile } from '../core/ports.ts';
 import { DemoSource } from './demo-source.ts';
 import { bytes, FakeServer, offline } from './fake-server.ts';

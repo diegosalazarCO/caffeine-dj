@@ -1,5 +1,10 @@
 // The one place that runs ffmpeg and ffprobe. Used by scripts/ and local-bridge/.
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import {
+  execFile,
+  spawn,
+  spawnSync,
+  type ChildProcessWithoutNullStreams,
+} from 'node:child_process';
 import { renameSync, rmSync } from 'node:fs';
 import { programEnv } from './programs.ts';
 
@@ -31,8 +36,10 @@ function run(program: 'ffmpeg' | 'ffprobe', args: string[]): { stdout: Buffer; l
   return { stdout, log };
 }
 
+const QUIET = ['-nostdin', '-nostats'];
+
 export function ffmpeg(args: string[]): { stdout: Buffer; log: string } {
-  return run('ffmpeg', ['-nostdin', '-nostats', ...args]);
+  return run('ffmpeg', [...QUIET, ...args]);
 }
 
 /**
@@ -196,6 +203,19 @@ const toMono = (sampleRate: number) => [
 /** Runs an audio filter for the measurements it logs, and returns the log. */
 export function filterLog(file: string, filter: string, excerpt?: Excerpt): string {
   return ffmpeg([...audioInput(file, excerpt), ...toNowhere(filter)]).log;
+}
+
+/**
+ * `filterLog` that does not hold this process up. ffmpeg is a program of its own, so many files that are
+ * measured at once take a core each.
+ */
+export function filterLogSoon(file: string, filter: string, excerpt?: Excerpt): Promise<string> {
+  const args = ['-hide_banner', ...QUIET, ...audioInput(file, excerpt), ...toNowhere(filter)];
+  return new Promise((resolve, reject) =>
+    execFile('ffmpeg', args, { maxBuffer: 2 ** 30, env: programEnv() }, (error, _, log) =>
+      error ? reject(new Error(`ffmpeg failed:\n${log || error.message}`)) : resolve(log),
+    ),
+  );
 }
 
 export function decodeMono(file: string, sampleRate: number, excerpt?: Excerpt): Float32Array {

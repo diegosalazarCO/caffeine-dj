@@ -137,6 +137,38 @@ They heard the first sketches and found the singing in _LA VILLA_ too urban for 
 | Nina Simone, _I Put a Spell on You_, live       | Free in time, piano and band around it                              |
 | Beéle, _No Tiene Sentido_                       | 122 BPM, exactly in tune, an echo in every rest                     |
 | Izal, _La Mujer de Verde_                       | 152 BPM, a wordless chant of 8 bars, and one man alone in the verse |
+| Dekko, _Mapalé_                                 | Named on 2026-12-30 for the bounce. A higher voice, around D sharp  |
+| Manuel Medrano, _El Malo_                       | The same day. His deep voice, 90 BPM, very steady                   |
+
+How a voice should sound there, said the same day: "keep the voice in the low spectrum and if possible the voice effects and similar to Fontaines DC". They mean the cover of _Can You Feel My Heart_ for Like A Version. Measured: dark, wide, in a long dense room of 2 to 2.6 s, without an echo that stands out.
+
+## What makes them dance
+
+On 2026-12-27 the owner asked for a strong influence of Fred again, Kapo, Ryan Castro's _SANKA_, _LA VILLA_ and _Ba Ba Bad_ on songs to dance to. Four of these are in the library and were measured. Nothing by Fred
+again is, and _Ba Ba Bad_ is not.
+
+| Song                          | BPM | Deep bass, 20 to 60 Hz  | The lows in a bar                   |
+| ----------------------------- | --- | ----------------------- | ----------------------------------- |
+| Ryan Castro, Dongo, _SANKA_   | 94  | 32 % of all that sounds | A line that moves between the beats |
+| Ryan Castro, Kapo, _LA VILLA_ | 90  | 11 %                    | Off the beat                        |
+| Kapo, _UWAIE_                 | 103 | 12 %                    | A kick on every beat                |
+| Kapo, _OHNANA_                | 105 | 19 %                    | A kick on every beat                |
+
+All four are straight, between 90 and 105 BPM, and their high sounds strike 3 + 3 + 2 twice in every bar. In _SANKA_ and _LA VILLA_ the deep bass sounds in four seconds of five. So the weight is in the bass that
+does not stop and in that one rhythm on top, and not in a fast tempo.
+
+## The bounce
+
+On 2026-12-30 the owner handed over a DJ set of Bapari at Boiler Room LA and Travis Scott's _FE!N_, for their bass, their percussion and their rhythms: "the bass is also repeatitive but more dynamic than what you gave me, the
+voice sync a lot with sub and bass. I think this is more latin, and could be a good mix with our synth and voices".
+
+| Record               | BPM        | Kick                                      | Bass                                                    | Under 60 Hz             |
+| -------------------- | ---------- | ----------------------------------------- | ------------------------------------------------------- | ----------------------- |
+| Bapari, the set      | 140 to 143 | Five in a bar, as 4 + 4 + 3 + 3 + 2       | Pure sub, strikes with every kick, falls in each stroke | 83 % of all that sounds |
+| Travis Scott, _FE!N_ | 148        | On the even steps, with a hole in the bar | Sub with body above it, long strokes                    | 46 %                    |
+
+The bass is dynamic because it strikes again with the kick, not because it gets louder and softer. The voice lands on the kick about twice as often as chance would have it, in short pieces, like a drum. Little
+else sounds, so there is room above for synthesizers and a far voice.
 
 ## Three teachers of tension
 

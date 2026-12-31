@@ -16,8 +16,16 @@ STATUS="http://127.0.0.1:$PORT/api/status.json"
 show_app() {                                  # nothing happens where there is no "open" command
   if [ -z "${STUDIO_NO_OPEN:-}" ] && command -v open >/dev/null 2>&1; then open "$HERE" || true; fi
 }
+seconds() {                                   # $1 when it is digits, with a dot between them or none. Otherwise $2
+  case "$1" in
+    ''|*[!0-9.]*|*.*.*|.*|*.) echo "$2" ;;
+    *) echo "$1" ;;
+  esac
+}
+ANSWER_S="$(seconds "${STUDIO_ANSWER_S:-}" 2)"  # how long a studio may take to answer
+SERVE_S="$(seconds "${STUDIO_SERVE_S:-}" 1)"    # how long tailscale serve gets to fail. The tests give both less
 is_studio() {                                 # another program can answer on this port, or never answer
-  curl -fsS --max-time 2 "$STATUS" 2>/dev/null | grep -q '"mode":"studio"'
+  curl -fsS --max-time "$ANSWER_S" "$STATUS" 2>/dev/null | grep -q '"mode":"studio"'
 }
 stop_if_running() {
   if is_studio; then
@@ -79,7 +87,7 @@ if [ -n "$TS_HOST" ]; then
   # In the foreground, so that the address goes when this ends. What it prints can be a link to switch it on.
   "$TS" serve --yes --https=443 "http://127.0.0.1:$PORT" &
   TS_PID=$!
-  sleep 1
+  sleep "$SERVE_S"
   if kill -0 "$TS_PID" 2>/dev/null; then
     echo "iPhone:   https://$TS_HOST/"
   else

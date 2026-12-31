@@ -1,0 +1,96 @@
+// npm run sync as the owner runs it: a separate program, against the stand-in for yt-dlp.
+import { readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeMac, LINK, STACK_TRACE, storedTracks, track } from './testing/fake-mac.ts';
+
+let mac: FakeMac;
+vi.setConfig({ testTimeout: 30_000 });
+
+beforeEach(() => (mac = new FakeMac()));
+afterEach(() => mac.destroy());
+
+describe('npm run sync', () => {
+  it('says what to do when the library is on a disk that is not there', async () => {
+    writeFileSync(path.join(mac.root, 'Volumes'), '');
+    rmSync(mac.library, { recursive: true });
+    symlinkSync(path.join(mac.root, 'Volumes/Music'), mac.library);
+    mac.playlist({ title: 'House', tracks: [track('1')] });
+    for (const command of ['sync-playlist.ts', 'show-playlist.ts']) {
+      const { code, text } = await mac.run(command, LINK, 'House');
+      expect(code).toBe(1);
+      expect(text).toContain(`Cannot open ${mac.library}. Is the disk connected?`);
+      expect(text).not.toMatch(STACK_TRACE);
+    }
+  });
+
+  it('measures every song before it ends, and says how to play them', async () => {
+    mac.playlist({ title: 'House', tracks: [track('1'), track('2'), track('3')] });
+    const { text } = await mac.run('sync-playlist.ts', LINK, 'House');
+    expect(text).toContain('To play it: npm run studio');
+    expect(storedTracks(mac.library).size).toBe(3);
+  });
+
+  it('adds the songs, and says why, when the measurements cannot be stored', async () => {
+    symlinkSync('/no/such/disk', path.join(mac.library, 'bpm-cache.jsonl'));
+    mac.playlist({ title: 'House', tracks: [track('1')] });
+    const { code, text } = await mac.run('sync-playlist.ts', LINK, 'House');
+    expect(code).toBe(0);
+    expect(text).toContain('House: 1 added');
+    expect(text).toMatch(/beats could not be stored\. .*ENOENT/);
+    expect(text).not.toMatch(STACK_TRACE);
+  });
+
+  it('refuses to run twice at once', async () => {
+    // The one that gets to download is held up until the other one has been sent away.
+    const waitsFor = path.join(mac.root, 'the other one is through');
+    mac.playlist({ title: 'House', tracks: [track('1', { waitsFor })] });
+    const started = [1, 2].map(() => mac.start('sync-playlist.ts', LINK, 'House'));
+    await Promise.race(started.map(({ finished }) => finished));
+    writeFileSync(waitsFor, '');
+    const both = await Promise.all(started.map(({ finished }) => finished));
+    expect(both.map(({ code }) => code).sort()).toEqual([0, 1]);
+    expect(both.find(({ code }) => code === 1)!.text).toMatch(/^\s*Another sync is running/);
+    expect(mac.downloads()).toBe(1);
+  });
+
+  it('blames ffmpeg, and no song, when it does not start', async () => {
+    mac.install('ffmpeg', 'echo "dyld: Library not loaded" >&2; exit 134');
+    for (const command of ['sync-playlist.ts', 'show-playlist.ts']) {
+      const { code, text } = await mac.run(command, LINK, 'House');
+      expect(code).toBe(1);
+      expect(text).toMatch(
+        /^\s*ffmpeg is on your Mac but does not start.*brew reinstall ffmpeg\s*$/s,
+      );
+    }
+    expect(mac.ytDlpLog()).toEqual([]);
+  });
+
+  it('takes a crate name of several words without quotes', async () => {
+    mac.playlist({ title: 'x', tracks: [track('1')] });
+    await mac.run('sync-playlist.ts', LINK, 'Friday', 'Night');
+    expect(readdirSync(mac.library)).toContain('Friday Night');
+  });
+
+  it('refuses a Spotify link and an unknown site without starting yt-dlp', async () => {
+    const spotify = await mac.run('sync-playlist.ts', 'https://open.spotify.com/playlist/1', 'A');
+    expect(spotify.code).toBe(1);
+    expect(spotify.text).toContain('Spotify playlists cannot be downloaded. Copy it to YouTube');
+    const other = await mac.run('sync-playlist.ts', 'https://example.org/list', 'A');
+    expect(other.text).toContain('Downloads from example.org are not supported.');
+    expect([mac.ytDlpLog(), readdirSync(mac.library)]).toEqual([[], []]);
+  });
+
+  it('explains a playlist that cannot be opened', async () => {
+    const listError = '[youtube:tab] PL1: YouTube said: The playlist does not exist.';
+    mac.playlist({ title: 'x', tracks: [], listError });
+    const { code, text } = await mac.run('sync-playlist.ts', LINK, 'House');
+    expect(code).toBe(1);
+    expect(text).toContain('set it to "Unlisted"');
+    expect(text).not.toMatch(STACK_TRACE);
+  });
+
+  it('explains how it is used when nobody can answer its questions', async () => {
+    expect((await mac.run('sync-playlist.ts')).text).toMatch(/Usage: npm run sync/);
+  });
+});

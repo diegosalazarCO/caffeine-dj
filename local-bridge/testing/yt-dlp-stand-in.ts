@@ -22,6 +22,8 @@ export interface FakeTrack {
   fate?: 'private' | 'unnamed' | 'refused' | 'broken' | 'dropped' | 'huge' | 'shaky';
   /** How long its download takes. */
   downloadMs?: number;
+  /** A file that its download waits for, so that a test decides when it is through. */
+  waitsFor?: string;
 }
 
 export interface Scenario {
@@ -146,6 +148,7 @@ async function download(): Promise<number> {
     writeFileSync(part, 'half a song');
     printProgress(id, '50.0%');
     await sleep(track.downloadMs ?? scenario.downloadMs ?? 0);
+    while (track.waitsFor && !existsSync(track.waitsFor)) await sleep(10);
     const tried = `${scenarioFile}.${id}`;
     if (fate === 'broken' || (fate === 'shaky' && !existsSync(tried))) {
       writeFileSync(tried, '');

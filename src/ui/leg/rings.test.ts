@@ -5,6 +5,7 @@ import { FIGURES } from './figures.ts';
 import { PARTS, STYLE, type Scene } from './scene.ts';
 import {
   danceAt,
+  eachMark,
   extentOf,
   laidIn,
   MAC,
@@ -17,12 +18,13 @@ import {
 } from './testing.ts';
 
 /** The numbers of all cables that can be seen. */
-const drawn = (scene: Scene) =>
-  new Set(
-    marksOf(scene).flatMap(({ style }) =>
-      scene.styles[style * STYLE]! < PARTS.jack ? [style] : [],
-    ),
-  );
+function drawn(scene: Scene): Set<number> {
+  const styles = new Set<number>();
+  eachMark(scene, (_x, _y, _half, style) => {
+    if (scene.styles[style * STYLE]! < PARTS.jack) styles.add(style);
+  });
+  return styles;
+}
 
 /** Strikes as loud as `loudness` says for each of them, in a passage with so much thrill. */
 class Hits extends Strikes {

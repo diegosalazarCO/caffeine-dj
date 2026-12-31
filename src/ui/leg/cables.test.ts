@@ -20,11 +20,18 @@ const watch = (figure: Figure, look: () => void) =>
 const cablesIn = ({ styles }: Scene) =>
   styles.filter((kind, i) => i % STYLE === 0 && kind < PARTS.jack).length;
 
-/** The first and the last point of a cable. */
+/** The first and the last point of a cable. Which pieces are its own never changes, so they are looked for once. */
+const OWN = new WeakMap<Uint16Array, Map<number, readonly [first: number, last: number]>>();
 function endsOf({ points, pieces }: Scene, style: number) {
-  const of = Array.from(pieces).filter((_, i) => i % PIECE === 0 && pieces[i + 1] === style);
+  const known = OWN.get(pieces) ?? new Map<number, readonly [number, number]>();
+  OWN.set(pieces, known);
+  if (!known.has(style)) {
+    const of = Array.from(pieces).filter((_, i) => i % PIECE === 0 && pieces[i + 1] === style);
+    known.set(style, [of[0]!, of.at(-1)!]);
+  }
+  const [first, last] = known.get(style)!;
   const at = (point: number) => ({ x: points[point * POINT]!, y: points[point * POINT + 1]! });
-  return { start: at(of[0]! + 1), end: at(of.at(-1)! + 2) };
+  return { start: at(first + 1), end: at(last + 2) };
 }
 
 /** The plugs in front of the outline that are no toes. */
@@ -81,18 +88,20 @@ describe('the composition', () => {
 
   it('has no plug on its outline, from no side and in no wave', () => {
     for (const room of [MAC, PHONE]) {
-      const { scene } = new Figure(room);
       const figure = new Figure(room);
-      expect(plugsOf(scene).length).toBeGreaterThan(4);
+      expect(plugsOf(figure.scene).length).toBeGreaterThan(4);
+      /** How near a plug comes to the middle of the outline, in halves of its width there. */
+      let nearest = Infinity;
       watch(figure, () => {
         const lines = outlineOf(figure.scene).map((style) => pointsOf(figure.scene, style));
         for (const { x, y, wayX, wayY, half, long } of plugsOf(figure.scene))
           for (const share of [0, 0.25, 0.5]) {
             const far = share * long * 2 * half;
             for (const line of lines)
-              expect(covered({ x: x + wayX * far, y: y + wayY * far }, line)).toBeGreaterThan(1);
+              nearest = Math.min(nearest, covered({ x: x + wayX * far, y: y + wayY * far }, line));
           }
       });
+      expect(nearest).toBeGreaterThan(1);
     }
   });
 });

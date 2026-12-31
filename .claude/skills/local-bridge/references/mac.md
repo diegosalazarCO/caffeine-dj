@@ -57,6 +57,9 @@ npm run studio
   the bundle it opens a window unless `TAILSCALE_BE_CLI=1` is set.
 - `open <address>` shows the app in the browser. It is skipped where the command is missing or `STUDIO_NO_OPEN` is
   set, which the tests rely on.
+- `STUDIO_ANSWER_S` and `STUDIO_SERVE_S` shorten the two waits of the launcher for the tests: how long another program
+  on the port may take to answer, 2 s, and the pause after `tailscale serve`, 1 s. Anything that is not a number falls
+  back to those.
 - The launcher takes a port for a running studio only when it answers `"mode":"studio"`, within two seconds. Another
   program can answer everything, or accept and never answer. It asks at the start, again after the build, because the
   owner may have started it twice meanwhile, and while it waits for its own server.

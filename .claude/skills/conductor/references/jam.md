@@ -133,6 +133,9 @@ A live tap throws away what was planned from its line on, and plans anew around 
 ## Proving it
 
 - `wishes.test.ts` wishes 1,000 times at any moment and checks that what plays is not touched before its line.
+  `wishes-card.test.ts` holds which variation and song the card shows, and that it says the same however often it is asked.
+- `taps.test.ts` and its five siblings (`taps-layers`, `taps-silence`, `taps-drop`, `taps-guest`, `taps-guest-next`) tap at any moment. They are split so that the cores share them: together they are the slowest proof of the core.
+- `stacks.test.ts` holds `stacksOf` to a plain reference: every stack that the rules allow, no other, in the order of the options.
 - `describe-jam.test.ts` in `src/app` taps every silent layer and loop at random moments: `out` has to bring something in and `none` nothing.
   Random moments miss rare ones, so what was found by hand has a test of its own.
 - `jam.fuzz.test.ts` plays random hours of taps, late loads, a lost Mac and a phone that sleeps, and fails on silence nobody asked for, clashes, or a sound that is not there.

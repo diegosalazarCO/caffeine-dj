@@ -172,29 +172,52 @@ export function optionsOver(
   return Object.fromEntries(PAD_LAYERS.map((layer) => [layer, optionsIn(layer)])) as Options;
 }
 
-/** Every stack out of these options that keeps the rules and is no more than so many changes away. */
+/**
+ * Every stack out of these options that keeps the rules and is no more than so many changes away. In the order of the
+ * options, the first layer slowest, as the draws of an evening depend on it.
+ *
+ * It walks down the layers and writes a stack only where one is complete. Building every half of a stack as an object
+ * of its own took a fifth of all the time in which the DJ decides.
+ */
 export function stacksOf(
   pack: Pack,
   options: Options,
   before: Stack,
   mostChanges: number,
 ): readonly Stack[] {
-  let all: readonly { readonly stack: Stack; readonly changes: number }[] = [
-    { stack: NOTHING, changes: 0 },
-  ];
-  for (const layer of PAD_LAYERS)
-    all = all.flatMap(({ stack, changes }) =>
-      options[layer].flatMap((sound) => {
-        const now = changes + (sound === before[layer] ? 0 : 1);
-        if (now > mostChanges || (sound && !isAllowedWith(pack, stack, layer, sound))) return [];
-        return [{ stack: sound ? { ...stack, [layer]: sound } : stack, changes: now }];
-      }),
-    );
-  return all.map(({ stack }) => stack);
+  const all: Stack[] = [];
+  const sounds: Chosen = {};
+  for (const layer of PAD_LAYERS) sounds[layer] = undefined;
+  const fill = (index: number, changes: number, count: number): void => {
+    const layer = PAD_LAYERS[index];
+    if (layer === undefined) {
+      const stack: Partial<Record<PadLayer, SoundId>> = {};
+      for (const each of PAD_LAYERS) if (sounds[each]) stack[each] = sounds[each];
+      all.push(count ? stack : NOTHING);
+      return;
+    }
+    for (const sound of options[layer]) {
+      const now = changes + (sound === before[layer] ? 0 : 1);
+      if (now > mostChanges || (sound && !isAllowedWith(pack, sounds, layer, sound))) continue;
+      sounds[layer] = sound || undefined;
+      fill(index + 1, now, sound ? count + 1 : count);
+    }
+  };
+  fill(0, 0, 0);
+  return all;
 }
 
-/** In the order of `PAD_LAYERS`, so the percussion comes after the drums and the voice after the riff. */
-function isAllowedWith(pack: Pack, stack: Stack, layer: PadLayer, sound: SoundId): boolean {
+/**
+ * What each layer has on the way down. Only the layers before the one that is being decided count: those after it still
+ * hold what was tried last, and each is written anew before a stack is read.
+ */
+type Chosen = { [layer in PadLayer]?: SoundId | undefined };
+
+/**
+ * In the order of `PAD_LAYERS`, so the percussion comes after the drums and the voice after the riff. A rule may only
+ * look at layers before its own.
+ */
+function isAllowedWith(pack: Pack, stack: Chosen, layer: PadLayer, sound: SoundId): boolean {
   if (layer === 'voice') return !stack.riff;
   return layer !== 'perc' || !IN_PERC.some((drum) => isTwice(pack, sound, stack[drum]));
 }

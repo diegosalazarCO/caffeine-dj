@@ -78,7 +78,11 @@ session and `Studio` for `StudioWatch`. `src/sources` turns the bridge's `Crate`
 called `fake-*.ts`: `fake-mixer.ts` checks every order it gets, `fake-tracks.ts` makes steady and human tracks,
 `fake-server.ts` answers for the web server, `fake-pack.ts` makes up loops for the live Remixer and `fake-player.ts` refuses
 what the real one could not play.
-Only tests import them, and the stage page for screenshots. The same goes for `src/core/jam/measures.ts`.
+Only tests import them, and the stage page for screenshots. The same goes for `src/core/jam/measures.ts`, and for
+`src/core/analysis/heard-songs.ts`, with which the analyser's test files listen to made-up songs.
+`fakePack(seed)` gives the very same pack for a seed within one test file, because making one is dear. A test that
+needs a pack "sent anew" parses `fakePackFile()`. Nothing writes into a pack, and a shared evening is handed out as a
+fork.
 
 The transition plan is the most important boundary. The conductor returns **data** (which parameter,
 from what value, to what value, at which beat, along which curve) and `src/audio` plays that data. The

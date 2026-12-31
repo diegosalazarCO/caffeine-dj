@@ -624,6 +624,7 @@ The owner asked on 2026-12-24 for a simple way to send the sound to Bluetooth, A
 | The phone analyses every track                            | The Mac does it, and sends the result with the file                         | A phone would need seconds and a second copy of the song in memory for each track, and the Mac has the time while it downloads                                                        |
 | A picker for local files, analysed in the browser (FR-05) | Dropped, with `BeatAnalyzer.worker.ts`                                      | The demo brings its own songs and the studio has the whole library, so nobody needs it. Every song comes with its analysis: from the manifest in the demo, from the Mac in the studio |
 | Newest TypeScript                                         | TypeScript 6                                                                | Svelte's checker supports 7 only experimentally                                                                                                                                       |
+| The tools that measure and check in C or C++, for speed   | TypeScript and Python as they are, on all cores, with one shared ruler      | Asked 2026-12-30 and measured: ffmpeg and numpy already do the heavy maths compiled. A song's check was 20 minutes of an agent writing scripts and 3 of programs running              |
 
 ## Known limits
 

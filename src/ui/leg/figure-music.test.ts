@@ -247,9 +247,12 @@ describe('at every speed of the screen', () => {
       return figure.scene;
     });
     const [slow, usual, fast] = figures as [Scene, Scene, Scene];
-    for (const { points } of [slow, fast])
+    for (const { points } of [slow, fast]) {
+      let furthest = 0;
       for (let i = 0; i < points.length; i++)
-        expect(Math.abs(points[i]! - usual.points[i]!)).toBeLessThan(1);
+        furthest = Math.max(furthest, Math.abs(points[i]! - usual.points[i]!));
+      expect(furthest).toBeLessThan(1);
+    }
   });
 });
 
@@ -294,28 +297,29 @@ describe('when the music stops', () => {
     expect(figure.atRest).toBe(true);
   });
 
+  /** How far the ends of all cables come from where they were, without a sound, when the first picture comes so late. */
+  const swings = (firstS: number) => {
+    const figure = new Figure(MAC);
+    const { points } = figure.scene;
+    const rest = points.slice();
+    let most = 0;
+    let nowS = 6;
+    for (const dtS of [firstS, ...Array<number>(60).fill(1 / 60)]) {
+      nowS += dtS;
+      figure.move(danceAt(2 * nowS), SILENCE, dtS);
+      for (let at = 0; at < points.length; at += POINT)
+        most = Math.max(most, Math.hypot(points[at]! - rest[at]!, points[at + 1]! - rest[at + 1]!));
+    }
+    return most;
+  };
+  /** The same after a picture of the usual length, which all three are held against. */
+  let usual: number | undefined;
+
   it.each([0.0001, 0.0005, 0.0015])(
     'throws no loose cable when the first picture comes after %d s',
     (firstS) => {
-      /** How far the ends of all cables come from where they were, without a sound. */
-      const swings = (first: number) => {
-        const figure = new Figure(MAC);
-        const { points } = figure.scene;
-        const rest = points.slice();
-        let most = 0;
-        let nowS = 6;
-        for (const dtS of [first, ...Array<number>(60).fill(1 / 60)]) {
-          nowS += dtS;
-          figure.move(danceAt(2 * nowS), SILENCE, dtS);
-          for (let at = 0; at < points.length; at += POINT)
-            most = Math.max(
-              most,
-              Math.hypot(points[at]! - rest[at]!, points[at + 1]! - rest[at + 1]!),
-            );
-        }
-        return most;
-      };
-      expect(swings(firstS)).toBeLessThan(1.1 * swings(1 / 60));
+      usual ??= swings(1 / 60);
+      expect(swings(firstS)).toBeLessThan(1.1 * usual);
     },
   );
 

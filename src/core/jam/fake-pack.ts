@@ -92,10 +92,16 @@ interface Song {
   readonly bars: readonly number[];
 }
 
-/** The same seed always gives the same pack. */
+/**
+ * The same seed always gives the same pack, and within one test file the very same one: a pack never changes, and making
+ * one takes as long as a minute of an evening. For a pack that the Mac sends anew, parse `fakePackFile`.
+ */
 export function fakePack(seed = 1): Pack {
-  return parsePack(fakePackFile(seed))!;
+  const made = packs.get(seed) ?? parsePack(fakePackFile(seed))!;
+  packs.set(seed, made);
+  return made;
 }
+const packs = new Map<number, Pack>();
 
 /** As the Mac writes it. */
 export function fakePackFile(seed = 1): PackFile {

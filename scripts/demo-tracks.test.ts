@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { filterLog, probe } from '../shared/ffmpeg.ts';
-import { loudnessFilter, readLoudness } from '../shared/loudness.ts';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { filterLogSoon, probe } from '../shared/ffmpeg.ts';
+import { loudnessFilter, readLoudness, readPeaks } from '../shared/loudness.ts';
 import { sourceAtBeat, wholeBars } from '../src/core/grid.ts';
 import { demoSet, type DemoTrack } from './demo-set.ts';
 import { beatErrors } from './grid-check.ts';
@@ -19,6 +19,13 @@ const LOOSE_MS: Record<string, readonly number[]> = {
   'bust-this': [20],
 };
 const audio = ({ file }: DemoTrack) => join(root, 'public', file);
+
+/** Every song measured once, all of them at the same time: the true peak alone was most of this file's 18 seconds. */
+const measured = new Map<string, string>();
+beforeAll(async () => {
+  const logs = tracks.map((track) => filterLogSoon(audio(track), loudnessFilter('both')));
+  for (const [i, log] of (await Promise.all(logs)).entries()) measured.set(tracks[i]!.id, log);
+});
 
 describe('the demo manifest', () => {
   it('lists the songs of the recipe in order, with no file missing or left over', () => {
@@ -49,12 +56,13 @@ describe.each(tracks)('$title', (track) => {
   const file = audio(track);
 
   it('was measured as it is now, and has room between its samples', () => {
-    const { integratedLufs, peakDb } = readLoudness(filterLog(file, loudnessFilter('sample')));
-    expect({ integratedLufs, samplePeakDb: peakDb }).toEqual({
+    const log = measured.get(track.id)!;
+    const { samplePeakDb, truePeakDb } = readPeaks(log);
+    expect({ integratedLufs: readLoudness(log).integratedLufs, samplePeakDb }).toEqual({
       integratedLufs: analysis.integratedLufs,
       samplePeakDb: analysis.samplePeakDb,
     });
-    expect(readLoudness(filterLog(file, loudnessFilter('true'))).peakDb).toBeLessThanOrEqual(-1);
+    expect(truePeakDb).toBeLessThanOrEqual(-1);
     const { durationS, tags } = probe(file);
     expect(analysis.musicEndS).toBeLessThan(durationS);
     expect(Object.keys(tags)).toEqual(['encoder']);

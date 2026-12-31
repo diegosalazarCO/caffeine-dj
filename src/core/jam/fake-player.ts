@@ -39,6 +39,7 @@ export class FakePlayer implements LoopPlayer {
   private readonly mixer: Pick<Mixer, 'nowS'> | null;
   /** Also those that are being decoded, which take their memory already. */
   private readonly held = new Map<SoundId, { readonly sound: Sound; isReady: boolean }>();
+  private readySounds: ReadonlySet<SoundId> | null = null;
   private readonly emptied = new WeakSet<ArrayBuffer>();
   private evening = NOTHING;
   private leaving: { readonly goneFrame: number; readonly resolve: () => void } | null = null;
@@ -58,14 +59,17 @@ export class FakePlayer implements LoopPlayer {
       this.leaving = null;
       this.hasLeft = true;
       this.held.clear();
+      this.readySounds = null;
       resolve();
     }
     return now;
   }
 
-  /** The sounds that can be heard now. */
+  /** The sounds that can be heard now. The same set until one comes or goes, as the real shelf has it. */
   get ready(): ReadonlySet<SoundId> {
-    return new Set([...this.held].flatMap(([id, { isReady }]) => (isReady ? [id] : [])));
+    return (this.readySounds ??= new Set(
+      [...this.held].flatMap(([id, { isReady }]) => (isReady ? [id] : [])),
+    ));
   }
 
   get report(): PlayerReport {
@@ -88,13 +92,16 @@ export class FakePlayer implements LoopPlayer {
     await null;
     if (this.brokenFiles.has(file)) {
       if (this.held.get(sound.id) === mine) this.held.delete(sound.id);
+      this.readySounds = null;
       throw new Error('This loop will not play');
     }
     mine.isReady = true;
+    this.readySounds = null;
   }
 
   drop(id: SoundId) {
     this.held.delete(id);
+    this.readySounds = null;
     const isIt = ({ sound }: Clip) => sound === id;
     if (this.evening.clips.some(isIt)) this.cut(this.nowFrame(), isIt);
   }
