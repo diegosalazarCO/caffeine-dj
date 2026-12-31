@@ -24,6 +24,7 @@ You may write throwaway scripts and renders into your own subfolder of the scrat
    those that hide one. **Then judge `lines`:** if it leaves out who carries the tune, such as a sub, `lead` and `ear` say nothing about him. Name him in a copy of `plan.json`, in a scratch folder with links to the sound files, and run it
    there. Draw the whole and the moment to remember with `look.py`.
 4. Go through `references/craft.md` from the top. Look for the worst bar, word or quarter second, not for averages.
+   A heavy part has the guitars and drums of `players/metal/` (the owner's rule, 2026-12-31). Run its `like.py` on those two layers: FAR is a fault, also where the part is heavy by every other number.
 5. Render it again into your scratch folder and see that it comes out the same, if that takes less than two minutes. **Never without `OUT=<your scratch folder>`,** or you overwrite what you check. What to do with
    a `make.ts` that does not know `OUT` stands in `craft.md`, "Small traps". Try a cure on a copy there, and run `check.py` on it: that gives a number in place of advice, and shows what the cure costs.
 6. After a repair, check each earlier fault, then what was touched and what stands beside it. Measure `first/` with the same ruler (`--against <folder>/first`, and `ruler.py same` for what changed at all): only that shows the new faults, and both songs of 2026-12-26 had one.

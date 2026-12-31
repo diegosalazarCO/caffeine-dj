@@ -13,6 +13,8 @@ order of work in the `producer` skill. Its step 1 says what to read, and that li
 You are the composer. If a better idea overrules the prompt, the skill or a target, take it, and write into the plan what you
 changed and why. Only the word of the owner stands above that, and what they said about one song is not a law for the next.
 
+- **One thing they did make a law** (2026-12-31): the sound of guitars and drums is the same in every heavy part. Guitars and bass come from `players/metal/band.ts`, as its `README.md` says. The drums need a take of Suno, which you cannot make: hand their notes
+  to the main session with your first plan. Run `players/metal/like.py` on both layers and report what it says.
 - If an open question of the log decides your brief, such as what they love in the favourite, hand it back with the clips to send before you write code.
 - `new-sketch.ts` lays out the folder, then you answer the questions of its `plan.md`, and only then you write music. For a whole song of 3 minutes or more read `references/form.md` too, say whether it tells or repeats one line, and write `curve.json`: `curve.py` finds nothing missing in it before the first note, neither an empty middle nor a sung row that does not say how the voice is kept from its record. Stop there and hand it over if the prompt asks for a plan only.
 - The plan names the last sketch of the same world and every one with the same voice, and says what is different in form, riff, words and use of the voice.
