@@ -78,10 +78,18 @@ export interface Film {
  *
  * The file gets its name only when it is whole. A film that broke off half way would play, and look finished.
  */
-export function startFilm(out: string, fps: number, sound: string, excerpt?: Excerpt): Film {
+export function startFilm(
+  out: string,
+  fps: number,
+  sound: string,
+  excerpt?: Excerpt,
+  /** The size of the film where its pictures are larger, in pixels. */
+  size?: { readonly width: number; readonly height: number },
+): Film {
   const pictures = ['-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', 'pipe:0'];
   // Pictures of a screen are sRGB in the full range. A film has the smaller range and half the colour of each line.
-  const look = ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'];
+  const smaller = size ? `${size.width}:${size.height}:flags=area:` : '';
+  const look = ['-vf', `scale=${smaller}out_color_matrix=bt709:out_range=tv,format=yuv420p`];
   const tags = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'];
   // Thin lines on a plain page: a slow search and little loss keep them sharp, and the file stays small.
   const video = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '15', ...look, ...tags];

@@ -40,7 +40,11 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(() => server.close());
 
+/** The faces of films are not in the repository, so the one of the app stands in for them. */
+const FACE = 'public/fonts/familjen-grotesk-latin.woff2';
+
 async function open(page: Page, query = '') {
+  await page.route('**/film-faces/**', (route) => route.fulfill({ path: FACE }));
   await page.goto(server.at('src/ui/video/video.html') + query);
   await page.waitForFunction('"video" in globalThis');
 }
@@ -76,6 +80,12 @@ test('names the song and whose it is', async ({ page }) => {
   await load(page);
   await expect(page.getByText(WORDS.title)).toBeVisible();
   await expect(page.getByText(WORDS.credit)).toBeVisible();
+});
+
+test('refuses to begin without the faces of its words', async ({ page }) => {
+  await open(page);
+  await page.route('**/film-faces/**', (route) => route.abort());
+  await expect(load(page)).rejects.toThrow(/network error/i);
 });
 
 test('refuses a sheet that is wrong, and takes a good one after it', async ({ page }) => {

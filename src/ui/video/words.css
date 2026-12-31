@@ -1,0 +1,25 @@
+/*
+ * The words of every film: the name of the song, and small below it who made this one. The owner chose both faces for
+ * films, and the app keeps its own. They are not in this repository, as Kelahi has no free licence: the script that
+ * makes a film answers for `film-faces/`, and there is no film without them.
+ */
+@font-face {
+  font-family: 'Kelahi';
+  src: url('/film-faces/kelahi.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Permanent Marker';
+  src: url('/film-faces/permanent-marker.ttf') format('truetype');
+}
+
+.words {
+  position: absolute;
+  color: var(--cable);
+  font-family: 'Permanent Marker';
+  line-height: 1.2;
+}
+.words .title {
+  color: var(--ink);
+  font-family: 'Kelahi';
+  line-height: 1;
+}

@@ -107,6 +107,10 @@ chooses one that stays. The work is in `src/ui/leg/`:
   the body), `score` (the score alone, with a line for now) or `figure`. A style's eighth number picks one of eight inks of the painter, and 0 is the
   figure's own (`inks.ts`, the `--strand-*` colours). Ears with `slower` run in a slower time than the limb, and limb, hang and rings divide by it: the
   player's ears have none.
+- `src/ui/video/woman/` is another body for a film: a drawing of a woman of cables, moved and filled by a shader from maps that are read off the drawing.
+  The maps and the waves of the song are not in the repository: `render-video --drawing <folder>` answers for them. `LAYERS` in `song.ts` has the order that
+  `maps.py` and `waves.py` beside the drawing write. Look at it with `--stills 7,30` before a film, and make the film with `--sharp 2 --hands 4`, as its thin lines need the smoothing.
+- While a film is being made, change no source file: the dev server would load the page anew in the middle of it.
 - A WebGL context that was lost comes back without its extensions: ask for each one again. The test browser has no
   `KHR_parallel_shader_compile`, so `player.spec.ts` plays that part itself.
 - Without a graphics chip there is no leg, because software would hold up the buttons. Most test browsers have none, so

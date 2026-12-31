@@ -68,6 +68,26 @@
   --strand-chords: #cdb58a;
   --strand-bass: #c9553e;
   --strand-drums: #737985;
+
+  /*
+   * The woman of cables is all of one warm light: her lines at rest are the orange turned down, and each instrument is a
+   * lighter or a darker heat of it. The voice has `--cable` here too, and nothing is
+   * louder.
+   */
+  --woman-rest: #8a5216;
+  --woman-hot: #ffdfae;
+  --woman-dark: #150b04;
+  --woman-pulse: #ffcf8c;
+  --woman-keys: #d3a05c;
+  --woman-bass: #cc4a1e;
+  --woman-hum: #a06a2c;
+  --woman-guitars: #ec6f16;
+  --woman-high: #ffb347;
+  --woman-kick: #f0441c;
+  --woman-snare: #c48f5c;
+  --woman-cymbals: #e6bd85;
+  --woman-strip: #17130f;
+  --woman-opening: #2b1506;
 }
 
 /* Whoever asks for more contrast gets lighter grey words and stronger lines. */

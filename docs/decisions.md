@@ -468,6 +468,36 @@ render-video -- <sketch> <file>` makes one.
   white, the bass a brick red rope, chords a sand braid, drums grey. The four new colours are named in `palette.css` (`--strand-*`), each over 3 to 1 on
   the page. A style of the painter picks one of eight inks, and ink 0 is the figure's own, so the player paints as before. A soft glow lies under the
   sharp picture in `body` and `score`.
+- **A drawing can be the body: the woman of cables.** The owner, 2026-12-30, with a drawing of a woman made of cables and an opening in her head: "use her
+  structure body posture, cable design, the hole in her head is designed for using our visual notation of instruments entering on her head and connecting
+  with the cables movement inside. keep layers of instruments in the same color just different oppacity or darkness/lightness". Upright, "the notes can come
+  from the top"; wide, "in horizontal the graphic notation comes from right as usual". So `src/ui/video/woman/` is a page of its own beside the leg.
+- **She is not redrawn: her drawing is a map.** Tracing her into our own cables would have lost her line. So `trace/maps.py`, beside the drawing and outside of
+  this repository, finds the paper between two walls, which is a cable, and writes for every place which cable it is, how far along the way from the
+  opening it lies, how far from its middle, and which way it can swing. A shader (`body.ts`) moves and lights the drawing by these maps. A sound is a level
+  that is read later the further it has to go, so nothing remembers the picture before, and several browsers share one film (`--hands`).
+- **The first woman was turned down, and why.** She was blue on cream, as in the drawing, and notes ran through her as solid strokes. The owner, 2026-12-31:
+  "what happened with our palette of color? i think orange, also the waves of frequencies kind of got lost, i´d like to get more that separation of
+  instruments frequencies and wave animation, and movements to real life". A picture that the owner sends gives the shape. The colours stay ours.
+- **An instrument is a wave, read from its own recording.** `song/waves.py`, beside the drawing, measures how loud, how high and how bright each of ten
+  instruments is, 200 times a second, and gives it a swing that the eye can follow: about 4 in a second for the kick and 16 for the cymbals. The order is
+  the true one, the speed is not. Each has a lane, from the lowest to the highest, and a bright sound has a sharper wave than a dull one.
+- **Each instrument has its place in her.** Voice in the throat and the face, pulse at the temple, kick at the heart, bass in the belly, guitars in the arms,
+  cymbals in the hair, keys at the collar. Before that any cable could have any instrument, and nobody could tell them apart. They are all one warm light, as
+  the owner asked, and differ by how light or deep it is (`--woman-*` in `palette.css`).
+- **A wave lights where it is played here too:** now is the lip of the opening. Half a beat later the wave is at its port, and then it runs through her at
+  430 units of the drawing a second. What is a blow stays with the sound: the push of the kick, and her mouth, which opens with the voice.
+- **She lives by the song** (`pose.ts`). She breathes in for about a second before each line, sings the breath away, and breathes calmly where she does not
+  sing. Her head sways over two bars and gives way to the kick, her hair comes after it, and her shoulders sink where the song sinks. The strip with the
+  waves hangs on her head and goes with it.
+- **She stands there whole, and the camera is still.** The second woman was shown close, so that the waves would be large on a phone. The owner, 2026-12-31:
+  "much better but i need to know why its so cropped from the reference i gave". A picture that they send is the framing too. So the arm, the waist and the
+  shoulder are in both films from beginning to end, and lines are kept at least as wide as a picture can show. Wide, the score runs on over the empty side.
+- **Films have two faces of their own for words.** The owner, 2026-12-31: "we would need to replace fonts to the video creation", then "downloaded kelahi font
+  and permanent marker. the tile should be name of the song (medium) - artist (nerviovivomix) (small)". So every film names the song in Kelahi, and below it,
+  small and orange, nerviovivomix in Permanent Marker. The other way round the name could not be read. The faces lie in `~/DJ-Packs/videos/fonts/` and not in
+  this repository, because Kelahi says "all rights reserved", and `render-video` answers for them (`--faces`). Without them there is no film: a browser
+  would quietly take Times. The artist of a remixed song is no longer in the picture, so the text beside the film has to name them.
 - **On the one leg the voice got cables that begin at the top,** in `body` only: strands 7 and 8 had a twig and hairs there. Two strong cables now hear 7
   and 8, the great rope 6 and the small rope 5. A line enters the body at the strand on which it sounds longest, or it would whip between cables.
 - **One kick is one blow.** Ears say how much slower their time runs than the limb's (`slower`), and limb, hang and rings count the time inside a step by

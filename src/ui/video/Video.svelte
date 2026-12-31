@@ -22,6 +22,8 @@
   } from '../leg/painter.ts';
   import type { Scene } from '../leg/scene.ts';
   import '../page.css';
+  import './words.css';
+  import { typeArrives } from './words.ts';
   import { Drawing, newTops } from './drawing.ts';
   import { INK_NAMES, strandInks } from './inks.ts';
   import { planOf, type Layout, type Plan } from './plans.ts';
@@ -63,7 +65,7 @@
     const laid = planOf(layout, size, (60 * sheet.beatsPerBar) / sheet.bpm, 60 / sheet.bpm);
     plan = laid;
     flushSync();
-    await typeArrives();
+    await typeArrives(said);
     const strands = new Strands(sheet);
     [playing, drawing, shown, bodyTops] = [null, null, null, null];
     if (laid.figure) {
@@ -128,21 +130,6 @@
     });
     probe.remove();
     return { ...colours, inks: more };
-  }
-
-  /** The page shows other letters until its own have come, and no two films would begin alike. */
-  async function typeArrives(): Promise<void> {
-    const lines = [...(said?.children ?? [])];
-    await Promise.all(
-      lines.map((line) => {
-        // Not `font`: that is empty where the page asks for figures of equal width.
-        const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(line);
-        return document.fonts.load(
-          `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`,
-          line.textContent,
-        );
-      }),
-    );
   }
 
   /** The glow is so wide in a picture that is 1080 high, in pixels, and as wide for its size in any other. */
@@ -212,18 +199,14 @@
    * phone held upright as well as on a wide screen, so everything counts from the shorter side.
    */
   .words {
-    position: absolute;
     right: 0;
     bottom: 0;
     max-width: 42%;
     margin: 4.5vmin;
-    color: var(--quiet);
-    font-size: 2.4vmin;
+    font-size: 2.2vmin;
     text-align: right;
   }
   .title {
-    color: var(--ink);
-    font-size: 3.4vmin;
-    font-weight: 700;
+    font-size: 4.8vmin;
   }
 </style>
