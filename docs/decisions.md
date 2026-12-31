@@ -495,9 +495,12 @@ render-video -- <sketch> <file>` makes one.
   shoulder are in both films from beginning to end, and lines are kept at least as wide as a picture can show. Wide, the score runs on over the empty side.
 - **Films have two faces of their own for words.** The owner, 2026-12-31: "we would need to replace fonts to the video creation", then "downloaded kelahi font
   and permanent marker. the tile should be name of the song (medium) - artist (nerviovivomix) (small)". So every film names the song in Kelahi, and below it,
-  small and orange, nerviovivomix in Permanent Marker. The other way round the name could not be read. The faces lie in `~/DJ-Packs/videos/fonts/` and not in
+  small and orange, nerviomix in Permanent Marker. They corrected the name on 2026-12-31: "instead of nerviovivomix, it is nerviomix". The other way round the name could not be read. The faces lie in `~/DJ-Packs/videos/fonts/` and not in
   this repository, because Kelahi says "all rights reserved", and `render-video` answers for them (`--faces`). Without them there is no film: a browser
   would quietly take Times. The artist of a remixed song is no longer in the picture, so the text beside the film has to name them.
+- **In an upright film the title stands on the left** and clear of what Reels and TikTok lay over a picture: buttons on the right edge, the caption at the
+  bottom. Beside the leg with its score it stands under the line of the waves, and over a figure alone above it, so the crossed legs begin a little lower.
+- **A clip is cut out of the whole film** and not rendered again, so clip and film cannot differ. It begins on a voice or a stroke and ends on a bar line.
 - **On the one leg the voice got cables that begin at the top,** in `body` only: strands 7 and 8 had a twig and hairs there. Two strong cables now hear 7
   and 8, the great rope 6 and the small rope 5. A line enters the body at the strand on which it sounds longest, or it would whip between cables.
 - **One kick is one blow.** Ears say how much slower their time runs than the limb's (`slower`), and limb, hang and rings count the time inside a step by

@@ -33,6 +33,12 @@ const [JOIN_S, JOIN_MOST] = [0.45, 0.4];
 const PALE = 0.62;
 /** Air around the picture, and below the score for the words, as shares of the shorter side. */
 const [AIR, WORDS] = [0.03, 0.1];
+/**
+ * Reels, TikTok and Shorts lay their buttons and their caption over the lowest fifth of an upright film, and their bar
+ * over the highest tenth. So its words stand between them. The figure alone fills the picture, and leaves this share of
+ * the height to them above it.
+ */
+const HEAD = 0.18;
 /** Beside each other, the body has this share of the width and the score begins here. On top of each other, of the height. */
 const BESIDE = { body: 0.5, score: 0.53 };
 const ABOVE = { body: 0.6, score: 0.32 };
@@ -52,7 +58,11 @@ export function planOf(
   const short = Math.min(width, height);
   const [air, words] = [AIR * short, WORDS * short];
   const whole = { x: air, y: air, width: width - 2 * air, height: height - 2 * air };
-  if (layout === 'figure') return { figure: whole, score: null, fade: 'none' };
+  if (layout === 'figure') {
+    const top = width < height ? HEAD * height : air;
+    const figure = { ...whole, y: top, height: height - air - top };
+    return { figure, score: null, fade: 'none' };
+  }
   const aheadS = AHEAD_BARS * barS;
   const unit = short / 1080;
   const isWide = width >= height;

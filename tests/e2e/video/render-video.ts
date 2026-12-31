@@ -1,7 +1,7 @@
 // Renders a sketch of the Producer as a music video: the cable figure plays the notes of the song, with its sound.
 //
 //   npm run render-video -- ~/DJ-Packs/producer/sketches/<sketch> ~/DJ-Packs/videos/<name>.mp4 \
-//     --title "<the song>" --credit nerviovivomix --layout body --figure hand --from 60 --to 90
+//     --title "<the song>" --credit nerviomix --layout body --figure hand --from 60 --to 90
 //
 // With `--drawing <folder>` the woman of cables plays it in place of a figure (`src/ui/video/woman/`): the folder holds the
 // maps of her drawing. No picture of hers depends on the one before, so several browsers share the work (`--hands`).

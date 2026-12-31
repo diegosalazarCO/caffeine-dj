@@ -197,6 +197,10 @@
    * In the corner below and to the right, which every figure leaves free, upright and on its side: the leg has its toes
    * on the left, and the hand and the crossed legs end above it. A score keeps a strip free there. A film is seen on a
    * phone held upright as well as on a wide screen, so everything counts from the shorter side.
+   *
+   * Upright that corner lies under the buttons and the caption of the apps. There the words stand on the left, in the
+   * same size as beside the woman: above a figure that is alone (`HEAD` in `plans.ts`), and beside the thigh of a body
+   * with a score, where the line of the kick has passed.
    */
   .words {
     right: 0;
@@ -208,5 +212,22 @@
   }
   .title {
     font-size: 4.8vmin;
+  }
+  @media (orientation: portrait) {
+    .words {
+      inset: 11vh auto auto 0;
+      max-width: none;
+      margin: 0 7vmin;
+      font-size: 3.2vmin;
+      text-align: left;
+    }
+    .title {
+      margin-bottom: 1.2vmin;
+      font-size: 7vmin;
+    }
+    .glows .words {
+      top: 48vh;
+      max-width: 40%;
+    }
   }
 </style>

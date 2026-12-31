@@ -37,6 +37,14 @@ describe('the plan of a film', () => {
     expect(score!.across.x).toBeGreaterThan(0.9 * UPRIGHT.width);
   });
 
+  it('leaves room for the words above a figure that is alone in an upright picture, and none in a wide one', () => {
+    const upright = planOf('figure', UPRIGHT, BAR_S).figure!;
+    expect(upright.y).toBeGreaterThan(0.17 * UPRIGHT.height);
+    expect(upright.y + upright.height).toBeLessThan(UPRIGHT.height);
+    const wide = planOf('figure', WIDE, BAR_S).figure!;
+    expect(wide.y).toBeLessThan(0.05 * WIDE.height);
+  });
+
   it('lets a line bend into the body for a beat after now, and keeps nothing of it that is older', () => {
     for (const size of [WIDE, UPRIGHT]) {
       const { score } = planOf('body', size, BAR_S, BAR_S / 4);
