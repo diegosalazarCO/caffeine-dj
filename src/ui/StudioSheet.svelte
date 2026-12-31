@@ -9,11 +9,9 @@
   import Choices from './Choices.svelte';
   import type { ChosenFigure } from './leg/figures.ts';
   import type { Downloads } from './lib/downloads.svelte.ts';
-  import DjChoice from './DjChoice.svelte';
   import DjPads from './DjPads.svelte';
-  import Genres from './Genres.svelte';
   import { parts, songs } from './lib/words.ts';
-  import PadGrid from './PadGrid.svelte';
+  import LiveParts from './LiveParts.svelte';
   import Playlists from './Playlists.svelte';
   import Settings from './Settings.svelte';
   import Sheet from './Sheet.svelte';
@@ -110,13 +108,7 @@
   {/snippet}
   {#if page === 'songs' && view.jam && board}
     <!-- It plays parts and no songs, so there is nothing to look for. -->
-    <DjChoice live wish={view.wish} {onwish} />
-    {#if hasPads}
-      <div class="genres">
-        <Genres places={view.jam.places} onlock={(style) => board.lock(style)} />
-      </div>
-    {/if}
-    <div class="grid"><PadGrid jam={view.jam} {board} /></div>
+    <LiveParts jam={view.jam} {board} wish={view.wish} {hasPads} {onwish} />
   {:else if page === 'songs'}
     {#if hasPads && !finding}
       <div class="pads">
@@ -188,16 +180,6 @@
     --down: 242px;
     margin: 4px 0 16px;
   }
-  .genres {
-    --gap: 6px;
-    --columns: 4;
-    --rows: 4;
-    --genres: 228px;
-    margin-top: 12px;
-  }
-  .grid {
-    margin: 20px 0 4px;
-  }
   .find {
     display: flex;
     align-items: center;
@@ -218,11 +200,6 @@
   @media (min-width: 700px), (orientation: landscape) {
     .pads {
       --down: 118px;
-    }
-    .genres {
-      --columns: 7;
-      --rows: 2;
-      --genres: 106px;
     }
   }
   @media (min-width: 700px) and (min-height: 600px) {

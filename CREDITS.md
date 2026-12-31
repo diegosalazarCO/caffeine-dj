@@ -4,7 +4,10 @@ The demo mixes twelve recordings that their makers share under Creative Commons 
 the licence named here.
 
 The files in `public/demo-tracks/` are adapted from the originals as listed under "Changes". The app then mixes them
-with each other, which also changes their speed for a while. The makers have nothing to do with this app and do not
+with each other, which also changes their speed for a while. The Remixer plays with loops of the same songs, in
+`public/demo-pads/`: each song was split into drums, bass, band and voice, and single bars of these were cut out, moved in
+tempo and key, levelled and re-encoded. A loop has the same licence as its song, so what comes from a ShareAlike song may be
+shared on the same terms. The makers have nothing to do with this app and do not
 endorse it.
 
 ## Discipline
@@ -116,6 +119,26 @@ endorse it.
 - Composer: Hungry Lucy
 - Source: https://archive.org/details/HungryLucy_Glo
 - Changes: cut to 1:52, level lowered, fades added, re-encoded. The edited file is under the same licence
+
+## Our own songs
+
+The Remixer also plays with loops of songs by nerviomix, the maker of this app. `public/demo-pads/pack.json` names the song
+of each loop. They are not under an open licence: all rights to what we made stay with nerviomix.
+
+- "Never", "Never (Harmonimix)", "El Malo", "Todo de Cabeza", "Besos (Harmonimix)", "10 A.M.", "Si Pudiera" and
+  "Spell (the heavy riff)"
+- Written and mixed by nerviomix. Their chords, basses and tunes are new. The synthesizer is Surge XT
+- The Rhodes is jRhodes3d by Jeff Learman, licensed under
+  [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/):
+  https://github.com/sfzinstruments/jlearman.jRhodes3d. Changes: played, filtered, driven and mixed by us
+- The accordion is Button Accordion HN by FreePats, and the soft piano is Osiris Piano. Both are under CC0
+- Strings and the guitars of "Si Pudiera" were played from our notes by Magenta RealTime 2 of Google Magenta, whose weights are
+  licensed under CC BY 4.0. The guitars and bass of "Spell (the heavy riff)" were made with Suno from our notes
+- These songs are remixes. A few loops hold short bits of the singers of the songs they grew from, cut and changed: single
+  syllables, vowels, a hum and choirs built from them, and no whole line. The rights to those voices belong to their owners, and none
+  of them has endorsed this: _Never Be Like You_ by Flume with Kai, _El Malo_ by Manuel Medrano, _Todo de Cabeza_ by
+  Kaleth Morales and _10 A.M._ by Zoé. "Si Pudiera" (after Manuel Medrano) and "Besos (Harmonimix)" (after Andrés Cepeda) hold no voice here. Whoever owns one of them and wants it gone can open an
+  issue, and it goes
 
 ## The band
 

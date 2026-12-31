@@ -45,12 +45,15 @@ If `node_modules` is missing or older than `package-lock.json`, run `npm ci --ig
 
 ## Rules that do not bend
 
-- No audio in git except the demo songs in `public/demo-tracks/` and the six recordings of our own band in `public/kits/`. Each
-  song has a Creative Commons licence that allows changes (`scripts/licenses.ts`) from whoever made it, and a credit in
-  `CREDITS.md`. The band is made only from sounds under CC0, and they are credited there too.
-- Nothing made with a voice or a loop of the library goes into git or the demo. A sketch may go into a video as a remix, only
-  when the owner chooses it and puts it online themselves, with the song and its artist named. Lyrics are written nowhere.
-  Sketches live in `~/DJ-Packs/producer/`, outside this repo.
+- No audio in git except the demo songs in `public/demo-tracks/`, the loops of the demo's Remixer in
+  `public/demo-pads/` and the six recordings of our own band in `public/kits/`. Each demo song has a Creative Commons
+  licence that allows changes (`scripts/licenses.ts`) from whoever made it, and a credit in `CREDITS.md`. The band is
+  made only from sounds under CC0, and they are credited there too.
+- Nothing made with a voice or a loop of the library goes into git or the demo, with one exception by the owner on
+  2026-12-31: the loops of our own songs in `public/demo-pads/` may hold short bits of a voice, cut and changed, and
+  never a whole line. None of our own drums go in either, see `docs/decisions.md`.
+- A sketch may go into a video as a remix, only when the owner chooses it and puts it online themselves, with the song
+  and its artist named. Lyrics are written nowhere. Sketches live in `~/DJ-Packs/producer/`, outside this repo.
 - The downloader lives only in `local-bridge/` and runs only on the owner's Mac: never on GitHub
   Pages, in GitHub Actions or in a cloud session.
 - At most two decoded tracks in memory.

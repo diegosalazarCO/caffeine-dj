@@ -19,7 +19,7 @@ import {
   type TrackFile,
   type TrackSource,
 } from '../core/ports.ts';
-import type { Wish } from '../core/wish.ts';
+import { remixesIn, type Wish } from '../core/wish.ts';
 import { Jam } from './jam.ts';
 import type { Board, Runner } from './player.ts';
 import type { Choices, Heard, Session, Sounding } from './session.ts';
@@ -94,8 +94,10 @@ export interface BoothParts {
   readonly nights: NightBook;
   /** Math.random. Draws the seed of each evening. */
   readonly random: () => number;
-  /** The Remixer was chosen last time. */
-  readonly remixes: boolean;
+  /** The Remixer was chosen last time. Null: nobody has chosen yet, so it plays if there are loops. */
+  readonly remixes: boolean | null;
+  /** The genres without loops are not shown. Else each has its pad, which says so. */
+  readonly hidesMissing?: boolean;
 }
 
 /** Whoever changes their mind within this time hears nothing of it. */
@@ -129,6 +131,10 @@ export class Booth implements Runner, Board {
   private askAgainAtS = Infinity;
   /** The Remixer is chosen. */
   private remixes: boolean;
+  /** By the listener, now or last time. */
+  private isChosen: boolean;
+  /** The Remixer was tapped before anybody knew whether there are loops. They come in then, also while a song plays. */
+  private isAwaited = false;
   /**
    * The genres that are locked in, in the order of `STYLES`. The session has them too, but it forgets them in a library
    * without recorded remixes.
@@ -153,7 +159,8 @@ export class Booth implements Runner, Board {
   constructor(parts: BoothParts) {
     this.parts = parts;
     this.session = parts.session;
-    this.remixes = parts.remixes;
+    this.remixes = parts.remixes ?? true;
+    this.isChosen = parts.remixes !== null;
     this.styles = inOrder(this.session.choices.wish!.remixer?.styles ?? []);
     // The next tick can be a second away. The first beat should not wait for it, and neither should a tap.
     const goOn = () => this.jam?.isWaiting && this.act(() => this.jam?.tick());
@@ -161,11 +168,19 @@ export class Booth implements Runner, Board {
     this.session.subscribe(() => this.act());
   }
 
+  /** The listener has chosen a DJ, so which one is on is worth remembering. */
+  get hasChosenDj(): boolean {
+    return this.isChosen;
+  }
+
   /** The genres that are locked in are in it also while there are no loops, as those can come back. */
   get choices(): Choices {
     const { styles, remixes: on, session } = this;
     const wish = this.shownWish(session.choices.wish!);
-    if (isSame(wish.remixer?.styles ?? [], styles)) return { ...session.choices, wish };
+    // A choice outlives an evening without loops.
+    const isComplete = wish.remixer !== undefined || !this.isChosen;
+    if (isComplete && isSame(wish.remixer?.styles ?? [], styles))
+      return { ...session.choices, wish };
     const remixer = { on, chosen: [], ...wish.remixer, styles };
     return { ...session.choices, wish: { ...wish, remixer } };
   }
@@ -189,10 +204,16 @@ export class Booth implements Runner, Board {
   /** Whoever says nothing about the genres leaves them as they are. */
   setWish({ remixer, ...change }: Partial<Wish>) {
     const { styles } = remixer ?? {};
+    if (remixer) this.isChosen = true;
     if (styles) this.act(() => this.lockIn(styles));
     if (!this.pack) {
-      if (remixer) this.remixes = remixer.on;
-      return this.session.setWish({ ...change, ...(remixer && { remixer }) });
+      if (remixer) this.remixes = this.isAwaited = remixer.on;
+      // Without recorded remixes the session has one DJ. The choice is for the loops, and goes with them if they never come.
+      const { crates } = this.session.view();
+      const isForLoops = crates.length > 0 && !remixesIn(crates).length;
+      this.session.setWish({ ...change, ...(remixer && !isForLoops && { remixer }) });
+      // The session has nothing to tell of a choice that it does not know.
+      return this.act();
     }
     if (remixer) this.act(() => this.choose(remixer.on));
     this.session.setWish(change);
@@ -305,7 +326,8 @@ export class Booth implements Runner, Board {
     const songs = this.session.view();
     const wish = this.shownWish(songs.wish);
     // Until the Mac has said whether it has loops, nobody can tell what a start would play.
-    if (!this.pack && wish === songs.wish) return songs;
+    if (!this.pack && !this.isOpen(songs.wish))
+      return wish === songs.wish ? songs : { ...songs, wish };
     if (!this.pack) {
       const offline = songs.offline || this.shelf.isAway;
       const message = songs.message ?? (offline ? LOST : LOADING);
@@ -347,15 +369,19 @@ export class Booth implements Runner, Board {
     return this.pack !== null && this.remixes;
   }
 
+  /** Nobody knows yet whether there are loops, and with them the Remixer would play. */
+  private isOpen({ remixer }: Wish): boolean {
+    return !this.hasAnswered && this.remixes && !(remixer && this.isChosen);
+  }
+
   private nowS(): number {
     return this.parts.mixer.nowS();
   }
 
   /** The session does not know about the live Remixer, so the wish that it has says too little. */
   private shownWish(wish: Wish): Wish {
-    // Nobody knows yet whether there are loops, and the choice should not be forgotten.
-    const isOpen = !this.hasAnswered && this.remixes && !wish.remixer;
-    if (!this.pack && !isOpen) return wish;
+    // Until it is known whether there are loops, a choice should not be forgotten.
+    if (!this.pack && !(this.isChosen && !this.hasAnswered && !wish.remixer)) return wish;
     const { shown, remixes: on, styles } = this;
     const { remixer } = shown?.wish ?? {};
     if (shown?.of === wish && remixer!.on === on && remixer!.styles === styles) return shown.wish;
@@ -384,6 +410,8 @@ export class Booth implements Runner, Board {
       throw error;
     }
     this.hasAnswered = true;
+    // Loops that are made later this evening do not cut in for a tap that nobody remembers.
+    if (!this.offered) this.isAwaited = false;
     this.act();
   }
 
@@ -558,9 +586,9 @@ export class Booth implements Runner, Board {
   }
 
   private newJam(): Jam {
-    const { player, mixer, nights, random } = this.parts;
+    const { player, mixer, nights, random, hidesMissing } = this.parts;
     const { shelf, pack, styles: locked } = this;
-    return new Jam({ player, mixer, nights, random, shelf, pack: pack!, locked });
+    return new Jam({ player, mixer, nights, random, shelf, pack: pack!, locked, hidesMissing });
   }
 
   /**
@@ -580,7 +608,11 @@ export class Booth implements Runner, Board {
     if (offered) {
       this.shelf.open(offered);
       this.songCount = new Set([...offered.loops.values()].map(({ songId }) => songId)).size;
-      if (!pack) this.remixes = phase === 'IDLE' && (wish.remixer?.on ?? this.remixes);
+      // Beside recorded remixes the session has the Selector on, although nobody asked for it.
+      const isWanted = (this.isChosen ? wish.remixer?.on : undefined) ?? this.remixes;
+      if (!pack) this.remixes = isWanted && (phase === 'IDLE' || this.isAwaited);
+      // The song goes on, but nobody chose the Selector.
+      if (isWanted && !this.remixes) this.isChosen = false;
       this.keepRecordingsOut();
     } else if (this.remixes && wish.remixer) {
       session.setWish({ remixer: { ...wish.remixer, on: true } });

@@ -24,6 +24,7 @@
     canLock,
     dropLook,
     guestLook,
+    isFew,
     MORE_LOOK,
     type PadLook,
   } from './lib/board.ts';
@@ -40,7 +41,7 @@
 
   interface Props {
     session: Player;
-    /** The pads of the live Remixer. Null in the demo. */
+    /** The pads of the live Remixer. */
     board?: Board | null;
     /** The phone took the sound away, for a call or a pause on the lock screen. */
     interrupted: Readable<boolean>;
@@ -64,6 +65,9 @@
     '(min-width: 700px) and (min-height: 760px), (min-width: 340px) and (min-height: 770px)',
   );
 
+  /** A few of them fit in the place of the button for all, on any page that has room for the pad `More`. */
+  const roomyForFew = new MediaQuery('(min-width: 340px)');
+
   /** How soon a listing that failed is tried again. */
   const RETRY_MS = 5000;
 
@@ -83,9 +87,10 @@
   const view = $derived($session);
   const idle = $derived(view.phase === 'IDLE');
   const jam = $derived(view.jam);
-  const roomy = $derived(
-    (jam ? roomyForGenres : view.wish.remixer ? roomyForBoth : roomyForMoods).current,
-  );
+  const roomy = $derived.by(() => {
+    if (jam) return roomyForGenres.current || (isFew(jam.places) && roomyForFew.current);
+    return (view.wish.remixer ? roomyForBoth : roomyForMoods).current;
+  });
   const playing = $derived(!idle && !view.paused && !$interrupted);
   const canMixNext = $derived(playing && view.canMixNext);
   const audible = $derived(playing && view.live !== null);
@@ -246,6 +251,7 @@
   {:else if idle}
     <Start
       {view}
+      {board}
       {opening}
       {lost}
       onwish={wish}
@@ -304,6 +310,7 @@
           canMix={canMixNext}
           onmix={mixNext}
           hasGenres={roomy}
+          bare={!roomyForGenres.current}
           onplayed={() => (hasPlayed = true)}
           onmore={() => (showsCrates = true)}
         />
@@ -352,6 +359,7 @@
         {:else}
           <Crates
             {view}
+            {board}
             {queued}
             onqueue={queue}
             hasPads={!roomy}
@@ -457,6 +465,7 @@
     /* Two lines for a title, twice. */
     --song: calc(2 * max(51px, var(--high)) + var(--gap));
     --genres: clamp(97px, 17dvh, 160px);
+    --few: clamp(48px, 8dvh, 76px);
     --columns: 7;
     --rows: 2;
     grid-area: 4 / 1;
@@ -498,6 +507,7 @@
   @media (max-width: 699px) {
     .board {
       --genres: 142px;
+      --few: 48px;
       --columns: 5;
       --rows: 3;
     }
@@ -558,6 +568,7 @@
       --high: minmax(44px, 1fr);
       --song: minmax(96px, 1fr);
       --genres: minmax(96px, 1fr);
+      --few: minmax(48px, 1fr);
       --share: 10fr 17fr 12fr;
       grid-area: 3 / 1;
       padding: 8px 0 8px var(--left);

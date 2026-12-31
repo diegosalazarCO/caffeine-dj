@@ -1,8 +1,8 @@
 // The real interface and the real session over a mixer without sound, for the browser tests. A test moves
 // the clock by hand, through `stage` on the window. The public build does not contain this page.
 //
-// It shows the demo, or with `?studio=mac` and `?studio=phone` the owner's playlists. `library` names one
-// of those in libraries.ts, `leftout` the ids of playlists, and `mood` and `figure` what was chosen the last time.
+// It shows the demo, or with `?studio=mac` and `?studio=phone` the owner's playlists. The demo has loops for the genres
+// in `loops`, as in `loops=house,cumbia`, and without it none. `library` names one of those in libraries.ts, `leftout` the ids of playlists, and `mood` and `figure` what was chosen the last time.
 // `library=live` has the live Remixer, played by fake-booth.ts, and `dj=selector` begins with the other DJ. There, `locked`
 // names the genres that were locked in the last time, `held` layers whose files are still on their way, or the `next`
 // variation, `missing` genres without enough loops, and `single` parts with one song only. `titles=long` has long ones, and
@@ -82,13 +82,19 @@ mixer.releasePad = (neutralAtS: number) => {
   releasePad.call(mixer, neutralAtS);
 };
 
+/** The genres that the demo has loops for. */
+const own = wants.get('loops')?.split(',');
+const missing = new Set(
+  own ? STYLES.filter((style) => !own.includes(style)) : wants.get('missing')?.split(','),
+);
 const booth =
-  wants.get('library') === 'live'
+  own || wants.get('library') === 'live'
     ? new FakeBooth(session, mixer, {
         on: wants.get('dj') !== 'selector',
         locked: STYLES.filter((style) => wants.get('locked')?.split(',').includes(style)),
         held,
-        missing: new Set(wants.get('missing')?.split(',')),
+        missing,
+        hidesMissing: own !== undefined,
         single: new Set(wants.get('single')?.split(',')),
         hasLongTitles: wants.get('titles') === 'long',
         hasGuests: wants.get('guest') !== 'none',

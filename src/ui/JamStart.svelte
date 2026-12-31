@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { JamView } from '../app/jam-view.ts';
   import type { Board } from '../app/player.ts';
+  import { isFew } from './lib/board.ts';
   import NextCard from './NextCard.svelte';
   import StylePads from './StylePads.svelte';
 
@@ -9,11 +10,16 @@
     board: Board;
   }
   const { jam, board }: Props = $props();
+
+  const few = $derived(isFew(jam.places));
 </script>
 
 <!-- Before the live Remixer starts: what it may play, and what it opens with. In the place of the moods, and as large. -->
 <div class="room">
-  <div class="start">
+  <div
+    class={['start', { few, square: few && jam.places.length > 2 }]}
+    style:--count={jam.places.length}
+  >
     <div class="genres">
       <StylePads places={jam.places} onlock={(style) => board.lock(style)} />
     </div>
@@ -110,6 +116,26 @@
       --columns: 4;
       --rows: 4;
       grid-template-columns: minmax(272px, 1fr) minmax(0, 1fr);
+    }
+  }
+  /* A few genres lie beside each other, and three or four in two rows where both are as high as a thumb. */
+  .few.start {
+    --columns: var(--count);
+    --rows: 1;
+  }
+  @container start ((max-width: 519px) and (min-height: 180px)) or ((min-width: 520px) and (min-height: 160px)) {
+    .square.start {
+      --columns: 2;
+      --rows: 2;
+    }
+  }
+  /* They leave room for the card where fourteen do not. */
+  @container start (max-width: 519px) and (min-height: 140px) and (max-height: 275px) {
+    .few.start {
+      grid-template-rows: minmax(0, 1fr) 78px;
+    }
+    .few .opens {
+      display: block;
     }
   }
 </style>

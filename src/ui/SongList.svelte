@@ -12,7 +12,8 @@
     found?: readonly Track[] | null;
     /** Ids of tracks that were tapped and wait behind another. */
     queued: readonly string[];
-    onqueue: (track: Track) => void;
+    /** Null: nobody can choose one, and the list only says whose they are. */
+    onqueue: ((track: Track) => void) | null;
   }
   const { view, found = null, queued, onqueue }: Props = $props();
 
@@ -48,7 +49,7 @@
       detail={(!status && problems.get(track.id)) || (track.artist ?? '')}
       current={live === track.id}
       disabled={status !== null}
-      onclick={() => onqueue(track)}
+      onclick={onqueue ? () => onqueue(track) : undefined}
     >
       {#if track.credit}
         <a href={track.credit.licenseUrl} target="_blank" rel="noopener license">

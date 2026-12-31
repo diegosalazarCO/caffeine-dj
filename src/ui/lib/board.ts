@@ -279,6 +279,10 @@ export function placeLooks(places: readonly PlaceView[]): readonly PlaceLook[] {
   });
 }
 
+/** So many genres need no grid of three rows or four: the demo has only those that it has loops for. */
+export const MOST_FEW = 4;
+export const isFew = (places: readonly PlaceView[]) => places.length <= MOST_FEW;
+
 /** The colours of those that the DJ may play. */
 export function mayPlay(places: readonly PlaceView[]): readonly Tile[] {
   const isAnyLocked = places.some(({ isLocked }) => isLocked);

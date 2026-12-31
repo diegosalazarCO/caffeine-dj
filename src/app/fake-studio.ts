@@ -12,6 +12,7 @@ import { SourceUnreachable, type Crate, type Track, type TrackFile } from '../co
 import type { TrackAnalysis } from '../core/track.ts';
 import type { Wish } from '../core/wish.ts';
 import { Booth, HeldSource } from './booth.ts';
+import { NO_NIGHTS } from './demo.ts';
 import { Session, type SessionOptions, type SessionPorts } from './session.ts';
 import type { SessionView } from './view.ts';
 
@@ -20,8 +21,6 @@ const FADE_S = 2;
 const DECODE_S = 0.05;
 /** How closely a test listens. */
 const LOOK_S = 0.05;
-
-const NO_NIGHTS: NightBook = { past: () => [], keep: () => {} };
 
 /** Lets promises that wait for nothing but each other finish. */
 export const settle = async () => {
@@ -90,7 +89,7 @@ export interface FakeStudioOptions {
   readonly pack?: Pack | null;
   /** So many songs of two minutes at 120 BPM. */
   readonly songs?: number;
-  readonly remixes?: boolean;
+  readonly remixes?: boolean | null;
   readonly wish?: Wish;
   readonly seed?: number;
   /** Recorded remixes, which are played while there are no loops. */
@@ -285,7 +284,7 @@ export function throughBooth(Real: typeof Session) {
         ...{ mixer, session, held, nights: NO_NIGHTS, random: () => 0.5 },
         player: new FakePlayer(mixer),
         loops: new FakeLoopSource(null),
-        remixes: options?.wish?.remixer?.on ?? false,
+        remixes: options?.wish?.remixer?.on ?? null,
       });
       this.inner = session;
     }

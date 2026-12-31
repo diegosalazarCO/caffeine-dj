@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { PlaceView } from '../app/jam-view.ts';
   import type { StyleId } from '../core/jam/loops.ts';
-  import { placeLooks } from './lib/board.ts';
+  import { isFew, MOST_FEW, placeLooks } from './lib/board.ts';
   import { digitFor } from './lib/keys.ts';
   import TilePad from './TilePad.svelte';
 
@@ -15,8 +15,8 @@
   const { places, strikes = false, onlock }: Props = $props();
 
   const looks = $derived(placeLooks(places));
-  /** They lie in 7 by 2, in 5 by 3 or in 4 by 4. What they leave of the last row has no name, as on the real thing. */
-  const MOST_FREE = 2;
+  /** They lie in 7 by 2, in 5 by 3 or in 4 by 4, a few in one row or in 2 by 2. What they leave free has no name, as on the real thing. */
+  const free = $derived((isFew(places) ? MOST_FEW : 16) - places.length);
 </script>
 
 <!-- The genres, as the moods of the other DJ. Those that are plugged in are all it plays, and without any it plays every one. -->
@@ -32,7 +32,7 @@
         />
       </div>
     {/each}
-    {#each { length: MOST_FREE }, i}<i style:--i={looks.length + i}></i>{/each}
+    {#each { length: free }, i}<i style:--i={looks.length + i}></i>{/each}
   </div>
 </div>
 

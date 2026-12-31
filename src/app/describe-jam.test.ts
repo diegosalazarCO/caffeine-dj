@@ -420,6 +420,10 @@ describe('the pads of the genres', () => {
     expect(pads(state, 8).places.find(({ style }) => style === 'reggaeton')).toEqual({
       ...{ style: 'reggaeton', state: 'none', isLocked: false },
     });
+    // The demo shows only what it has.
+    const demo = { ...stockOf(everything), hidesMissing: true };
+    const { places } = describeJam(state, demo, at(state, 8));
+    expect(places.map(({ style }) => style)).toEqual(styles);
   });
 });
 

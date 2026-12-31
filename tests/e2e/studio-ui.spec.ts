@@ -656,7 +656,7 @@ test('a Mac that fails at first is asked again, and one answer settles the page'
   await expect(page.getByText('Looking for your Mac…')).toBeHidden();
 });
 
-test('at its public address it is the demo, and nobody asks for a Mac', async ({
+test('at its public address it is the demo, nobody asks for a Mac, and without its loops there is one DJ', async ({
   page,
   baseURL,
 }) => {
@@ -665,11 +665,15 @@ test('at its public address it is the demo, and nobody asks for a Mac', async ({
   await page.route(`${PUBLIC}/**`, async (route) => {
     const url = route.request().url();
     asked.push(url);
+    if (url.includes('/demo-pads/')) return route.fulfill({ status: 404 });
     await route.fulfill({ response: await route.fetch({ url: url.replace(PUBLIC, baseURL!) }) });
   });
   await page.goto(`${PUBLIC}/caffeine-dj/`);
   await expect(page.getByText(/^First up: /)).toBeVisible();
   expect(asked.filter((url) => url.includes('/api/'))).toEqual([]);
+  expect(asked).toContain(`${PUBLIC}/caffeine-dj/demo-pads/pack.json`);
+  await expect(startSet(page)).toBeEnabled();
+  await expect(startSet(page)).toContainText('songs');
   await expect(page.getByText('Remixer')).toHaveCount(0);
   // The first song is still on its way, and would fail this test or the next one.
   await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -947,7 +951,7 @@ test('the genres are where the moods are, with what opens, and nothing moves wit
   const plug = await startSet(page).boundingBox();
   await chooseDj(page, 'Remixer');
   await expect(page.getByText('Pick a genre, or just start.')).toBeVisible();
-  await expect(page.getByText('Plays live with parts of your songs.')).toBeVisible();
+  await expect(page.getByText('Plays live with parts of many songs.')).toBeVisible();
   await expect(startSet(page)).toContainText(`${STYLES.length} genres`);
   expect(await startSet(page).boundingBox()).toEqual(plug);
   await expect(genres(page).getByRole('button')).toHaveCount(STYLES.length);
@@ -1665,29 +1669,78 @@ test('on every start page each genre has a pad for a thumb, with a name that can
   }
 });
 
-test('beside the notch and the bar of an iPhone all pads stay as high as a thumb', async ({
+test('a few genres have larger pads and need no button for all, before and while the demo plays', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, 'phone&library=live&missing=salsa');
-  await genre(page, 'Reggaeton').tap();
-  const client = await page.context().newCDPSession(page);
-  const keepFree = (insets: Record<'top' | 'right' | 'bottom' | 'left', number>) =>
-    client.send('Emulation.setSafeAreaInsetsOverride', { insets });
-  const eachIPhone = async () => {
-    await keepFree({ top: 59, right: 0, bottom: 34, left: 0 });
-    await atEach(page, '375x812 390x844 393x852 440x956', () => expectBoardToFit(page));
-    // The app, and Safari with its own bars.
-    await keepFree({ top: 0, right: 59, bottom: 21, left: 59 });
-    await atEach(page, '812x375 844x390 852x393 874x402 932x430 812x325 844x340 852x343', () =>
-      expectBoardToFit(page),
+  const phones =
+    '320x568 340x640 360x640 375x553 375x812 390x664 390x844 430x932 568x320 667x331 667x375 812x375 844x340';
+  const others = '500x540 600x540 820x1180 900x700 1024x600 1100x760 1280x720 1440x900';
+  const sizes = `${phones} ${others}`;
+  for (const few of [
+    ['House', 'Cumbia'],
+    ['House', 'Cumbia', 'Reggaeton'],
+    ['Rock', 'Metal', 'Rave', 'Electronic'],
+  ]) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${address}?titles=long&loops=${few.join().toLowerCase()}`);
+    await expect(genres(page).locator('button > span')).toHaveText(few);
+    // Beside the choice of the DJ, what is first up still has its place.
+    await chooseDj(page, 'Selector');
+    await atEach(page, sizes, () =>
+      expect.poll(() => page.evaluate(layoutProblems(44))).toEqual([]),
     );
-  };
-  await eachIPhone();
-  await play(page);
-  await advance(page, 4.6);
-  await eachIPhone();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await chooseDj(page, 'Remixer');
+    await genre(page, few.at(-1)!).tap();
+    await atEach(page, sizes, async () => {
+      await expectBoardToFit(page);
+      const heights = await genres(page).evaluate((group) =>
+        [...group.querySelectorAll('button')].map((pad) => pad.getBoundingClientRect().height),
+      );
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    });
+    await play(page);
+    await advance(page, 4.6);
+    await atEach(page, sizes, async ({ width }) => {
+      await expectBoardToFit(page);
+      await expect(genres(page).getByRole('button')).toHaveCount(width < 340 ? 0 : few.length);
+    });
+    // The keys count the pads that are there.
+    await page.keyboard.press('1');
+    await page.keyboard.press(String(few.length));
+    expect((await taps(page)).at(-2)).toBe(`lock ${few[0]!.toLowerCase()}`);
+    await expect(genre(page, few[0]!)).toHaveAttribute('aria-pressed', 'true');
+  }
 });
+
+for (const query of ['studio=phone&library=live&missing=salsa', 'loops=rock,metal,rave,electronic'])
+  test(`beside the notch and the bar of an iPhone all pads stay as high as a thumb, ${query}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`${address}?${query}`);
+    await genres(page)
+      .getByRole('button', { name: /^Reggaeton|^Electronic/ })
+      .last()
+      .tap();
+    const client = await page.context().newCDPSession(page);
+    const keepFree = (insets: Record<'top' | 'right' | 'bottom' | 'left', number>) =>
+      client.send('Emulation.setSafeAreaInsetsOverride', { insets });
+    const eachIPhone = async () => {
+      await keepFree({ top: 59, right: 0, bottom: 34, left: 0 });
+      await atEach(page, '375x812 390x844 393x852 440x956', () => expectBoardToFit(page));
+      // The app, and Safari with its own bars.
+      await keepFree({ top: 0, right: 59, bottom: 21, left: 59 });
+      await atEach(page, '812x375 844x390 852x393 874x402 932x430 812x325 844x340 852x343', () =>
+        expectBoardToFit(page),
+      );
+    };
+    await eachIPhone();
+    await play(page);
+    await advance(page, 4.6);
+    await eachIPhone();
+  });
 
 test('in the sheet of a low window the plug of a genre stays on its pad', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });

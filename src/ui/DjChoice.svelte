@@ -7,8 +7,8 @@
 
   interface Props {
     wish: Wish;
-    /** The Remixer plays loops, and no recorded mixes. */
-    live?: boolean;
+    /** The Remixer plays loops, and no recorded mixes. Null if nobody knows yet. */
+    live?: boolean | null;
     /** Without the words about each. */
     brief?: boolean;
     onwish: (change: Partial<Wish>) => void;

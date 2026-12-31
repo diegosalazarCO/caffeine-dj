@@ -559,6 +559,108 @@ describe('a Mac that goes away', () => {
   });
 });
 
+describe('where nobody has chosen a DJ yet', () => {
+  it('the Remixer plays if there are loops, also beside recorded remixes', async () => {
+    const { shown } = await fakeStudio({ remixes: null, recordings: remixesOf(4) });
+    expect(shown.view.wish.remixer!.on).toBe(true);
+    expect(shown.view.jam).not.toBeNull();
+  });
+
+  it('nothing can start before it is known who plays, and nobody is asked to choose', async () => {
+    const studio = await fakeStudio({ remixes: null, isAwake: false });
+    const { booth, mac, loops, shown } = studio;
+    mac.isAwake = true;
+    await booth.refresh();
+    expect(shown.view).toMatchObject({ canStart: false, offline: true });
+    expect(shown.view.wish.remixer).toBeUndefined();
+    loops.isAwake = true;
+    loops.shelf = null;
+    await booth.refresh();
+    await settle();
+    // Without loops there is one DJ, as ever.
+    expect(shown.view).toMatchObject({ canStart: true, offline: false, jam: null });
+    expect(booth.choices.wish!.remixer).toBeUndefined();
+  });
+});
+
+describe('whether the DJ was chosen', () => {
+  it('is known after a tap, and not before', async () => {
+    const { booth, choose } = await fakeStudio({ remixes: null });
+    expect(booth.hasChosenDj).toBe(false);
+    await choose(false);
+    expect(booth.hasChosenDj).toBe(true);
+    expect(booth.choices.wish!.remixer!.on).toBe(false);
+  });
+
+  it('is not forgotten in an evening without loops', async () => {
+    const { booth, shown } = await fakeStudio({ remixes: false, pack: null });
+    await booth.refresh();
+    expect(shown.view.wish.remixer).toBeUndefined();
+    expect(booth.choices.wish!.remixer!.on).toBe(false);
+    expect(booth.hasChosenDj).toBe(true);
+  });
+
+  it.each([
+    { taps: [false], songsFirst: true },
+    { taps: [false], songsFirst: false },
+    { taps: [false, true], songsFirst: true },
+    { taps: [false, true], songsFirst: false },
+  ])('does not matter if the loops never come, $taps $songsFirst', async (order) => {
+    const { booth, mac, loops, shown, choose } = await fakeStudio({ isAwake: false });
+    const songsCome = async () => {
+      mac.isAwake = true;
+      await booth.refresh();
+    };
+    if (order.songsFirst) await songsCome();
+    for (const on of order.taps) await choose(on);
+    if (!order.songsFirst) await songsCome();
+    expect(shown.view.wish.remixer!.on).toBe(order.taps.at(-1));
+    loops.isAwake = true;
+    loops.shelf = null;
+    await booth.refresh();
+    await settle();
+    expect(shown.view.wish.remixer).toBeUndefined();
+    expect(shown.view).toMatchObject({ jam: null, canStart: true });
+  });
+});
+
+describe('while a song plays and the loops are late', () => {
+  /** A song plays because the Selector was tapped, or because there were no loops. */
+  const singing = async (options: Parameters<typeof fakeStudio>[0]) => {
+    const studio = await fakeStudio(options);
+    studio.mac.isAwake = true;
+    await studio.booth.refresh();
+    return studio;
+  };
+
+  it('the Remixer that was tapped takes over as soon as they come', async () => {
+    const studio = await singing({ remixes: null, isAwake: false });
+    const { booth, loops, shown } = studio;
+    await studio.choose(false);
+    await studio.start();
+    await studio.wait(5);
+    await studio.choose(true);
+    loops.isAwake = true;
+    await booth.refresh();
+    await studio.until(() => layersOf(studio).length > 0);
+    expect(shown.view.wish.remixer!.on).toBe(true);
+    expect(booth.choices.wish!.remixer!.on).toBe(true);
+  });
+
+  it('the song goes on if nobody tapped, and the Selector is not remembered for it', async () => {
+    const studio = await singing({ remixes: true, pack: null });
+    const { booth, loops, shown } = studio;
+    await studio.start();
+    await studio.wait(5);
+    loops.shelf = fakePack();
+    await booth.refresh();
+    await studio.wait(5);
+    expect(layersOf(studio)).toEqual([]);
+    expect(shown.view.wish.remixer!.on).toBe(false);
+    expect(booth.hasChosenDj).toBe(false);
+  });
+});
+
 describe('loops that the Mac has only later', () => {
   it('are there for the next start, and the choice stays', async () => {
     const studio = await fakeStudio({ pack: null, recordings: remixesOf(4) });

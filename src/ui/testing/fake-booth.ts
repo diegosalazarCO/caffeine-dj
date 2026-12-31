@@ -94,6 +94,8 @@ export interface FakeBoothOptions {
   readonly held: ReadonlySet<string>;
   /** Styles of which the pack has too little. */
   readonly missing: ReadonlySet<string>;
+  /** They have no pad, as in the demo. */
+  readonly hidesMissing: boolean;
   /** Parts for which there is only one song. */
   readonly single: ReadonlySet<string>;
   /** Some song fits as a guest. */
@@ -349,6 +351,7 @@ export class FakeBooth implements Runner, Board {
   }
 
   private jamView(live: Chapter | null): JamView {
+    const { missing, hidesMissing } = this.options;
     const drop = this.nextDrop();
     const guest = this.guestView(live);
     const readHand = () => {
@@ -357,12 +360,17 @@ export class FakeBooth implements Runner, Board {
     };
     return {
       layers: PAD_LAYERS.map((layer) => this.layerView(layer)),
-      places: STYLES.map((style) => {
-        const isNext = live && style === this.next.style;
-        const state = style === live?.style ? 'here' : isNext ? 'next' : 'away';
-        const isMissing = this.options.missing.has(style);
-        return { style, state: isMissing ? 'none' : state, isLocked: this.locked.includes(style) };
-      }),
+      places: (hidesMissing ? STYLES.filter((style) => !missing.has(style)) : STYLES).map(
+        (style) => {
+          const isNext = live && style === this.next.style;
+          const state = style === live?.style ? 'here' : isNext ? 'next' : 'away';
+          return {
+            style,
+            state: missing.has(style) ? 'none' : state,
+            isLocked: this.locked.includes(style),
+          };
+        },
+      ),
       next: this.nextView(),
       again: this.againView(),
       guest,

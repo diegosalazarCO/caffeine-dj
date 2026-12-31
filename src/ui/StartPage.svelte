@@ -42,7 +42,11 @@
     letter-spacing: -0.035em;
     text-wrap: balance;
   }
+  /* The choice of the DJ moves up to the words there, see `StartBay.svelte`. */
   @media (orientation: landscape) and (max-height: 374px) {
+    .words {
+      align-self: start;
+    }
     .promise {
       font-size: 28px;
     }

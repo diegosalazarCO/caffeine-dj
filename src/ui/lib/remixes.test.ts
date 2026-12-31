@@ -8,9 +8,9 @@ it('says what each DJ does, and whether the Remixer does it live', () => {
     whatDoes('remixer', true),
   ];
   expect(words).toEqual([
-    'Plays your songs, one into the next.',
-    'Plays mixes made of parts of your songs.',
-    'Plays live with parts of your songs.',
+    'Plays whole songs, one into the next.',
+    'Plays mixes made of parts of many songs.',
+    'Plays live with parts of many songs.',
   ]);
   expect(whatDoes('selector', true)).toBe(words[0]);
 });

@@ -98,8 +98,8 @@ and tests use invented ones. A sketch and its film may not: `checkoutOf` in `scr
 
 ## Two DJs, one app
 
-`main.ts` gives the studio a `Booth` (`src/app/booth.ts`), which decides who plays. The demo has a plain `Session` and never sees
-a loop. Without loops on the Mac the Booth hands everything on to its `Session`, and the tests of `Session` run
+`main.ts` gives the studio and the demo a `Booth` (`src/app/booth.ts`), which decides who plays. The studio has its loops from the Mac, and
+the demo from `public/demo-pads/`. Both come through `src/sources/pad-source.ts`. Without loops the Booth hands everything on to its `Session`, and the tests of `Session` run
 through a Booth too (`*-in-booth.test.ts`).
 
 | Part of the live Remixer                           | Where                                                                     |

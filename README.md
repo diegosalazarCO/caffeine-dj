@@ -1,19 +1,20 @@
 # caffeine-dj
 
-A DJ in a web page. Pick a mood, and it mixes the songs for it by itself, on the beat, for people who have
+A DJ in a web page. Pick a genre or a mood, and it mixes by itself, on the beat, for people who have
 never touched DJ gear.
 
 **[Play the demo](https://diegosalazarco.github.io/caffeine-dj/)**
 
-Pick a mood, such as Heavy, Hacker or Melancholic, or just press Start. About a minute later the next song comes in
-on the beat and the first one leaves. Tap another mood at any time, and the set turns that way within seconds. You can
-also bend the sound with the pad, hold a button to build up to a drop, or press Mix Next.
+It has two DJs. The Remixer comes first: it builds new music out of loops, with the drums of one song under the bass of
+another and a voice on top, in Rock, Metal, Rave or Electronic. Swap any layer with a tap. The Selector plays whole songs: pick
+a mood, such as Heavy, Hacker or Melancholic, and the next song comes in on the beat while the first one leaves. With both you can
+bend the sound with the pad, or hold a button to build up to a drop.
 
 It needs an up-to-date browser, and on an iPhone iOS 18.4 or later.
 
 ## Your own music
 
-The demo has twelve songs. On a Mac, one command downloads a playlist to a folder of yours and another
+The demo has twelve songs, and loops of them and of songs of our own. On a Mac, one command downloads a playlist to a folder of yours and another
 opens the app with it, also on your phone. The Mac listens to every song and sorts it into moods, such as Heavy,
 Training or Melancholic. Pick one or more, press Start, and it mixes from all your playlists at once.
 

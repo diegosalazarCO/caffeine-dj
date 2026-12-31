@@ -55,6 +55,8 @@ export interface JamParts {
   readonly locked: readonly StyleId[];
   /** Math.random. */
   readonly random: () => number;
+  /** See `BoothParts`. */
+  readonly hidesMissing?: boolean | undefined;
 }
 
 /** A Build that is held, or about to end. */
@@ -189,11 +191,12 @@ export class Jam {
   }
 
   pads(): JamView {
-    const { player, shelf } = this.parts;
+    const { player, shelf, hidesMissing = false } = this.parts;
     const longestWaitS = this.longestWaitFrames / SAMPLE_RATE;
     const stock: Stock = {
       ...{ ready: shelf.ready, atHand: this.atHand, holds: (id) => shelf.holds(id) },
       ...{ standIn: this.standIn, report: { ...player.report, longestWaitS } },
+      hidesMissing,
     };
     if (this.phase !== 'playing') return describeBeforeStart(this.state, stock);
     return describeJam(this.state, stock, player.nowFrame());

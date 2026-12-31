@@ -46,7 +46,7 @@ owner's Mac, and hosting costs nothing.
 | **One song, one time**                        | Two videos of a song count as one, and a band rests for up to 8 songs. In the owner's library a few bands hold 40 % of the songs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **Moods stay on the main screen**             | Where there is room, and one tap away on a phone, because they are the main way to steer. Leaving a playlist out is a switch further back.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **Latina, a section for the end of the year** | The owner's wish: only their Latin party music, with one tap. It is one large tile beside the moods and plays only the playlists whose names begin with `Latina - `. Without such playlists there is no tile, so the demo has none. The name is a working title, and it stands only in `SECTION` in `src/core/wish.ts`. See below.                                                                                                                                                                                                                                                                                                                          |
-| **Two DJs to choose from**                    | The owner's idea after hearing the first remixes: the first DJ only leads from song to song, and the new one makes something new out of parts of them, so the listener chooses who plays. The Selector plays whole songs, the Remixer plays remixes. Without remixes there is nothing to choose, so the demo has only the Selector. See below.                                                                                                                                                                                                                                                                                                              |
+| **Two DJs to choose from**                    | The owner's idea after hearing the first remixes: the first DJ only leads from song to song, and the new one makes something new out of parts of them, so the listener chooses who plays. The Selector plays whole songs, the Remixer plays remixes. Without remixes or loops there is nothing to choose. The demo has both since 2026-12-31.                                                                                                                                                                                                                                                                                                               |
 | **Pad with four effects**                     | Left underwater, right thin, up echo, down flanger, silent in the middle. The brief's flanger had no neutral side on a two-way axis.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | **Songs with character, any genre**           | The owner's call. First _House of the Rising Sun_ or that level, but covers of old tunes turned out boring. Now heavy, electronic and melancholic songs by real artists who share them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Follow human drummers**                     | Those genres are played by people, and a fixed tempo grid is 85 to 219 ms off on them. We track every beat and bend the next song to it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -257,7 +257,11 @@ Asked for on 2026-12-24.
 - **Where remixes and loops come from:** for now from scripts outside this repository, in `~/DJ-Packs/remixer` on the owner's Mac. They are in
   Python because the splitter is. They move in once the owner has heard enough of their mixes.
 - **Private:** remixes and loops hold the owner's own library, so they never go into git or the demo. Whether one goes into a video is the
-  owner's choice, as [New songs](#new-songs) says.
+  owner's choice, as [New songs](#new-songs) says. The demo has loops of its own, see
+  [The Remixer in the demo](#the-remixer-in-the-demo).
+- **The Remixer comes first** since 2026-12-31, in the studio and in the demo. The owner: "The Remixer should be the first option". It opens
+  chosen wherever there are loops, until somebody chooses the Selector. The studio remembers that choice, but only one that was tapped: older
+  versions saved the Selector for everybody, so a device from before opens with the Remixer once.
 
 ## The live Remixer
 
@@ -411,12 +415,40 @@ splitting of layers that can be had, and "a wider range of tempos, so it could g
 - **Fourteen genres lie in 4 by 4, 5 by 3 or 7 by 2.** Under 340 px of width they go behind the button, because five names do not fit in a row. Salsa keeps its
   place and says "None" as long as it has no loops, because leaving it out would save no row.
 
+### The Remixer in the demo
+
+Asked for on 2026-12-31: "we can add our finished audios for remixing in demo, and some more stems too, that would make our demo more fun".
+
+- **The pack lies in `public/demo-pads/`:** `pack.json` and one file for each loop, in the format of the Mac. The page reads them as plain
+  files. Without a pack, or with a broken one, the Selector plays and nobody hears of another DJ.
+- **Two kinds of songs.** The twelve songs of the demo were split with the network of the library, and what comes out keeps their licence. Of our own
+  songs only layers that we made are cut: synthesizers, Rhodes, accordion, strings, guitars and basses.
+- **Bits of voices are in it, whole lines are not.** Until that day nothing made with a voice of the library was allowed in the demo. The owner changed that:
+  "we can use some voices, as they are not the full voice and its modified". So choirs, vowels, a hum and chopped syllables are in. The sung lines of our remixes
+  are only in the Remixer on the Mac, because the repository and the page are public, and `CREDITS.md` names whose voices they are.
+  This does not make the bits free. If somebody who owns one asks, all loops of that `song` in `pack.json` go, because a band can hold a vowel too.
+- **`scripts/demo-pads.ts` names each song and effect that may be in the pack,** by its id. A title is not enough, as our remix of a song is called like the original.
+- **What stays out of our songs, and why:** the drums, because some strokes were cut from records and others come from packs that may not be passed on, the
+  sounds of GarageBand and Logic, and _I Put a Spell on You_ itself. It counts in slow threes, and nothing else here does. Its metal band is in: it plays four new riffs
+  in 4/4 at 156 BPM.
+- **The bars were chosen by hand,** from maps of what sounds where, and not by the search that serves 700 songs. The search wants four songs in each
+  genre, and twelve songs cannot give it that. The scripts are in `~/DJ-Packs/demo/home/DJ-Packs/remixer`.
+- **Genres without loops are not shown in the demo.** In the studio they say "None", because the owner knows that they exist.
+- **While the loops are on their way, the page promises nothing** that it would have to take back, such as the first song. Its words fit both the owner's songs and
+  other people's, so the demo never says "your songs" or "your Mac".
+- **Whose songs these are** stands in the drawer while their parts play: the twelve with licence and source, then our remixes and the bits of voices in them.
+- **Smaller files than on the Mac:** 80 kbit/s in stereo and 48 in mono, 38 MB in all. The page fetches a loop only when it needs it.
+- **It repeats sooner than the Mac.** `score-jam` on 2026-12-31: no broken rule, but a median of 28 % of the loops of ten minutes come again in the next
+  ten, where the limit for the library is 20 %. Twenty songs cannot do better.
+- **The demo keeps nothing in the browser** of a visitor, as before.
+
 ## New songs
 
 - **What is decided about new songs is kept private,** in `references/decisions.md` of the `producer` skill. That skill is a private repository, joined
   here as a submodule at `.claude/skills/producer`, so a public clone does not have it. The owner asked for that on 2026-12-26: most of the Producer is not
   public.
-- **What holds here:** nothing made with a voice or a loop of the library goes into git or the demo, and whether a sketch goes into a video is the owner's choice.
+- **What holds here:** nothing made with a voice or a loop of the library goes into git or the demo, but for the changed bits in
+  [The Remixer in the demo](#the-remixer-in-the-demo), and whether a sketch goes into a video is the owner's choice.
 
 ## Music videos
 

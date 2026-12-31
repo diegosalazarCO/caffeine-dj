@@ -7,6 +7,8 @@ import type { Wish } from '../core/wish.ts';
 /** What a listener chose. Anything can be missing. */
 export interface Choices {
   readonly wish?: Wish;
+  /** The DJ in the wish was tapped. Else the app put it there, and the next version may think of another one. */
+  readonly hasChosenDj?: boolean;
   readonly leaving?: Leaving;
   readonly preset?: Preset;
   /** The name of the figure behind the player. Only the interface knows which there are. */
@@ -26,29 +28,34 @@ export function createSettings() {
      * that of a figure.
      */
     load(): Choices {
-      const { wish, leaving, style, preset, figure } = read();
+      const { wish, hasChosenDj, leaving, style, preset, figure } = read();
       const { on, aside } = fieldsOf(fieldsOf(wish).section);
       const remixer = fieldsOf(fieldsOf(wish).remixer);
+      // Older versions put the Selector in without a tap. Locked genres stay, as only a tap can lock one.
+      const isDefault =
+        remixer.on === false && hasChosenDj !== true && !listOf(remixer.styles).length;
       return {
         wish: {
           ...picksIn(wish),
           ...(typeof on === 'boolean' && { section: { on, aside: picksIn(aside) } }),
-          ...(typeof remixer.on === 'boolean' && {
-            remixer: {
-              on: remixer.on,
-              chosen: stringsIn(remixer.chosen),
-              ...(Array.isArray(remixer.styles) && { styles: knownIn(STYLES, remixer.styles) }),
-            },
-          }),
+          ...(typeof remixer.on === 'boolean' &&
+            !isDefault && {
+              remixer: {
+                on: remixer.on,
+                chosen: stringsIn(remixer.chosen),
+                ...(Array.isArray(remixer.styles) && { styles: knownIn(STYLES, remixer.styles) }),
+              },
+            }),
         },
+        ...(hasChosenDj === true && { hasChosenDj }),
         ...only('leaving', LEAVINGS, leaving),
         ...only('preset', PRESETS, style ?? chosenBefore(preset)),
         ...(typeof figure === 'string' && { figure }),
       };
     },
     /** Cheap to call with every change of the session. */
-    save({ wish, leaving, preset, figure }: Choices) {
-      const text = JSON.stringify({ wish, leaving, style: preset, figure });
+    save({ wish, hasChosenDj, leaving, preset, figure }: Choices) {
+      const text = JSON.stringify({ wish, hasChosenDj, leaving, style: preset, figure });
       if (text === saved) return;
       saved = text;
       try {

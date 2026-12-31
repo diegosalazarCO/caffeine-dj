@@ -31,7 +31,17 @@ Famous versions are hardly ever free. Few big names share recordings themselves:
 **Do not trust the label alone.** The Internet Archive holds famous commercial recordings that strangers marked
 CC0, The Animals' 1964 single among them. Confirm that the uploader is the performer: their own site or artist
 page, a matching name, other recordings of theirs. If you cannot confirm it, leave it out. Leave out AI-generated
-recordings too, because nobody can say who may license them.
+recordings too, because nobody can say who may license them. Our own songs in the demo's Remixer are the exception, by the owner's
+word: guitars made with Suno or Magenta from our own notes, credited as such.
+
+## The loops of the demo's Remixer
+
+`public/demo-pads/` holds `pack.json` and its loops, at most 40 MB. `scripts/check-guardrails.ts` lets in only files that the pack lists, of songs
+and effects that `scripts/demo-pads.ts` names by id, and that `CREDITS.md` names in double quotes. They are made in
+`~/DJ-Packs/demo/home/DJ-Packs/remixer` on the owner's Mac: `demo_pack.py` holds the plan of the
+bars, `keys.py` finds the key of each song at each tempo, `go.sh` renders and reports, `publish.py` copies. Then run
+`npm run score-jam -- public/demo-pads/pack.json`. It misses the limits on repetition, which are made for hundreds of songs, but
+`broken rules` must be 0. What may go in is in `docs/decisions.md` under "The Remixer in the demo".
 
 ## What mixes well
 

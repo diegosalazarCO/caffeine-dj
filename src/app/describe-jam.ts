@@ -84,6 +84,8 @@ export interface Stock extends Loops {
   readonly holds: (sound: SoundId) => boolean;
   /** The hand that took the place of one that cannot be had any more, which was not the choice of the listener. */
   readonly standIn?: Hand | null;
+  /** The genres without enough loops are left out. */
+  readonly hidesMissing?: boolean;
   readonly report: JamReport;
 }
 
@@ -140,7 +142,7 @@ export function describeJam(state: JamState, stock: Stock, nowFrame: number): Ja
   let rows: readonly HandRow[] | undefined;
   return {
     layers: PAD_LAYERS.map((layer) => layerView(now, layer)),
-    places: placesOf(state, live.style, (coming ?? state.next).style),
+    places: placesOf(state, stock, live.style, (coming ?? state.next).style),
     next: cardOf(state, stock, moment),
     again: againView(state, moment),
     guest: guestOf(state, beat),
@@ -162,7 +164,7 @@ export function describeBeforeStart(state: JamState, stock: Stock): JamView {
       ...{ layer, state: 'out', style: null, song: null },
       ...{ inBeats: null, mine: false },
     })),
-    places: placesOf(state, null, state.next.style),
+    places: placesOf(state, stock, null, state.next.style),
     next: cardOf(state, stock, momentAt(state, 0)),
     again: againView(state, momentAt(state, 0)),
     ...{ guest: null, canCallGuest: false, isAwake: false, dropInBars: null, hand: [] },
@@ -387,10 +389,11 @@ function handRow(now: Now, layer: PadLayer): HandRow {
 
 const placesOf = (
   { pack, locked }: JamState,
+  { hidesMissing }: Stock,
   here: StyleId | null,
   next: StyleId,
 ): readonly PlaceView[] =>
-  STYLES.map((style) => {
+  (hidesMissing ? pack.styles : STYLES).map((style) => {
     if (!pack.styles.includes(style)) return { style, state: 'none', isLocked: false };
     const state = style === here ? 'here' : style === next ? 'next' : 'away';
     return { style, state, isLocked: locked.includes(style) };

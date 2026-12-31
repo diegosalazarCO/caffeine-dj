@@ -4,7 +4,7 @@ import { mount } from 'svelte';
 import { get, writable } from 'svelte/store';
 import { Booth, HeldSource } from './app/booth.ts';
 import { Broadcast } from './app/broadcast.ts';
-import { DEMO_OPTIONS } from './app/demo.ts';
+import { DEMO_OPTIONS, NO_NIGHTS } from './app/demo.ts';
 import { Session } from './app/session.ts';
 import { STUDIO_OPTIONS, StudioWatch } from './app/studio.ts';
 import { WRONG_BROWSER } from './app/view.ts';
@@ -19,7 +19,7 @@ import { DemoSource } from './sources/demo-source.ts';
 import { KitSource } from './sources/kit-source.ts';
 import { LibrarySource } from './sources/library-source.ts';
 import { findStudio } from './sources/mode.ts';
-import { PadSource } from './sources/pad-source.ts';
+import { padsOfDemo, padsOfMac } from './sources/pad-source.ts';
 import App from './ui/App.svelte';
 
 const TICK_MS = 100;
@@ -67,15 +67,29 @@ setInterval(() => {
 
 function openDemo() {
   const source = new DemoSource(new URL('demo-manifest.json', document.baseURI).href);
-  const session = new Session({ mixer, source }, DEMO_OPTIONS);
-  return { session, board: null, studio: null, broadcast: null, figure: writable<string>() };
+  const held = new HeldSource(source);
+  const booth = new Booth({
+    mixer,
+    session: new Session({ mixer, source: held }, DEMO_OPTIONS),
+    held,
+    player: mixer.loops,
+    loops: padsOfDemo(document.baseURI),
+    nights: NO_NIGHTS,
+    random: Math.random,
+    remixes: true,
+    hidesMissing: true,
+  });
+  return {
+    ...{ session: booth, board: booth, studio: null, broadcast: null },
+    figure: writable<string>(),
+  };
 }
 
 function openStudio(status: StudioStatus) {
   const source = new LibrarySource(document.baseURI);
   const settings = createSettings();
   const seed = Math.floor(Math.random() * 2 ** 32);
-  const { figure: chosen, ...choices } = settings.load();
+  const { figure: chosen, hasChosenDj, ...choices } = settings.load();
   const figure = writable(chosen);
   const options = { ...STUDIO_OPTIONS, ...choices, random: Math.random, seed };
   const held = new HeldSource(source);
@@ -84,12 +98,15 @@ function openStudio(status: StudioStatus) {
     session: new Session({ mixer, source: held }, options),
     held,
     player: mixer.loops,
-    loops: new PadSource(document.baseURI),
+    loops: padsOfMac(document.baseURI),
     nights: createNights(),
     random: Math.random,
-    remixes: choices.wish?.remixer?.on ?? false,
+    remixes: (hasChosenDj && choices.wish?.remixer?.on) ?? null,
   });
-  const save = () => settings.save({ ...booth.choices, figure: get(figure) });
+  const save = () => {
+    const { choices, hasChosenDj } = booth;
+    settings.save({ ...choices, hasChosenDj, figure: get(figure) });
+  };
   booth.subscribe(save);
   figure.subscribe(save);
   const studio = new StudioWatch(

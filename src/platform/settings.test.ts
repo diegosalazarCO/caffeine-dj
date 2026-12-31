@@ -45,6 +45,14 @@ it('knows which DJ played, and which remixes', () => {
   }
 });
 
+it('takes the Selector for a choice only if somebody tapped it', () => {
+  const wish = { moods: [], leftOut: [], remixer: { on: false, chosen: [] } };
+  createSettings().save({ wish, hasChosenDj: true });
+  expect(createSettings().load()).toEqual({ wish, hasChosenDj: true });
+  createSettings().save({ wish, hasChosenDj: false });
+  expect(createSettings().load()).toEqual(NOTHING);
+});
+
 it('knows which genres were locked in, and takes only those that there are', () => {
   for (const styles of [[], ['house', 'dembow']] as const) {
     const wish = { moods: [], leftOut: [], remixer: { on: true, chosen: [], styles } };

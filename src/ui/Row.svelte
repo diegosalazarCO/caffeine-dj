@@ -12,7 +12,8 @@
     checked?: boolean;
     /** A press would change nothing. */
     disabled?: boolean;
-    onclick: () => void;
+    /** Without it there is nothing to press. */
+    onclick?: () => void;
     /** What else can be done with it. */
     children?: Snippet;
   }
@@ -28,23 +29,31 @@
   }: Props = $props();
 </script>
 
+{#snippet words()}
+  <strong>{title}</strong>
+  <span>
+    {#if status}<b>{status}</b>{/if}
+    {detail}
+  </span>
+{/snippet}
+
 <li>
   <!-- Not `disabled`: that would take the focus away. -->
-  <button
-    class={{ switch: checked !== undefined }}
-    role={checked === undefined ? undefined : 'switch'}
-    aria-checked={checked}
-    aria-disabled={disabled}
-    aria-current={current || undefined}
-    onclick={() => !disabled && onclick()}
-  >
-    <strong>{title}</strong>
-    <span>
-      {#if status}<b>{status}</b>{/if}
-      {detail}
-    </span>
-    {#if checked !== undefined}<i class={{ checked }}></i>{/if}
-  </button>
+  {#if onclick}
+    <button
+      class={['row', { switch: checked !== undefined }]}
+      role={checked === undefined ? undefined : 'switch'}
+      aria-checked={checked}
+      aria-disabled={disabled}
+      aria-current={current || undefined}
+      onclick={() => !disabled && onclick()}
+    >
+      {@render words()}
+      {#if checked !== undefined}<i class={{ checked }}></i>{/if}
+    </button>
+  {:else}
+    <div class="row">{@render words()}</div>
+  {/if}
   {@render children?.()}
 </li>
 
@@ -55,12 +64,12 @@
     gap: 16px;
     border-top: 1.5px solid var(--rule);
   }
-  button {
+  .row {
     flex: 1;
     min-width: 0;
     padding: 10px 0;
   }
-  button[aria-disabled='true'] {
+  .row[aria-disabled='true'] {
     cursor: default;
   }
   /* Never cut off: this is where the artists get their credit. */
@@ -112,7 +121,7 @@
     translate: 19px;
   }
   @media (min-width: 700px) and (min-height: 600px) {
-    button {
+    .row {
       display: grid;
       grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
       align-items: baseline;

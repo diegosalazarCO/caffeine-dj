@@ -230,7 +230,8 @@ While the live Remixer is chosen, `view.jam` is there and `Board.svelte` takes t
   same size of the page. Change them together.
 - The keys 1 to 9 and 0 lock the first ten genres in. The others have none.
 
-Before the start `JamStart.svelte` shows the genres and the same card with what will open. `App` gets a `board` prop for the taps. It is null in the demo.
+Before the start `JamStart.svelte` shows the genres and the same card with what will open. `App` gets a `board` prop for the taps. The demo has one
+too, with `hidesMissing`: genres without loops have no pad there. Up to four genres (`isFew` in `lib/board.ts`) get large pads.
 
 - `src/ui/lib/board.ts` says what each pad and the card show, in words, colours and numbers. The components only draw it, so look there first.
 - **A pad wears the colour of the genre its loop comes from,** so a guest of another genre has its own. One of the genre that plays has

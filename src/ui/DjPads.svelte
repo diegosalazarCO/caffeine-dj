@@ -26,7 +26,11 @@
 </script>
 
 <!-- Without remixes there is one DJ, and nothing to choose. -->
-{#if view.wish.remixer}<DjChoice wish={view.wish} live={view.jam !== null} {onwish} />{/if}
+{#if view.wish.remixer}<DjChoice
+    wish={view.wish}
+    live={view.jam ? true : opening ? null : false}
+    {onwish}
+  />{/if}
 <div class="room">
   <!-- The moods keep their place, so that nothing moves under the finger that chose the other DJ. -->
   <div class={{ away: others }} inert={others}>

@@ -23,7 +23,7 @@ export type Player = Pick<
 /** What `main.ts` needs besides. */
 export type Runner = Player & Pick<Session, 'tick' | 'lose' | 'choices'>;
 
-/** The pads of the live Remixer. Without effect while the other DJ plays. The demo has none. */
+/** The pads of the live Remixer. Without effect while the other DJ plays. */
 export interface Board {
   /** Locks a genre in, or lets it go. What plays goes on up to the next good place. Also before the start. */
   lock(style: StyleId): void;

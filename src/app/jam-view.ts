@@ -109,7 +109,7 @@ export type GuestView = { readonly style: StyleId; readonly song: string } & (
 export interface JamView {
   /** In the order of `LAYERS`. */
   readonly layers: readonly LayerView[];
-  /** In the order of `STYLES`, all of them. */
+  /** In the order of `STYLES`. All of them, or in the demo only those that it has loops for. */
   readonly places: readonly PlaceView[];
   readonly next: NextView;
   readonly again: AgainView;

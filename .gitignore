@@ -32,3 +32,5 @@ pack.json
 *.mkv
 !public/demo-tracks/*.webm
 !public/kits/*.webm
+!public/demo-pads/*.webm
+!public/demo-pads/pack.json

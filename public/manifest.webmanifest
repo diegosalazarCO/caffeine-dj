@@ -1,7 +1,7 @@
 {
   "name": "caffeine-dj",
   "short_name": "caffeine-dj",
-  "description": "A DJ that mixes songs for your mood by itself.",
+  "description": "A DJ that remixes and mixes songs by itself.",
   "lang": "en",
   "start_url": "./",
   "scope": "./",

@@ -10,6 +10,9 @@ test('loads from the GitHub Pages sub-path without errors', async ({ page }) => 
   await page.goto('/caffeine-dj/');
 
   await expect(page.getByRole('heading', { name: 'caffeine-dj' })).toBeVisible();
+  // With the loops that are really there.
+  await expect(page.getByRole('radio', { name: 'Remixer' })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Start Set' })).toBeEnabled();
   expect(problems).toEqual([]);
 });
 
@@ -20,6 +23,8 @@ test('plays by itself once a part of the sound that did not arrive can be had', 
   let down = true;
   // Playwright's own routes never see what a worklet downloads.
   const flaky = createServer(async ({ url = '' }, res) => {
+    // The songs alone: without its loops the demo has one DJ.
+    if (url.includes('/demo-pads/')) return res.writeHead(404).end();
     if (down && url.includes('signalsmith-stretch')) return res.writeHead(503).end();
     const { status, headers, body } = await fetch(baseURL + url);
     res.writeHead(status, { 'content-type': headers.get('content-type') ?? '' });

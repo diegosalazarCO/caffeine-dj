@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { KIT_FILES } from '../src/core/kit-files.ts';
 import { checkGuardrails } from './check-guardrails.ts';
+import { PAD_EFFECTS, PAD_SONGS } from './demo-pads.ts';
 import { LIBRARIES } from './kit-recipes.ts';
 
 let root: string;
@@ -52,6 +53,48 @@ describe('checkGuardrails', () => {
   ])('rejects %s', (_name, path, message) => {
     write(path);
     expect(checkGuardrails(root).join()).toContain(message);
+  });
+
+  describe('the loops of the demo', () => {
+    const [songId, song] = Object.entries(PAD_SONGS)[0]!;
+    const [effect] = PAD_EFFECTS;
+    const writePack = (loops: object[], effects = [{ id: effect }]) =>
+      write('public/demo-pads/pack.json', JSON.stringify({ loops, effects }));
+    beforeEach(() => {
+      writePack([{ id: 'a', song, songId }]);
+      for (const id of ['a', effect]) write(`public/demo-pads/${id}.webm`);
+      write('CREDITS.md', `The song "${song}" is ours.`);
+    });
+
+    it('may be of the songs that are known and credited', () => {
+      expect(checkGuardrails(root)).toEqual([]);
+      write('CREDITS.md', 'Nobody.');
+      expect(checkGuardrails(root)).toEqual([expect.stringContaining(`"${song}" is missing`)]);
+    });
+
+    it('are there, all and only those of the list', () => {
+      write('public/demo-pads/b.webm');
+      rmSync(join(root, 'public/demo-pads/a.webm'));
+      expect(checkGuardrails(root)).toEqual([
+        expect.stringContaining('b.webm: not listed'),
+        expect.stringContaining('a.webm: listed'),
+      ]);
+    });
+
+    it('are none of the library, whose original may have the title of our remix', () => {
+      writePack([{ id: 'a', song, songId: 'original' }], [{ id: 'a' }]);
+      rmSync(join(root, `public/demo-pads/${effect}.webm`));
+      expect(checkGuardrails(root)).toEqual([
+        expect.stringContaining('1 loops of songs that are not in'),
+        expect.stringContaining('a.webm: not an effect'),
+      ]);
+    });
+
+    it('are checked also when only the list is there', () => {
+      rmSync(join(root, 'public/demo-pads'), { recursive: true });
+      writePack([{ id: 'a', song: 'A song of the library', songId: 'x' }], []);
+      expect(checkGuardrails(root).join()).toContain('1 loops of songs');
+    });
   });
 
   it('rejects ignored audio that was force-added', () => {

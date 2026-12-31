@@ -13,11 +13,13 @@
     onmix: () => void;
     /** There is room for the genres. Without it a button that wears their colours opens the sheet that has them. */
     hasGenres: boolean;
+    /** They have one line, and no words above them. */
+    bare: boolean;
     /** Any pad was pressed, so nobody has to explain them any more. */
     onplayed: () => void;
     onmore: () => void;
   }
-  const { jam, board, canMix, onmix, hasGenres, onplayed, onmore }: Props = $props();
+  const { jam, board, canMix, onmix, hasGenres, bare, onplayed, onmore }: Props = $props();
 
   const press =
     <What extends unknown[]>(act: (...what: What) => void) =>
@@ -51,7 +53,7 @@
     />
   </div>
   {#if hasGenres}
-    <Genres strikes places={jam.places} onlock={press((style) => board.lock(style))} />
+    <Genres strikes {bare} places={jam.places} onlock={press((style) => board.lock(style))} />
   {:else}
     <button class="held" aria-haspopup="dialog" aria-label="Genres: {held}" onclick={onmore}>
       <span>{held}</span>

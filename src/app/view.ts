@@ -51,7 +51,7 @@ export interface SessionView {
   readonly tracks: readonly Track[];
   /** Why a track was skipped, by track id. */
   readonly problems: ReadonlyMap<string, string>;
-  /** The pads. Null unless the live Remixer is chosen and the Mac has loops. */
+  /** The pads. Null unless the live Remixer is chosen and there are loops. */
   readonly jam: JamView | null;
 }
 

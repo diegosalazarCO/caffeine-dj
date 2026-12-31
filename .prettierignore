@@ -3,3 +3,4 @@ dist
 package-lock.json
 src/audio/vendor/*.mjs
 .claude/worktrees
+public/demo-pads/pack.json
