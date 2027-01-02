@@ -54,6 +54,8 @@ export async function sendFile(
       ...(range.kind === 'partial' && { 'Content-Range': `bytes ${start}-${end}/${stat.size}` }),
     });
     if (req.method === 'HEAD' || stat.size === 0) return void res.end();
+    // A player that has hung up: pipeline() would refuse and leave the file open, and Node ends the server for that.
+    if (res.destroyed) return;
     ours = false; // the stream closes the file from here on
     await pipeline(file.createReadStream({ start, end }), res);
   } finally {

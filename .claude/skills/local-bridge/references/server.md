@@ -107,6 +107,10 @@ export async function sendFile(
 }
 ```
 
+A phone can hang up before the first byte too. `pipeline` then refuses with `ERR_STREAM_UNABLE_TO_PIPE`, takes nothing over and
+leaves the file open, and Node 26 ends the whole server when it collects that file (it closed the control room on 2027-01-02).
+So look at `res.destroyed` right before it, with no `await` in between.
+
 `pipeline` rejects with `ERR_STREAM_PREMATURE_CLOSE` when a phone hangs up. That is normal; do not log it as
 an error. Use it instead of `.pipe()`, which leaves the file open.
 
