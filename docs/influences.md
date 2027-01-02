@@ -129,16 +129,17 @@ Four songs, named by the owner on 2026-12-25 for the songs of the Producer. All 
 
 They heard the first sketches and found the singing in _LA VILLA_ too urban for what they like. These are the voices of their own choice, all in the library:
 
-| Song                                            | Who sings                                                           |
-| ----------------------------------------------- | ------------------------------------------------------------------- |
-| Manuel Medrano, _Si Pudiera_, in a live session | Deep and warm, 80 BPM, steady                                       |
-| Manuel Medrano, _Afuera del Planeta_            | The same voice in a studio, 86 BPM                                  |
-| Zoé, _10 A.M._                                  | 77.5 BPM                                                            |
-| Nina Simone, _I Put a Spell on You_, live       | Free in time, piano and band around it                              |
-| Beéle, _No Tiene Sentido_                       | 122 BPM, exactly in tune, an echo in every rest                     |
-| Izal, _La Mujer de Verde_                       | 152 BPM, a wordless chant of 8 bars, and one man alone in the verse |
-| Dekko, _Mapalé_                                 | Named on 2026-12-30 for the bounce. A higher voice, around D sharp  |
-| Manuel Medrano, _El Malo_                       | The same day. His deep voice, 90 BPM, very steady                   |
+| Song                                            | Who sings                                                            |
+| ----------------------------------------------- | -------------------------------------------------------------------- |
+| Manuel Medrano, _Si Pudiera_, in a live session | Deep and warm, 80 BPM, steady                                        |
+| Manuel Medrano, _Afuera del Planeta_            | The same voice in a studio, 86 BPM                                   |
+| Zoé, _10 A.M._                                  | 77.5 BPM                                                             |
+| Nina Simone, _I Put a Spell on You_, live       | Free in time, piano and band around it                               |
+| Beéle, _No Tiene Sentido_                       | 122 BPM, exactly in tune, an echo in every rest                      |
+| Izal, _La Mujer de Verde_                       | 152 BPM, a wordless chant of 8 bars, and one man alone in the verse  |
+| Dekko, _Mapalé_                                 | Named on 2026-12-30 for the bounce. A higher voice, around D sharp   |
+| Manuel Medrano, _El Malo_                       | The same day. His deep voice, 90 BPM, very steady                    |
+| Julio Jaramillo, _Ódiame_                       | Named on 2027-01-02. A tenor over two guitars, a waltz, free in time |
 
 How a voice should sound there, said the same day: "keep the voice in the low spectrum and if possible the voice effects and similar to Fontaines DC". They mean the cover of _Can You Feel My Heart_ for Like A Version. Measured: dark, wide, in a long dense room of 2 to 2.6 s, without an echo that stands out.
 
@@ -169,6 +170,18 @@ voice sync a lot with sub and bass. I think this is more latin, and could be a g
 
 The bass is dynamic because it strikes again with the kick, not because it gets louder and softer. The voice lands on the kick about twice as often as chance would have it, in short pieces, like a drum. Little
 else sounds, so there is room above for synthesizers and a far voice.
+
+## Pop Smoke
+
+Handed over on 2027-01-02, for the Producer in general and not for one song: "the melody of DIOR as heavy influence that can match in a voice could be used. Some bass lines inspiration, and production". Measured from the files:
+
+| Record          | BPM | Drums                                               | Bass                                                     | What carries it                                                      |
+| --------------- | --- | --------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
+| _DIOR_          | 142 | Hats on 3 + 3 + 2 twice, the snare on 12, then on 8 | Three notes, long, distorted, sounds 38 % of the time    | A high, wide tune in G minor whose fourth is raised by a half tone   |
+| _GATTI_         | 143 | The same hats, the snare on 8, then on 12           | Nearly all on the root, slides, 77 % of it under 60 Hz   | The bass and the empty space over it                                 |
+| _For The Night_ | 126 | Few hats, hardly a kick: the bass does its work     | Six notes that move with the chords, 1.5 dB under it all | A plucked guitar, alone for 15 s, that never stops under the singers |
+
+Our way with it: one foreign note in a minor tune, a bass that slides and then rests, a snare that changes its place every bar, and a guitar that stays under the singer.
 
 ## Three teachers of tension
 
