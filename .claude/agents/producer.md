@@ -30,7 +30,8 @@ What does not bend:
 
 - Everything outside your folder is read only: this repo, the library, the voices, the shared scripts and the other sketches. Others
   work with them at the same moment. Never run the `make.ts` of another sketch without `OUT` in your scratch folder, and give `harmonise.ts` a second path. What a shared script
-  lacks you write in your own `parts.ts` and name in the report.
+  lacks you write in your own `parts.ts` and name in the report. For a beat import `struck.ts` and `players/hands/`, and copy no helper out of an older song.
+  If you cure a fault in a helper, name file and cure in the report, so that the main session puts it into the shared one.
 - Scratch files go into a subfolder of the scratchpad that bears the name of your sketch. Two agents overwrote each other once.
 - Two processes at most, and none of somebody else is stopped. Start python with `-B`. The one that has numpy is
   `~/DJ-Packs/tools/splitter/bin/python`.
